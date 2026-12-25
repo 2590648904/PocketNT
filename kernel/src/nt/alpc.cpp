@@ -1229,7 +1229,8 @@ NTSYS(NtAlpcQueryInformation) {
         case 0:  // AlpcBasicInformation {Flags, SequenceNo, PortContext}
             if (len < 0x10 || !po) return st::INFO_LENGTH_MISMATCH;
             *gp<u32>(info) = po->port->flags;
-            *gp<u32>(info + 4) = 0;
+            // rpcrt4 closes a port once it has handled as many arrivals as this says there were.
+            *gp<u32>(info + 4) = po->port->arrivals;
             *gp<u64>(info + 8) = po->port->context;
             if (ret) *ret = 0x10;
             return st::SUCCESS;

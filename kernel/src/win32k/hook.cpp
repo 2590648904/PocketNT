@@ -1,8 +1,7 @@
 // Window hooks: SetWindowsHookEx, the chains, and calling them. A hook is called on the thread
 // the thing happens to, through user32's dispatchers, which also build the CWPSTRUCTs.
 //
-// Hooks for all threads are called on those of the process that set them; no DLL is carried into
-// other programs. The low-level ones (WH_KEYBOARD_LL, WH_MOUSE_LL) are accepted and not called.
+// Hooks are only called on threads of the process that set them; no DLL is carried into other programs. The low-level ones (WH_KEYBOARD_LL, WH_MOUSE_LL) are accepted and not called.
 #include <algorithm>
 #include <cstring>
 
@@ -43,7 +42,7 @@ const WindowHook* next_in_chain(u32 tid, i32 type, u32 after) {
     for (int pass = global; pass < 2; ++pass)
         for (size_t i = v.size(); i--;) {
             const WindowHook& h = v[i];
-            if (h.type != type || (h.tid == 0) != (pass == 1) || (h.tid ? h.tid != tid : h.pid != current_pid())) continue;
+            if (h.type != type || (h.tid == 0) != (pass == 1) || (h.tid && h.tid != tid) || h.pid != current_pid()) continue;
             if (found || (pass > static_cast<int>(global)) || h.id < after) return &h;
         }
     return nullptr;
@@ -158,7 +157,7 @@ void update_hooks(W32Thread& t) {
     t.hooks_seen = version;
     t.hooks = 0;
     for (const WindowHook& h : all.v)
-        if (h.tid ? h.tid == t.tid : h.pid == current_pid()) t.hooks |= bit(h.type);
+        if (h.pid == current_pid() && (!h.tid || h.tid == t.tid)) t.hooks |= bit(h.type);
     // user32 sends messages past the kernel as long as no hook wants them.
     *gp<u32>(t.teb + ci::Teb + ci::fsHooks) = t.hooks;
 }
