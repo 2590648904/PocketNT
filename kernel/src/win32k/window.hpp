@@ -425,6 +425,8 @@ struct Display {
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
     std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
+    std::atomic<u32> said{0};      // `message` is for the display
+    char message[4096];
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.

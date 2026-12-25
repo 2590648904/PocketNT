@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstring>
 #include "../image.hpp"
+#include "../fs.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
@@ -192,9 +193,7 @@ NTSYS(NtQueryVirtualMemory) {
             auto sec = as.section_at(addr);
             if (!sec || sec->nt_path.empty()) return st::INVALID_ADDRESS;
             // Windows reports the device form of the name.
-            std::u16string name = sec->nt_path;
-            if (name.rfind(u"\\??\\", 0) == 0 && name.size() > 6 && name[5] == u':')
-                name = u"\\Device\\HarddiskVolume3" + name.substr(6);
+            std::u16string name = device_path(sec->nt_path);
             u64 need = sizeof(UnicodeString) + name.size() * 2 + 2;
             if (ret) *ret = need;
             if (len < need) return st::BUFFER_OVERFLOW;

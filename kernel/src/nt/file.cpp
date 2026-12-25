@@ -29,6 +29,7 @@
 #include "afd.hpp"
 #include "alpc.hpp"
 #include "condrv.hpp"
+#include "android.hpp"
 #include "mount.hpp"
 #include "nsi.hpp"
 #include "pcw.hpp"
@@ -69,8 +70,7 @@ std::u16string file_nt_path(Object* o) { return static_cast<File*>(o)->nt_path; 
 std::u16string file_device_path(Object* o) {
     auto* f = static_cast<File*>(o);
     if (f->host_path.empty()) return f->dev == Device::Null ? u"\\Device\\Null" : u"";
-    std::u16string dos = host_to_dos(f->host_path);
-    return u"\\Device\\HarddiskVolume3" + dos.substr(2);
+    return device_path(host_to_dos(f->host_path));
 }
 
 // ---- time and attributes --------------------------------------------------------------------
@@ -212,6 +212,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         }
         else if (d == u"MOUNTPOINTMANAGER") f = make_fd_file(-1, false, Device::Mount);
         else if (d == u"PNTSOUND") sound_open(*(f = make_fd_file(-1, false, Device::Sound)));
+        else if (d == u"PNTANDROID") f = make_fd_file(-1, false, Device::Android);
         else if (d == u"MMCSS\\MMTHREAD" || d == u"MMCSS\\TASKINDEX")
             opened = mmcss_open(*(f = make_fd_file(-1, false, Device::Mmcss)), d == u"MMCSS\\MMTHREAD", ea, ea_len);
         else if (d == u"NSI") attach_endpoint(*(f = make_fd_file(-1, false, Device::Nsi)), -1);
@@ -745,11 +746,12 @@ NTSYS(NtQueryVolumeInformationFile) {
     u32 n = 0;
     switch (cls) {
         case 1: {  // FileFsVolumeInformation
-            std::u16string label = u"Windows";
+            const Volume* v = volume_of(f->host_path);
+            std::u16string label = v ? v->label : u"";
             n = 0x12 + static_cast<u32>(label.size() * 2);
             if (len < 0x12) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, std::min(len, n));
-            *gp<u32>(buf + 8) = 0x504E5431;  // VolumeSerialNumber
+            *gp<u32>(buf + 8) = 0x504E5431 + (v && v->letter != u'C' ? v->number : 0);  // VolumeSerialNumber
             *gp<u32>(buf + 12) = static_cast<u32>(label.size() * 2);
             u32 copy = std::min<u32>(label.size() * 2, len - 0x12);
             std::memcpy(gp<void>(buf + 0x12), label.data(), copy);
@@ -789,7 +791,9 @@ NTSYS(NtQueryVolumeInformationFile) {
             if (len < n) return st::INFO_LENGTH_MISMATCH;
             u32 type = f->dev == Device::Disk ? 7 : f->dev == Device::Null ? 0x15 : f->dev == Device::Pipe || f->dev == Device::Afd ? 0x11 : 0x50;
             *gp<u32>(buf) = type;
-            *gp<u32>(buf + 4) = f->dev == Device::Disk ? 0x20 : 0;  // FILE_DEVICE_IS_MOUNTED
+            const Volume* v = volume_of(f->host_path);
+            // FILE_DEVICE_IS_MOUNTED, FILE_REMOVABLE_MEDIA
+            *gp<u32>(buf + 4) = f->dev != Device::Disk ? 0 : v && v->removable ? 0x21 : 0x20;
             break;
         }
         case 5: {  // FileFsAttributeInformation
@@ -1026,6 +1030,11 @@ NTSYS(NtDeviceIoControlFile) {
         complete_io(c, c.arg(1), c.arg(4), s, info);
         return s;
     }
+    if (f->dev == Device::Android) {
+        s = android_ioctl(c.arg32(5), c.arg(6), c.arg32(7));
+        complete_io(c, c.arg(1), c.arg(4), s, 0);
+        return s;
+    }
     if (f->dev == Device::Mmcss) {
         u64 info = 0;
         s = mmcss_ioctl(c.arg32(5), c.arg(8), c.arg32(9), info);
@@ -1047,7 +1056,7 @@ NTSYS(NtDeviceIoControlFile) {
     if (c.arg32(5) == 0x4D0008 && !f->host_path.empty()) {  // IOCTL_MOUNTDEV_QUERY_DEVICE_NAME, of a volume or its root
         std::u16string dos = host_to_dos(f->host_path);
         if (dos.size() > 3) return st::INVALID_PARAMETER;
-        std::u16string name = dos[0] == u'Z' ? u"\\Device\\HarddiskVolume9" : u"\\Device\\HarddiskVolume3";
+        std::u16string name = device_path(dos.substr(0, 2));
         u32 bytes = static_cast<u32>(name.size() * 2), len = c.arg32(9);
         if (len < 4) return st::INVALID_PARAMETER;
         *gp<u16>(c.arg(8)) = static_cast<u16>(bytes);

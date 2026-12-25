@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../file.hpp"
+#include "../fs.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "mount.hpp"
@@ -12,22 +13,12 @@ namespace pn {
 
 namespace {
 
-struct Volume {
-    const char16_t* device;
-    const char16_t* letter;
-    const char16_t* name;
-    u32 id;  // what stands for the disk's signature
-};
-constexpr Volume kVolumes[] = {
-    {u"\\Device\\HarddiskVolume3", u"C:", u"\\??\\Volume{504e5400-0000-0000-0000-000000000003}", 3},
-    {u"\\Device\\HarddiskVolume9", u"Z:", u"\\??\\Volume{504e5400-0000-0000-0000-000000000009}", 9},
-};
+std::u16string letter_link(const Volume& v) { return u"\\DosDevices\\" + v.drive(); }
+std::u16string name_link(const Volume& v) { return u"\\??\\" + v.name(); }
 
 const Volume* find(const std::u16string& s) {
-    for (auto& v : kVolumes)
-        if (s == v.device || s == v.name || s == std::u16string(u"\\DosDevices\\") + v.letter ||
-            s == std::u16string(u"\\??\\") + v.letter)
-            return &v;
+    for (auto& v : volumes())
+        if (s == v.device() || s == name_link(v) || s == letter_link(v) || s == u"\\??\\" + v.drive()) return &v;
     return nullptr;
 }
 
@@ -46,10 +37,15 @@ NTSTATUS mount_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         info = 4;
         if (out_len < 4 + bytes) return st::BUFFER_OVERFLOW;
         std::memset(gp<void>(out + 4), 0, bytes);
-        std::memcpy(gp<void>(out + 4), v->letter, 4);
+        std::memcpy(gp<void>(out + 4), v->drive().data(), 4);
         info = 4 + bytes;
         return st::SUCCESS;
     }
+    case 0x6D003C:  // IOCTL_MOUNTMGR_QUERY_AUTO_MOUNT: new volumes get letters
+        if (out_len < 4) return st::INVALID_PARAMETER;
+        *gp<u32>(out) = 1;
+        info = 4;
+        return st::SUCCESS;
     case 0x6D0008: {  // IOCTL_MOUNTMGR_QUERY_POINTS: what matches a link name, a disk id or a device name
         if (in_len < 24) return st::INVALID_PARAMETER;
         auto text = [&](u32 field) {
@@ -59,12 +55,12 @@ NTSTATUS mount_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         std::u16string link = text(0), device = text(16);
         struct Point { const Volume* v; std::u16string link; };
         std::vector<Point> points;
-        for (auto& v : kVolumes)
-            for (const std::u16string& l : {std::u16string(u"\\DosDevices\\") + v.letter, std::u16string(v.name)})
-                if ((link.empty() || find(link) == &v) && (device.empty() || device == v.device)) points.push_back({&v, l});
+        for (auto& v : volumes())
+            for (const std::u16string& l : {letter_link(v), name_link(v)})
+                if ((link.empty() || find(link) == &v) && (device.empty() || device == v.device())) points.push_back({&v, l});
         if (points.empty()) return st::OBJECT_NAME_NOT_FOUND;
         u32 need = 8 + 24 * static_cast<u32>(points.size());
-        for (auto& p : points) need += static_cast<u32>(p.link.size() * 2 + 4 + std::u16string(p.v->device).size() * 2);
+        for (auto& p : points) need += static_cast<u32>(p.link.size() * 2 + 4 + p.v->device().size() * 2);
         if (out_len < 8) return st::INVALID_PARAMETER;
         gp<u32>(out)[0] = need;
         gp<u32>(out)[1] = static_cast<u32>(points.size());
@@ -79,9 +75,9 @@ NTSTATUS mount_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
                 std::memcpy(gp<void>(out + at), data, n);
                 at += static_cast<u32>(n);
             };
-            std::u16string dev = points[i].v->device;
+            std::u16string dev = points[i].v->device();
             put(0, points[i].link.data(), points[i].link.size() * 2);
-            put(8, &points[i].v->id, 4);
+            put(8, &points[i].v->number, 4);  // what stands for the disk's signature
             put(16, dev.data(), dev.size() * 2);
         }
         info = need;

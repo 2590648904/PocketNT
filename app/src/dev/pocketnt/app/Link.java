@@ -41,6 +41,9 @@ final class Link {
         /** A program records sound. */
         void onRecording();
 
+        /** The user wants a file, or a web address, opened or shared by an app. */
+        void onHandOver(String verb, String what);
+
         /** Windows was shut down, or is to start again. */
         void onEnded(boolean restart);
 
@@ -175,6 +178,11 @@ final class Link {
             case 'a':
                 listener.onRecording();
                 break;
+            case 's': {
+                int space = line.indexOf(' ', 2);
+                if (space > 0) listener.onHandOver(line.substring(2, space), line.substring(space + 1));
+                break;
+            }
             case 'x':
                 ended = true;
                 listener.onEnded(numbers(line)[0] != 0);

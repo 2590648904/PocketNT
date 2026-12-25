@@ -1,6 +1,7 @@
 package dev.pocketnt.app;
 
 import android.content.Context;
+import android.os.Environment;
 import android.util.Log;
 
 import java.io.File;
@@ -25,6 +26,7 @@ final class Kernel {
     private final Context ctx;
     private Process proc;
     private String socket;
+    private volatile boolean driveD;
 
     Kernel(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -99,6 +101,11 @@ final class Kernel {
         cmd.add(binary().getAbsolutePath());
         cmd.add("--root");
         cmd.add(root().getAbsolutePath());
+        driveD = Environment.isExternalStorageManager();
+        if (driveD) {
+            cmd.add("--drive");
+            cmd.add("D=" + WindowsFiles.storage() + "=" + ctx.getString(R.string.phone));
+        }
         cmd.add("--log");
         cmd.add(log().getAbsolutePath());
         cmd.add("--no-console");
@@ -112,6 +119,11 @@ final class Kernel {
         pb.environment().put("POCKETNT_SCREEN_SIZE", width + "x" + height);
         proc = pb.start();
         Log.i(TAG, "started " + cmd);
+    }
+
+    /** Whether the running session has the phone's storage as drive D:. */
+    boolean hasDriveD() {
+        return driveD;
     }
 
     /** Waits for a session that is ending by itself, then tidies up. */

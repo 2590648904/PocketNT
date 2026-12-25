@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <mutex>
 #include <unordered_map>
@@ -11,10 +12,52 @@
 namespace pn {
 
 static std::string g_root;
+static std::vector<Volume> g_volumes = {{u'C', 3, "", u"Windows", false, true}, {u'Z', 9, "", u"Android", false, true}};
 
 void fs_init(const std::string& root) {
     g_root = root;
     while (g_root.size() > 1 && g_root.back() == '/') g_root.pop_back();
+    g_volumes[0].host = g_root;
+    if (access("/", R_OK) != 0) g_volumes.back().listed = false;  // an app may not look there
+}
+
+std::u16string Volume::device() const { return u"\\Device\\HarddiskVolume" + std::u16string(1, static_cast<char16_t>(u'0' + number)); }
+std::u16string Volume::name() const {
+    return u"Volume{504e5400-0000-0000-0000-00000000000" + std::u16string(1, static_cast<char16_t>(u'0' + number)) + u"}";
+}
+
+const std::vector<Volume>& volumes() { return g_volumes; }
+
+bool add_drive(const std::string& spec) {
+    if (spec.size() < 3 || spec[1] != '=' || spec[0] < 'D' || spec[0] > 'Y' || g_volumes.size() > 6) return false;
+    Volume v{static_cast<char16_t>(spec[0]), static_cast<u32>(g_volumes.size() + 2), spec.substr(2), u"", true, true};
+    if (const size_t at = v.host.find('='); at != std::string::npos) {
+        v.label = widen(v.host.substr(at + 1));
+        v.host.resize(at);
+    }
+    while (v.host.size() > 1 && v.host.back() == '/') v.host.pop_back();
+    for (Volume& o : g_volumes) {
+        if (o.letter == v.letter) return false;
+        if (o.letter == u'Z') o.listed = false;
+    }
+    g_volumes.insert(g_volumes.end() - 1, v);  // Z: has everything, and comes last
+    return true;
+}
+
+const Volume* volume_of(const std::string& host) {
+    for (auto& v : g_volumes)
+        if (host.compare(0, v.host.size(), v.host) == 0 && (host.size() == v.host.size() || host[v.host.size()] == '/') &&
+            (v.letter == u'Z' || !v.host.empty()))
+            return &v;
+    return nullptr;
+}
+
+std::u16string device_path(const std::u16string& path) {
+    const size_t at = path.compare(0, 4, u"\\??\\") == 0 ? 4 : 0;
+    if (path.size() < at + 2 || path[at + 1] != u':') return path;
+    for (auto& v : g_volumes)
+        if ((path[at] & ~0x20) == v.letter) return v.device() + path.substr(at + 2);
+    return path;
 }
 
 const std::string& fs_root() { return g_root; }
@@ -81,7 +124,7 @@ static bool find_entry(const std::string& dir, const std::string& comp, std::str
 }
 
 static bool device_name(const std::u16string& name, std::u16string& dev) {
-    static const char16_t* devs[] = {u"NUL", u"CON", u"CONIN$", u"CONOUT$", u"CONERR$", u"Nsi", u"MountPointManager", u"PntSound"};
+    static const char16_t* devs[] = {u"NUL", u"CON", u"CONIN$", u"CONOUT$", u"CONERR$", u"Nsi", u"MountPointManager", u"PntSound", u"PntAndroid"};
     for (auto* d : devs) {
         if (ieq(name, d)) {
             dev = d;
@@ -120,8 +163,9 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
             return st::SUCCESS;
         }
         // The names the mount manager gives volumes (nt/mount.cpp).
-        if (starts_with_i(rest, u"Volume{504e5400-0000-0000-0000-00000000000") && rest.size() >= 44 && rest[43] == u'}')
-            p = p.substr(0, pre) + (rest[42] == u'9' ? u"Z:" : u"C:") + rest.substr(44);
+        if (starts_with_i(rest, u"Volume{"))
+            for (auto& v : g_volumes)
+                if (const std::u16string name = v.name(); starts_with_i(rest, name)) p = p.substr(0, pre) + v.drive() + rest.substr(name.size());
         if (!take_drive(pre)) {
             if (starts_with_i(rest, u"UNC\\")) return st::OBJECT_PATH_NOT_FOUND;
             return st::OBJECT_NAME_NOT_FOUND;
@@ -131,8 +175,9 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         drive_rel = u"\\Windows" + p.substr(11);
     } else if (starts_with_i(p, u"\\Device\\HarddiskVolume")) {
         size_t s = p.find(u'\\', 8);
-        s = p.find(u'\\', s + 1);
         drive = u'C';
+        for (auto& v : g_volumes)
+            if (ieq(p.substr(0, s), v.device())) drive = v.letter;
         drive_rel = s == std::u16string::npos ? u"\\" : p.substr(s);
     } else if (starts_with_i(p, u"\\Device\\")) {
         out.device = p.substr(8);
@@ -143,13 +188,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         return st::OBJECT_PATH_SYNTAX_BAD;
     }
 
-    std::string host;
-    if (drive == u'C')
-        host = g_root;
-    else if (drive == u'Z')
-        host = "";
-    else
-        return st::OBJECT_PATH_NOT_FOUND;
+    const Volume* volume = nullptr;
+    for (auto& v : g_volumes)
+        if (v.letter == drive) volume = &v;
+    if (!volume) return st::OBJECT_PATH_NOT_FOUND;
 
     // Split into components.
     std::vector<std::u16string> comps;
@@ -169,7 +211,7 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         i = j;
     }
 
-    std::string cur = host.empty() ? "" : host;
+    std::string cur = volume->host;
     out.parent_exists = true;
     for (size_t k = 0; k < comps.size(); ++k) {
         std::string name = narrow(comps[k]);
@@ -204,19 +246,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
 }
 
 std::u16string host_to_dos(const std::string& host) {
-    std::string rel;
-    char16_t drive;
-    if (!g_root.empty() && host.compare(0, g_root.size(), g_root) == 0 &&
-        (host.size() == g_root.size() || host[g_root.size()] == '/')) {
-        drive = u'C';
-        rel = host.substr(g_root.size());
-    } else {
-        drive = u'Z';
-        rel = host;
-    }
-    std::u16string out;
-    out += drive;
-    out += u':';
+    const Volume* v = volume_of(host);
+    if (!v) return {};
+    std::string rel = host.substr(v->host.size());
+    std::u16string out = v->drive();
     std::u16string w = widen(rel);
     for (auto& c : w)
         if (c == u'/') c = u'\\';

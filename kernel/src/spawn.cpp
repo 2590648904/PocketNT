@@ -246,8 +246,6 @@ void close_from(int lowest) {
     for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
     for (int k = 0; k < n; ++k) dup2(fds[k], k);  // dup2 clears close-on-exec
     close_from(n);
-    // What a service starts ends with it, as the services do with the session's host.
-    if (fcntl(win32k::kLivenessFd, F_GETFD) < 0) prctl(PR_SET_PDEATHSIG, SIGKILL);
     for (int sig : {SIGINT, SIGQUIT, SIGCHLD, SIGPIPE, SIGTTOU, SIGTTIN}) signal(sig, SIG_DFL);
     sigset_t none;
     sigemptyset(&none);

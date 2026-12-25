@@ -491,11 +491,10 @@ void ensure_namespace() {
     Namespace::get().insert(u"\\BaseNamedObjects\\Global", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
     Namespace::get().insert(u"\\BaseNamedObjects\\Local", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
     // Drive letters and volume names are links to volumes. The files on them are found without these.
-    for (auto [name, target] : {std::pair{u"C:", u"\\Device\\HarddiskVolume3"}, std::pair{u"Z:", u"\\Device\\HarddiskVolume9"},
-                                std::pair{u"Volume{504e5400-0000-0000-0000-000000000003}", u"\\Device\\HarddiskVolume3"},
-                                std::pair{u"Volume{504e5400-0000-0000-0000-000000000009}", u"\\Device\\HarddiskVolume9"}})
-        for (const char16_t* d : {u"\\??\\", u"\\GLOBAL??\\"})
-            Namespace::get().insert(std::u16string(d) + name, std::make_shared<SymbolicLink>(target), ex);
+    for (auto& v : volumes())
+        for (const std::u16string& name : {v.drive(), v.name()})
+            for (const char16_t* d : {u"\\??\\", u"\\GLOBAL??\\"})
+                Namespace::get().insert(d + name, std::make_shared<SymbolicLink>(v.device()), ex);
     // The loader reads the directory of known DLLs from here; their sections are optional.
     // The memory manager's conditions: memory is never low and never plentiful to the limit.
     static std::vector<std::shared_ptr<Object>> conditions;

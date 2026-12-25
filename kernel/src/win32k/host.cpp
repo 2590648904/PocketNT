@@ -10,6 +10,7 @@
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
+//                     s <verb> <path or address>             Android is to open or share a file
 //                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
 //                     r<TAB>program<TAB>argument...          starts a program
@@ -385,6 +386,10 @@ bool signalled(const char16_t* event) {
             unwritten = true;
         }
         for (auto& l : lines) say(l);
+        if (display().said) {
+            say(std::string("s ") + display().message);
+            display().said = 0;
+        }
         if (u32 how = display().ending) {
             say(numbers('x', {how == 2}));
             if (path) write_bmp(path);
@@ -601,6 +606,20 @@ bool want_services() {
 void want_event_log() {
     u32 none = 0;
     if (display().event_log.compare_exchange_strong(none, 1)) display().ev.notify_all();
+}
+
+bool tell_display(const std::string& text) {
+    if (text.size() >= sizeof display().message) return false;
+    for (int tries = 0; display().said; ++tries) {
+        if (tries > 200) return false;
+        ::usleep(5000);
+    }
+    UserGuard g;
+    if (display().said) return false;
+    std::memcpy(display().message, text.c_str(), text.size() + 1);
+    display().said = 1;
+    display().ev.notify_all();
+    return true;
 }
 
 void end_session(bool restart) {

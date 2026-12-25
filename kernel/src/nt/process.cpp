@@ -6,6 +6,7 @@
 #include "../boot.hpp"
 #include "../image.hpp"
 #include "../hostinfo.hpp"
+#include "../fs.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
@@ -44,11 +45,6 @@ static NTSTATUS put_fixed(u64 buf, u32 len, u32* ret, const T& v) {
     if (len < sizeof(T)) return st::INFO_LENGTH_MISMATCH;
     std::memcpy(gp<void>(buf), &v, sizeof(T));
     return st::SUCCESS;
-}
-
-static std::u16string device_form(const std::u16string& nt) {
-    if (nt.rfind(u"\\??\\", 0) == 0 && nt.size() > 6 && nt[5] == u':') return u"\\Device\\HarddiskVolume3" + nt.substr(6);
-    return nt;
 }
 
 // ---- process information --------------------------------------------------------------------
@@ -103,7 +99,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
             } pbi{status, 0, p.peb, (1ull << g_config.cpus) - 1, 8, 0, p.pid, p.cell ? p.cell->parent : process().pid};
             return put_fixed(buf, len, ret, pbi);
         }
-        case 0x1B: return put_ustring_info(buf, len, ret, device_form(p.image_path));
+        case 0x1B: return put_ustring_info(buf, len, ret, device_path(p.image_path));
         case 0x2B: {
             std::u16string dos = p.image_path.rfind(u"\\??\\", 0) == 0 ? p.image_path.substr(4) : p.image_path;
             return put_ustring_info(buf, len, ret, dos);
@@ -152,8 +148,11 @@ NTSYS(NtQueryInformationProcess) {
                 u32 DriveMap;
                 u8 DriveType[32];
             } dm{};
-            dm.DriveMap = (1u << 2) | (1u << 25);  // C: and Z:
-            dm.DriveType[2] = dm.DriveType[25] = 3;  // DRIVE_FIXED
+            for (auto& v : volumes()) {
+                if (!v.listed) continue;
+                dm.DriveMap |= 1u << (v.letter - u'A');
+                dm.DriveType[v.letter - u'A'] = v.removable ? 2 : 3;  // DRIVE_REMOVABLE, DRIVE_FIXED
+            }
             return put_fixed(buf, len, ret, dm);
         }
         case 0x0C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessDefaultHardErrorMode
@@ -188,7 +187,7 @@ NTSYS(NtQueryInformationProcess) {
         case 0x15: return put_fixed<u64>(buf, len, ret, (1ull << g_config.cpus) - 1);  // ProcessAffinityMask
         case 0x18: return put_fixed<u32>(buf, len, ret, 1);         // ProcessSessionInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, 0);         // ProcessWow64Information
-        case 0x1B: return put_ustring_info(buf, len, ret, device_form(p.image_path));  // ProcessImageFileName
+        case 0x1B: return put_ustring_info(buf, len, ret, device_path(p.image_path));  // ProcessImageFileName
         case 0x1D: return put_fixed<u32>(buf, len, ret, 0);         // ProcessBreakOnTermination
         case 0x1E: return st::PORT_NOT_SET;                         // ProcessDebugObjectHandle
         case 0x1F: return put_fixed<u32>(buf, len, ret, 1);         // ProcessDebugFlags: not debugged

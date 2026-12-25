@@ -28,6 +28,7 @@ static void usage() {
     std::fprintf(stderr,
                  "usage: pocketnt [options] PROGRAM [ARGS...]\n"
                  "  --root DIR     Windows root directory (contains Windows\\System32); drive C:\n"
+                 "  --drive D=DIR[=LABEL]  another drive\n"
                  "  --cwd PATH     current directory (default C:\\Users\\user)\n"
                  "  --acp N        ANSI code page (default: detected)\n"
                  "  --log FILE     write the kernel log to FILE\n"
@@ -70,14 +71,16 @@ int main(int argc, char** argv) {
             child = true;
             continue;
         }
-        if ((a == "--root" || a == "--acp" || a == "--log") && i + 1 < argc) {
+        if ((a == "--root" || a == "--drive" || a == "--acp" || a == "--log") && i + 1 < argc) {
             kernel_args.push_back(a);
             kernel_args.push_back(argv[i + 1]);
         } else if (a == "--console" || a == "--no-console" || a == "-v" || a == "-vv" || a == "-vvv") {
             kernel_args.push_back(a);
         }
         if (a == "--root" && i + 1 < argc) root = argv[++i];
-        else if (a == "--cwd" && i + 1 < argc) g_config.cwd = widen(argv[++i]);
+        else if (a == "--drive" && i + 1 < argc) {
+            if (!add_drive(argv[++i])) usage();
+        } else if (a == "--cwd" && i + 1 < argc) g_config.cwd = widen(argv[++i]);
         else if (a == "--session" && i + 1 < argc) session_socket = argv[++i];
         else if (a == "--acp" && i + 1 < argc) acp = std::strtoul(argv[++i], nullptr, 10);
         else if (a == "--log" && i + 1 < argc) log_open(argv[++i]);

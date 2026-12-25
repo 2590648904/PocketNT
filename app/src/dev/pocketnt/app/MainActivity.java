@@ -2,9 +2,13 @@ package dev.pocketnt.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -12,10 +16,14 @@ import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -26,11 +34,14 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class MainActivity extends Activity implements Link.Listener {
     private Kernel kernel;
@@ -63,6 +74,16 @@ public final class MainActivity extends Activity implements Link.Listener {
     protected void onResume() {
         super.onResume();
         if (clipboard != null) sendClipboard();
+        if (askedForStorage) {
+            askedForStorage = false;
+            if (Environment.isExternalStorageManager() && panel != null && kernel.running() && !kernel.hasDriveD())
+                new AlertDialog.Builder(this).setMessage("Drive D: will be there once Windows starts again.")
+                        .setPositiveButton("Restart now", (d, w) -> {
+                            kernel.stop();
+                            launch(desktop());
+                        })
+                        .setNegativeButton("Later", null).show();
+        }
     }
 
     /** The clipboard may only be read while the window has the focus. */
@@ -90,6 +111,7 @@ public final class MainActivity extends Activity implements Link.Listener {
         setup = new Setup(this, kernel, () -> {
             setup = null;
             showPanel();
+            askForStorage();
         });
         setContentView(setup.view());
         if (reimport) setup.importTar();
@@ -121,6 +143,9 @@ public final class MainActivity extends Activity implements Link.Listener {
         bar.setBackground(bg);
         bar.addView(barButton("Desktop", v -> launch(desktop())));
         bar.addView(barButton("Keyboard", v -> panel.toggleKeyboard()));
+        View storage = barButton("Phone storage", v -> askForStorage());
+        storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
+        bar.addView(storage);
         bar.addView(barButton("Log", v -> showLog()));
         bar.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -145,8 +170,115 @@ public final class MainActivity extends Activity implements Link.Listener {
         clipboard = getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(clipChanged);
         // Once the view has its size, so the display can match it.
-        String first = getIntent().getStringExtra("run");
-        panel.post(() -> launch(first != null ? first : desktop()));
+        String first = program(getIntent());
+        panel.post(() -> {
+            launch(first != null ? first : desktop());
+            receive(getIntent());
+        });
+    }
+
+    // ---- Files from and to other apps ----
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (panel == null) return;  // still setting up
+        if (program(intent) != null) launch(program(intent));
+        receive(intent);
+    }
+
+    /** A program to start instead of the desktop: for development, as any app could ask for it. */
+    private String program(Intent intent) {
+        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return debug ? intent.getStringExtra("run") : null;
+    }
+
+    private void receive(Intent intent) {
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;  // done before
+        String action = String.valueOf(intent.getAction());
+        List<Uri> files = new ArrayList<>();
+        switch (action) {
+            case Intent.ACTION_VIEW:
+                if (intent.getData() != null) files.add(intent.getData());
+                break;
+            case Intent.ACTION_SEND: {
+                Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (one != null) files.add(one);
+                else if (text != null) {
+                    link.clipboard(text.toString());
+                    Toast.makeText(this, "The text is on Windows' clipboard.", Toast.LENGTH_LONG).show();
+                }
+                break;
+            }
+            case Intent.ACTION_SEND_MULTIPLE: {
+                List<Uri> some = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (some != null) files.addAll(some);
+                break;
+            }
+            default:
+        }
+        files.removeIf(java.util.Objects::isNull);
+        setIntent(new Intent());
+        if (files.isEmpty()) return;
+        boolean open = action.equals(Intent.ACTION_VIEW);
+        String name = WindowsFiles.nameOf(this, files.get(0));
+        if (!open || WindowsFiles.harmless(name)) {
+            bring(files, open);
+            return;
+        }
+        // Another app can send a program here without the user's doing.
+        new AlertDialog.Builder(this).setTitle("Open " + name + " in Windows?")
+                .setMessage("Programs can change and send your files. Open only what you trust.")
+                .setPositiveButton("Open", (d, w) -> bring(files, true)).setNegativeButton("Cancel", null).show();
+    }
+
+    private void bring(List<Uri> files, boolean open) {
+        Link to = link;
+        boolean driveD = kernel.hasDriveD();
+        new Thread(() -> {
+            try {
+                String last = null;
+                for (Uri f : files) last = WindowsFiles.bring(this, f, driveD);
+                to.start("pntshell.exe\t" + (open ? "run" : "show") + "\t" + last);
+            } catch (IOException e) {
+                main.post(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }, "pocketnt-files").start();
+    }
+
+    @Override
+    public void onHandOver(String verb, String what) {
+        Log.i(Kernel.TAG, "to Android: " + verb);
+        main.post(() -> {
+            try {
+                Intent i = WindowsFiles.intent(this, verb, what);
+                if (verb.equals("open") && what.startsWith("http")) startActivity(i);
+                else startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        new ComponentName[] {getComponentName()}));
+            } catch (IOException | ActivityNotFoundException e) {
+                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private boolean askedForStorage;
+
+    private void askForStorage() {
+        new AlertDialog.Builder(this).setTitle("Phone storage")
+                .setMessage("Windows can have the phone's files as drive D:, where every program can read and change them."
+                        + " Android calls this \"All files access\".")
+                .setPositiveButton("Allow", (d, w) -> {
+                    askedForStorage = true;
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (ActivityNotFoundException e) {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                    }
+                })
+                .setNegativeButton("Not now", null).show();
     }
 
     /** Our shell, or Notepad with a root filesystem that was made without it. */
@@ -217,7 +349,7 @@ public final class MainActivity extends Activity implements Link.Listener {
     public void onLost() {
         main.post(() -> {
             if (isDestroyed() || isFinishing()) return;
-            new android.app.AlertDialog.Builder(this).setTitle("Windows stopped")
+            new AlertDialog.Builder(this).setTitle("Windows stopped")
                     .setMessage("The session ended unexpectedly. The log may say why.")
                     .setCancelable(false)
                     .setPositiveButton("Start again", (d, w) -> {
@@ -280,7 +412,7 @@ public final class MainActivity extends Activity implements Link.Listener {
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(0xFF101820);
         s.addView(t);
-        new android.app.AlertDialog.Builder(this).setTitle("pocketnt log").setView(s)
+        new AlertDialog.Builder(this).setTitle("pocketnt log").setView(s)
                 .setPositiveButton("Close", null).show();
     }
 
