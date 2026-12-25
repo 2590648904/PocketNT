@@ -11,12 +11,14 @@ PNT_DIR=${PNT_DIR:-/data/local/tmp/pnt}
 R=$PNT_DIR/rootfs
 
 # name | seconds | Windows path [arguments] | what the list of windows has to match, ;; between
+#   | input lines, if any, each after so many seconds: "20:k 91 1;;20:k 91 0"
 apps=(
     "notepad|25|C:\\Windows\\System32\\notepad.exe|Notepad ';;Edit '"
     "regedit|25|C:\\Windows\\regedit.exe|RegEdit_RegEdit ';;SysTreeView32 '';;SysListView32 ''"
     "charmap|40|C:\\Windows\\System32\\charmap.exe|#32770 ';;CharGridWClass '"
     "taskmgr|50|C:\\Windows\\System32\\Taskmgr.exe -d|TaskManagerWindow ';;SysTabControl32 '"
     "desktop|50|C:\\Windows\\System32\\pntshell.exe|Shell_TrayWnd ';;Progman 'Program Manager' .* 1280x800 client .* style 9;;SHELLDLL_DefView ';;SysListView32 'FolderView'"
+    "start|60|C:\\Windows\\System32\\pntshell.exe|Shell_TrayWnd ';;PntStart ';;Notepad '|22:k 91 1;;22:k 91 0;;25:t notepad;;28:k 13 1;;28:k 13 0"
     "explorer|60|C:\\Windows\\explorer.exe 'C:\\Windows'|CabinetWClass ';;UIRibbonWorkPane ;;SHELLDLL_DefView ;;DirectUIHWND '"
     "7zip|25|C:\\Program Files\\7-Zip\\7zFM.exe|7-Zip::FM ';;ToolbarWindow32 ';;SysListView32 '"
     "putty|25|C:\\Program Files\\PuTTY\\putty.exe|PuTTYConfigBox 'PuTTY Configuration';;Button '&Open';;Static 'Host &Name"
@@ -25,7 +27,7 @@ apps=(
 
 pass=0 fail=0 skip=0
 for line in "${apps[@]}"; do
-    IFS='|' read -r name secs cmd want <<<"$line"
+    IFS='|' read -r name secs cmd want input <<<"$line"
     [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
     exe=${cmd%%.exe*}.exe
     args=${cmd#"$exe"}
@@ -36,8 +38,14 @@ for line in "${apps[@]}"; do
         skip=$((skip + 1))
         continue
     fi
+    typing=
+    while [ -n "$input" ]; do
+        one=${input%%;;*}
+        [ "$one" = "$input" ] && input= || input=${input#*;;}
+        typing+="(sleep ${one%%:*}; echo '${one#*:}' >> app.in) & "
+    done
     # Ask for the windows every two seconds until all are there or the time is up.
-    adb shell "cd $PNT_DIR; rm -f app.log app.in; touch app.in
+    adb shell "cd $PNT_DIR; rm -f app.log app.in; touch app.in; $typing
         POCKETNT_INPUT=app.in timeout $secs ./pocketnt --root rootfs --log app.log -v '$exe'$args >/dev/null 2>&1 </dev/null &
         i=0; while [ \$i -lt $((secs / 2)) ]; do sleep 2; echo 'd 0' >> app.in; i=\$((i+1)); done; wait" &
     waiter=$!
