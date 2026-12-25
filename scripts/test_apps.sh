@@ -16,6 +16,7 @@ apps=(
     "regedit|25|C:\\Windows\\regedit.exe|RegEdit_RegEdit ';;SysTreeView32 '';;SysListView32 ''"
     "charmap|40|C:\\Windows\\System32\\charmap.exe|#32770 ';;CharGridWClass '"
     "taskmgr|50|C:\\Windows\\System32\\Taskmgr.exe -d|TaskManagerWindow ';;SysTabControl32 '"
+    "desktop|50|C:\\Windows\\System32\\pntshell.exe|Shell_TrayWnd ';;Progman 'Program Manager' .* 1280x800 client .* style 9;;SHELLDLL_DefView ';;SysListView32 'FolderView'"
     "explorer|60|C:\\Windows\\explorer.exe 'C:\\Windows'|CabinetWClass ';;UIRibbonWorkPane ;;SHELLDLL_DefView ;;DirectUIHWND '"
     "7zip|25|C:\\Program Files\\7-Zip\\7zFM.exe|7-Zip::FM ';;ToolbarWindow32 ';;SysListView32 '"
     "putty|25|C:\\Program Files\\PuTTY\\putty.exe|PuTTYConfigBox 'PuTTY Configuration';;Button '&Open';;Static 'Host &Name"

@@ -19,6 +19,7 @@
 #include "../syscall.hpp"
 #include "../ke.hpp"
 #include "../thread.hpp"
+#include "../win32k/session.hpp"
 #include "alpc.hpp"
 
 namespace pn {
@@ -40,6 +41,8 @@ struct IoCompletion : Object {
     std::deque<Packet> queue;
     std::weak_ptr<WorkerFactory> factory;
     u32 waiters = 0;  // threads blocked in a remove
+    u64 window = 0;   // of a thread's message queue: hears of packets by a message
+    bool told = false;  // it has, and has not looked yet
     bool waitable() const override { return true; }
     bool signaled(Thread*) const override { return !queue.empty(); }
 };
@@ -94,6 +97,7 @@ struct AsyncState {
     std::vector<std::weak_ptr<WaitPacket>> packets;
     std::vector<std::weak_ptr<Timer>> timers;
     std::vector<std::weak_ptr<WorkerFactory>> factories;
+    std::vector<std::weak_ptr<IoCompletion>> queues;  // ports with a window
     bool started = false;
 };
 
@@ -123,7 +127,8 @@ u32 workers_wanted(const WorkerFactory& f) {
 }
 
 // One pass over everything pending. Called with wait_mutex() held. Returns the earliest timer due.
-bool poll(Clock::time_point& next, std::vector<std::pair<std::shared_ptr<WorkerFactory>, u32>>& spawn) {
+bool poll(Clock::time_point& next, std::vector<std::pair<std::shared_ptr<WorkerFactory>, u32>>& spawn,
+          std::vector<u64>& tell) {
     auto& as = async();
     bool changed = false;
     bool has_next = false;
@@ -201,6 +206,13 @@ bool poll(Clock::time_point& next, std::vector<std::pair<std::shared_ptr<WorkerF
         }
         ++i;
     }
+    std::erase_if(as.queues, [](auto& q) { return q.expired(); });
+    for (auto& weak : as.queues) {
+        auto q = weak.lock();
+        if (!q || q->told || q->queue.empty()) continue;
+        q->told = true;
+        tell.push_back(q->window);
+    }
     return changed;
 }
 
@@ -209,7 +221,14 @@ void* async_main(void*) {
     for (;;) {
         Clock::time_point next;
         std::vector<std::pair<std::shared_ptr<WorkerFactory>, u32>> spawn;
-        bool changed = poll(next, spawn);
+        std::vector<u64> tell;
+        bool changed = poll(next, spawn, tell);
+        if (!tell.empty()) {
+            lk.unlock();
+            for (u64 window : tell) win32k::post_dispatch(window);
+            lk.lock();
+            changed = true;
+        }
         if (!spawn.empty()) {
             lk.unlock();
             for (auto& [f, n] : spawn) {
@@ -355,6 +374,36 @@ NTSYS(NtCreateIoCompletion) {
     // (IoCompletionHandle, DesiredAccess, ObjectAttributes, NumberOfConcurrentThreads)
     return publish(c, c.arg(0), c.arg32(1), c.arg(2), std::make_shared<IoCompletion>());
 }
+
+// CoreMessaging runs its work on a thread that also has windows. The thread's message queue gets a
+// completion port; when packets arrive there, a window of CoreMessaging's gets a message to look.
+//
+// NtUserInitThreadCoreMessagingIocp2(window, key*) -> the port
+NTSYS(NtUserInitThreadCoreMessagingIocp2) {
+    auto port = std::make_shared<IoCompletion>();
+    port->window = c.arg(0);
+    if (c.arg(1)) *gp<u32>(c.arg(1)) = 0;
+    u64 h = handles().insert(port, 0x1F0003);
+    std::lock_guard lk(wait_mutex());
+    async().queues.push_back(port);
+    kick();
+    return h;
+}
+
+// NtUserDrainThreadCoreMessagingCompletions2(window): it has heard. The packets carry nothing.
+NTSYS(NtUserDrainThreadCoreMessagingCompletions2) {
+    std::lock_guard lk(wait_mutex());
+    for (auto& weak : async().queues)
+        if (auto q = weak.lock(); q && q->window == c.arg(0)) {
+            q->queue.clear();
+            q->told = false;
+        }
+    return 1;
+}
+
+// NtUserScheduleDispatchNotification(window): its owner has work for when no input is left. 2: it
+// should set itself a timer, whose messages come last.
+NTSYS(NtUserScheduleDispatchNotification) { return 2; }
 
 NTSYS(NtOpenIoCompletion) {
     std::u16string path;

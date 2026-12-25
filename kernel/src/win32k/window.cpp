@@ -19,6 +19,8 @@ struct WinState {
     Window* messages = nullptr;  // the parent of message-only windows
     u64 layout = 1;
     i32 cascade = 0;
+    Window* shell = nullptr;  // the desktop's icons: behind every other window
+    svector<u64> shell_hooks;  // windows that hear of others
     sdeque<Window*> graveyard;  // destroyed; kept a while for whoever still holds a pointer
 };
 WinState& state() { return shared_state<WinState>(SLOT_WINDOWS); }
@@ -51,10 +53,13 @@ void link(Window* w, Window* parent, Window* after) {
     set_link(w, wnd::spwndParent, parent);
     relayout();
     if (!parent) return;
+    Window* shell = state().shell;
+    if (w == shell) after = kBottom;
     if (after == kBottom) {
         after = parent->first_child();
         while (after && after->next()) after = after->next();
     }
+    if (after && after == shell) after = shell->prev();
     if (!after) {
         Window* first = parent->first_child();
         set_link(w, wnd::spwndNext, first);
@@ -141,6 +146,19 @@ Window* popup_window(Call& c, Window* owner, const Rect& r) {
 
 namespace {
 
+// user32 finds the shell's windows in the desktop information.
+void set_shell_link(u64 field, Window* w) {
+    for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + field) = w ? w->pwnd : 0;
+}
+
+void forget_shell_window(Window* w) {
+    WinState& s = state();
+    if (s.shell == w) s.shell = nullptr;
+    for (u64 field : {di::spwndShell, di::spwndTaskman, di::spwndProgman})
+        if (*gp<u64>(desktop_info() + field) == w->pwnd) set_shell_link(field, nullptr);
+    std::erase(s.shell_hooks, w->hwnd);
+}
+
 // The last of a window: out of the tree, its handle and memory given back.
 void bury(Window* w) {
     if (w->dead) return;
@@ -156,6 +174,7 @@ void bury(Window* w) {
         std::erase_if(q->input, [&](const Msg& m) { return m.hwnd == h; });
     }
     unlink(w);
+    forget_shell_window(w);
     set_link(w, wnd::spwndParent, nullptr);
     set_link(w, wnd::spwndOwner, nullptr);
     handle_free(h);
@@ -625,11 +644,64 @@ static void uncover(Window* w, const Rect& r) {
     else if (w->parent() && really_visible(w->parent())) invalidate(w->parent(), &r, true, true);
 }
 
+// Tells the taskbar about a top-level window.
+void shell_event(u32 code, Window* w) {
+    WinState& s = state();
+    if (s.shell_hooks.empty() || !w || !w->top_level() || w->owner()) return;
+    u16 msg = 0;
+    if (!nt_success(atom_add(user_atoms(), u"SHELLHOOK", msg))) return;
+    for (u64 h : s.shell_hooks)
+        if (Window* to = window(h); to && to != w) post_message(to, msg, code, w->hwnd);
+}
+
+// NtUserSetShellWindowEx(window, its list view)
+NTSYS(NtUserSetShellWindowEx) {
+    WinState& s = state();
+    Window* w = window(c.arg(0));
+    if (!w || !w->top_level() || (s.shell && s.shell != w)) {
+        set_last_error(c, w ? 5 : 1400);
+        return 0;
+    }
+    s.shell = w;
+    set_shell_link(di::spwndShell, w);
+    Window* parent = w->parent();
+    unlink(w);
+    link(w, parent, kBottom);
+    return 1;
+}
+
+NTSYS(NtUserSetProgmanWindow) {
+    set_shell_link(di::spwndProgman, window(c.arg(0)));
+    return 1;
+}
+
+NTSYS(NtUserSetTaskmanWindow) {
+    set_shell_link(di::spwndTaskman, window(c.arg(0)));
+    return 1;
+}
+
+// Where shell32 sends what changed; it finds the window by itself.
+NTSYS(NtUserSetShellChangeNotifyHWND) { return 1; }
+
+NTSYS(NtUserRegisterShellHookWindow) {
+    Window* w = window(c.arg(0));
+    if (!w) return 0;
+    auto& all = state().shell_hooks;
+    if (std::find(all.begin(), all.end(), w->hwnd) == all.end()) all.push_back(w->hwnd);
+    return 1;
+}
+
+NTSYS(NtUserDeregisterShellHookWindow) {
+    std::erase(state().shell_hooks, c.arg(0));
+    return 1;
+}
+
 void destroy_window(Call& c, Window* w) {
     if (!w || w->destroying || w == state().desktop || w == state().messages) return;
     u64 h = w->hwnd;
     bool top = w->top_level();
     if (w->visible()) {
+        shell_event(kShellDestroyed, w);
         bool was = really_visible(w);
         w->style() &= ~WS_VISIBLE;
         relayout();
@@ -743,8 +815,10 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
         }
         reordered = true;
     }
+    bool shown = w->visible();
     if (flags & 0x40 /*SWP_SHOWWINDOW*/) w->style() |= WS_VISIBLE;
     if (flags & 0x80 /*SWP_HIDEWINDOW*/) w->style() &= ~WS_VISIBLE;
+    if (shown != w->visible()) shell_event(shown ? kShellDestroyed : kShellCreated, w);
     Rect nr = from_parent(w, Rect{x, y, x + cx, y + cy});
     bool moved = nr.left != before.left || nr.top != before.top;
     bool sized = nr.width() != before.width() || nr.height() != before.height();

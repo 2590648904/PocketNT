@@ -78,6 +78,7 @@ constexpr u64 CallbackWnd = 0x40;  // {HWND, WND*}: the window of the message in
 namespace di {
 constexpr u64 pvDesktopBase = 0x00;
 constexpr u64 spwnd = 0x08;  // the desktop window
+constexpr u64 spwndShell = 0x18, spwndTaskman = 0x20, spwndProgman = 0x28;
 constexpr u64 flags = 0x40;  // u32: 1 the desktop is composited
 constexpr u64 Size = 0x100;
 }  // namespace di

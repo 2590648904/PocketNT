@@ -652,7 +652,8 @@ NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
         m = it->second;
         m->type = flags & ALPC_MSGFLG_SYNC_REQUEST ? LPC_REQUEST : LPC_REPLY;
     } else {
-        Port* client = p->kind == Port::Client ? p : p->peer;
+        // A server that sends to its connection port writes to itself: it wakes one of its threads.
+        Port* client = p->kind == Port::Server ? p->peer : p;
         if (!client) return st2::PORT_DISCONNECTED;
         m = new_message(client, !side);
         m->type = flags & ALPC_MSGFLG_RELEASE_MESSAGE ? LPC_DATAGRAM : LPC_REQUEST;

@@ -720,6 +720,11 @@ NTSYS(NtUserPostMessage) {
     return 1;
 }
 
+void post_dispatch(u64 h) {
+    UserGuard g;
+    if (Window* w = window(h)) post_message(w, 0x60, 1, 0);
+}
+
 // NtUserPostThreadMessage(tid, msg, wParam, lParam)
 NTSYS(NtUserPostThreadMessage) {
     if (!find_queue(c.arg32(0))) {
@@ -884,6 +889,7 @@ void activate(Call* c, Window* w, bool mouse) {
     }
     in.foreground = q.tid;
     window_event(EVENT_FOREGROUND, w->hwnd);
+    shell_event(kShellActivated, w);
     u32 other_pid = 0;
     if (before != q.tid)
         if (Queue* b = find_queue(before)) {

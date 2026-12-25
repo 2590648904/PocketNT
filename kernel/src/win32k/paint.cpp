@@ -64,6 +64,13 @@ void invalidate(Window* w, const Rect* r, bool erase, bool children) {
     q.notify(0x20 /*QS_PAINT*/);
 }
 
+// A window that does not clip its children draws over them, so they have to be drawn after it.
+void repaint_children(Window* w, const Rect& area) {
+    if ((w->style() & WS_CLIPCHILDREN) || area.empty()) return;
+    for (Window* k = w->first_child(); k; k = k->next())
+        if (k->visible() && !intersect(area, k->rect()).empty()) invalidate(k, &area, true, true);
+}
+
 Window* window_to_paint(u32 tid) {
     for (;;) {
         Window* found = nullptr;
@@ -101,6 +108,7 @@ void erase_now(Call& c, Window* w) {
     if (w->erase && w->tid == w32(c).tid && really_visible(w)) {
         Rect u = intersect(w->update, w->client());
         if (!u.empty()) {
+            repaint_children(w, u);
             u64 hdc = window_dc(w, false, &u);
             if (send_message(c, w, 0x14 /*WM_ERASEBKGND*/, hdc, 0)) w->erase = false;
             release_dc(hdc);
@@ -327,6 +335,7 @@ NTSYS(NtUserGetUpdateRgn) {
     if (auto rg = get_region(c.arg(1))) {
         rg->rects.clear();
         if (!u.empty()) rg->rects.push_back(offset(u, -w->client().left, -w->client().top));
+        region_changed(*rg);
     }
     return u.empty() ? 1 /*NULLREGION*/ : 2 /*SIMPLEREGION*/;
 }

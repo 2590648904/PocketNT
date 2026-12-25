@@ -22,6 +22,7 @@ enum class Device : u8 { Disk, Null, Pipe, Console, Random, Ksec, Afd, Nsi, Moun
 struct Call;
 struct PipeInstance;
 struct Endpoint;
+struct Thread;
 
 struct File : Object {
     File() : Object(ObjType::File) {}
@@ -51,7 +52,7 @@ struct File : Object {
     u64 port_key = 0;
     u8 port_flags = 0;  // 1: no packet for a request that succeeds at once
     bool io_done = true;
-    bool waitable() const override { return dev == Device::Afd || dev == Device::Pipe; }
+    bool waitable() const override { return directory || dev == Device::Afd || dev == Device::Pipe; }
     bool signaled(Thread*) const override { return io_done; }
 
     std::mutex mu;
@@ -73,6 +74,13 @@ struct File : Object {
 };
 
 NTSTATUS errno_status(int e);
+struct FileStat {
+    u64 created, written, changed, accessed, allocated, size, id;
+    u32 attributes;
+};
+bool file_stat(const std::string& path, FileStat& out);
+// Directory change requests (nt/notify.cpp); true if there was one to end.
+bool notify_cancel(File& f, u64 iosb, Thread* th, bool closing);
 // Ends a request that finished within its call: IOSB, event, APC or completion packet.
 void complete_io(Call& c, u64 event, u64 iosb, NTSTATUS s, u64 info);
 std::shared_ptr<File> make_fd_file(int fd, bool owns, Device dev);

@@ -54,6 +54,7 @@ struct Cell {
     u64 token = 0;  // token_state() of what it runs with
     SectionImageInformation info{};
     sstring command_line;
+    Cell* wnf_event = nullptr;  // set when a state it subscribed to changed (nt/wnf.cpp)
     // ports
     Port* port = nullptr;
 };
@@ -103,6 +104,7 @@ void thread_ended(u64 tid);
 Cell* find_name(const std::u16string& path);
 void set_name(Cell* c, const std::u16string& path);
 void add_directory(const std::u16string& path);
+void remove_directory(const std::u16string& path);
 bool has_directory(const std::u16string& path);
 std::vector<std::pair<std::u16string, ObjType>> names_in(const std::u16string& directory);
 

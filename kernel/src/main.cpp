@@ -96,11 +96,13 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "pocketnt: --child without a parent\n");
             return 2;
         }
+    } else if (i >= argc && session_socket.empty()) {
+        usage();
+    }
+    if (child || as_system) {
         char prefix[24];
         std::snprintf(prefix, sizeof(prefix), "<%d> ", static_cast<int>(getpid()));
         log_set_prefix(prefix);
-    } else if (i >= argc && session_socket.empty()) {
-        usage();
     }
     if (const char* sz = std::getenv("POCKETNT_SCREEN_SIZE")) {
         // WIDTHxHEIGHT of the display win32k draws on

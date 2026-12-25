@@ -528,6 +528,48 @@ NTSYS(NtCreateDirectoryObject) {
 
 NTSYS(NtCreateDirectoryObjectEx) { return sys_NtCreateDirectoryObject(c); }
 
+// Private namespaces are directories that a boundary (a name, and accounts one must belong to) stands
+// for instead of a path. Everyone here belongs to every boundary: the whole description is the name.
+static std::u16string private_namespace(u64 boundary) {
+    if (!boundary) return {};
+    auto* b = gp<u32>(boundary);  // version, items, total size, flags
+    u32 size = b[2];
+    if (b[0] != 1 || size < 16 || size > 0x10000) return {};
+    u64 hash = 0xCBF29CE484222325ull;
+    for (u32 i = 0; i < size; ++i) hash = (hash ^ gp<u8>(boundary)[i]) * 0x100000001B3ull;
+    char name[32];
+    std::snprintf(name, sizeof name, "%016llx", (unsigned long long)hash);
+    return u"\\PrivateNamespace\\" + widen(name);
+}
+
+// NtCreatePrivateNamespace(handle*, access, attributes, boundary)
+NTSYS(NtCreatePrivateNamespace) {
+    ensure_namespace();
+    std::u16string path = private_namespace(c.arg(3));
+    if (path.empty()) return st::INVALID_PARAMETER;
+    if (ke::has_directory(path)) return st::OBJECT_NAME_COLLISION;
+    ke::add_directory(path);
+    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    return st::SUCCESS;
+}
+
+NTSYS(NtOpenPrivateNamespace) {
+    ensure_namespace();
+    std::u16string path = private_namespace(c.arg(3));
+    if (path.empty()) return st::INVALID_PARAMETER;
+    if (!ke::has_directory(path)) return st::OBJECT_NAME_NOT_FOUND;
+    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    return st::SUCCESS;
+}
+
+NTSYS(NtDeletePrivateNamespace) {
+    NTSTATUS s;
+    auto d = ref_as<Generic>(c.arg(0), ObjType::Directory, s);
+    if (!d) return s;
+    ke::remove_directory(d->name);
+    return st::SUCCESS;
+}
+
 NTSYS(NtOpenSymbolicLinkObject) {
     ensure_namespace();
     std::u16string path;
@@ -624,7 +666,7 @@ NTSYS(NtQueryDirectoryObject) {
     return more ? st::MORE_ENTRIES : st::SUCCESS;
 }
 
-// ---- tracing, telemetry, licensing, WNF -------------------------------------------------------
+// ---- tracing, telemetry, licensing -------------------------------------------------------
 
 // NtTraceControl(Code, In, InLength, Out, OutLength, ReturnLength). Nobody ever listens to a trace,
 // but services do not start when they cannot register to write one.
@@ -646,28 +688,6 @@ NTSYS(NtTraceControl) {
 }
 NTSYS(NtTraceEvent) { return st::SUCCESS; }
 NTSYS(NtQueryLicenseValue) { return st::OBJECT_NAME_NOT_FOUND; }
-NTSYS(NtQueryWnfStateData) {
-    if (c.arg(5)) *gp<u32>(c.arg(5)) = 0;  // no data
-    if (c.arg(3)) *gp<u32>(c.arg(3)) = 0;  // ChangeStamp
-    return st::SUCCESS;
-}
-// NtQueryWnfStateNameInformation(name, class, scope, buffer, size): does the state exist, has it subscribers
-NTSYS(NtQueryWnfStateNameInformation) {
-    if (c.arg32(4) < 4 || !c.arg(3)) return st::BUFFER_TOO_SMALL;
-    *gp<u32>(c.arg(3)) = 0;
-    return st::SUCCESS;
-}
-NTSYS(NtUpdateWnfStateData) { return st::SUCCESS; }
-NTSYS(NtDeleteWnfStateData) { return st::SUCCESS; }
-NTSYS(NtDeleteWnfStateName) { return st::SUCCESS; }
-NTSYS(NtUnsubscribeWnfStateChange) { return st::SUCCESS; }
-NTSYS(NtGetCompleteWnfStateSubscription) { return 0x8000001A; }  // STATUS_NO_MORE_ENTRIES
-NTSYS(NtCreateWnfStateName) {
-    static std::atomic<u32> next{1};
-    *gp<u64>(c.arg(0)) = 0x41C64E6DA3BC0074ull ^ (static_cast<u64>(getpid()) << 32 | next++ << 11 | 0x31);
-    return st::SUCCESS;
-}
-NTSYS(NtSubscribeWnfStateChange) { return st::SUCCESS; }
 NTSYS(NtQueryDebugFilterState) { return 0; }  // FALSE
 NTSYS(NtManageHotPatch) { return st::NOT_SUPPORTED; }
 // NtPowerInformation(Level, In, InLength, Out, OutLength): Android looks after power. A request to
@@ -729,7 +749,6 @@ NTSYS(NtRaiseHardError) {
 }
 
 // The process's WNF notification event: we deliver no notifications, so remembering nothing is enough.
-NTSYS(NtSetWnfProcessNotificationEvent) { return st::SUCCESS; }
 
 // The UI language is the boot language and never changes.
 NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }

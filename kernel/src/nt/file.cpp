@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/syscall.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -39,6 +40,7 @@ NTSTATUS pipe_fsctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u
 
 File::~File() {
     if (sock) afd_closed(*this);
+    if (directory && state) notify_cancel(*this, 0, nullptr, true);
     if (fd >= 0 && owns_fd) ::close(fd);
     if (delete_on_close && !host_path.empty()) {
         if (directory) rmdir(host_path.c_str());
@@ -74,18 +76,31 @@ static u64 nt_time(const timespec& ts) {
     return static_cast<u64>(ts.tv_sec) * 10000000ull + ts.tv_nsec / 100 + 116444736000000000ull;
 }
 
-static u32 attributes_of(const struct stat& sb, const std::string& name) {
-    u32 a = 0;
-    if (S_ISDIR(sb.st_mode)) a |= FILE_ATTRIBUTE_DIRECTORY;
-    else a |= FILE_ATTRIBUTE_ARCHIVE;
-    if (!(sb.st_mode & S_IWUSR)) a |= FILE_ATTRIBUTE_READONLY;
-    if (!name.empty() && name[0] == '.' && name != "." && name != "..") a |= FILE_ATTRIBUTE_HIDDEN;
-    return a ? a : FILE_ATTRIBUTE_NORMAL;
-}
-
 static std::string base_name(const std::string& p) {
     auto s = p.find_last_of('/');
     return s == std::string::npos ? p : p.substr(s + 1);
+}
+
+// Attributes that programs set are kept beside the file, in an extended attribute of the host's.
+constexpr char kAttributes[] = "user.nt.attributes";
+constexpr u32 kKeptAttributes = 0x1 | 0x2 | 0x4 | 0x20 | 0x100 | 0x2000;  // read-only, hidden, system, archive, temporary, not indexed
+
+static u32 attributes_of(const struct stat& sb, const std::string& path) {
+    const u32 type = S_ISDIR(sb.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+    u32 a = 0;
+    if (getxattr(path.c_str(), kAttributes, &a, sizeof a) == sizeof a) a |= type;
+    else {
+        a = type ? type : FILE_ATTRIBUTE_ARCHIVE;
+        std::string name = base_name(path);
+        if (!name.empty() && name[0] == '.' && name != "." && name != "..") a |= FILE_ATTRIBUTE_HIDDEN;
+    }
+    if (!(sb.st_mode & S_IWUSR)) a |= FILE_ATTRIBUTE_READONLY;
+    return a ? a : FILE_ATTRIBUTE_NORMAL;
+}
+
+static bool set_attributes(const std::string& path, u32 a) {
+    a &= kKeptAttributes;
+    return setxattr(path.c_str(), kAttributes, &a, sizeof a, 0) == 0;
 }
 
 struct BasicInfo {
@@ -95,7 +110,17 @@ struct BasicInfo {
 
 static BasicInfo basic_of(const struct stat& sb, const std::string& path) {
     return BasicInfo{nt_time(sb.st_mtim), nt_time(sb.st_atim), nt_time(sb.st_mtim), nt_time(sb.st_ctim),
-                     attributes_of(sb, base_name(path)), 0};
+                     attributes_of(sb, path), 0};
+}
+
+bool file_stat(const std::string& path, FileStat& out) {
+    struct stat sb;
+    if (lstat(path.c_str(), &sb) != 0) return false;
+    BasicInfo b = basic_of(sb, path);
+    bool dir = S_ISDIR(sb.st_mode);
+    out = {b.CreationTime, b.LastWriteTime, b.ChangeTime, b.LastAccessTime, dir ? 0 : u64(align_up(sb.st_size, 4096)),
+           dir ? 0 : u64(sb.st_size), u64(sb.st_ino), b.FileAttributes};
+    return true;
 }
 
 NTSTATUS errno_status(int e) {
@@ -125,7 +150,7 @@ static bool wants_write(u32 access) {
 }
 
 static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
-                          u32 options, u64 ea = 0, u32 ea_len = 0) {
+                          u32 options, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
     if (!nt_success(s)) return s;
@@ -194,6 +219,10 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         if (disposition == FILE_CREATE) return st::OBJECT_NAME_COLLISION;
         if (S_ISDIR(sb.st_mode) && (options & FILE_NON_DIRECTORY_FILE)) return st::FILE_IS_A_DIRECTORY;
         if (!S_ISDIR(sb.st_mode) && (options & FILE_DIRECTORY_FILE)) return st::NOT_A_DIRECTORY;
+        bool replaces = disposition == FILE_SUPERSEDE || disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF;
+        // WRITE_DATA, APPEND_DATA, GENERIC_WRITE, GENERIC_ALL
+        if (!S_ISDIR(sb.st_mode) && ((access & 0x50000006) || replaces) && (attributes_of(sb, rp.host) & FILE_ATTRIBUTE_READONLY))
+            return st::ACCESS_DENIED;
     } else {
         if (disposition == FILE_OPEN || disposition == FILE_OVERWRITE) return st::OBJECT_NAME_NOT_FOUND;
         if (options & FILE_DIRECTORY_FILE) {
@@ -204,6 +233,8 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             ::close(fd);
         }
         info = FILE_CREATED;
+        if (attributes & kKeptAttributes & ~FILE_ATTRIBUTE_ARCHIVE)
+            set_attributes(rp.host, attributes | (options & FILE_DIRECTORY_FILE ? 0 : FILE_ATTRIBUTE_ARCHIVE));
         stat(rp.host.c_str(), &sb);
     }
 
@@ -221,6 +252,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             ::close(fd);
             return errno_status(errno);
         }
+        if (attributes & kKeptAttributes) set_attributes(rp.host, attributes | FILE_ATTRIBUTE_ARCHIVE);
         info = disposition == FILE_SUPERSEDE ? FILE_SUPERSEDED : FILE_OVERWRITTEN;
     }
     auto f = make_fd_file(fd, true, Device::Disk);
@@ -238,7 +270,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
 
 NTSYS(NtCreateFile) {
     return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg(9),
-                     c.arg32(10));
+                     c.arg32(10), c.arg32(5));
 }
 
 NTSYS(NtOpenFile) { return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5)); }
@@ -353,6 +385,7 @@ NTSYS(NtCancelIoFile) {
     auto f = file_of(c.arg(0), s);
     if (!f) return s;
     if (f->sock) afd_cancel(f, 0, c.th);
+    notify_cancel(*f, 0, c.th, false);
     put_iosb(c.arg(1), st::SUCCESS, 0);
     return st::SUCCESS;
 }
@@ -361,7 +394,7 @@ NTSYS(NtCancelIoFileEx) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
     if (!f) return s;
-    bool any = f->sock && afd_cancel(f, c.arg(1), nullptr);
+    bool any = (f->sock && afd_cancel(f, c.arg(1), nullptr)) || notify_cancel(*f, c.arg(1), nullptr, false);
     s = any ? st::SUCCESS : 0xC0000225;  // STATUS_NOT_FOUND: nothing pending
     put_iosb(c.arg(2), s, 0);
     return s;
@@ -460,7 +493,7 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
         }
         case 35: {  // FileAttributeTagInformation
             if (!need(8)) return st::INFO_LENGTH_MISMATCH;
-            *gp<u32>(buf) = have ? attributes_of(sb, base_name(f->host_path)) : FILE_ATTRIBUTE_NORMAL;
+            *gp<u32>(buf) = have ? attributes_of(sb, f->host_path) : FILE_ATTRIBUTE_NORMAL;
             *gp<u32>(buf + 4) = 0;
             return st::SUCCESS;
         }
@@ -509,14 +542,32 @@ NTSYS(NtSetInformationFile) {
     u64 buf = c.arg(2);
     u32 cls = c.arg32(4);
     switch (cls) {
-        case 4:  // FileBasicInformation: times and attributes; accepted
+        case 4: {  // FileBasicInformation: 0 leaves a time or the attributes alone
+            if (f->host_path.empty()) break;
+            auto& b = *gp<BasicInfo>(buf);
+            timespec t[2] = {{0, UTIME_OMIT}, {0, UTIME_OMIT}};
+            auto set = [](timespec& to, u64 v) {
+                if (v && static_cast<i64>(v) > 0 && v >= 116444736000000000ull) {
+                    v -= 116444736000000000ull;
+                    to = {static_cast<time_t>(v / 10000000), static_cast<long>(v % 10000000 * 100)};
+                }
+            };
+            set(t[0], b.LastAccessTime);
+            set(t[1], b.LastWriteTime);
+            if (b.FileAttributes && !set_attributes(f->host_path, b.FileAttributes)) return errno_status(errno);
+            if (t[0].tv_nsec != UTIME_OMIT || t[1].tv_nsec != UTIME_OMIT) futimens(f->fd, t);
             break;
-        case 13:   // FileDispositionInformation
-            f->delete_on_close = gp<u8>(buf)[0] != 0;
+        }
+        case 13:    // FileDispositionInformation
+        case 64: {  // FileDispositionInformationEx: 1 delete, 0x10 even if it is read-only
+            u32 fl = cls == 13 ? gp<u8>(buf)[0] != 0 : *gp<u32>(buf);
+            struct stat sb;
+            if ((fl & 0x11) == 1 && !f->directory && !f->host_path.empty() && stat(f->host_path.c_str(), &sb) == 0 &&
+                (attributes_of(sb, f->host_path) & FILE_ATTRIBUTE_READONLY))
+                return 0xC0000121;  // STATUS_CANNOT_DELETE
+            f->delete_on_close = (fl & 1) != 0;
             break;
-        case 64:   // FileDispositionInformationEx
-            f->delete_on_close = (*gp<u32>(buf) & 1) != 0;
-            break;
+        }
         case 30:
         case 61: {  // FileCompletionInformation {Port, Key}, FileReplaceCompletionInformation
             std::shared_ptr<Object> port;
@@ -722,7 +773,7 @@ static u32 dir_entry_size(u32 cls, u32 name_bytes) {
     return 0;
 }
 
-static void write_dir_entry(u32 cls, u64 at, const struct stat& sb, const std::string& name,
+static void write_dir_entry(u32 cls, u64 at, const struct stat& sb, const std::string& path,
                             const std::u16string& wname) {
     u32 nb = static_cast<u32>(wname.size() * 2);
     u32 size = dir_entry_size(cls, nb);
@@ -732,7 +783,7 @@ static void write_dir_entry(u32 cls, u64 at, const struct stat& sb, const std::s
         std::memcpy(gp<void>(at + 0x0C), wname.data(), nb);
         return;
     }
-    BasicInfo bi = basic_of(sb, name);
+    BasicInfo bi = basic_of(sb, path);
     std::memcpy(gp<void>(at + 0x08), &bi, 32);
     *gp<u64>(at + 0x28) = S_ISDIR(sb.st_mode) ? 0 : sb.st_size;
     *gp<u64>(at + 0x30) = S_ISDIR(sb.st_mode) ? 0 : align_up(sb.st_size, 4096);
@@ -799,7 +850,7 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
         }
         struct stat sb {};
         stat((f->host_path + "/" + name).c_str(), &sb);
-        write_dir_entry(cls, at, sb, name, w);
+        write_dir_entry(cls, at, sb, f->host_path + "/" + name, w);
         if (prev) *gp<u32>(prev) = static_cast<u32>(at - prev);
         prev = at;
         used = static_cast<u32>(at - buf) + size;

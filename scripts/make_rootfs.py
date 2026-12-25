@@ -46,11 +46,12 @@ HIVES = ["SYSTEM", "SOFTWARE", "DEFAULT", "SAM", "SECURITY"]
 
 # What a whole root is made of: files of System32 by type (no drivers, no installers' data), and
 # other parts of the Windows directory.
-TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl xslt vbs js cmd bat dat gif png ico rll ime tbl wsf ini rsp".split()
-PARTS = """Fonts Globalization Registration Branding SystemResources resources en-US {lang}
-explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc""".split()
+TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl xslt vbs js cmd bat dat gif png ico rll ime tbl wsf ini rsp inf xml bin iec".split()
+PARTS = """Cursors Fonts Globalization Registration Branding ShellComponents ShellExperiences SystemResources Web resources en-US {lang}
+explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc System32/WinMetadata""".split()
 
 DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntd3d.dll")
+SHELL = os.path.join(os.path.dirname(DRIVER), "pntshell.exe")
 
 # Files that replace their System32 namesakes. Windows picks common controls 6 out of WinSxS
 # through the activation context a program's manifest asks for; we have no activation
@@ -263,6 +264,10 @@ def main():
         shutil.copy2(DRIVER, sys32)
     elif not a.small:
         print("warning: no %s (scripts/build_driver.sh): Direct3D will be drawn by WARP" % os.path.relpath(DRIVER))
+    if os.path.exists(SHELL):
+        shutil.copy2(SHELL, sys32)
+    else:
+        print("warning: no %s (scripts/build_shell.sh): there will be no desktop" % os.path.relpath(SHELL))
 
     # Registry, profile, fonts, the usual directories.
     cfg = os.path.join(sys32, "config")

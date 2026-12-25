@@ -455,8 +455,7 @@ static void fix_service(RegNode& n) {
     std::memcpy(&value, start->data.data(), 4);
     // services.exe starts these by itself, whatever the registry says about when. They look after
     // packaged apps, devices and network adapters.
-    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
-                                                                u"COREMESSAGINGREGISTRAR"};
+    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC"};
     std::u16string name = upcase(n.name);
     if (disabled.count(name) || (value <= 2 && !automatic.count(name))) {
         value = disabled.count(name) ? 4 : 3;  // SERVICE_DISABLED, SERVICE_DEMAND_START

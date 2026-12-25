@@ -51,6 +51,7 @@ if command -v zig >/dev/null; then
     }
     mkdir -p build/guest
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
+    guest changes
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"

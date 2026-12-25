@@ -109,6 +109,10 @@ void copy_window(Window* w, const Rect& r0) {
                     size_t(r.width()) * 4);
 }
 
+// A window without a bitmap of its own (WS_EX_NOREDIRECTIONBITMAP) shows what is behind it where its
+// children have drawn nothing: the desktop's icons are such a layer.
+bool see_through(Window* w) { return (w->exstyle() & 0x200000) && !w->overlays; }
+
 void blend_window(Window* w, const Rect& r0) {
     const Rect wr = w->rect();
     Rect r = intersect(r0, Rect{wr.left, wr.top, wr.left + w->surf_w, wr.top + w->surf_h});
@@ -119,7 +123,7 @@ void blend_window(Window* w, const Rect& r0) {
         for (i32 x = r.left; x < r.right; ++x) {
             u32 s = from[x];
             if ((w->layered & 1) && (s & 0xFFFFFF) == w->colorkey) continue;
-            if (w->layered & 4) {  // premultiplied, with a constant on top
+            if ((w->layered & 4) || see_through(w)) {  // premultiplied, with a constant on top
                 u32 a = (s >> 24) * w->alpha / 255, d = to[x];
                 auto ch = [&](int sh) { return std::min<u32>(255, (s >> sh & 0xFF) * w->alpha / 255 + (d >> sh & 0xFF) * (255 - a) / 255) << sh; };
                 to[x] = ch(16) | ch(8) | ch(0);
@@ -164,7 +168,7 @@ void compose(const Rect& dirty) {
             Rects mine = intersect_with(left, w->rect());
             if (mine.empty()) continue;
             if (w->has_shape) mine = intersect_all(mine, shifted(Rects(w->shape.begin(), w->shape.end()), w->rect().left, w->rect().top));
-            if (w->layered & ~0x88 && !((w->layered & 7) == 2 && w->alpha == 255)) {
+            if ((w->layered & ~0x88 && !((w->layered & 7) == 2 && w->alpha == 255)) || see_through(w)) {
                 later.push_back({w, mine});
                 continue;
             }

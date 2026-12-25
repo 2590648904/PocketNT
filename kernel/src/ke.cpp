@@ -283,6 +283,11 @@ void set_name(Cell* c, const std::u16string& path) {
         if (auto o = it->second.lock()) o->name = path;
 }
 
+void remove_directory(const std::u16string& path) {
+    Guard g;
+    state().directories.erase(sstr(upcase(path)));
+}
+
 void add_directory(const std::u16string& path) {
     Guard g;
     state().directories[sstr(upcase(path))] = 1;

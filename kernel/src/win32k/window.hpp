@@ -234,6 +234,7 @@ u64 client_pfn(Call& c, int index, bool ansi = false);
 
 // ---- painting (paint.cpp) -----------------------------------------------------------------
 
+void repaint_children(Window* w, const Rect& area);  // before w is drawn
 void invalidate(Window* w, const Rect* r, bool erase, bool children);
 // A window of the thread that needs painting, or null.
 Window* window_to_paint(u32 tid);
@@ -346,6 +347,8 @@ void input_line(const std::string& line);
 constexpr u32 EVENT_FOREGROUND = 3, EVENT_CREATE = 0x8000, EVENT_DESTROY = 0x8001, EVENT_SHOW = 0x8002, EVENT_HIDE = 0x8003,
               EVENT_FOCUS = 0x8005, EVENT_LOCATION = 0x800B;
 constexpr i32 OBJID_WINDOW = 0, OBJID_CARET = -8;
+constexpr u32 kShellCreated = 1, kShellDestroyed = 2, kShellActivated = 4, kShellRedraw = 6;
+void shell_event(u32 code, Window* w);
 void window_event(u32 event, u64 hwnd, i32 object = OBJID_WINDOW, i32 child = 0);
 void deliver_events(Call& c, Queue& q);
 void hooks_gone(u32 tid);

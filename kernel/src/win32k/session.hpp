@@ -29,6 +29,9 @@ constexpr int kSessionFd = 180, kLivenessFd = 181, kFrameFd = 182, kSessionFdEnd
 // After AddressSpace::init: records the mapping, so Windows code sees it as memory.
 void session_register();
 
+// Asks a window of CoreMessaging's to run what is waiting on its thread's completion port.
+void post_dispatch(u64 window);
+
 // ---- shared memory ------------------------------------------------------------------------
 
 constexpr u64 kSessionBase = 0x3000000000ull;
@@ -114,6 +117,7 @@ enum Slot {
     SLOT_SHARED, SLOT_USER_ATOMS, SLOT_GLOBAL_ATOMS, SLOT_CLASSES, SLOT_WINDOWS, SLOT_QUEUES, SLOT_MENUS,
     SLOT_CURSORS, SLOT_INPUT, SLOT_CARET, SLOT_ACCELS, SLOT_SCROLL, SLOT_CLIPBOARD, SLOT_DISPLAY, SLOT_HOOKS, SLOT_MSGMAPS,
     SLOT_KE, SLOT_ALPC, SLOT_REGISTRY, SLOT_LOGONS, SLOT_SESSION_DIBS, SLOT_API_HOOK, SLOT_PROC_HANDLES,
+    SLOT_WNF,
     SLOT_COUNT = 32,
 };
 u64& session_slot(int i);
