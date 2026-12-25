@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -176,10 +177,21 @@ public final class MainActivity extends Activity implements Link.Listener {
         bar.addView(barButton("Desktop", v -> launch(desktop())));
         bar.addView(barButton("Keyboard", v -> panel.toggleKeyboard()));
         bar.addView(barButton("Log", v -> showLog()));
+        bar.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL);
-        lp.leftMargin = dp(8);
+        lp.leftMargin = dp(24);
         frame.addView(bar, lp);
+        // The bar would cover a part of the desktop: a handle at the edge shows and hides it.
+        GradientDrawable grip = new GradientDrawable();
+        grip.setColor(0x80FFFFFF);
+        grip.setCornerRadius(dp(2));
+        View handle = new View(this);
+        handle.setBackground(new InsetDrawable(grip, dp(4), dp(8), dp(12), dp(8)));
+        handle.setContentDescription("Show or hide the bar");
+        handle.setOnClickListener(v -> bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        frame.addView(handle, new FrameLayout.LayoutParams(dp(20), dp(80), Gravity.START | Gravity.CENTER_VERTICAL));
+        panel.onTouched(() -> bar.setVisibility(View.GONE));
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(frame);
         hideSystemBars();
@@ -317,7 +329,10 @@ public final class MainActivity extends Activity implements Link.Listener {
         TextView t = text(label, 13, Color.WHITE);
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setGravity(Gravity.CENTER);
-        t.setOnClickListener(l);
+        t.setOnClickListener(v -> {
+            ((View) v.getParent()).setVisibility(View.GONE);
+            l.onClick(v);
+        });
         t.setFocusable(false);
         return t;
     }

@@ -64,12 +64,22 @@ reading some system registers with `MRS`.
 | Tokens, access checks, the security driver | `nt/token.cpp`, `nt/ksec.cpp` |
 | Security descriptors: kept with files, not enforced | `nt/security.cpp` |
 | Windows Notification Facility | `nt/wnf.cpp` |
-| File locks, the mount manager | `nt/lock.cpp`, `nt/mount.cpp` |
+| File locks, share modes | `nt/lock.cpp` |
+| The mount manager | `nt/mount.cpp` |
 
 **Waits.** One lock guards all signal states of a process. A thread that blocks registers a
 `Waiter` that says what for: objects, a completion port, or an alert to itself. A signal wakes
 only those it concerns. State shared with other processes is in the session, and a change there
 also wakes the processes that hold the object.
+
+**Files that others have open.** Share modes, and the rules about deleting or replacing a file that
+is mapped or runs, hold between all processes. Each open file has locks on bytes far behind any
+real end of the file, one for each kind of access it uses or denies. The host's kernel keeps them
+and drops them when a process dies, however it ends.
+
+**Suspending threads.** A thread is stopped by a signal and reports the registers of its Windows
+code, also from within a system call. This is what debuggers, garbage collectors and crash
+handlers build on.
 
 **Services.** Microsoft's `services.exe`, `lsass.exe` and `svchost.exe` run as they are. The
 kernel starts the service control manager when a program first looks for one of its ports, and

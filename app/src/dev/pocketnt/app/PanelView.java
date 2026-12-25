@@ -27,6 +27,7 @@ import android.view.inputmethod.InputMethodManager;
  */
 final class PanelView extends View {
     private Link link;
+    private Runnable touched = () -> { };
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF dst = new RectF();
@@ -52,6 +53,11 @@ final class PanelView extends View {
     /** Input goes to this link from now on. */
     void attach(Link l) {
         link = l;
+    }
+
+    /** Runs on each touch of the desktop. */
+    void onTouched(Runnable r) {
+        touched = r;
     }
 
     /** Shows this frame; called from the link's thread each time a part of it changed. */
@@ -137,6 +143,7 @@ final class PanelView extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 requestFocus();
+                touched.run();
                 downX = lastX = x;
                 downY = lastY = y;
                 dragging = false;

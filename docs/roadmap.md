@@ -59,7 +59,7 @@ Goal: programs that draw with DirectX, Direct2D and DirectWrite.
 | 2000 cubes, one set of constants | 186–205 ms | 12–17 ms |
 | the whole target, 50 steps a pixel | 141–145 ms | 17–19 ms |
 
-## v0.5: Explorer
+## v0.5: Explorer (done)
 
 Goal: the desktop itself, and folder windows that work.
 
@@ -67,23 +67,15 @@ The shell is our own program, `pntshell.exe` (`shell/`). It hosts the desktop th
 and draws a taskbar. `explorer.exe` does not start as the shell: its taskbar is an app package that
 needs the platform v0.6 is about. Folder windows are Explorer's.
 
-Done:
-
-- The desktop: wallpaper, icons, double click on files and folders.
+- The desktop: wallpaper, icons, context menus, new folders and text documents.
 - A taskbar with a Start menu of a few programs, a button for each window, and a clock.
-- Folder windows browse, copy, paste and delete.
-- Directory change notifications, file attributes and times, security descriptors of files, private
-  namespaces, WNF, completion ports bound to message queues.
+- Folder windows browse, copy, move, rename, delete, undo, show properties, and follow changes made
+  elsewhere. Files can be dragged between windows, folders and the desktop.
+- Deleted files go to the Recycle Bin and come back from it.
+- Directory change notifications, share modes, file attributes and times, security descriptors of
+  files, private namespaces, WNF, completion ports bound to message queues, threads that suspend
+  and inspect each other.
 - The app starts the desktop instead of Notepad.
-
-Open:
-
-- A folder window does not show a copied file, or drop a deleted one, until it is opened again.
-- Deleted files are gone at once: they do not go to the Recycle Bin.
-- The title bar of a folder window is black while another window is active, and the buttons beside the
-  address bar are black.
-- Moving, renaming, dragging, the desktop's context menu and properties have not been tried.
-- Suspending threads.
 - **Done when** the app opens on a desktop with icons, a folder window copies and deletes files,
   and a double click on a text file opens Notepad.
 
