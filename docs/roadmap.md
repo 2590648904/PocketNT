@@ -173,6 +173,8 @@ Apart from what the versions above are about:
 - .NET programs start slowly: their assemblies are compiled at each start, since the image has no
   native images for ARM64. PowerShell takes about 9 seconds on the Pixel.
 - AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
+- The keyboard comes by itself where a program has a caret of Windows' own. Chromium draws its caret itself, so
+  in Edge the keyboard has to be opened from the bar.
 - Edge's pages do not run in app containers, which need the firewall's service, and its first-run pages
   are turned off. Restricted tokens and integrity levels are kept but not enforced, so its sandbox
   protects less than on Windows.
