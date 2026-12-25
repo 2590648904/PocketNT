@@ -109,6 +109,28 @@ void copy_window(Window* w, const Rect& r0) {
                     size_t(r.width()) * 4);
 }
 
+// Where a window's frame extends into its client area it is behind what the program drew, whose
+// colours are multiplied by alpha.
+void show_glass(Window* w, const Rect& r0) {
+    const Rect wr = w->rect();
+    for (const Rect& s : glass_region(w)) {
+        Rect r = intersect(intersect(r0, s), Rect{wr.left, wr.top, wr.left + w->surf_w, wr.top + w->surf_h});
+        if (r.empty()) continue;
+        Painter p(frame_pixels(), g_w, g_h, r);
+        draw_glass(p, w);
+        r = intersect(r, w->client());
+        for (i32 y = r.top; y < r.bottom; ++y) {
+            const u32* from = w->surf + size_t(y - wr.top) * w->surf_w - wr.left;
+            u32* to = frame_pixels() + size_t(y) * g_w;
+            for (i32 x = r.left; x < r.right; ++x) {
+                u32 f = from[x], back = mix(0, to[x], f >> 24), out = 0;
+                for (int sh : {16, 8, 0}) out |= std::min<u32>(255, (f >> sh & 0xFF) + (back >> sh & 0xFF)) << sh;
+                to[x] = out;
+            }
+        }
+    }
+}
+
 // A window without a bitmap of its own (WS_EX_NOREDIRECTIONBITMAP) shows what is behind it where its
 // children have drawn nothing: the desktop's icons are such a layer.
 bool see_through(Window* w) { return (w->exstyle() & 0x200000) && !w->overlays; }
@@ -174,6 +196,7 @@ void compose(const Rect& dirty) {
             }
             for (const Rect& r : mine) {
                 copy_window(w, r);
+                if (w->glass) show_glass(w, r);
                 if (w->overlays) lay_over(w, r);
                 subtract(left, r);
             }

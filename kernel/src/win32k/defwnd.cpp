@@ -86,7 +86,7 @@ u64 hit_test(Window* w, i32 x, i32 y) {
 }
 
 // The mouse went down on a caption button: a command if it comes up there too.
-static void track_button(Call& c, Window* w, u32 hit) {
+void track_button(Call& c, Window* w, u32 hit) {
     u64 h = w->hwnd;
     Queue& q = queue_of(w->tid);
     Rect b = button_rect(w, hit);
@@ -96,20 +96,8 @@ static void track_button(Call& c, Window* w, u32 hit) {
     set_capture(q, h);
     bool over = true, done = false;
     auto show = [&] {
-        Painter p(w);
-        if (over) {
-            for (i32 y = b.top; y < b.bottom - 1; ++y)
-                for (i32 x = b.left; x < b.right; ++x) {
-                    if (!p.d.surface) return;
-                    i32 sx = x - p.d.top_x, sy = y - p.d.top_y;
-                    if (sx < 0 || sy < 0 || sx >= p.d.surface->width || sy >= p.d.surface->height) continue;
-                    u32& px = p.d.surface->row(sy)[sx];
-                    if ((px & 0xFFFFFF) == 0xFFFFFF) px = hit == 20 ? 0xF1707A : 0xCCCCCC;
-                }
-            damage(b);
-        } else {
-            draw_frame(w);
-        }
+        w->pressed = over ? static_cast<u8>(hit) : 0;
+        draw_frame(w);
     };
     show();
     while (window(h) && q.capture == h) {
@@ -130,6 +118,7 @@ static void track_button(Call& c, Window* w, u32 hit) {
     }
     if (!window(h)) return;
     if (q.capture == h) set_capture(q, 0);
+    w->pressed = 0;
     draw_frame(w);
     if (!done) return;
     i32 x, y;
@@ -201,7 +190,9 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         return 0;
     case 0x86:  // WM_NCACTIVATE
         w->nc_active = wp != 0;
-        if (static_cast<i64>(lp) != -1) draw_frame(w);
+        // With -1 the program draws its frame itself; what DWM draws changes all the same.
+        if (w->glass) redraw_title(w);
+        else if (static_cast<i64>(lp) != -1) draw_frame(w);
         return 1;
     case 0x7f:  // WM_GETICON
         return wp == 1 ? w->icon : w->icon_small;
@@ -209,7 +200,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         u64& slot = wp == 1 ? w->icon : w->icon_small;
         u64 old = slot;
         slot = lp;
-        if (old != lp && (w->style() & WS_CAPTION) == WS_CAPTION) draw_frame(w);
+        if (old != lp) redraw_title(w);
         return old;
     }
     case 0x0b:  // WM_SETREDRAW
@@ -252,7 +243,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         std::u16string s;
         if (lp) s = ansi ? cp_to_utf16(g_config.acp, std::string(gp<char>(lp))) : std::u16string(gp<char16_t>(lp));
         set_window_text(w, s);
-        if ((w->style() & WS_CAPTION) == WS_CAPTION) draw_frame(w);
+        redraw_title(w);
         return 1;
     }
     case 0x14: {  // WM_ERASEBKGND

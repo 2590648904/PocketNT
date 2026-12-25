@@ -114,6 +114,11 @@ void dispatch_syscall(u32 ssn, Call& c) {
             *recent = {ssn, static_cast<u32>(c.th ? c.th->tid : 0), 0x103, {c.x(0), c.x(1), c.x(2), c.x(3)}};
         }
         r = s.fn(c);
+        if (user && win32k::watched_pixel_changed()) {
+            logf("[watch] %s(%llx, %llx, %llx, %llx, %llx) by %llu", s.name, (unsigned long long)c.x(0), (unsigned long long)c.x(1),
+                 (unsigned long long)c.x(2), (unsigned long long)c.x(3), (unsigned long long)c.x(4), (unsigned long long)c.th->tid);
+            dump_state(c.uc, 0);
+        }
         if (recent) recent->result = static_cast<u32>(r);
         if (static_cast<NTSTATUS>(r) == st::ACCESS_DENIED && !(ssn & 0x1000)) PN_INFO("[syscall] %s: access denied", s.name);
         if (g_verbose >= 2 && !c.replaced) logf("    -> %08llx", (unsigned long long)r);

@@ -146,12 +146,66 @@ static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px) {
     }
 }
 
+// The buttons at the end of the caption, y0 being its top and x1 its right end. Returns where they begin.
+static i32 caption_buttons(Painter& p, Window* w, i32 x1, i32 y0) {
+    u32 style = w->style(), ex = w->exstyle(), ink = w->nc_active ? 0x000000 : 0x808080;
+    if (!(style & WS_SYSMENU)) return x1;
+    i32 bx = x1, bw = (style & WS_MINIMIZE) || (ex & WS_EX_TOOLWINDOW) ? 28 : 46;
+    auto button = [&](u32 hit, int kind, u32 px) {
+        bx -= bw;
+        if (w->pressed == hit) p.fill(Rect{bx, y0, bx + bw, y0 + 22}, hit == 20 ? 0xF1707A : 0xCCCCCC);
+        caption_glyph(p, Rect{bx, y0, bx + bw, y0 + 22}, kind, px);
+    };
+    button(20, 0, ink);
+    if (style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX)) {
+        button(9, (style & (WS_MAXIMIZE | WS_MINIMIZE)) ? 2 : 1, (style & WS_MAXIMIZEBOX) ? ink : 0xC0C0C0);
+        button(8, 3, (style & WS_MINIMIZEBOX) ? ink : 0xC0C0C0);
+    }
+    return bx;
+}
+
+// The frame where it is extended into the client area, for the compositor to put behind the window.
+void draw_glass(Painter& p, Window* w) {
+    Rect r = w->rect();
+    p.fill(r, 0xFFFFFF);
+    if (w->client().top > r.top || !(w->style() & WS_THICKFRAME)) return;
+    u32 line = to_pixel(w->nc_active ? sys_color(13) : 0xAAAAAA);
+    p.fill(Rect{r.left, r.top, r.right, r.top + 1}, line);
+    p.fill(Rect{r.left, r.top, r.left + 1, r.bottom}, line);
+    p.fill(Rect{r.right - 1, r.top, r.right, r.bottom}, line);
+    if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - 8, r.top + 8);
+}
+
+// The strips of the client area with the frame behind, in screen coordinates; and what frame there is
+// beside the client area where that takes the caption's place.
+Rects glass_region(Window* w) {
+    if (!w->glass) return {};
+    Rect cl = w->client();
+    const Rect& m = w->glass_margins;
+    if (m.left < 0 || m.top < 0 || m.right < 0 || m.bottom < 0) return {cl};
+    Rects out;
+    for (const Rect& s : {Rect{cl.left, cl.top, cl.right, cl.top + m.top}, Rect{cl.left, cl.bottom - m.bottom, cl.right, cl.bottom},
+                          Rect{cl.left, cl.top + m.top, cl.left + m.left, cl.bottom - m.bottom},
+                          Rect{cl.right - m.right, cl.top + m.top, cl.right, cl.bottom - m.bottom}})
+        if (Rect k = intersect(s, cl); !k.empty()) out.push_back(k);
+    if (!out.empty() && m.top > 0 && cl.top == w->rect().top) out[0].left = w->rect().left, out[0].right = w->rect().right;
+    return out;
+}
+
+// The title or the icon changed. A program that draws them itself, on the extended frame, does so again.
+void redraw_title(Window* w) {
+    if ((w->style() & WS_CAPTION) == WS_CAPTION) draw_frame(w);
+    for (const Rect& g : glass_region(w)) invalidate(w, &g, false, false);
+}
+
 void draw_frame(Window* w) {
     if (!w || w == desktop() || w->dead || !really_visible(w)) return;
     Rect r = w->rect(), cl = w->client();
     u32 style = w->style(), ex = w->exstyle();
     if (w->server_proc) return;
     Painter p(w);
+    if (!(style & WS_MINIMIZE)) subtract(p.d.clips, offset(cl, -p.d.top_x, -p.d.top_y));
+    for (const Rect& g : glass_region(w)) damage(g);
     bool active = w->nc_active, top = !w->child();
     i32 x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
     auto frame = [&](i32 n, u32 px) {
@@ -176,7 +230,7 @@ void draw_frame(Window* w) {
         Rect cap{x0, y0, x1, (style & WS_MINIMIZE) ? y1 : y0 + 23};
         bool small = (ex & WS_EX_TOOLWINDOW) != 0;
         p.fill(cap, 0xFFFFFF);
-        i32 bx = x1, tx = x0 + 8, bw = (style & WS_MINIMIZE) || small ? 28 : 46;
+        i32 bx = x1, tx = x0 + 8;
         u32 ink = active ? 0x000000 : 0x808080;
         if (style & WS_SYSMENU) {
             if (!small && !(ex & WS_EX_DLGMODALFRAME)) {
@@ -188,15 +242,7 @@ void draw_frame(Window* w) {
                 }
                 tx = x0 + 28;
             }
-            bx -= bw;
-            caption_glyph(p, Rect{bx, y0, bx + bw, y0 + 22}, 0, ink);
-            if (style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX)) {
-                bx -= bw;
-                caption_glyph(p, Rect{bx, y0, bx + bw, y0 + 22}, (style & (WS_MAXIMIZE | WS_MINIMIZE)) ? 2 : 1,
-                              (style & WS_MAXIMIZEBOX) ? ink : 0xC0C0C0);
-                bx -= bw;
-                caption_glyph(p, Rect{bx, y0, bx + bw, y0 + 22}, 3, (style & WS_MINIMIZEBOX) ? ink : 0xC0C0C0);
-            }
+            bx = caption_buttons(p, w, x1, y0);
         }
         p.text(Rect{tx, y0, bx - 4, y0 + 23}, tx, y0 + 4, w->title(), ink);
         y0 += 23;

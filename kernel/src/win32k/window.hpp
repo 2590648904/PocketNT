@@ -75,6 +75,11 @@ struct Window {
     bool tell_size = false;  // WM_SIZE and WM_MOVE are due when it is first shown
     bool server_proc = false;  // messages are handled by the kernel (menus)
     bool nc_active = false;    // the caption shows the window as active
+    u8 pressed = 0;            // the caption button that is held down, as a hit test code
+    // DwmExtendFrameIntoClientArea: how far the frame shows through the client area where the program
+    // left it transparent. Negative: everywhere.
+    bool glass = false;
+    Rect glass_margins;
     u64 menu = 0;              // HMENU of a top-level window
     u64 sysmenu = 0;           // its copy of the system menu, once asked for
     smap<u16, u64> props;
@@ -243,6 +248,11 @@ void invalidate(Window* w, const Rect* r, bool erase, bool children);
 Window* window_to_paint(u32 tid);
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
+Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
+void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
+void redraw_title(Window* w);
+void draw_glass(Painter& p, Window* w);         // the frame as extended into the client area
+std::vector<Rect> glass_region(Window* w);      // where that is, in screen coordinates
 // Asks for WM_PAINT now for what is to be painted in w and below.
 void update_now(Call& c, Window* w);
 void erase_now(Call& c, Window* w);

@@ -810,6 +810,10 @@ bool wait_for_service(const std::u16string& name) {
 
 NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u32 flags, u64 msg, u64 len_ptr,
                  u64 out_attrs, u64 in_attrs, u64 timeout) {
+    // The Themes service does not run: uxtheme finds the visual style in the session without it. It takes
+    // an error for a sign that there is no composition either, and then lays window frames out itself. A
+    // connection that succeeds and gives no port leaves it on its own and lets it ask the window manager.
+    if (name == u"\\ThemeApiPort") return st::SUCCESS;
     std::u16string upper = upcase(name);
     if (upper == u"\\SERMCOMMANDPORT" || upper == u"\\POWERPORT") {
         *gp<u64>(out) = handles().insert(connect_monitor(upper == u"\\POWERPORT"), 0x1F0001);
@@ -1058,7 +1062,7 @@ NTSYS(NtAlpcSendWaitReceivePort) {
     NTSTATUS s;
     auto po = port_of(c.arg(0), s);
     if (!po) return s;
-    if (!po->port) return po->sessions ? sessions_send(c) : po->monitor ? monitor_send(c) : csr_send(c);
+    if (!po->port) return po->sessions ? sessions_send(c) : po->dwm ? dwm_send(c) : po->monitor ? monitor_send(c) : csr_send(c);
     Port* p = po->port;
     u32 flags = c.arg32(1);
     u64 recv = c.arg(4), len_ptr = c.arg(5);

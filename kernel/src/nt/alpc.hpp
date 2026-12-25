@@ -13,6 +13,7 @@ struct PortObject : Object {
     ke::Port* port;  // null: one of the kernel's own, that of the built-in csrss (nt/csr.cpp) or
     bool monitor = false;  // of the security reference monitor
     bool sessions = false;  // of the session manager, smss
+    bool dwm = false;       // of the desktop window manager
     std::shared_ptr<Object> completion;  // where arrivals are announced, in the owner's process
     u64 key = 0;
     u32 announced = 0;  // of the port's arrivals
@@ -27,6 +28,7 @@ void alpc_announce();              // posts what arrived to completion ports; wa
 // What a pool's thread leaves to be done when it goes to wait: WORKER_FACTORY_DEFERRED_WORK
 // {Message, PortHandle, MessageFlags, Flags}, flag 1 a message to send. RPC answers that way.
 void alpc_deferred(u64 work);
+u64 dwm_send(Call& c);  // the same on the desktop window manager's
 u64 csr_send(Call& c);  // NtAlpcSendWaitReceivePort on csrss's port
 // The NSI service, which this process is, wants to know of changes; and telling it one: the arguments
 // of its notification procedure, as NDR.

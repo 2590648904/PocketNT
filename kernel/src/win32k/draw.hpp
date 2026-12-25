@@ -90,6 +90,7 @@ i32 text_width(FontInstance& f, const char16_t* s, size_t n, bool glyphs = false
 // where the window shows.
 struct Painter {
     explicit Painter(Window* w, bool whole = true);
+    Painter(u32* pixels, i32 width, i32 height, const Rect& clip);  // any picture, such as the screen
     Dc d;
     void fill(const Rect& r, u32 pixel);
     void fill(const Rect& r, u32 pixel, const Rect& clip);

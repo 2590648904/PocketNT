@@ -520,6 +520,19 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
             if (!behind) return false;
             w = behind;
         }
+        // The frame is drawn here, not by the program: its buttons work even where the theme's own layout
+        // of them says caption. Where the client area covers the frame, the program decides.
+        const Rect& cr = w->client();
+        bool in_client = m.x >= cr.left && m.x < cr.right && m.y >= cr.top && m.y < cr.bottom;
+        bool ours = false;
+        if (hit == 2 && (w->glass || !in_client))
+            for (u32 b : {20u, 9u, 8u}) {
+                Rect r = button_rect(w, b);
+                if (m.x >= r.left && m.x < r.right && m.y >= r.top && m.y < r.bottom) {
+                    hit = b;
+                    ours = w->glass;
+                }
+            }
         if (down) {
             u64 h = w->hwnd;
             for (Window *k = w, *p; k->child() && (p = k->parent()) && p != desktop(); k = p) {
@@ -539,6 +552,11 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
         }
         send_message(c, w, 0x20 /*WM_SETCURSOR*/, w->hwnd, (hit & 0xFFFF) | (u64(m.message) << 16));
         if (w->dead) return false;
+        // A program that extends the frame and does not know the button is there would drop the press.
+        if (ours && (m.message == 0x201 || m.message == 0x203)) {
+            track_button(c, w, static_cast<u32>(hit));
+            return false;
+        }
     }
     m.hwnd = w->hwnd;
     u32 msg = m.message;

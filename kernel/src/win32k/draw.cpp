@@ -22,7 +22,7 @@ inline u32 rop3(u32 code, u32 p, u32 s, u32 d) {
         u32 m = ((k & 4) ? p : ~p) & ((k & 2) ? s : ~s) & ((k & 1) ? d : ~d);
         r |= m;
     }
-    return r & 0xFFFFFF;
+    return r;  // the fourth byte too: it may be alpha, which programs that use it get back
 }
 
 u32 brush_pixel(Dc& d, u64 hbrush, bool& null) {
@@ -247,6 +247,14 @@ Painter::Painter(Window* w, bool whole) {
                              Rect{0, 0, t->surf_w, t->surf_h});
 }
 
+Painter::Painter(u32* pixels, i32 width, i32 height, const Rect& clip) {
+    d.surface = std::make_shared<Bitmap>();
+    d.surface->width = width;
+    d.surface->height = height;
+    d.surface->external = pixels;
+    d.clips.push_back(clip);
+}
+
 void Painter::fill(const Rect& r, u32 pixel) { win32k::fill(d, offset(r, -d.top_x, -d.top_y), pixel); }
 void Painter::fill(const Rect& r, u32 pixel, const Rect& clip) { fill(intersect(r, clip), pixel); }
 void Painter::text(const Rect& clip, i32 x, i32 y, const std::u16string& s, u32 pixel, bool bold) {
@@ -386,6 +394,8 @@ void put_frame(Dc& dst, const Rect& to, Bitmap& frame, const Rect& from, bool rg
     if (from.left < 0 || from.top < 0 || from.right > frame.width || from.bottom > frame.height) return;
     Rect at = offset(to, dst.org_x, dst.org_y);
     bool same = to.width() == from.width();
+    Window* shown = window(dst.hwnd);
+    u32 opaque = shown && shown->top()->glass ? 0xFF000000 : 0;
     std::vector<i32> column;  // the source column of each destination column
     if (!same) {
         column.resize(at.width());
@@ -402,15 +412,17 @@ void put_frame(Dc& dst, const Rect& to, Bitmap& frame, const Rect& from, bool rg
             const u32* __restrict in = frame.row(from.top + static_cast<i32>(i64(y - at.top) * from.height() / at.height())) + from.left;
             if (same) {
                 in += r.left - at.left;
-                if (!rgba) std::memcpy(out, in, size_t(n) * 4);
+                if (!rgba && opaque)
+                    for (i32 i = 0; i < n; ++i) out[i] = in[i] | opaque;
+                else if (!rgba) std::memcpy(out, in, size_t(n) * 4);
                 else
-                    for (i32 i = 0; i < n; ++i) out[i] = (in[i] & 0xFF00FF00) | (in[i] >> 16 & 0xFF) | (in[i] & 0xFF) << 16;
+                    for (i32 i = 0; i < n; ++i) out[i] = (in[i] & 0xFF00FF00) | (in[i] >> 16 & 0xFF) | (in[i] & 0xFF) << 16 | opaque;
                 continue;
             }
             const i32* col = column.data() + (r.left - at.left);
             for (i32 i = 0; i < n; ++i) {
                 u32 s = in[col[i]];
-                out[i] = rgba ? (s & 0xFF00FF00) | (s >> 16 & 0xFF) | (s & 0xFF) << 16 : s;
+                out[i] = rgba ? (s & 0xFF00FF00) | (s >> 16 & 0xFF) | (s & 0xFF) << 16 | opaque : s | opaque;
             }
         }
     }

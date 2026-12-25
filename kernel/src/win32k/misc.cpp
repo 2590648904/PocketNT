@@ -729,13 +729,21 @@ NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
 NTSYS(NtUserSetWindowCompositionAttribute) { return 1; }
 // NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u64 size@0x10}): 1 is whether
-// the frame is drawn for the program, which it is; the rest are at their defaults.
+// the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; the
+// rest are at their defaults.
 NTSYS(NtUserGetWindowCompositionAttribute) {
-    if (!window(c.arg(0)) || !c.arg(1)) return 0;
+    Window* w = window(c.arg(0));
+    if (!w || !c.arg(1)) return 0;
+    u32 what = *gp<u32>(c.arg(1));
     u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u64>(c.arg(1) + 0x10);
     if (!data || size < 4 || size > 0x1000) return 0;
     std::memset(gp<void>(data), 0, size);
-    *gp<u32>(data) = *gp<u32>(c.arg(1)) == 1;
+    if (what == 1) *gp<u32>(data) = 1;
+    if (what == 5 && size >= sizeof(Rect)) {
+        Rect all{};
+        for (u32 hit : {20u, 9u, 8u}) all = unite(all, button_rect(w, hit));
+        if (!all.empty()) *gp<Rect>(data) = offset(all, -w->rect().left, -w->rect().top);
+    }
     return 1;
 }
 

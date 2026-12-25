@@ -21,6 +21,7 @@
 #include "debug.hpp"
 #include "log.hpp"
 #include "thread.hpp"
+#include "vm.hpp"
 
 namespace pn {
 
@@ -146,6 +147,11 @@ bool debug_breakpoint(ucontext_t* uc) {
         logf("[trace] %d %s+%x: x0-x4 %llx %llx %llx %llx %llx x8 %llx x19-x22 %llx %llx %llx %llx x15 %llx lr %llx", gettid(), s.module->c_str(), s.rva,
              m.regs[0], m.regs[1], m.regs[2], m.regs[3], m.regs[4], m.regs[8],
              m.regs[19], m.regs[20], m.regs[21], m.regs[22], m.regs[15], m.regs[30]);
+        for (int k : {0, 1})  // what the first two point to
+            if (AddressSpace::get().readable(m.regs[k], 32)) {
+                const u32* v = gp<u32>(m.regs[k]);
+                logf("[trace]   x%d: %x %x %x %x %x %x %x %x", k, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+            }
         dump_state(uc, 0);
         if (s.slot) {
             m.pc = s.slot;

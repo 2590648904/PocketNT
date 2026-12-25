@@ -55,6 +55,7 @@ struct CsrPort : PortObject {
 
 struct SharedSection {
     std::shared_ptr<Section> section;
+    std::shared_ptr<PortObject> dwm;
     std::shared_ptr<CsrPort> port;  // the namespace holds named objects weakly
     u8* host = nullptr;  // our writable alias
     u64 guest = 0;       // the server's address of the section
@@ -123,6 +124,9 @@ SharedSection& shared() {
         Namespace::get().insert(u"\\Sessions\\1\\Windows\\SharedSection", sec, ex);
         ss.port = std::make_shared<CsrPort>();
         Namespace::get().insert(u"\\Sessions\\1\\Windows\\ApiPort", ss.port, ex);
+        ss.dwm = std::make_shared<PortObject>(nullptr);
+        ss.dwm->dwm = true;
+        Namespace::get().insert(u"\\Sessions\\1\\Windows\\DwmApiPort", ss.dwm, ex);
     });
     return ss;
 }
@@ -169,6 +173,11 @@ NTSYS(NtConnectPort) {
         return 0xC0000034;
     }
     if (o->type != ObjType::Port) return st::OBJECT_TYPE_MISMATCH;
+    if (static_cast<PortObject*>(o.get())->dwm) {
+        if (u64 mml = c.arg(5)) *gp<u32>(mml) = 0x1000;
+        *gp<u64>(c.arg(0)) = handles().insert(o, 0x1F0001);
+        return st::SUCCESS;
+    }
 
     // The client's port memory: map its section and tell it where, at the same address on "both sides".
     if (u64 view = c.arg(3)) {
@@ -208,6 +217,22 @@ NTSYS(NtConnectPort) {
 NTSYS(NtSecureConnectPort) {
     // Same as NtConnectPort with a RequiredServerSid inserted after ServerView.
     return 0xC0000034;
+}
+
+// The desktop window manager's port: win32k/dwm.cpp. The message is
+// {header, u32 function, HRESULT, the request}, and comes back with the answer.
+u64 dwm_send(Call& c) {
+    u64 send = c.arg(2), recv = c.arg(4);
+    if (!send) return st::INVALID_PARAMETER;
+    u32 total = *gp<u16>(send + msg::TotalLength);
+    if (total < 0x30) return st::INVALID_PARAMETER;
+    u32 result = win32k::dwm_request(send + 0x30, total - 0x30);
+    if (recv) {
+        if (recv != send) std::memmove(gp<void>(recv), gp<void>(send), total);
+        *gp<u16>(recv + msg::Type) = kLpcReply;
+        *gp<u32>(recv + 0x2C) = result;
+    }
+    return st::SUCCESS;
 }
 
 u64 csr_send(Call& c) {
