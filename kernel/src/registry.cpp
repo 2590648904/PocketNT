@@ -779,6 +779,14 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows", u"CurrentVersion", u"Setup", u"State"}) state = &ensure(*state, k, false);
     set_sz(*state, u"ImageState", u"IMAGE_STATE_COMPLETE");
 
+    // What Windows Installer finds on a computer with Windows installed. It removes the keys it leaves
+    // empty, up to one it still has open, which Patches keeps it from; and it removes a program's folders
+    // only when it could note in Folders that it had made them.
+    RegNode* installer = &machine;
+    for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows", u"CurrentVersion", u"Installer"}) installer = &ensure(*installer, k, false);
+    ensure(*installer, u"Folders", false);
+    ensure(ensure(ensure(*installer, u"UserData", false), u"S-1-5-18", false), u"Patches", false);
+
     // What the Notepad app of the Store would have registered: "Text Document" in the menu New, and the
     // name of the type.
     RegNode* classes = &machine;

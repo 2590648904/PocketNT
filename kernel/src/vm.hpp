@@ -53,9 +53,10 @@ public:
     bool query(u64 addr, MemInfo& out);
 
     // Maps a view and records it. fd < 0 means anonymous zero memory. Every page of the
-    // view starts committed with `prot`.
+    // view starts committed with `prot`, but for those from `committed` on (0: all are): committing
+    // them later makes the section's file longer.
     NTSTATUS map_view(u64& base, u64 size, u32 type, u32 prot, int fd, u64 offset, bool shared,
-                      std::shared_ptr<Section> section, u64 zero_bits = 0);
+                      std::shared_ptr<Section> section, u64 zero_bits = 0, u64 committed = 0);
     NTSTATUS unmap_view(u64 base);
     std::shared_ptr<Section> section_at(u64 addr);
     std::vector<std::shared_ptr<Section>> sections();  // of all views
@@ -80,6 +81,7 @@ private:
         u64 size;
         u32 type;
         std::shared_ptr<Section> section;
+        u64 offset = 0;  // of the view in the section's file
     };
 
     u64 find_free(u64 size, u64 lowest, u64 limit, u64 align, bool top_down);

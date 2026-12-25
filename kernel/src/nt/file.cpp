@@ -1,4 +1,5 @@
 // File and section services.
+#include <filesystem>
 #include <dirent.h>
 #include <fcntl.h>
 #include <fnmatch.h>
@@ -45,8 +46,8 @@ File::~File() {
     if (directory && state) notify_cancel(*this, 0, nullptr, true);
     if (fd >= 0 && owns_fd) ::close(fd);
     if (delete_on_close && !host_path.empty()) {
-        if (directory) rmdir(host_path.c_str());
-        else unlink(host_path.c_str());
+        if ((directory ? rmdir(host_path.c_str()) : unlink(host_path.c_str())) != 0)
+            PN_TRACE("    %s stays: %s", host_path.c_str(), std::strerror(errno));
     }
 }
 
@@ -629,10 +630,12 @@ NTSYS(NtSetInformationFile) {
         case 64: {  // FileDispositionInformationEx: 1 delete, 0x10 even if it is read-only
             u32 fl = cls == 13 ? gp<u8>(buf)[0] != 0 : *gp<u32>(buf);
             struct stat sb;
+            std::error_code ec;
             if ((fl & 0x11) == 1 && !f->directory && !f->host_path.empty() && stat(f->host_path.c_str(), &sb) == 0 &&
                 (attributes_of(sb, f->host_path) & FILE_ATTRIBUTE_READONLY))
                 return st::CANNOT_DELETE;
             if ((fl & 1) && !f->directory && f->fd >= 0 && file_has_section(f->fd)) return st::CANNOT_DELETE;
+            if ((fl & 1) && f->directory && !std::filesystem::is_empty(f->host_path, ec) && !ec) return st::DIRECTORY_NOT_EMPTY;
             f->delete_on_close = (fl & 1) != 0;
             break;
         }
@@ -667,6 +670,7 @@ NTSYS(NtSetInformationFile) {
         case 19:   // FileAllocationInformation
             break;
         case 20:   // FileEndOfFileInformation
+            PN_TRACE("    %s: end at %lld", f->host_path.c_str(), (long long)*gp<int64_t>(buf));
             if (ftruncate(f->fd, *gp<int64_t>(buf)) != 0) return errno_status(errno);
             break;
         case 10:
@@ -910,7 +914,7 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
         }
         u32 size = dir_entry_size(cls, static_cast<u32>(w.size() * 2));
         u32 aligned = static_cast<u32>(align_up(size, 8));
-        if (used + size > len) {
+        if (at - buf + size > len) {
             if (!count) {
                 put_iosb(iosb, st::BUFFER_OVERFLOW, 0);
                 return st::BUFFER_OVERFLOW;
@@ -1174,6 +1178,7 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
             if (sec->fd < 0 || ftruncate(sec->fd, align_up(size, kPage)) != 0) return st::NO_MEMORY;
         }
         sec->size = size;
+        PN_TRACE("    section of 0x%llx bytes, attributes %x, %s", (unsigned long long)size, alloc_attrs, sec->host_path.c_str());
     }
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
@@ -1229,7 +1234,7 @@ NTSYS(NtOpenSection) {
 }
 
 static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset_ptr, u64 size_ptr,
-                         u32 prot) {
+                         u32 type, u32 prot) {
     if (ph != kCurrentProcess) {
         auto o = handles().get(ph);
         if (!o || o.get() != &process()) return st::NOT_SUPPORTED;
@@ -1257,7 +1262,13 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
     if (!size) size = sec->size - offset;
     size += offset - aligned_off;
     bool shared = !(prot & (PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY));
-    s = AddressSpace::get().map_view(base, size, MEM_MAPPED, prot, sec->fd, sec->fd_base + aligned_off, shared, sec, zero_bits);
+    // A view may be longer than its section only when the rest is just reserved.
+    u64 there = align_up(sec->size, kPage), committed = 0;
+    if (aligned_off + size > there) {
+        if (!(type & MEM_RESERVE) || sec->host_path.empty() || aligned_off >= there) return st::INVALID_VIEW_SIZE;
+        committed = there - aligned_off;
+    }
+    s = AddressSpace::get().map_view(base, size, MEM_MAPPED, prot, sec->fd, sec->fd_base + aligned_off, shared, sec, zero_bits, committed);
     if (!nt_success(s)) return s;
     *gp<u64>(base_ptr) = base;
     if (size_ptr) *gp<u64>(size_ptr) = align_up(size, kPage);
@@ -1267,11 +1278,25 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
 }
 
 NTSYS(NtMapViewOfSection) {
-    return map_view(c, c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(5), c.arg(6), c.arg32(9));
+    return map_view(c, c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(5), c.arg(6), c.arg32(8), c.arg32(9));
 }
 
 NTSYS(NtMapViewOfSectionEx) {
-    return map_view(c, c.arg(0), c.arg(1), c.arg(2), 0, c.arg(3), c.arg(4), c.arg32(6));
+    return map_view(c, c.arg(0), c.arg(1), c.arg(2), 0, c.arg(3), c.arg(4), c.arg32(5), c.arg32(6));
+}
+
+NTSYS(NtExtendSection) {  // handle, size (in and out)
+    NTSTATUS s;
+    auto sec = ref_as<Section>(c.arg(0), ObjType::Section, s);
+    if (!sec) return s;
+    if (sec->host_path.empty() || sec->image) return st::SECTION_NOT_EXTENDED;
+    u64 size = *gp<u64>(c.arg(1));
+    struct stat sb;
+    if (fstat(sec->fd, &sb) != 0) return errno_status(errno);
+    if (size > static_cast<u64>(sb.st_size) && ftruncate(sec->fd, size) != 0) return st::SECTION_NOT_EXTENDED;
+    sec->size = std::max(sec->size, size);
+    *gp<u64>(c.arg(1)) = sec->size;
+    return st::SUCCESS;
 }
 
 NTSYS(NtUnmapViewOfSection) { return AddressSpace::get().unmap_view(c.arg(1)); }

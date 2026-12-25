@@ -1,11 +1,13 @@
 #include "vm.hpp"
 
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <cstdio>
 
+#include "image.hpp"
 #include "log.hpp"
 
 #ifndef MAP_FIXED_NOREPLACE
@@ -233,6 +235,14 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
                 return st::CONFLICTING_ADDRESSES;
         }
     }
+    if (auto& view = allocs_.at(ab); view.section && !view.section->host_path.empty() && !view.section->image) {
+        struct stat sb;
+        u64 file_end = view.offset + (end - ab);
+        if (fstat(view.section->fd, &sb) == 0 && file_end > static_cast<u64>(sb.st_size)) {
+            if (ftruncate(view.section->fd, file_end) != 0) return st::SECTION_NOT_EXTENDED;
+            view.section->size = std::max(view.section->size, file_end);
+        }
+    }
     if (mprotect(reinterpret_cast<void*>(start), end - start, host_prot(prot)) != 0) return st::NO_MEMORY;
     apply(start, end, MEM_COMMIT, prot);
     base = start;
@@ -330,7 +340,7 @@ bool AddressSpace::query(u64 addr, MemInfo& out) {
 }
 
 NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd, u64 offset, bool shared,
-                                std::shared_ptr<Section> section, u64 zero_bits) {
+                                std::shared_ptr<Section> section, u64 zero_bits, u64 committed) {
     std::lock_guard lk(mu_);
     u64 len = align_up(size, kPage);
     int flags = (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED_NOREPLACE | (fd < 0 ? MAP_ANONYMOUS : 0);
@@ -351,7 +361,11 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
         }
     }
     regions_[start] = Region{start + len, start, prot, MEM_COMMIT, prot, type};
-    allocs_[start] = Alloc{len, type, std::move(section)};
+    allocs_[start] = Alloc{len, type, std::move(section), offset};
+    if (committed && committed < len) {
+        mprotect(reinterpret_cast<void*>(start + committed), len - committed, PROT_NONE);
+        apply(start + committed, start + len, MEM_RESERVE, 0);
+    }
     base = start;
     return st::SUCCESS;
 }

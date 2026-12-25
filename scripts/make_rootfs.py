@@ -315,7 +315,7 @@ def main():
     for sub in ("AppData/Local/Temp", "AppData/Roaming", "Desktop", "Documents", "Downloads"):
         os.makedirs(os.path.join(a.out, "Users", "user", sub), exist_ok=True)
     for d in ("ProgramData/Microsoft/Windows/AppRepository", "ProgramData/Microsoft/Windows/Start Menu/Programs",
-              "Program Files", "Windows/Temp", "Windows/INF", "Windows/System32/LogFiles", "Windows/System32/winevt/Logs", "Users/Public/Desktop"):
+              "Program Files", "Windows/Temp", "Windows/INF", "Windows/System32/LogFiles", "Windows/Installer", "Windows/SystemTemp", "Windows/System32/winevt/Logs", "Users/Public/Desktop"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
     if not a.small:
         copy_tree(os.path.join(menus, MENU), os.path.join(a.out, MENU))
