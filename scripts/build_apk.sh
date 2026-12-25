@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the PocketNT Android app without Gradle: aapt2, javac, d8, apksigner.
 # Packages build/android/pocketnt as lib/arm64-v8a/libpocketnt.so and pntgpu, which draws for it
-# with Vulkan, as libpntgpu.so.
+# with Vulkan, as libpntgpu.so. The Windows programs of our own, the shell and the graphics driver, are
+# assets: the app puts them into its root, so an update brings them along. They need zig.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
@@ -16,9 +17,15 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 OUT="$ROOT/build-apk"
 KERNEL="$ROOT/build/android/pocketnt"
 "$ROOT/scripts/build_kernel.sh"
+if command -v zig >/dev/null; then
+  "$ROOT/scripts/build_shell.sh"
+  "$ROOT/scripts/build_driver.sh"
+else
+  echo "[apk] zig is not installed: the shell and the graphics driver are left out unless they are built" >&2
+fi
 
 rm -rf "$OUT"
-mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a"
+mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
 
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
@@ -33,9 +40,12 @@ mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a"
 
 cp "$KERNEL" "$OUT/apk/lib/arm64-v8a/libpocketnt.so"
 cp "$ROOT/build/android/pntgpu" "$OUT/apk/lib/arm64-v8a/libpntgpu.so"
+for f in pntshell.exe pntd3d.dll; do
+  [[ -f "$ROOT/build/guest/$f" ]] && cp "$ROOT/build/guest/$f" "$OUT/apk/assets/"
+done
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
-(cd "$OUT/apk" && zip -q -X -r "$OUT/unsigned.apk" lib)
+(cd "$OUT/apk" && zip -q -X -r "$OUT/unsigned.apk" lib assets)
 
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KS="${POCKETNT_KEYSTORE:-$HOME/.android/debug.keystore}"

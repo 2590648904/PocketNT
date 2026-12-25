@@ -5,7 +5,10 @@ import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -43,6 +46,22 @@ final class Kernel {
         return new File(root(), "Windows/System32/ntdll.dll").isFile();
     }
 
+    /** Puts the app's own Windows programs into the root, where they are missing or of another version. */
+    void updatePrograms() {
+        for (String name : new String[] {"pntshell.exe", "pntd3d.dll"}) {
+            File to = new File(root(), "Windows/System32/" + name), part = new File(to.getPath() + ".new");
+            try (InputStream in = ctx.getAssets().open(name)) {
+                byte[] ours = in.readAllBytes();
+                if (to.isFile() && Arrays.equals(ours, Files.readAllBytes(to.toPath()))) continue;
+                Files.write(part.toPath(), ours);
+                if (!part.renameTo(to)) throw new IOException("rename " + part);
+                Log.i(TAG, "updated " + name);
+            } catch (IOException e) {
+                Log.i(TAG, "not updated: " + e);  // the APK may have been built without them
+            }
+        }
+    }
+
     synchronized boolean running() {
         return proc != null && proc.isAlive();
     }
@@ -56,6 +75,7 @@ final class Kernel {
     synchronized void start(int width, int height) throws IOException {
         stop();
         log().delete();
+        updatePrograms();
         socket = "pocketnt." + android.os.Process.myPid() + "." + System.nanoTime();
         List<String> cmd = new ArrayList<>();
         cmd.add(binary().getAbsolutePath());

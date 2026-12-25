@@ -40,6 +40,8 @@ static RECT close_button(int i) {
 // What the window looks like, small. Its picture is there even if other windows cover it.
 static Canvas *picture_of(HWND w) {
     RECT r;
+    // Some programs have an empty window on the taskbar, and the one to look at belongs to it.
+    if (GetWindowRect(w, &r) && (r.right <= r.left || r.bottom <= r.top)) w = GetLastActivePopup(w);
     if (IsIconic(w) || !GetWindowRect(w, &r) || r.right <= r.left || r.bottom <= r.top) return nullptr;
     int ww = r.right - r.left, wh = r.bottom - r.top, mw = tile_width() - px(24), mh = tile_height() - px(52);
     int cw = mw, ch = MulDiv(wh, mw, ww);

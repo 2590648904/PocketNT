@@ -193,7 +193,11 @@ static void draw(HDC to) {
 
 // ---- tips ---------------------------------------------------------------------------------------
 
+// After a click the pointer may rest on the button, and with touch it always does.
+static bool g_clicked;
+
 static void show_tip() {
+    if (g_clicked) return;
     wchar_t text[128] = L"";
     switch (g_hover.part) {
         case Part::Start: lstrcpynW(text, ui::word(ui::Word::Start), 128); break;
@@ -423,6 +427,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDBLCLK:
         case WM_RBUTTONDOWN: {
             hide_tip();
+            g_clicked = true;
             Place at = place_at(p.x);
             ClientToScreen(w, &p);
             if (at.part == Part::Tray) tray::mouse(at.index, msg, p);
@@ -451,6 +456,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!(at == g_hover)) {
                 g_hover = at;
+                g_clicked = false;
                 hide_tip();
                 changed();
                 TRACKMOUSEEVENT t{sizeof t, TME_LEAVE | TME_HOVER, w, 500};
