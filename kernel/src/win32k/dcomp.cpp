@@ -398,8 +398,8 @@ bool Channel::draw() {
             w->over = gp<u32>(shm_alloc(u64(cx) * u64(cy) * 4));
             w->over_w = cx;
             w->over_h = cy;
-            w->top()->overlays = true;
         }
+        w->top()->overlays = true;
         std::memset(w->over, 0, size_t(cx) * cy * 4);
         Canvas cv{w->over, cx, cy, now_ns()};
         visual(cv, *root, {}, {0, 0, float(cx), float(cy)}, 1, 0);
@@ -440,6 +440,10 @@ void redraw() {
 
 }  // namespace
 
+std::shared_ptr<Frame> shown_frame(u64 surface) {
+    auto s = object_as<Surface>(surface);
+    return s ? s->get() : nullptr;
+}
 bool show_frame(u64 surface, std::shared_ptr<Frame> f) {
     auto s = object_as<Surface>(surface);
     if (!s) return false;

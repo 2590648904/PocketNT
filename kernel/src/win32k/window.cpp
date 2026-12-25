@@ -1279,6 +1279,7 @@ NTSYS(NtUserSetParent) {
     }
     Rect nr = from_parent(w, r);
     offset_window(w, nr.left - w->rect().left, nr.top - w->rect().top);
+    if (w->over || w->overlays) w->top()->overlays = true;
     if (really_visible(w)) invalidate(w, nullptr, true, true);
     return old ? old->hwnd : 0;
 }

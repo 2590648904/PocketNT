@@ -316,6 +316,8 @@ NTSTATUS remove_packets(Call& c, IoCompletion& port, u64 out, u32 max, u32* got,
                 *gp<u64>(e + 8) = p.apc;
                 *gp<u64>(e + 16) = p.status;
                 *gp<u64>(e + 24) = p.information;
+                PN_TRACE("    packet key %llx apc %llx status %llx information %llx", (unsigned long long)p.key, (unsigned long long)p.apc,
+                         (unsigned long long)p.status, (unsigned long long)p.information);
                 ++n;
             }
             *got = n;

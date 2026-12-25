@@ -48,6 +48,7 @@ struct Port {
     u64 max_message = 0;
     sdeque<AlpcMessage*> queue;
     u32 arrivals = 0;
+    u32 answered = 0;  // 1 if a thread waited for the answer to the connection request, which then is no arrival
     u64 pid = 0, tid = 0;  // who connected
     u64 token = 0;         // and as whom
     bool dynamic = false;  // no: as whom each message is sent
@@ -165,6 +166,7 @@ void deliver(AlpcMessage* m) {
     if (!m->to_server && m->client->stand_in) return stand_in_receive(m);
     if (m->waited[m->to_server]) {
         m->arrived = true;
+        if (m->type == LPC_CONNECTION_REPLY) m->client->answered = 1;
         Port* p = m->to_server ? m->client->peer : m->client;
         wake_reader(p);
         wake_reader(m->to_server ? m->client->connection : nullptr);
@@ -1203,6 +1205,7 @@ NTSYS(NtAlpcSetInformation) {
             Guard g;
             po->completion = port;
             po->key = *gp<u64>(info);
+            PN_TRACE("    arrivals go to %llx with key %llx", (unsigned long long)*gp<u64>(info + 8), (unsigned long long)po->key);
             // What already waits in the queue counts too.
             if (po->port) po->announced = po->port->arrivals - static_cast<u32>(po->port->queue.size());
             wake_self();
@@ -1229,8 +1232,8 @@ NTSYS(NtAlpcQueryInformation) {
         case 0:  // AlpcBasicInformation {Flags, SequenceNo, PortContext}
             if (len < 0x10 || !po) return st::INFO_LENGTH_MISMATCH;
             *gp<u32>(info) = po->port->flags;
-            // rpcrt4 closes a port once it has handled as many arrivals as this says there were.
-            *gp<u32>(info + 4) = po->port->arrivals;
+            // rpcrt4 frees what a port's arrivals are for once it has seen as many as this says there were.
+            *gp<u32>(info + 4) = po->port->arrivals + po->port->answered;
             *gp<u64>(info + 8) = po->port->context;
             if (ret) *ret = 0x10;
             return st::SUCCESS;

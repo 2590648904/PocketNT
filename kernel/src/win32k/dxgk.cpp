@@ -415,6 +415,24 @@ NTSYS(NtGdiDdDDICreateSynchronizationObject) {
 // Work on this adapter is done in order, and a present is over when it returns.
 NTSYS(NtGdiDdDDIWaitForSynchronizationObjectFromGpu) { return st::SUCCESS; }
 NTSYS(NtGdiDdDDISignalSynchronizationObjectFromGpu) { return st::SUCCESS; }
+// D3DKMT_SIGNALSYNCHRONIZATIONOBJECTFROMGPU2 {count, objects*, flags@0x10, context count, contexts*@0x18,
+// event or fence values*@0x20}. With flag 2 an event is set when the contexts' work so far is done.
+NTSYS(NtGdiDdDDISignalSynchronizationObjectFromGpu2) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    if (!(*gp<u32>(p + 0x10) & 2)) return st::SUCCESS;
+    NTSTATUS s;
+    auto e = ref_as<Event>(*gp<u64>(p + 0x20), pn::ObjType::Event, s);
+    if (!e) return s;
+    for (u32 i = 0; i < *gp<u32>(p + 0x14); ++i)
+        if (auto ctx = find(gp<u32>(*gp<u64>(p + 0x18))[i], Object::Context)) {
+            std::unique_lock lk(g_mu);
+            g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0; });
+        }
+    std::lock_guard lk(wait_mutex());
+    e->set(true);
+    return st::SUCCESS;
+}
 // D3DKMT_DESTROYSYNCHRONIZATIONOBJECT {hSyncObject}
 NTSYS(NtGdiDdDDIDestroySynchronizationObject) {
     return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER;
@@ -478,13 +496,24 @@ static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>
         PN_INFO("[dxgk] present flags %x with token model %u is not supported", flags, model);
         return st::NOT_SUPPORTED;
     }
-    f->pixels.resize(size_t(a.width) * a.height);
-    for (u32 y = 0; y < a.height; ++y) {
-        const u32* in = gp<u32>(src->memory + u64(y) * a.pitch);
-        u32* out = f->pixels.data() + size_t(y) * a.width;
-        if (!rgba) std::memcpy(out, in, size_t(a.width) * 4);
-        else
-            for (u32 x = 0; x < a.width; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+    // The program may have drawn only some rectangles {count@0x494, up to 16 of them}; the rest stays as it was.
+    std::vector<Rect> parts{{0, 0, f->width, f->height}};
+    auto last = shown_frame(*gp<u64>(p + 0x180));
+    if (u32 n = *gp<u32>(p + 0x494); n && n <= 16 && last && last->width == f->width && last->height == f->height && !last->pixels.empty()) {
+        f->pixels = last->pixels;
+        parts.assign(gp<Rect>(p + 0x498), gp<Rect>(p + 0x498) + n);
+    } else {
+        f->pixels.resize(size_t(a.width) * a.height);
+    }
+    for (Rect r : parts) {
+        r = intersect(r, {0, 0, f->width, f->height});
+        for (i32 y = r.top; y < r.bottom; ++y) {
+            const u32* in = gp<u32>(src->memory + u64(y) * a.pitch);
+            u32* out = f->pixels.data() + size_t(y) * a.width;
+            if (!rgba) std::copy(in + r.left, in + std::max(r.left, r.right), out + r.left);
+            else
+                for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+        }
     }
     f->opaque = a.format == 88;
     if (!show_frame(*gp<u64>(p + 0x180), f)) return st::INVALID_HANDLE;
