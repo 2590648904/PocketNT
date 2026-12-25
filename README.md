@@ -19,11 +19,11 @@ the Windows image you use.
 
 ## Status
 
-PocketNT is young, and many programs will not start yet. Version 0.8 is the first that needs only a phone.
+PocketNT is young: 0.1.0 is its first public version, and many programs will not start yet.
 
 It has been tested on one device, a Pixel 10 Pro, with one version of Windows, 11 Pro 24H2 (build 26100.4349), in
 English and in Simplified Chinese. Other phones have not been tried; that is what
-[the next version](docs/roadmap.md) is about.
+[the next version](docs/roadmap.md) is about, and where [your report](https://github.com/everettjf/PocketNT/issues) helps most.
 
 | Area | Works today |
 | --- | --- |
@@ -120,6 +120,8 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 - [Architecture](docs/architecture.md): how each part works
 - [Development](docs/development.md): build, run from a shell, debug, test
 - [Roadmap](docs/roadmap.md): what is done, what comes next, known limits
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 
 ## Clean room
 
@@ -131,3 +133,6 @@ observation of what Windows programs ask for at run time. It contains no Microso
 [GPL-3.0](LICENSE). You may use, study, change and share PocketNT; what you distribute that is built on it has to be
 under the same license, with its source. The license covers PocketNT only. Windows and the programs you run have
 their own.
+
+PocketNT is an independent project, not affiliated with or endorsed by Microsoft or Google. Windows is a trademark of
+Microsoft, Android of Google.

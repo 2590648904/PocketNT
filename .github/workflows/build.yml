@@ -1,0 +1,37 @@
+# Builds everything there is, up to the APK. The tests need a phone and a Windows image, so they run by hand.
+name: Build
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Ninja, Zig and the Android tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ninja-build
+          pip install --break-system-packages ziglang==0.17.0 || pip install --break-system-packages ziglang
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' | sudo tee /usr/local/bin/zig >/dev/null
+          sudo chmod +x /usr/local/bin/zig && zig version
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;36.0.0" "platforms;android-36" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Make a key to sign with
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug"
+      - name: Build
+        run: ./scripts/build_apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketNT-debug
+          path: build-apk/PocketNT.apk

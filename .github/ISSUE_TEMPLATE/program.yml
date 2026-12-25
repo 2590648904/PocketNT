@@ -1,0 +1,28 @@
+name: A program does not work
+description: An ARM64 Windows program that does not start, crashes, or does something wrong.
+title: "[Program] "
+labels: [program]
+body:
+  - type: input
+    id: program
+    attributes:
+      label: Program, version, and where to get it
+      description: ARM64 programs only.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: PocketNT version, language of Windows, phone
+      placeholder: 0.1.0, English, Pixel 10 Pro
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you do, what you expect, what happens
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The handle at the left edge of the desktop opens the bar, where "Log" shows it. Look through it for names or paths you do not want to publish.
+      render: text

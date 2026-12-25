@@ -9,48 +9,35 @@ Two decisions stand:
 - **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
   Chinese stays supported, and other languages follow.
 
-## Where it stands
+## 0.1.0 (done)
 
-| Version | What it brought |
+The first public version. A phone is all it takes to get to a Windows desktop and run programs.
+
+| Area | What there is |
 | --- | --- |
-| 0.1 Foundations | The kernel: loader, memory, files, registry, processes. `cmd.exe`, console tools, Notepad |
-| 0.2 Desktop | Several programs with windows at once, menus, dialogs, clipboard |
-| 0.3 Services and COM | Local RPC, COM, sockets. 7-Zip, Notepad++, PuTTY, Task Manager |
-| 0.4 Graphics | Direct3D 11 on the phone's GPU, Direct2D, DirectWrite |
-| 0.5 Explorer | The desktop with its icons, folder windows, the Recycle Bin |
-| 0.6 Taskbar and Start | PocketNT's own Start menu, taskbar, window switcher; a user account that logs on |
-| 0.7 More programs | .NET Framework, PowerShell, MSI installers, sound, Microsoft Edge, Direct3D 9 and 12 |
-| 0.8 On the phone | Setup without a computer, touch, programs as Android windows, a third of the memory |
+| Kernel | Loader, memory, files, registry, processes, local RPC, COM, services, sockets, a user account that logs on |
+| Desktop | Icons, folder windows, the Recycle Bin; PocketNT's own Start menu, taskbar and window switcher |
+| Graphics | Direct3D 11 on the phone's GPU, Direct2D, DirectWrite; Direct3D 9 and 12 on the processor |
+| Frameworks | .NET Framework, PowerShell, MSI installers, sound, Microsoft Edge |
+| Phone | Setup that downloads Windows, touch and keyboard, programs as Android windows, the phone's files as a drive |
+| Languages | English and Simplified Chinese, for Windows and for the app. All tests pass with both |
 
-The [releases](https://github.com/everettjf/PocketNT/releases) have the details.
+## 0.2.0: Any phone
 
-## v0.9: Any phone, in English
+Goal: what works on the one phone of development works for other people.
 
-Goal: what works on the one phone of development works for other people, without looking for files first.
-
-Done:
-
-- **One version of Windows, supported well**: 11 Pro 24H2, as Microsoft's `.esd` file. The app downloads it, goes on after
-  interruptions, checks it, installs it and keeps it for the next time.
-- **English and Simplified Chinese**, both for Windows and for the app. All tests pass with both.
-- **Windows can be installed again**, in the other language too, and the user's files stay.
-
-Open:
-
-- **Phones with other GPUs**: Adreno and Mali. This was a goal of 0.8, but there was only one phone, with a
-  PowerVR GPU.
+- **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU.
 - **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
   and keyboard, Android's split screen.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
-- Pictures in the README from an English Windows.
 - **Done when** somebody with a phone that is not a Pixel gets to the desktop, and the tests pass there.
 
-## v1.0: Everyday use
+## 1.0: Everyday use
 
 Goal: enough programs, well enough tested, to rely on.
 
-- Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device. Among them what 0.7 left
-  open: an Electron program, current .NET for ARM64, installers other than MSI.
+- Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device. Among them what was not
+  tried yet: an Electron program, current .NET for ARM64, installers other than MSI.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - The Windows that Microsoft offers then passes the tests, and takes the place of 24H2 in the app. Microsoft's download
   page has 26H2 now.
@@ -91,15 +78,10 @@ Apart from what the next versions are about:
 
 ## Measurements
 
-On a Pixel 10 Pro. The desktop at rest, v0.8 against v0.7:
+On a Pixel 10 Pro. The desktop at rest takes 255 MB of memory and 13 processes, and its icons are on the screen 7.5 seconds after
+the start.
 
-| | v0.7 | v0.8 |
-| --- | --- | --- |
-| Memory | 742 MB | 255 MB |
-| Processes | 24 | 13 |
-| Icons on the screen after | 10 s | 7.5 s |
-
-Direct3D 11, by `gpu.exe -b` (1280×720, no window, time until the frame is finished), as measured for v0.4:
+Direct3D 11, by `gpu.exe -b` (1280×720, no window, time until the frame is finished):
 
 | Load | WARP | GPU |
 | --- | --- | --- |

@@ -1,0 +1,38 @@
+name: How it runs on my phone
+description: It works, it half works, or it does not start. All three help.
+title: "[Device] "
+labels: [device]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 10 Pro, Android 16
+    validations: { required: true }
+  - type: input
+    id: chip
+    attributes:
+      label: Chip or GPU, if you know it
+      placeholder: Snapdragon 8 Elite, Adreno 830
+  - type: input
+    id: version
+    attributes:
+      label: PocketNT version and language of Windows
+      placeholder: 0.1.0, English
+    validations: { required: true }
+  - type: dropdown
+    id: far
+    attributes:
+      label: How far does it get?
+      options:
+        - Setup does not finish
+        - The desktop does not appear
+        - The desktop appears, programs do not start
+        - Programs run, with problems
+        - All that I tried works
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The log helps. The handle at the left edge of the desktop opens the bar, where "Log" shows it. Look through it for names or paths you do not want to publish.
