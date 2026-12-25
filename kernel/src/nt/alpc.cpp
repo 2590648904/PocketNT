@@ -47,8 +47,8 @@ struct Port {
     u32 flags = 0;
     u64 max_message = 0;
     sdeque<AlpcMessage*> queue;
-    u32 arrivals = 0;
-    u32 answered = 0;  // 1 if a thread waited for the answer to the connection request, which then is no arrival
+    u32 arrivals = 0;  // that went into the queue
+    u32 answers = 0;   // that a thread was waiting for
     u64 pid = 0, tid = 0;  // who connected
     u64 token = 0;         // and as whom
     bool dynamic = false;  // no: as whom each message is sent
@@ -166,8 +166,8 @@ void deliver(AlpcMessage* m) {
     if (!m->to_server && m->client->stand_in) return stand_in_receive(m);
     if (m->waited[m->to_server]) {
         m->arrived = true;
-        if (m->type == LPC_CONNECTION_REPLY) m->client->answered = 1;
         Port* p = m->to_server ? m->client->peer : m->client;
+        if (p) p->answers++;
         wake_reader(p);
         wake_reader(m->to_server ? m->client->connection : nullptr);
         return;
@@ -1232,8 +1232,9 @@ NTSYS(NtAlpcQueryInformation) {
         case 0:  // AlpcBasicInformation {Flags, SequenceNo, PortContext}
             if (len < 0x10 || !po) return st::INFO_LENGTH_MISMATCH;
             *gp<u32>(info) = po->port->flags;
-            // rpcrt4 frees what a port's arrivals are for once it has seen as many as this says there were.
-            *gp<u32>(info + 4) = po->port->arrivals + po->port->answered;
+            // How many messages came, the answers to synchronous requests too. rpcrt4 frees what it has for a
+            // port once it has seen as many.
+            *gp<u32>(info + 4) = po->port->arrivals + po->port->answers;
             *gp<u64>(info + 8) = po->port->context;
             if (ret) *ret = 0x10;
             return st::SUCCESS;
