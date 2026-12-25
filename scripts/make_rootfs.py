@@ -50,6 +50,8 @@ TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl 
 PARTS = """Cursors Fonts Globalization Registration Branding ShellComponents ShellExperiences SystemResources Web resources en-US {lang}
 explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc System32/WinMetadata""".split()
 
+MENU = "ProgramData/Microsoft/Windows/Start Menu"
+
 DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntd3d.dll")
 SHELL = os.path.join(os.path.dirname(DRIVER), "pntshell.exe")
 
@@ -211,6 +213,12 @@ def main():
             ["/Windows/System32/config/" + h for h in HIVES] + ["/Users/Default/NTUSER.DAT",
              "--dest-dir=" + extra, "--no-acls", "--nullglob", "--preserve-dir-structure"])
 
+    menus = os.path.join(stage, "menus")  # the Start menu's shortcuts: everyone's, and those of a new user
+    if not os.path.isdir(menus):
+        os.makedirs(menus)
+        run(["wimlib-imagex", "extract", a.image, a.index, "/" + MENU, "/Users/Default/AppData/Roaming/Microsoft",
+             "--dest-dir=" + menus, "--no-acls", "--nullglob", "--preserve-dir-structure"])
+
     over_dir = os.path.join(stage, "overrides")
     languages = [a.lang, "en-US"] if a.lang.lower() != "en-us" else ["en-US"]
     wanted = [(name, name, pattern) for name, pattern in OVERRIDES.items()]
@@ -300,6 +308,10 @@ def main():
     for d in ("ProgramData/Microsoft/Windows/AppRepository", "ProgramData/Microsoft/Windows/Start Menu/Programs",
               "Program Files", "Windows/Temp", "Windows/INF", "Windows/System32/LogFiles", "Users/Public/Desktop"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
+    if not a.small:
+        copy_tree(os.path.join(menus, MENU), os.path.join(a.out, MENU))
+        for prof in ("Default", "user"):
+            copy_tree(os.path.join(menus, "Users", "Default"), os.path.join(a.out, "Users", prof))
     fonts_src = os.path.join(stage, "Windows", "Fonts")
     fonts = os.path.join(a.out, "Windows", "Fonts")
     os.makedirs(fonts, exist_ok=True)

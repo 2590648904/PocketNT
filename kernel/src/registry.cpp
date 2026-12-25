@@ -778,6 +778,17 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows", u"CurrentVersion", u"Setup", u"State"}) state = &ensure(*state, k, false);
     set_sz(*state, u"ImageState", u"IMAGE_STATE_COMPLETE");
 
+    // What the Notepad app of the Store would have registered: "Text Document" in the menu New, and the
+    // name of the type.
+    RegNode* classes = &machine;
+    for (const char16_t* k : {u"SOFTWARE", u"Classes"}) classes = &ensure(*classes, k, false);
+    RegNode& fresh = ensure(ensure(*classes, u".txt", false), u"ShellNew", false);
+    set_sz(fresh, u"ItemName", u"@%SystemRoot%\\system32\\notepad.exe,-470", reg::REG_EXPAND_SZ);
+    set_sz(fresh, u"NullFile", u"");
+    RegNode& text = ensure(*classes, u"txtfilelegacy", false);
+    set_sz(text, u"", u"Text Document");
+    set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
+
     // The name server that answers with Android's resolver (nt/dns.cpp).
     RegNode* tcp = system.get();
     for (const std::u16string& k : {widen(set), std::u16string(u"Services"), std::u16string(u"Tcpip"), std::u16string(u"Parameters")})
