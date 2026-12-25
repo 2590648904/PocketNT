@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -32,6 +34,7 @@ public final class MainActivity extends Activity implements Link.Listener {
     private Kernel kernel;
     private Link link;
     private PanelView panel;
+    private View bar;
     private TextView status;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -39,6 +42,10 @@ public final class MainActivity extends Activity implements Link.Listener {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         kernel = new Kernel(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
+        }
         // `adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
         boolean reimport = getIntent().getBooleanExtra("import", false) && importTar().isFile();
@@ -62,6 +69,7 @@ public final class MainActivity extends Activity implements Link.Listener {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && clipboard != null) sendClipboard();
+        if (!focused && panel != null) panel.releaseKeys();
     }
 
     @Override
@@ -192,6 +200,7 @@ public final class MainActivity extends Activity implements Link.Listener {
         handle.setOnClickListener(v -> bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         frame.addView(handle, new FrameLayout.LayoutParams(dp(20), dp(80), Gravity.START | Gravity.CENTER_VERTICAL));
         panel.onTouched(() -> bar.setVisibility(View.GONE));
+        this.bar = bar;
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(frame);
         hideSystemBars();
@@ -246,6 +255,41 @@ public final class MainActivity extends Activity implements Link.Listener {
 
     @Override
     public void onWindows(int count) {
+    }
+
+    @Override
+    public void onEnded(boolean restart) {
+        kernel.finish();
+        main.post(() -> {
+            if (isDestroyed()) return;
+            if (restart) launch(desktop());
+            else finishAndRemoveTask();
+        });
+    }
+
+    @Override
+    public void onLost() {
+        main.post(() -> {
+            if (isDestroyed() || isFinishing()) return;
+            new android.app.AlertDialog.Builder(this).setTitle("Windows stopped")
+                    .setMessage("The session ended unexpectedly. The log may say why.")
+                    .setCancelable(false)
+                    .setPositiveButton("Start again", (d, w) -> {
+                        kernel.stop();
+                        launch(desktop());
+                    })
+                    .setNeutralButton("Log", (d, w) -> showLog())
+                    .setNegativeButton("Close", (d, w) -> finishAndRemoveTask())
+                    .show();
+        });
+    }
+
+    /** Back hides the bar; without it, it leaves the app with Windows still running. */
+    @Override
+    public void onBackPressed() {
+        if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
+        else if (kernel.running()) moveTaskToBack(true);
+        else finish();
     }
 
     @Override

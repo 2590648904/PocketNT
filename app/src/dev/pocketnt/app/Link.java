@@ -37,6 +37,12 @@ final class Link {
         void onClipboard(String text);
 
         void onWindows(int count);
+
+        /** Windows was shut down, or is to start again. */
+        void onEnded(boolean restart);
+
+        /** The session closed the connection without saying so. */
+        void onLost();
     }
 
     private final String name;
@@ -44,6 +50,7 @@ final class Link {
     // Lines go out in order on one thread, so a drag never overtakes the tap before it.
     private final ExecutorService out = Executors.newSingleThreadExecutor();
     private volatile boolean open = true;
+    private volatile boolean ended;
     private volatile LocalSocket socket;
     private final Object connected = new Object();
 
@@ -80,7 +87,9 @@ final class Link {
             } catch (IOException | RuntimeException e) {
                 if (socket != null) Log.i(Kernel.TAG, "link: " + e);
             }
+            boolean lost = socket != null && open && !ended;
             socket = null;
+            if (lost) listener.onLost();
             try {
                 s.close();
                 Thread.sleep(50);  // the host is still starting, or has just ended
@@ -159,6 +168,10 @@ final class Link {
             }
             case 'n':
                 listener.onWindows(numbers(line)[0]);
+                break;
+            case 'x':
+                ended = true;
+                listener.onEnded(numbers(line)[0] != 0);
                 break;
             case 'p':
                 listener.onClipboard(unescape(line.substring(2)));

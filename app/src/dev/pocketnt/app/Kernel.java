@@ -76,6 +76,16 @@ final class Kernel {
         Log.i(TAG, "started " + cmd);
     }
 
+    /** Waits for a session that is ending by itself, then tidies up. */
+    synchronized void finish() {
+        try {
+            if (proc != null) proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        stop();
+    }
+
     synchronized void stop() {
         if (proc == null) return;
         proc.destroy();

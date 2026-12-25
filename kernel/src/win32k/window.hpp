@@ -195,6 +195,7 @@ struct Sent {
 struct Queue {
     u32 tid = 0, pid = 0;
     ShmEvent ev;  // anything new
+    u64 looked = 0;  // when the thread last looked here; waiting threads do every second
     sdeque<Msg> posted;
     sdeque<Msg> input;
     sdeque<Sent*> sent;
@@ -222,7 +223,10 @@ Queue* find_queue(u32 tid);  // null when the thread has none
 
 // Sends a message and returns the window procedure's result. For a window of another
 // thread it waits for that thread, answering messages sent here meanwhile.
-u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms = 0, bool* ok = nullptr);
+// With unless_hung it gives up on a thread that does not look at its messages.
+u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms = 0, bool* ok = nullptr,
+                 bool unless_hung = false);
+bool hung(const Queue& q);
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp);  // does not wait
 void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data);  // SendMessageCallback
 void post_message(Window* w, u32 msg, u64 wp, u64 lp);

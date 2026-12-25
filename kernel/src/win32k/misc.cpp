@@ -385,6 +385,7 @@ NTSYS(NtUserQueryWindow) {
     case 2: return w->tid;
     case 3: return q ? q->active : 0;
     case 4: return q ? q->focus : 0;
+    case 5: return q && hung(*q);
     }
     return 0;
 }

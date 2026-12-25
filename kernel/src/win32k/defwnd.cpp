@@ -502,8 +502,10 @@ NTSYS(NtUserMessageCall) {
     bool ansi = c.arg32(6) != 0;
     // SendMessageTimeout's {u32 flags, timeout; u64 done@8, result@0x10}
     u32 timeout = 0;
+    bool unless_hung = false;
     if (type == 0x2B3 && result_info) {
         timeout = std::max<u32>(*gp<u32>(result_info + 4), 1);
+        unless_hung = *gp<u32>(result_info) & 2;  // SMTO_ABORTIFHUNG
         *gp<u64>(result_info + 8) = 0;
     }
     if (hwnd == 0xFFFF || hwnd == 0xFFFFFFFF) {  // HWND_BROADCAST
@@ -516,7 +518,7 @@ NTSYS(NtUserMessageCall) {
             if (!k) continue;
             if (type == 0x2B8 && result_info) send_callback(c, k, msg, wp, lp, *gp<u64>(result_info), *gp<u64>(result_info + 8));
             else if (type == 0x2B7 || type == 0x2B8) send_notify(k, msg, wp, lp);
-            else send_message(c, k, msg, wp, lp, timeout ? timeout : 5000);
+            else send_message(c, k, msg, wp, lp, timeout ? timeout : 5000, nullptr, unless_hung);
         }
         if (type == 0x2B3 && result_info) *gp<u64>(result_info + 8) = 1;
         return 1;
@@ -543,7 +545,7 @@ NTSYS(NtUserMessageCall) {
         return text.finish(send_message(c, w, msg, wp, lp), msg);
     case 0x2B3: {
         bool ok = true;
-        u64 r = text.finish(send_message(c, w, msg, wp, lp, timeout, &ok), msg);
+        u64 r = text.finish(send_message(c, w, msg, wp, lp, timeout, &ok, unless_hung), msg);
         if (result_info) {
             *gp<u64>(result_info + 8) = ok;
             *gp<u64>(result_info + 0x10) = r;

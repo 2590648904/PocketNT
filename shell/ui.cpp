@@ -141,7 +141,8 @@ void end_session(bool restart) {
             GetWindowThreadProcessId(w, &pid);
             if (pid == GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
             DWORD_PTR yes = 1;
-            if (!SendMessageTimeoutW(w, WM_QUERYENDSESSION, 0, 0, SMTO_ABORTIFHUNG, 5000, &yes) || yes) return TRUE;
+            // The answer may take as long as the user does; only a program that hangs is not waited for.
+            if (!SendMessageTimeoutW(w, WM_QUERYENDSESSION, 0, 0, SMTO_ABORTIFHUNG, 24 * 3600 * 1000, &yes) || yes) return TRUE;
             *reinterpret_cast<HWND *>(p) = w;
             return FALSE;
         }, reinterpret_cast<LPARAM>(&no));

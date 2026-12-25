@@ -9,8 +9,10 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
@@ -19,11 +21,14 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
+import java.util.Map;
+import java.util.TreeMap;
+
 /**
  * Shows the Windows desktop the session host composes and turns touches and keys into
  * its input events. The desktop is letterboxed into the view; touch coordinates are mapped
  * back into desktop pixels. A tap clicks, a long press is the right button, a drag drags,
- * and two fingers scroll. Text an input method is still composing is drawn at the caret.
+ * and two fingers scroll. A mouse and a keyboard work as on a PC. Text an input method is still composing is drawn at the caret.
  */
 final class PanelView extends View {
     private Link link;
@@ -139,6 +144,7 @@ final class PanelView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (link == null) return true;
+        if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
         float x = toDesktopX(e.getX()), y = toDesktopY(e.getY());
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -201,6 +207,38 @@ final class PanelView extends View {
             default:
                 return true;
         }
+    }
+
+    /** A mouse: its buttons are the desktop's, and it is followed while none is down too. */
+    private boolean onMouse(MotionEvent e) {
+        if (link == null) return true;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            requestFocus();
+            touched.run();
+        }
+        if (action == MotionEvent.ACTION_SCROLL) {
+            link.wheel(Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120));
+            return true;
+        }
+        int pressed = e.getButtonState(), buttons = 0;
+        if ((pressed & MotionEvent.BUTTON_PRIMARY) != 0) buttons |= 1;
+        if ((pressed & MotionEvent.BUTTON_SECONDARY) != 0) buttons |= 2;
+        if ((pressed & MotionEvent.BUTTON_TERTIARY) != 0) buttons |= 4;
+        if (action == MotionEvent.ACTION_CANCEL) buttons = 0;
+        link.pointer((int) toDesktopX(e.getX()), (int) toDesktopY(e.getY()), buttons);
+        return true;
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent e) {
+        return e.isFromSource(InputDevice.SOURCE_MOUSE) ? onMouse(e) : super.onGenericMotionEvent(e);
+    }
+
+    /** The desktop has no pointer of its own, so Android's stays visible. */
+    @Override
+    public PointerIcon onResolvePointerIcon(MotionEvent e, int index) {
+        return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_ARROW);
     }
 
     private static float avgY(MotionEvent e) {
@@ -296,42 +334,89 @@ final class PanelView extends View {
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) PanelView.this.onKeyDown(event.getKeyCode(), event);
+                if (event.getAction() == KeyEvent.ACTION_UP) PanelView.this.onKeyUp(event.getKeyCode(), event);
                 return true;
             }
         };
     }
 
+    private final Map<Integer, Integer> held = new TreeMap<>();  // Android's code and the key that is down
+
+    /**
+     * Keys go down and up as they are, so shortcuts and games see them. Windows has a US layout
+     * here: a character that layout does not give the key is sent as text.
+     */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (link == null) return super.onKeyDown(keyCode, event);
-        int vk = virtualKey(keyCode);
-        boolean ctrl = event.isCtrlPressed();
-        if (vk != 0) {
-            link.press(vk);
+        int vk = virtualKey(keyCode), plain = usCharacter(keyCode, false);
+        boolean command = event.isCtrlPressed() || event.isMetaPressed()
+                || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
+        int ch = event.getUnicodeChar();
+        if (ch > 0 && !command && (vk == 0 || plain != 0) && ch != usCharacter(keyCode, event.isShiftPressed())) {
+            link.text(new String(Character.toChars(ch)));
             return true;
         }
-        int ch = event.getUnicodeChar(event.getMetaState() & ~KeyEvent.META_CTRL_MASK);
-        if (ch > 0) {
-            if (ctrl) {
-                // Ctrl+letter: the keys themselves, so accelerators see them.
-                link.key(0x11, true);
-                link.press(Character.toUpperCase(ch));
-                link.key(0x11, false);
-            } else {
-                link.text(new String(Character.toChars(ch)));
-            }
-            return true;
-        }
-        return super.onKeyDown(keyCode, event);
+        if (vk == 0) return super.onKeyDown(keyCode, event);
+        held.put(keyCode, vk);
+        link.key(vk, true);
+        return true;
     }
 
-    /** Windows virtual-key codes of the keys that are not characters. */
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        Integer vk = held.remove(keyCode);
+        if (vk == null || link == null) return super.onKeyUp(keyCode, event);
+        link.key(vk, false);
+        return true;
+    }
+
+    /** The window lost the focus: what was held will not be seen going up. */
+    void releaseKeys() {
+        for (int vk : held.values()) link.key(vk, false);
+        held.clear();
+    }
+
+    private static final String PLAIN = ",./;'[]\\-=`", SHIFTED = "<>?:\"{}|_+~";
+    private static final int[] MARKS = {
+        KeyEvent.KEYCODE_COMMA, KeyEvent.KEYCODE_PERIOD, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_SEMICOLON,
+        KeyEvent.KEYCODE_APOSTROPHE, KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_RIGHT_BRACKET,
+        KeyEvent.KEYCODE_BACKSLASH, KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_GRAVE,
+    };
+    private static final int[] MARK_KEYS = {0xBC, 0xBE, 0xBF, 0xBA, 0xDE, 0xDB, 0xDD, 0xDC, 0xBD, 0xBB, 0xC0};
+
+    /** What a key types on a US keyboard, 0 for keys that are not characters. */
+    private static int usCharacter(int keyCode, boolean shift) {
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z)
+            return (shift ? 'A' : 'a') + keyCode - KeyEvent.KEYCODE_A;
+        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9)
+            return (shift ? ")!@#$%^&*(" : "0123456789").charAt(keyCode - KeyEvent.KEYCODE_0);
+        if (keyCode == KeyEvent.KEYCODE_SPACE) return ' ';
+        for (int i = 0; i < MARKS.length; i++)
+            if (MARKS[i] == keyCode) return (shift ? SHIFTED : PLAIN).charAt(i);
+        return 0;
+    }
+
+    /** Windows' code of a key, 0 if it has none here. */
     private static int virtualKey(int keyCode) {
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) return 'A' + keyCode - KeyEvent.KEYCODE_A;
+        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) return '0' + keyCode - KeyEvent.KEYCODE_0;
+        if (keyCode >= KeyEvent.KEYCODE_F1 && keyCode <= KeyEvent.KEYCODE_F12) return 0x70 + keyCode - KeyEvent.KEYCODE_F1;
+        for (int i = 0; i < MARKS.length; i++)
+            if (MARKS[i] == keyCode) return MARK_KEYS[i];
         switch (keyCode) {
             case KeyEvent.KEYCODE_DEL: return 0x08;
             case KeyEvent.KEYCODE_TAB: return 0x09;
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
             case KeyEvent.KEYCODE_ENTER: return 0x0D;
+            case KeyEvent.KEYCODE_SHIFT_LEFT:
+            case KeyEvent.KEYCODE_SHIFT_RIGHT: return 0x10;
+            case KeyEvent.KEYCODE_CTRL_LEFT:
+            case KeyEvent.KEYCODE_CTRL_RIGHT: return 0x11;
+            case KeyEvent.KEYCODE_ALT_LEFT: return 0x12;  // the right one types characters on many layouts
+            case KeyEvent.KEYCODE_BREAK: return 0x13;
             case KeyEvent.KEYCODE_ESCAPE: return 0x1B;
+            case KeyEvent.KEYCODE_SPACE: return 0x20;
             case KeyEvent.KEYCODE_PAGE_UP: return 0x21;
             case KeyEvent.KEYCODE_PAGE_DOWN: return 0x22;
             case KeyEvent.KEYCODE_MOVE_END: return 0x23;
@@ -340,7 +425,12 @@ final class PanelView extends View {
             case KeyEvent.KEYCODE_DPAD_UP: return 0x26;
             case KeyEvent.KEYCODE_DPAD_RIGHT: return 0x27;
             case KeyEvent.KEYCODE_DPAD_DOWN: return 0x28;
+            case KeyEvent.KEYCODE_SYSRQ: return 0x2C;
+            case KeyEvent.KEYCODE_INSERT: return 0x2D;
             case KeyEvent.KEYCODE_FORWARD_DEL: return 0x2E;
+            case KeyEvent.KEYCODE_META_LEFT:
+            case KeyEvent.KEYCODE_META_RIGHT: return 0x5B;
+            case KeyEvent.KEYCODE_MENU: return 0x5D;
             default: return 0;
         }
     }

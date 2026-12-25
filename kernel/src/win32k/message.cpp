@@ -90,6 +90,7 @@ Queue& queue_of(u32 tid) {
     if (!q) {
         q = shm_new<Queue>();
         q->tid = tid;
+        q->looked = now_ms();
         q->pid = tid == static_cast<u32>(t_self ? t_self->tid : 0) ? current_pid() : 0;
     }
     return *q;
@@ -240,6 +241,7 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
 }
 
 void receive_sent(Call& c, Queue& q) {
+    q.looked = now_ms();
     while (!q.sent.empty()) {
         Sent* s = q.sent.front();
         q.sent.pop_front();
@@ -359,7 +361,7 @@ struct Marshal {
 
 }  // namespace
 
-u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bool* ok) {
+u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bool* ok, bool unless_hung) {
     if (ok) *ok = false;
     if (!w || w->dead) return 0;
     u32 me = self(c);
@@ -367,7 +369,8 @@ u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bo
         if (ok) *ok = true;
         return call_proc(c, w, msg, wp, lp);
     }
-    Queue* to = find_queue(w->tid);
+    const u32 receiver = w->tid;
+    Queue* to = find_queue(receiver);
     if (!to) return 0;
     Queue& q = queue_of(me);
     bool foreign = w->pid != current_pid();
@@ -385,7 +388,8 @@ u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bo
         receive_sent(c, q);
         if (s->done) break;
         u64 t = now_ms();
-        if (t >= end) {
+        to = unless_hung ? find_queue(receiver) : nullptr;
+        if (t >= end || (to && hung(*to))) {
             s->orphan = true;
             // The receiver may still read the data: leave it to it.
             m.shm = 0;
@@ -684,7 +688,10 @@ static u64 timer_wait(Queue& q, u64 max_ms) {
     return due <= t ? 0 : std::min(due - t, max_ms);
 }
 
+bool hung(const Queue& q) { return now_ms() - q.looked > 5000; }
+
 void wait_for_message(Queue& q, u64 max_ms) {
+    q.looked = now_ms();
     if (q.wake) return;
     u64 ms = timer_wait(q, max_ms);
     if (!ms) return;
