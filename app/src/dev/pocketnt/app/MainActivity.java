@@ -1,13 +1,16 @@
 package dev.pocketnt.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -41,6 +44,7 @@ public final class MainActivity extends Activity implements Link.Listener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         kernel = new Kernel(this);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -255,6 +259,15 @@ public final class MainActivity extends Activity implements Link.Listener {
 
     @Override
     public void onWindows(int count) {
+    }
+
+    /** The sound process, which runs as this app, gets the microphone once the user allows it. */
+    @Override
+    public void onRecording() {
+        main.post(() -> {
+            if (!isDestroyed() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
+        });
     }
 
     @Override

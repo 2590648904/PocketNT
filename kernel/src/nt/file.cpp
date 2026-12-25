@@ -32,6 +32,8 @@
 #include "mount.hpp"
 #include "nsi.hpp"
 #include "pcw.hpp"
+#include "mmcss.hpp"
+#include "sound.hpp"
 
 namespace pn {
 
@@ -179,6 +181,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     if (!rp.device.empty()) {
         std::u16string d = upcase(rp.device);
         std::shared_ptr<File> f;
+        u64 opened = FILE_OPENED;
         if (d == u"NULL" || d == u"NUL") f = make_fd_file(::open("/dev/null", O_RDWR | O_CLOEXEC), true, Device::Null);
         // The Plug and Play manager, which cfgmgr32 connects to when it loads: there are no
         // devices to report, and every request fails.
@@ -207,6 +210,9 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             }
         }
         else if (d == u"MOUNTPOINTMANAGER") f = make_fd_file(-1, false, Device::Mount);
+        else if (d == u"PNTSOUND") sound_open(*(f = make_fd_file(-1, false, Device::Sound)));
+        else if (d == u"MMCSS\\MMTHREAD" || d == u"MMCSS\\TASKINDEX")
+            opened = mmcss_open(*(f = make_fd_file(-1, false, Device::Mmcss)), d == u"MMCSS\\MMTHREAD", ea, ea_len);
         else if (d == u"NSI") attach_endpoint(*(f = make_fd_file(-1, false, Device::Nsi)), -1);
         else if (d == u"AFD" || d.compare(0, 4, u"AFD\\") == 0) {
             s = afd_open(rp.device.size() > 4 ? rp.device.substr(4) : u"", ea, ea_len, f);
@@ -219,7 +225,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         f->nt_path = path;
         f->options = options;
         *gp<u64>(handle_out) = handles().insert(f, access);
-        put_iosb(iosb, st::SUCCESS, FILE_OPENED);
+        put_iosb(iosb, st::SUCCESS, opened);
         return st::SUCCESS;
     }
     if (!rp.parent_exists) return st::OBJECT_PATH_NOT_FOUND;
@@ -1013,6 +1019,18 @@ NTSYS(NtDeviceIoControlFile) {
         complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
         return st::SUCCESS;
     }
+    if (f->dev == Device::Sound) {
+        u64 info = 0;
+        s = sound_ioctl(*f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
+    if (f->dev == Device::Mmcss) {
+        u64 info = 0;
+        s = mmcss_ioctl(c.arg32(5), c.arg(8), c.arg32(9), info);
+        complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
     if (f->dev == Device::Mount) {
         u64 info = 0;
         s = mount_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
@@ -1151,10 +1169,9 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         }
         sec->size = sec->img.size_of_image;
         // Event Viewer asks the service manager whether the log's service runs, and does not start it.
-        static const std::u16string viewer = u"\\EVENTVIEWER.DLL";
         std::u16string up = upcase(sec->nt_path);
-        if (up.size() > viewer.size() && up.compare(up.size() - viewer.size(), viewer.size(), viewer) == 0)
-            alpc_event_log();
+        if (up.ends_with(u"\\EVENTVIEWER.DLL")) alpc_event_log();
+        else if (up.ends_with(u"\\WEVTAPI.DLL") || up.ends_with(u"\\CLR.DLL")) alpc_reads_events();
     } else {
         sec = std::make_shared<Section>();
         sec->attrs = alloc_attrs;

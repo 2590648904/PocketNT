@@ -299,7 +299,6 @@ NTSTATUS remove_packets(Call& c, IoCompletion& port, u64 out, u32 max, u32* got,
     bool timed = deadline_of(timeout_ptr, deadline);
     std::unique_lock lk(wait_mutex());
     if (factory) {
-        if (factory->starting) factory->starting--;  // first wait of a new worker, or a repeat: harmless
         factory->waiting++;
     }
     port.waiters++;
@@ -334,7 +333,7 @@ NTSTATUS remove_packets(Call& c, IoCompletion& port, u64 out, u32 max, u32* got,
             break;
         }
         if (factory && factory->shutdown) {
-            result = 0xC0000184;  // STATUS_INVALID_DEVICE_STATE
+            result = 0x80;  // STATUS_ABANDONED: the worker ends
             break;
         }
         if (alertable && c.th && !c.th->apcs.empty()) {
@@ -521,11 +520,8 @@ NTSYS(NtAssociateWaitCompletionPacket) {
     ke::Guard g(target->cell != nullptr);
     if (target->signaled(nullptr)) {
         target->consume(nullptr);
-        // With AlreadySignaled the caller handles the signal itself and nothing is queued.
-        if (already) {
-            *gp<u8>(already) = 1;
-            return st::SUCCESS;
-        }
+        // The packet is queued either way; AlreadySignaled only tells.
+        if (already) *gp<u8>(already) = 1;
         wp->tag = wp->packet.tag = next_tag();
         wp->queued_on = port;
         post(*port, wp->packet);
@@ -773,7 +769,16 @@ NTSYS(NtWaitForWorkViaWorkerFactory) {
     return s;
 }
 
-NTSYS(NtWorkerFactoryWorkerReady) { return st::SUCCESS; }
+// A new worker reports; after a shutdown it is told to end.
+NTSYS(NtWorkerFactoryWorkerReady) {
+    NTSTATUS s;
+    auto f = factory_of(c.arg(0), s);
+    if (!f) return s;
+    std::lock_guard lk(wait_mutex());
+    if (f->shutdown) return 0xC0000184;  // STATUS_INVALID_DEVICE_STATE
+    if (f->starting) f->starting--;
+    return st::SUCCESS;
+}
 
 NTSYS(NtReleaseWorkerFactoryWorker) {
     // The pool put work in its own queue, in user mode: one worker has to come out of its
@@ -793,8 +798,10 @@ NTSYS(NtShutdownWorkerFactory) {
     auto f = factory_of(c.arg(0), s);
     if (!f) return s;
     std::lock_guard lk(wait_mutex());
+    if (f->shutdown) return st::SUCCESS;
     f->shutdown = true;
-    if (c.arg(1)) *gp<int32_t>(c.arg(1)) = static_cast<int32_t>(f->starting);
+    // The count is that of the pool's references: workers that run have added themselves.
+    if (c.arg(1)) __atomic_fetch_add(gp<int32_t>(c.arg(1)), static_cast<int32_t>(f->starting), __ATOMIC_ACQ_REL);
     wake_waiters();
     return st::SUCCESS;
 }

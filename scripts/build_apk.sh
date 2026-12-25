@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the PocketNT Android app without Gradle: aapt2, javac, d8, apksigner.
 # Packages build/android/pocketnt as lib/arm64-v8a/libpocketnt.so and pntgpu, which draws for it
-# with Vulkan, as libpntgpu.so. The Windows programs of our own, the shell and the graphics driver, are
+# with Vulkan, as libpntgpu.so, and pntsound, which has Android's audio, as libpntsound.so. The Windows
+# programs of our own, the shell, the graphics driver and the audio library, are
 # assets: the app puts them into its root, so an update brings them along. They need zig.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,7 +41,8 @@ mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk
 
 cp "$KERNEL" "$OUT/apk/lib/arm64-v8a/libpocketnt.so"
 cp "$ROOT/build/android/pntgpu" "$OUT/apk/lib/arm64-v8a/libpntgpu.so"
-for f in pntshell.exe pntd3d.dll; do
+cp "$ROOT/build/android/pntsound" "$OUT/apk/lib/arm64-v8a/libpntsound.so"
+for f in pntshell.exe pntd3d.dll pntaudio.dll; do
   [[ -f "$ROOT/build/guest/$f" ]] && cp "$ROOT/build/guest/$f" "$OUT/apk/assets/"
 done
 cp "$OUT/base.apk" "$OUT/unsigned.apk"

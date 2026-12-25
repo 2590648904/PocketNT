@@ -12,10 +12,12 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#include "../../../driver/common/sound.hpp"
 #include "../log.hpp"
 #include "../vm.hpp"
 #include "host.hpp"
@@ -316,6 +318,11 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-frame", 0));
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(frame)) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kFrameFd);
+    fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-sound", 0));
+    if (fd < 0 || ftruncate(fd, static_cast<off_t>(sound::kSize)) != 0) fatal("memfd: %s", strerror(errno));
+    keep_as(fd, kSoundFd);
+    float whole = 1;
+    pwrite(kSoundFd, &whole, sizeof whole, offsetof(sound::Shared, gain));
     map_session();
     Root* r = root();
     r->bump = align_up(kSessionBase + sizeof(Root), kPage);

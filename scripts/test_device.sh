@@ -33,7 +33,7 @@ fi
 
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
-    adb push -q build/android/pocketnt build/android/pntgpu "$PNT_DIR/"
+    adb push -q build/android/pocketnt build/android/pntgpu build/android/pntsound "$PNT_DIR/"
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs "$PNT_DIR/rootfs/t/"
@@ -41,7 +41,7 @@ adb shell "TZ=UTC touch -t 202601150000 $PNT_DIR/rootfs/t/_helper.cmd"
 # Programs in tests/guest/src are built with zig, which has the Windows headers and libraries.
 if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
-    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pntd3d.dll "$PNT_DIR/rootfs/Windows/System32/"
+    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pntd3d.dll build/guest/pntaudio.dll "$PNT_DIR/rootfs/Windows/System32/"
     guest() {  # name, libraries
         local out=build/guest/$1.exe src=tests/guest/src/$1.cpp
         shift
@@ -60,6 +60,7 @@ if command -v zig >/dev/null; then
     guest look -lgdi32 -luser32
     guest winhooks -luser32
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
+    guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
 fi

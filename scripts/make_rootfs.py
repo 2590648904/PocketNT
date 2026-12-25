@@ -50,13 +50,15 @@ TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl 
 PARTS = """Cursors Fonts Globalization Registration Branding ShellComponents ShellExperiences SystemResources Web resources en-US {lang}
 explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc System32/WinMetadata""".split()
 
-# .NET Framework as ARM64 code, its assemblies, PowerShell, the snap-ins and the management classes.
+# .NET Framework as ARM64 code, its assemblies, PowerShell, the snap-ins, the management classes and
+# the sounds.
 # Extracted on their own, so that a stage made before they were wanted gets them too.
-DOTNET = """Microsoft.NET/FrameworkArm64 Microsoft.NET/assembly/GAC_MSIL Microsoft.NET/assembly/GAC_Arm64
-assembly/GAC_MSIL assembly/GAC_Arm64 assembly/GAC_64 System32/WindowsPowerShell System32/wbem""".split()
+LATER = """Microsoft.NET/FrameworkArm64 Microsoft.NET/assembly/GAC_MSIL Microsoft.NET/assembly/GAC_Arm64
+assembly/GAC_MSIL assembly/GAC_Arm64 assembly/GAC_64 System32/WindowsPowerShell System32/wbem Media""".split()
 
 MENU = "ProgramData/Microsoft/Windows/Start Menu"
 
+AUDIO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntaudio.dll")
 DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntd3d.dll")
 SHELL = os.path.join(os.path.dirname(DRIVER), "pntshell.exe")
 
@@ -211,7 +213,7 @@ def main():
         run(["wimlib-imagex", "extract", a.image, a.index] + ["/Windows/System32/*." + t for t in types] +
             ["/Windows/" + part.format(lang=a.lang) for part in PARTS] +
             ["--dest-dir=" + stage, "--no-acls", "--nullglob", "--preserve-dir-structure"])
-    missing_parts = [p for p in DOTNET if not os.path.isdir(os.path.join(stage, "Windows", p))]
+    missing_parts = [p for p in LATER if not os.path.isdir(os.path.join(stage, "Windows", p))]
     if missing_parts and not a.small:
         run(["wimlib-imagex", "extract", a.image, a.index] + ["/Windows/" + p for p in missing_parts] +
             ["--dest-dir=" + stage, "--no-acls", "--nullglob", "--preserve-dir-structure"])
@@ -294,6 +296,10 @@ def main():
         shutil.copy2(DRIVER, sys32)
     elif not a.small:
         print("warning: no %s (scripts/build_driver.sh): Direct3D will be drawn by WARP" % os.path.relpath(DRIVER))
+    if os.path.exists(AUDIO):
+        shutil.copy2(AUDIO, sys32)
+    elif not a.small:
+        print("warning: no %s (scripts/build_driver.sh): there will be no sound" % os.path.relpath(AUDIO))
     if os.path.exists(SHELL):
         shutil.copy2(SHELL, sys32)
     else:

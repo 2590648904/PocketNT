@@ -783,6 +783,8 @@ NTSTATUS sessions_send(Call& c) {
     return st::SUCCESS;
 }
 
+std::atomic<bool> g_reads_events{false};
+
 // Whether a port is one of Windows' services', which then start and get the time they need.
 bool wait_for_service(const std::u16string& name) {
     static const std::u16string rpc = u"\\RPC CONTROL\\";
@@ -800,6 +802,8 @@ bool wait_for_service(const std::u16string& name) {
         Guard g;
         if (Cell* cell = ke::find_name(name); cell && !com && !accounts) return true;
     }
+    // Many programs write an event as they start. Nobody who only writes waits for a log nobody reads.
+    if (port == u"EVENTLOG" && !g_reads_events) return false;
     if (!win32k::want_services()) return false;
     if (accounts) wait_for_logon();
     if (port == u"EVENTLOG") win32k::want_event_log();  // not one of those that start by themselves
@@ -915,7 +919,12 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
 
 }  // namespace
 
-void alpc_event_log() { wait_for_service(u"\\RPC Control\\eventlog"); }
+void alpc_reads_events() { g_reads_events = true; }
+
+void alpc_event_log() {
+    alpc_reads_events();
+    wait_for_service(u"\\RPC Control\\eventlog");
+}
 
 bool PortObject::signaled(Thread*) const {
     Guard g;

@@ -266,6 +266,41 @@ static std::u16string quote_arg(const std::u16string& a) {
     return o + u"\"";
 }
 
+// Takes the variables a key of the registry keeps, as a logon does: a path adds to the one before it.
+static void registry_environment(std::vector<std::u16string>& env, const std::u16string& path) {
+    auto name_of = [](const std::u16string& s) { return upcase(s.substr(0, s.find(u'='))); };
+    auto find = [&](const std::u16string& name) {
+        return std::find_if(env.begin(), env.end(), [&](auto& s) { return name_of(s) == upcase(name); });
+    };
+    RegistryLock lk;
+    std::shared_ptr<RegNode> key;
+    if (!nt_success(reg_open(path, false, key))) return;
+    reg_load(*key);
+    for (const RegValue& v : key->values) {
+        std::u16string name = upcase(v.name);
+        // Those are the user's own, not the system account's.
+        if (name == u"USERNAME" || name == u"TEMP" || name == u"TMP" || name == u"PROCESSOR_ARCHITECTURE") continue;
+        if (v.type != reg::REG_SZ && v.type != reg::REG_EXPAND_SZ) continue;
+        std::u16string raw(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2), text;
+        raw.resize(std::min(raw.size(), raw.find(u'\0')));
+        for (size_t i = 0; i < raw.size(); ++i) {
+            size_t end = raw[i] == u'%' ? raw.find(u'%', i + 1) : std::u16string::npos;
+            auto it = end == std::u16string::npos ? env.end() : find(raw.substr(i + 1, end - i - 1));
+            if (v.type != reg::REG_EXPAND_SZ || it == env.end()) {
+                text += raw[i];
+                continue;
+            }
+            text += it->substr(it->find(u'=') + 1);
+            i = end;
+        }
+        auto it = find(v.name);
+        if (it == env.end()) env.push_back(v.name + u"=" + text);
+        else if (name != u"PATH") *it = v.name + u"=" + text;
+        else if (it->back() == u'=' || it->back() == u';') *it += text;
+        else *it += u";" + text;
+    }
+}
+
 static std::vector<std::u16string> default_environment() {
     std::string cpus = std::to_string(g_config.cpus);
     std::vector<std::string> e = {
@@ -279,7 +314,7 @@ static std::vector<std::u16string> default_environment() {
         "LOCALAPPDATA=C:\\Users\\user\\AppData\\Local",
         "NUMBER_OF_PROCESSORS=" + cpus,
         "OS=Windows_NT",
-        "Path=C:\\Windows\\system32;C:\\Windows;C:\\Windows\\System32\\Wbem",
+        "Path=",
         "PATHEXT=.COM;.EXE;.BAT;.CMD",
         "PROCESSOR_ARCHITECTURE=ARM64",
         "ProgramData=C:\\ProgramData",
@@ -296,6 +331,10 @@ static std::vector<std::u16string> default_environment() {
     };
     std::vector<std::u16string> out;
     for (auto& s : e) out.push_back(widen(s));
+    registry_environment(out, u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment");
+    registry_environment(out, u"\\REGISTRY\\USER\\S-1-5-21-1385281523-3014575127-2380912836-1000\\Environment");
+    for (auto& s : out)
+        if (s == u"Path=") s = u"Path=C:\\Windows\\system32;C:\\Windows";
     return out;
 }
 

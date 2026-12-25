@@ -13,4 +13,4 @@ cmake -S "$ROOT/kernel" -B "$OUT" -G Ninja \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
   -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-Release}" >/dev/null
 cmake --build "$OUT"
-echo "[kernel] $OUT/pocketnt, $OUT/pntgpu"
+echo "[kernel] $OUT/pocketnt, $OUT/pntgpu, $OUT/pntsound"

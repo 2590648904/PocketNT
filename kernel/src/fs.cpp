@@ -81,7 +81,7 @@ static bool find_entry(const std::string& dir, const std::string& comp, std::str
 }
 
 static bool device_name(const std::u16string& name, std::u16string& dev) {
-    static const char16_t* devs[] = {u"NUL", u"CON", u"CONIN$", u"CONOUT$", u"CONERR$", u"Nsi", u"MountPointManager"};
+    static const char16_t* devs[] = {u"NUL", u"CON", u"CONIN$", u"CONOUT$", u"CONERR$", u"Nsi", u"MountPointManager", u"PntSound"};
     for (auto* d : devs) {
         if (ieq(name, d)) {
             dev = d;
@@ -191,8 +191,14 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         }
     }
     if (cur.empty()) cur = "/";
-    out.host = cur;
     struct stat sb;
+    // Windows' own library for audio devices needs its audio service, and that a sound card's driver:
+    // who loads it gets ours (driver/audio).
+    if (drive == u'C' && comps.size() == 3 && ieq(comps[2], u"MMDevAPI.dll") && ieq(comps[1], u"System32")) {
+        std::string ours = cur.substr(0, cur.rfind('/') + 1) + "pntaudio.dll";
+        if (stat(ours.c_str(), &sb) == 0) cur = ours;
+    }
+    out.host = cur;
     out.exists = stat(cur.c_str(), &sb) == 0;
     return st::SUCCESS;
 }

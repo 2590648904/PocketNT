@@ -103,6 +103,9 @@ i32 frame_width(const Window* w) {
 
 namespace {
 
+// Whose the desktop is for programs: a thread of the session's csrss (stand_ins in ke.hpp).
+constexpr u32 kCsrssThread = 0x3C;
+
 Window* new_window(WndClass* k, u32 tid) {
     auto* w = shm_new<Window>();
     w->cls = k;
@@ -113,7 +116,7 @@ Window* new_window(WndClass* k, u32 tid) {
     w->f<u16>(wnd::dpi) = w->f<u16>(wnd::dpi + 2) = 96;
     w->f<u32>(wnd::dpiContext) = process_dpi_context();
     *gp<Window*>(w->pwnd + kBackPointer) = w;
-    w->hwnd = handle_alloc(TYPE_WINDOW, w->pwnd, tid);
+    w->hwnd = handle_alloc(TYPE_WINDOW, w->pwnd, tid ? tid : kCsrssThread);
     w->f<u64>(wnd::pSelf) = w->pwnd;
     w->f<u64>(wnd::pcls) = w->cls->cls;
     w->f<u64>(wnd::lpfnWndProc) = w->cls->wndproc;
@@ -141,6 +144,8 @@ Window* new_root(const char16_t* name, u16 atom, u32 fnid) {
     w->style() = WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
     w->f<u16>(wnd::fnid) = static_cast<u16>(fnid);
     w->f<u8>(wnd::state + 2) |= 4;  // server-side window procedure
+    w->f<u32>(wnd::pid) = 0x38;
+    w->f<u32>(wnd::tid) = kCsrssThread;
     return w;
 }
 
@@ -284,7 +289,7 @@ Window* desktop() {
     Window* w = new_root(u"#32769", 0x8001, FNID_DESKTOP);
     w->rect() = Rect{0, 0, g_config.screen_w, g_config.screen_h};
     w->client() = w->rect();
-    *gp<u64>(desktop_info() + di::spwnd) = w->pwnd;
+    for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + di::spwnd) = w->pwnd;
     s.desktop = w;
     return w;
 }

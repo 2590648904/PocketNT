@@ -10,3 +10,9 @@ zig c++ -target aarch64-windows-gnu -O2 -s -fno-exceptions -fno-rtti -shared \
     -o build/guest/pntd3d.dll driver/umd/*.cpp -luser32 -lntdll
 rm -f build/guest/pntd3d.lib build/guest/pntd3d.pdb
 echo "[driver] build/guest/pntd3d.dll"
+# pntaudio.dll, the audio library programs find where Windows' own would need a sound card's driver.
+zig c++ -target aarch64-windows-gnu -std=c++20 -O2 -s -fno-exceptions -fno-rtti -fms-extensions -shared \
+    -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
+    -o build/guest/pntaudio.dll driver/audio/*.cpp driver/audio/pntaudio.def -lole32 -luser32
+rm -f build/guest/pntaudio.lib build/guest/pntaudio.pdb
+echo "[driver] build/guest/pntaudio.dll"

@@ -9,6 +9,7 @@
 #include "../hostinfo.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
+#include "../registry.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../win32k/host.hpp"
@@ -729,7 +730,39 @@ NTSYS(NtTraceControl) {
     return st::NOT_SUPPORTED;
 }
 NTSYS(NtTraceEvent) { return st::SUCCESS; }
-NTSYS(NtQueryLicenseValue) { return st::OBJECT_NAME_NOT_FOUND; }
+// NtQueryLicenseValue(Name, Type, Data, DataSize, ResultSize): what this edition of Windows has, from
+// the table its image keeps in ProductOptions\ProductPolicy: a header of 20 bytes, then for each value
+// its size, those of name and data, the type, flags, name and data.
+NTSYS(NtQueryLicenseValue) {
+    std::u16string want = upcase(read_ustr(c.arg(0)));
+    PN_TRACE("    license value %s", narrow(want).c_str());
+    RegistryLock lk;
+    std::shared_ptr<RegNode> key;
+    if (!nt_success(reg_open(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Control\\ProductOptions", false, key))) return st::OBJECT_NAME_NOT_FOUND;
+    const RegValue* policy = reg_value(*key, u"ProductPolicy");
+    if (!policy) return st::OBJECT_NAME_NOT_FOUND;
+    const std::vector<u8>& d = policy->data;
+    struct Entry {
+        u16 size, name, type, data;
+        u32 flags, reserved;
+    };
+    for (size_t at = 20; at + sizeof(Entry) <= d.size();) {
+        Entry e;
+        memcpy(&e, &d[at], sizeof e);
+        if (e.size < sizeof e + e.name + e.data || at + e.size > d.size()) break;
+        std::u16string name(e.name / 2, 0);
+        memcpy(name.data(), &d[at + sizeof e], name.size() * 2);
+        if (upcase(name) == want) {
+            if (c.arg(1)) *gp<u32>(c.arg(1)) = e.type;
+            if (c.arg(4)) *gp<u32>(c.arg(4)) = e.data;
+            if (c.arg32(3) < e.data) return st::BUFFER_TOO_SMALL;
+            if (c.arg(2)) memcpy(gp<u8>(c.arg(2)), &d[at + sizeof e + e.name], e.data);
+            return st::SUCCESS;
+        }
+        at += e.size;
+    }
+    return st::OBJECT_NAME_NOT_FOUND;
+}
 NTSYS(NtQueryDebugFilterState) { return 0; }  // FALSE
 NTSYS(NtManageHotPatch) { return st::NOT_SUPPORTED; }
 // NtPowerInformation(Level, In, InLength, Out, OutLength): Android looks after power. A request to

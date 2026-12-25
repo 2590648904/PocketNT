@@ -36,6 +36,8 @@ void alpc_nsi_service();
 bool alpc_nsi_notify(const std::vector<u8>& ndr);
 // Starts the event log service if it does not run, and waits for it.
 void alpc_event_log();
+// This process can read event logs, not only write them.
+void alpc_reads_events();
 // Queues a packet on an I/O completion port (nt/iocp.cpp). wait_mutex() held.
 void iocp_post(Object* port, u64 key, u64 apc, u64 status, u64 information);
 

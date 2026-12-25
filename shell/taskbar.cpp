@@ -414,6 +414,13 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             wallpaper::paint();
             return 0;
         case WM_SETTINGCHANGE:
+            // Programs started from now on get the variables an installer has added.
+            if (lp && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"Environment")) {
+                using Regenerate = BOOL(WINAPI*)(void**, BOOL);
+                void* env = nullptr;
+                if (auto f = reinterpret_cast<Regenerate>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "RegenerateUserEnvironment")))
+                    f(&env, TRUE);
+            }
             if (wp == SPI_SETDESKWALLPAPER) wallpaper::paint();
             return 0;
         case WM_HOTKEY:

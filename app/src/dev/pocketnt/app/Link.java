@@ -38,6 +38,9 @@ final class Link {
 
         void onWindows(int count);
 
+        /** A program records sound. */
+        void onRecording();
+
         /** Windows was shut down, or is to start again. */
         void onEnded(boolean restart);
 
@@ -168,6 +171,9 @@ final class Link {
             }
             case 'n':
                 listener.onWindows(numbers(line)[0]);
+                break;
+            case 'a':
+                listener.onRecording();
                 break;
             case 'x':
                 ended = true;

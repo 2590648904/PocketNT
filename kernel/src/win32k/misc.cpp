@@ -381,8 +381,8 @@ NTSYS(NtUserQueryWindow) {
     if (!w) return 0;
     Queue* q = find_queue(w->tid);
     switch (c.arg32(1)) {
-    case 0: case 1: return w->pid;
-    case 2: return w->tid;
+    case 0: case 1: return w->f<u32>(wnd::pid);
+    case 2: return w->f<u32>(wnd::tid);
     case 3: return q ? q->active : 0;
     case 4: return q ? q->focus : 0;
     case 5: return q && hung(*q);

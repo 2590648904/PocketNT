@@ -787,6 +787,25 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     ensure(*installer, u"Folders", false);
     ensure(ensure(ensure(*installer, u"UserData", false), u"S-1-5-18", false), u"Patches", false);
 
+    // Sound: our own driver (driver/audio) instead of the one that needs a sound card's.
+    RegNode* drivers = &machine;
+    for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows NT", u"CurrentVersion", u"Drivers32"}) drivers = &ensure(*drivers, k, false);
+    set_sz(*drivers, u"wave", u"pntaudio.dll");
+    std::erase_if(drivers->values, [](auto& v) {
+        std::u16string name = upcase(v.name);
+        return name == u"AUX" || name == u"MIDI" || name == u"MIXER";
+    });
+    // Windows would send who reads the drivers' names in system.ini to the registry.
+    const std::string ini = root + "/Windows/system.ini";
+    if (access(ini.c_str(), F_OK) != 0) {
+        if (FILE* f = fopen(ini.c_str(), "we")) {
+            fputs("[drivers]\r\nwave=pntaudio.dll\r\ntimer=timer.drv\r\n", f);
+            for (const char* section : {"mci", "mci32"})
+                fprintf(f, "\r\n[%s]\r\nAVIVideo=mciavi32.dll\r\nMPEGVideo=mciqtz32.dll\r\nSequencer=mciseq.dll\r\nWaveAudio=mciwave.dll\r\n", section);
+            fclose(f);
+        }
+    }
+
     // What the Notepad app of the Store would have registered: "Text Document" in the menu New, and the
     // name of the type.
     RegNode* classes = &machine;

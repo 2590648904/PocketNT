@@ -9,6 +9,7 @@
 //                     i <x> <y> <width> <height>             where the caret is; zeros: none
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
+//                     a 1                                    a program records: the microphone is needed
 //                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
 //                     r<TAB>program<TAB>argument...          starts a program
@@ -25,10 +26,12 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdio>
@@ -37,6 +40,7 @@
 #include <mutex>
 #include <thread>
 
+#include "../../../driver/common/sound.hpp"
 #include "../boot.hpp"
 #include "../fs.hpp"
 #include "../ke.hpp"
@@ -257,11 +261,14 @@ std::string escape(const std::u16string& s) {
     return out;
 }
 
+bool g_records = false;  // a program has recorded
+
 // Tells the display what else changed: the caret, the clipboard, the number of windows.
 struct Outside {
     Rect caret;
     u32 clip = 0;
     i32 windows = -1;
+    bool records = false;
     int client = -1;
     std::vector<std::string> look() {
         std::vector<std::string> out;
@@ -288,11 +295,58 @@ struct Outside {
             windows = n;
             out.push_back(numbers('n', {n}));
         }
+        if (g_records && !records) {
+            records = true;
+            out.push_back(numbers('a', {1}));
+        }
         return out;
     }
 };
 
 pid_t run_program(const std::string& line, bool service = false);
+
+// The program that has Android's audio (driver/sound), next to the kernel under its own name or the
+// one files need to be unpacked from an app. It runs while something plays or records.
+struct SoundProcess {
+    sound::Shared* shared = nullptr;
+    pid_t pid = -1;
+    u64 started = 0;
+
+    void look(u64 now) {
+        if (!shared) {
+            void* p = mmap(nullptr, sound::kHeader, PROT_READ | PROT_WRITE, MAP_SHARED, kSoundFd, 0);
+            if (p == MAP_FAILED) return;
+            shared = static_cast<sound::Shared*>(p);
+        }
+        if (pid > 0 && kill(pid, 0) != 0) {
+            pid = -1;
+            shared->alive = 0;
+            shared->wanted = std::any_of(std::begin(shared->streams), std::end(shared->streams), [](auto& s) { return s.pid && s.running; });
+        }
+        if (!g_records)
+            g_records = std::any_of(std::begin(shared->streams), std::end(shared->streams), [](auto& s) { return s.pid && s.running && s.recording; });
+        if (pid > 0 || !shared->wanted || now - started < 500) return;
+        started = now;
+        char self[512];
+        ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+        if (n <= 0) return;
+        std::string dir(self, n);
+        dir.resize(dir.rfind('/') + 1);
+        std::string path;
+        for (const char* name : {"pntsound", "libpntsound.so"})
+            if (path.empty() && access((dir + name).c_str(), X_OK) == 0) path = dir + name;
+        if (path.empty()) return;
+        pid = fork();
+        if (pid) return;
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        for (int s : {SIGCHLD, SIGPIPE}) signal(s, SIG_DFL);
+        int fd = fcntl(kSoundFd, F_DUPFD, 200);
+        dup2(fd, 3);
+        syscall(SYS_close_range, 4, ~0u, 0);
+        execl(path.c_str(), "pntsound", nullptr);
+        _exit(127);
+    }
+};
 
 bool signalled(const char16_t* event) {
     std::lock_guard lk(wait_mutex());
@@ -308,6 +362,7 @@ bool signalled(const char16_t* event) {
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
+    SoundProcess sounds;
     ShmEvent* ev;
     {
         UserGuard g;
@@ -369,7 +424,9 @@ bool signalled(const char16_t* event) {
                 run_program("r\t--no-console\t--system\tservices.exe", true);
             }
         }
-        if (display().event_log == 1 && display().services == 3) {
+        sounds.look(t);
+        // Its process ends at once if the services it calls are not there yet.
+        if (display().event_log == 1 && display().services == 3 && signalled(u"\\BaseNamedObjects\\SC_AutoStartComplete")) {
             display().event_log = 2;
             run_program("r\t--no-console\t--system\tsc.exe\tstart\tEventLog", true);
         }

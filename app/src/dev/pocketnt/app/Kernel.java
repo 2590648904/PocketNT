@@ -48,7 +48,7 @@ final class Kernel {
 
     /** Puts the app's own Windows programs into the root, where they are missing or of another version. */
     void updatePrograms() {
-        for (String name : new String[] {"pntshell.exe", "pntd3d.dll"}) {
+        for (String name : new String[] {"pntshell.exe", "pntd3d.dll", "pntaudio.dll"}) {
             File to = new File(root(), "Windows/System32/" + name), part = new File(to.getPath() + ".new");
             try (InputStream in = ctx.getAssets().open(name)) {
                 byte[] ours = in.readAllBytes();
