@@ -21,6 +21,7 @@
 #include "console.hpp"
 #include "file.hpp"
 #include "log.hpp"
+#include "nt/condrv.hpp"
 #include "nt/alpc.hpp"
 #include "nt/token.hpp"
 #include "registry.hpp"
@@ -493,9 +494,10 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
                 return true;
             }
             h.kind = 0;
+            h.con = f->con;
             h.directory = f->directory;
             h.nt_path = f->nt_path;
-            h.host_path = f->dev == Device::Afd ? afd_encode(*f) : f->dev == Device::Pipe ? pipe_encode(*f) : f->host_path;
+            h.host_path = f->dev == Device::Afd ? afd_encode(*f) : f->dev == Device::ConDrv ? condrv_encode(*f) : f->dev == Device::Pipe ? pipe_encode(*f) : f->host_path;
             return send_fd(f->fd);
         }
         case ObjType::Token: {
@@ -564,6 +566,7 @@ std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds
             f->access = h.access;
             f->options = h.options;
             if (f->dev == Device::Afd) afd_decode(*f, h.host_path), f->host_path.clear();
+            if (f->dev == Device::ConDrv) f->con = h.con, condrv_decode(*f, h.host_path), f->host_path.clear();
             if (f->dev == Device::Pipe) pipe_decode(*f, h.host_path), f->host_path.clear();
             return f;
         }
@@ -734,6 +737,22 @@ void answer(Message& q, Message& a) {
                 break;
             }
             a.a[0] = handles().insert(o, q.objects[0].access, q.objects[0].attributes);
+            break;
+        }
+        case RpcOp::ConsoleReference: {
+            auto f = condrv_reference();
+            SpecHandle h;
+            if (!f || !encode_object(f, h, a.fds)) a.status = st::INVALID_HANDLE;
+            else a.objects.push_back(std::move(h));
+            break;
+        }
+        case RpcOp::ConsoleControl: {
+            // The new thread takes over this one's signal mask, and Windows threads need theirs open.
+            sigset_t none, mine;
+            sigemptyset(&none);
+            pthread_sigmask(SIG_SETMASK, &none, &mine);
+            a.status = run_control_handlers(static_cast<u32>(q.a[0]));
+            pthread_sigmask(SIG_SETMASK, &mine, nullptr);
             break;
         }
         default: a.status = st::NOT_IMPLEMENTED; break;

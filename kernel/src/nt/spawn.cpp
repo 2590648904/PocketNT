@@ -18,6 +18,7 @@
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../syscall.hpp"
+#include "condrv.hpp"
 #include "token.hpp"
 
 namespace pn {
@@ -110,6 +111,100 @@ std::shared_ptr<Process> remote_process(u64 handle) {
     return p->remote ? p : nullptr;
 }
 
+// Starts the kernel that runs the program, tells it what to run and waits until it is ready to. fds are its
+// descriptors; the ones in `owned` are closed here.
+static NTSTATUS start_child(const BootSpec& spec, std::vector<int> fds, const std::vector<int>& owned, const std::u16string& image_nt,
+                            const Section& sec, std::shared_ptr<Process>& proc, std::shared_ptr<Thread>& th) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) return st::INSUFFICIENT_RESOURCES;
+    fds[kChildCtlFd] = sv[1];
+    int pid = spawn_child(fds);
+    ::close(sv[1]);
+    for (int d : owned) ::close(d);
+    if (pid <= 0) {
+        ::close(sv[0]);
+        return st::INSUFFICIENT_RESOURCES;
+    }
+    int ctl = sv[0];
+    std::string data = encode_spec(spec);
+    u32 len = static_cast<u32>(data.size());
+    data.insert(0, reinterpret_cast<const char*>(&len), sizeof(len));
+    ReadyMsg ready{};
+    bool ok = ::send(ctl, data.data(), data.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(data.size());
+    size_t got = 0;
+    while (ok && got < sizeof(ready)) {
+        pollfd p{ctl, POLLIN, 0};
+        int r = poll(&p, 1, 30000);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) {
+            ok = false;
+            break;
+        }
+        ssize_t n = ::read(ctl, reinterpret_cast<char*>(&ready) + got, sizeof(ready) - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            ok = false;
+            break;
+        }
+        got += static_cast<size_t>(n);
+    }
+    if (!ok || ready.magic != ReadyMsg().magic) {
+        ::kill(pid, SIGKILL);
+        ::close(ctl);
+        PN_INFO("[process] child %d for %s did not start", pid, narrow(image_nt).c_str());
+        return 0xC0000142;  // STATUS_DLL_INIT_FAILED
+    }
+
+    proc = std::make_shared<Process>();
+    proc->remote = true;
+    proc->host_pid = pid;
+    proc->pid = static_cast<u64>(pid) * 8;
+    proc->peb = ready.peb;
+    proc->params = ready.params;
+    proc->main_tid = ready.tid;
+    proc->image_path = image_nt;
+    proc->command_line = spec.cmdline;
+    proc->ctl = ctl;
+    proc->image = image_information(sec.img);
+    proc->image.TransferAddress = sec.img.image_base + sec.img.entry_rva;
+    ke::adopt_process(proc->pid, proc);
+    th = std::make_shared<Thread>();
+    th->tid = ready.tid;
+    th->remote = proc;
+    return st::SUCCESS;
+}
+
+NTSTATUS start_console_host(const std::shared_ptr<File>& server) {
+    const std::u16string image = u"\\??\\C:\\Windows\\System32\\conhost.exe";
+    NTSTATUS s;
+    auto sec = open_image_section(image, s);
+    if (!sec) return s;
+    BootSpec spec;
+    spec.child = true;
+    spec.parent_pid = process().pid;
+    spec.token = token_state(process_token().get());
+    spec.image = image.substr(4);
+    spec.cmdline = image + u" 0x4";  // the handle of the server object
+    spec.cwd = u"C:\\Windows";
+    spec.console = ~0ull;
+    spec.console_windows = true;
+    SpecHandle h;
+    h.value = 4;
+    h.access = 0x1F01FF;
+    std::vector<int> own;
+    if (!ke::encode_object(server, h, own)) return st::INSUFFICIENT_RESOURCES;
+    h.fd = 0;
+    spec.handles.push_back(h);
+    std::shared_ptr<Process> proc;
+    std::shared_ptr<Thread> th;
+    s = start_child(spec, {0, 1, 2, -1, own[0]}, own, image, *sec, proc, th);
+    if (!nt_success(s)) return s;
+    std::thread(reap, proc, th).detach();
+    resume_remote(*th);
+    PN_INFO("[process] started the console host as child %d", proc->host_pid);
+    return st::SUCCESS;
+}
+
 // (ProcessHandle, ThreadHandle, ProcessDesiredAccess, ThreadDesiredAccess, ProcessObjectAttributes,
 //  ThreadObjectAttributes, ProcessFlags, ThreadFlags, ProcessParameters, CreateInfo, AttributeList)
 NTSYS(NtCreateUserProcess) {
@@ -199,6 +294,7 @@ NTSYS(NtCreateUserProcess) {
     spec.std_out = *gp<u64>(pp + kStdOut);
     spec.std_err = *gp<u64>(pp + kStdErr);
     spec.console = *gp<u64>(pp + kConsoleHandle);
+    spec.console_windows = g_config.console_windows;
     if (console_enabled()) {
         ConsoleState cs = console_state();
         spec.cursor_x = cs.cx;
@@ -244,62 +340,10 @@ NTSYS(NtCreateUserProcess) {
     pass(spec.std_err);
     pass(spec.console);
 
-    int sv[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) return st::INSUFFICIENT_RESOURCES;
-    fds[kChildCtlFd] = sv[1];
-    int pid = spawn_child(fds);
-    ::close(sv[1]);
-    for (int d : owned) ::close(d);
-    if (pid <= 0) {
-        ::close(sv[0]);
-        return st::INSUFFICIENT_RESOURCES;
-    }
-    int ctl = sv[0];
-    std::string data = encode_spec(spec);
-    u32 len = static_cast<u32>(data.size());
-    data.insert(0, reinterpret_cast<const char*>(&len), sizeof(len));
-    ReadyMsg ready{};
-    bool ok = ::send(ctl, data.data(), data.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(data.size());
-    size_t got = 0;
-    while (ok && got < sizeof(ready)) {
-        pollfd p{ctl, POLLIN, 0};
-        int r = poll(&p, 1, 30000);
-        if (r < 0 && errno == EINTR) continue;
-        if (r <= 0) {
-            ok = false;
-            break;
-        }
-        ssize_t n = ::read(ctl, reinterpret_cast<char*>(&ready) + got, sizeof(ready) - got);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) {
-            ok = false;
-            break;
-        }
-        got += static_cast<size_t>(n);
-    }
-    if (!ok || ready.magic != ReadyMsg().magic) {
-        ::kill(pid, SIGKILL);
-        ::close(ctl);
-        PN_INFO("[process] child %d for %s did not start", pid, narrow(image_nt).c_str());
-        return 0xC0000142;  // STATUS_DLL_INIT_FAILED
-    }
-
-    auto proc = std::make_shared<Process>();
-    proc->remote = true;
-    proc->host_pid = pid;
-    proc->pid = static_cast<u64>(pid) * 8;
-    proc->peb = ready.peb;
-    proc->params = ready.params;
-    proc->main_tid = ready.tid;
-    proc->image_path = image_nt;
-    proc->command_line = spec.cmdline;
-    proc->ctl = ctl;
-    proc->image = image_information(sec->img);
-    proc->image.TransferAddress = sec->img.image_base + sec->img.entry_rva;
-    ke::adopt_process(proc->pid, proc);
-    auto th = std::make_shared<Thread>();
-    th->tid = ready.tid;
-    th->remote = proc;
+    std::shared_ptr<Process> proc;
+    std::shared_ptr<Thread> th;
+    s = start_child(spec, fds, owned, image_nt, *sec, proc, th);
+    if (!nt_success(s)) return s;
 
     *gp<u64>(c.arg(0)) = handles().insert(proc, paccess ? paccess : 0x1FFFFF);
     *gp<u64>(c.arg(1)) = handles().insert(th, taccess ? taccess : 0x1FFFFF);
@@ -312,13 +356,13 @@ NTSYS(NtCreateUserProcess) {
     if (ci) {
         set_create_state(ci, PsCreateSuccess);
         std::memset(gp<void>(ci + 0x10), 0, 0x48);
-        *gp<u64>(ci + 0x28) = ready.params;  // UserProcessParametersNative
+        *gp<u64>(ci + 0x28) = proc->params;  // UserProcessParametersNative
         *gp<u32>(ci + 0x34) = 1;             // CurrentParameterFlags: normalized
-        *gp<u64>(ci + 0x38) = ready.peb;     // PebAddressNative
+        *gp<u64>(ci + 0x38) = proc->peb;     // PebAddressNative
     }
     std::thread(reap, proc, th).detach();
     if (!(tflags & THREAD_CREATE_FLAGS_CREATE_SUSPENDED)) resume_remote(*th);
-    PN_INFO("[process] started %s as child %d: %s", narrow(spec.image).c_str(), pid, narrow(spec.cmdline).c_str());
+    PN_INFO("[process] started %s as child %d: %s", narrow(spec.image).c_str(), proc->host_pid, narrow(spec.cmdline).c_str());
     return st::SUCCESS;
 }
 

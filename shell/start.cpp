@@ -54,9 +54,10 @@ static int index_of(const std::wstring &path) {
     return -1;
 }
 
-static bool matches(const std::wstring &name) {
+// Where what was typed is in the name; -1: nowhere.
+static int found_at(const std::wstring &name) {
     return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT, FIND_FROMSTART | LINGUISTIC_IGNORECASE, name.c_str(), -1,
-                           g_typed.c_str(), -1, nullptr, nullptr, nullptr, 0) >= 0;
+                           g_typed.c_str(), -1, nullptr, nullptr, nullptr, 0);
 }
 
 static void layout() {
@@ -65,12 +66,18 @@ static void layout() {
     int width = v.right - v.left, y = 0;
     g_pinned_title = g_apps_title = -1;
     if (!g_typed.empty()) {
-        for (bool by_name : {true, false})
-            for (size_t i = 0; i < g_all.size(); i++) {
-                if (matches(g_all[i].name) != by_name || !(by_name || matches(g_all[i].also))) continue;
-                g_items.push_back({{px(8), y, width - px(8), y + px(44)}, static_cast<int>(i), false});
-                y += px(44);
-            }
+        // Best first: found in the name, then in the other names, the English one leading; earlier is better.
+        std::vector<std::pair<int, int>> found;
+        for (size_t i = 0; i < g_all.size(); i++) {
+            int in_name = found_at(g_all[i].name), in_also = found_at(g_all[i].also);
+            if (in_name >= 0) found.push_back({in_name, static_cast<int>(i)});
+            else if (in_also >= 0) found.push_back({1000 + in_also, static_cast<int>(i)});
+        }
+        std::sort(found.begin(), found.end());
+        for (auto &[rank, i] : found) {
+            g_items.push_back({{px(8), y, width - px(8), y + px(44)}, i, false});
+            y += px(44);
+        }
     } else {
         int margin = px(12), columns = std::max(1, (width - 2 * margin) / px(88)), cell = (width - 2 * margin) / columns, n = 0;
         g_pinned_title = y;

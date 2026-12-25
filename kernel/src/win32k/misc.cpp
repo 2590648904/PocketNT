@@ -773,4 +773,8 @@ NTSYS(NtUserCreateActivationObject) {
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
 
+// NtUserConsoleControl(what, info, size): what a console host tells of its window: the caret, the foreground,
+// which program the window belongs to. Nothing here depends on it.
+NTSYS(NtUserConsoleControl) { return st::SUCCESS; }
+
 }  // namespace pn::win32k

@@ -56,12 +56,14 @@ reading some system registers with `MRS`.
 | Directory change notifications, over inotify | `nt/notify.cpp` |
 | I/O completion, named pipes | `nt/iocp.cpp`, `nt/pipe.cpp` |
 | Processes and threads | `nt/process.cpp`, `nt/spawn.cpp`, `spawn.cpp` |
-| The console driver and a console host on the terminal | `console.cpp` |
+| Consoles: on the terminal, or in a window of Windows' own console host | `console.cpp`, `nt/condrv.cpp` |
 | CSRSS, answered in place by the calling thread | `nt/csr.cpp` |
 | System information, performance counters | `nt/system.cpp`, `nt/pcw.cpp` |
 | ALPC, the ports under local RPC and COM | `nt/alpc.cpp` |
 | Sockets, network interfaces, DNS, ping | `nt/afd.cpp`, `nt/nsi.cpp`, `nt/dns.cpp`, `nt/icmp.cpp` |
 | Tokens, access checks, the security driver | `nt/token.cpp`, `nt/ksec.cpp` |
+| The user's account | `nt/accounts.cpp` |
+| The time zone | `timezone.cpp` |
 | Security descriptors: kept with files, not enforced | `nt/security.cpp` |
 | Windows Notification Facility | `nt/wnf.cpp` |
 | File locks, share modes | `nt/lock.cpp` |
@@ -70,7 +72,11 @@ reading some system registers with `MRS`.
 **Waits.** One lock guards all signal states of a process. A thread that blocks registers a
 `Waiter` that says what for: objects, a completion port, or an alert to itself. A signal wakes
 only those it concerns. State shared with other processes is in the session, and a change there
-also wakes the processes that hold the object.
+also wakes the threads of other processes that wait for a shared object, and only those.
+
+**Calls between processes.** Every ALPC port has a futex in the session. The sender of a message rings
+it, and the thread that reads the port wakes without a detour through anything else. A call to a
+service and back takes 0.7 to 1.7 ms on the Pixel.
 
 **Files that others have open.** Share modes, and the rules about deleting or replacing a file that
 is mapped or runs, hold between all processes. Each open file has locks on bytes far behind any
@@ -83,8 +89,25 @@ handlers build on.
 
 **Services.** Microsoft's `services.exe`, `lsass.exe` and `svchost.exe` run as they are. The
 kernel starts the service control manager when a program first looks for one of its ports, and
-the programs of `--system` run with the system's token. On a new root `lsass.exe` is told that
-Windows Setup is still running, since only then does it create its policy and accounts.
+the programs of `--system` run with the system's token.
+
+**The user.** Programs run as a user that Windows itself knows. On a new root the host starts
+`lsass.exe` once as Windows Setup would, since only then does it create its policy and accounts.
+Then `pntshell.exe logon` adds the account `user`, an administrator without a password, and logs it
+on; the kernel takes the token that comes out for the programs of the session. Later starts only log
+on. Programs that ask `lsass.exe` for something before that is done wait for it.
+
+**Time zone.** Android names zones as the tz database does, Windows in its own way. A table leads from
+one to the other. The result is checked against the phone's offsets in January and July; if they
+differ, any zone with the same offsets is used. The rules for daylight saving time are Windows' own.
+
+**Consoles.** A console program talks to the console driver, `\Device\ConDrv`. Started from a
+terminal, it finds `console.cpp` there, which is both the driver and the console host and draws
+with escape sequences. Started from the desktop, it gets a window as in Windows: `nt/condrv.cpp`
+is only the driver, and starts Microsoft's `conhost.exe`, which shows the window. Requests travel
+between the two processes over a socket with all their input and output. Each handle to a console
+keeps its own connection, so conhost hears when a program is gone, however it ended. Ctrl+C and
+the close button run the control handlers of the programs in the window.
 
 ## win32k
 
@@ -101,12 +124,18 @@ GDI. It lives in `kernel/src/win32k`.
   (`trap.cpp`, `user_callback`). Posted and input messages wait in per-thread queues.
   System classes (Edit, Button, ...) are registered by the server; common controls are
   registered on first use by calling `comctl32`.
+- **Hooks** (`hook.cpp`, `events.cpp`). A hook for one thread is called in that thread, one for
+  all threads only in those of the program that set it: no DLL is carried into other programs.
+  DirectUI, on which Explorer is built, also hooks the message loop itself to bring in work from
+  other threads (`message.cpp`).
 - **Painting** (`paint.cpp`, `dc.cpp`, `draw.cpp`, `gdi.cpp`). Every top-level window has a
   surface in the session that programs draw into through DCs; the kernel draws the non-client
   area (frame, caption, menu bar, scroll bars) unless a theme does.
-- **The session host** (`host.cpp`). A process without Windows code. It composes the surfaces
-  into the frame buffer, takes input in, has the visual style loaded, and cleans up after
-  processes that died. The display goes to the app through shared memory, or to a BMP file.
+- **The session host** (`host.cpp`). A process without Windows code. It composes the surfaces into
+  the frame buffer, takes input in, has the visual style loaded, and cleans up after processes
+  that died. When the session ends it asks every program first (`WM_QUERYENDSESSION`), and waits
+  for answers but not for programs that hang. The display goes to the app through shared memory,
+  or to a BMP file.
 - **Menus, moving and sizing, clipboard** (`popup.cpp`, `sizing.cpp`, `clipboard.cpp`). These
   loops run on the owner's thread as on Windows. Text is exchanged with Android's clipboard.
 - **Text** (`font.cpp`). A TrueType reader (character maps, glyph outlines, metrics) and a
@@ -115,6 +144,26 @@ GDI. It lives in `kernel/src/win32k`.
 - **Input** (`input.cpp`). Pointer, key and character events come from the app, or as lines from
   `POCKETNT_INPUT`. `TranslateMessage` maps a US layout; text from the phone's keyboard
   arrives as characters.
+
+## The shell
+
+`shell/` is a Windows program, `pntshell.exe`, built with zig and written against public interfaces. It
+asks `shell32` for the desktop, which brings the icons, their menus and drag and drop, and draws the
+rest itself:
+
+| Part | Where |
+| --- | --- |
+| Start: pinned and all programs, search, power | `start.cpp`, `programs.cpp` |
+| The taskbar, hot keys, snapping, the clock | `taskbar.cpp` |
+| The window switcher, with live thumbnails | `switcher.cpp` |
+| Notification area icons and notifications | `tray.cpp` |
+| The wallpaper | `wallpaper.cpp` |
+| Making and logging on the user | `logon.cpp` |
+
+It learns about other programs' windows as any shell does, through a shell hook. Start lists the
+shortcuts of the Start menu's folders and leaves out those whose programs cannot run here yet
+(`programs.cpp` has the list). Folder windows and the Control Panel are `explorer.exe`'s; it runs
+beside the shell and not as the shell, because its taskbar is an app package.
 
 ## Graphics
 
@@ -160,6 +209,7 @@ Known limits:
 `app/` is a small Java app built without Gradle (`scripts/build_apk.sh`). The kernel ships
 as `lib/arm64-v8a/libpocketnt.so`, since an app may only execute files from its native
 library directory; `libpntgpu.so` next to it is `pntgpu`. The app imports a root into its
-private files and starts a session (`--session`). Over a socket it gets the frame buffer as
+private files. The APK also carries `pntshell.exe` and `pntd3d.dll` and replaces those in the root when
+they differ. It then starts a session (`--session`). Over a socket it gets the frame buffer as
 shared memory with the rectangles that changed, and sends input, clipboard text and requests to
 start programs.

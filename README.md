@@ -6,6 +6,15 @@ PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Micr
 into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
 system calls they make. There is no virtual machine, no instruction translation and no JIT.
 
+![Explorer on a Pixel 10 Pro](docs/images/explorer.jpg)
+
+| Start | Window switcher |
+| --- | --- |
+| ![The Start menu](docs/images/start.jpg) | ![The window switcher over Task Manager](docs/images/switcher.jpg) |
+
+These pictures are from the app on a Pixel 10 Pro, with a Chinese Windows. The language is that of
+the Windows image you use.
+
 ## Status
 
 PocketNT is young, and many programs will not start yet. Development and testing happen on a
@@ -14,15 +23,18 @@ been tried.
 
 | Area | Works today |
 | --- | --- |
-| Desktop | Wallpaper, icons and a simple taskbar; Explorer's folder windows open, copy and delete files. Several programs side by side, with menus, dialogs, themes, and a clipboard shared with Android |
-| Programs | Notepad, Registry Editor, Task Manager, Character Map, 7-Zip, PuTTY, Notepad++ |
-| Command line | `cmd.exe` and many of the System32 console tools |
-| Services | The service control manager, `lsass`, local RPC and COM |
+| Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
+| Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
+| Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
+| Programs | Notepad, Registry Editor, Task Manager, Character Map, the Services console, 7-Zip, PuTTY, Notepad++ |
+| Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
+| System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
 | Network | Sockets, DNS, HTTPS and `ping` |
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
 
-Not supported yet: the Windows 11 taskbar and Start menu (PocketNT has a simple one of its own), x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
-printing. The [roadmap](docs/roadmap.md) says what comes next.
+Not supported yet: x86 and x64 programs, .NET and PowerShell, Store and other packaged apps (the
+Windows 11 Start menu, taskbar and Settings are such apps), MSI installers, Direct3D 9 and 12, sound
+and printing. The [roadmap](docs/roadmap.md) says what comes next and lists the known limits.
 
 ## Requirements
 
@@ -50,7 +62,7 @@ Build the kernel, then the Direct3D driver:
 ./scripts/build_driver.sh
 ```
 
-And the shell, which shows the desktop and the taskbar:
+And the shell, which shows the desktop, the Start menu and the taskbar:
 
 ```bash
 ./scripts/build_shell.sh
@@ -63,7 +75,7 @@ above go into it. Set `--lang` to the language of the image.
 python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
 ```
 
-This takes about 3 GB. With `--small` it takes about 600 MB and has console programs only.
+This takes about 3.5 GB. With `--small` it takes about 600 MB and has console programs only.
 
 ## Run it as an app
 
@@ -74,14 +86,25 @@ This takes about 3 GB. With `--small` it takes about 600 MB and has console prog
 Push the root filesystem and let the app import it:
 
 ```bash
-tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
+COPYFILE_DISABLE=1 tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
 ```
 
 ```bash
 adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
 ```
 
-The app opens the desktop. The side bar starts it again, shows the keyboard and shows the kernel log.
+The app opens the desktop. The first start takes longer, since Windows creates its accounts then.
+
+- A tap is a click, a long press is a right click, and dragging scrolls lists.
+- The handle at the left edge opens a bar that starts the desktop again, shows the keyboard, or shows
+  the kernel log.
+- Text files, folders and programs open from the desktop, from Start and from **Run**. Start also
+  searches: type a program's name, in English or in the language of Windows.
+- The power button in Start shuts Windows down or restarts it.
+- With a keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E, R, D, M, S, N, Tab and the
+  arrows. Android may keep the Windows key for itself.
+
+A newer APK brings its own shell and graphics driver along, so the root need not be imported again.
 
 ## Run it from a shell
 
@@ -115,6 +138,8 @@ this way, and how to read the logs.
   call. It reads the call numbers from the DLLs at start, so it is not tied to one Windows build.
 - **Processes.** Every Windows process is an Android process. Windows, registry changes and shared
   kernel objects live in memory that all of them map.
+- **Shell.** The desktop's icons and folder windows are Microsoft's code. Start, the taskbar and
+  notifications are a small program of PocketNT's own.
 - **Graphics.** Microsoft's Direct3D runtime loads PocketNT's display driver, which draws with the
   phone's Vulkan driver. Without a GPU, Microsoft's software renderer (WARP) takes over.
 
@@ -132,7 +157,7 @@ With a device connected and the root filesystem in `/data/local/tmp/pnt`:
 ./scripts/test_apps.sh
 ```
 
-The first compares the output of scripts and graphics programs with what is expected. The second
+The first compares the output of 20 scripts and small programs with what is expected. The second
 starts whole programs and looks for their windows.
 
 ## Clean room

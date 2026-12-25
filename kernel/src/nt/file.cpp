@@ -27,6 +27,7 @@
 #include "../win32k/win32k.hpp"
 #include "afd.hpp"
 #include "alpc.hpp"
+#include "condrv.hpp"
 #include "mount.hpp"
 #include "nsi.hpp"
 #include "pcw.hpp"
@@ -161,7 +162,8 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     if (!nt_success(s)) return s;
     if (is_console_path(upcase(path))) {
         std::shared_ptr<File> f;
-        s = console_open(path, access, options, f);
+        s = console_enabled() || !g_config.console_windows ? console_open(path, access, options, f)
+                                                           : condrv_open(path, attrs, access, options, ea, ea_len, f);
         if (!nt_success(s)) return s;
         *gp<u64>(handle_out) = handles().insert(f, access);
         put_iosb(iosb, st::SUCCESS, FILE_OPENED);
@@ -190,6 +192,10 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         else if (console_enabled() && (d == u"CONIN$" || d == u"CONOUT$" || d == u"CONERR$" || d == u"CON"))
             f = console_file(d == u"CONIN$" || (d == u"CON" && !wants_write(access)) ? ConKind::CurrentIn
                                                                                        : ConKind::CurrentOut);
+        else if (condrv_attached() && (d == u"CONIN$" || d == u"CONOUT$" || d == u"CONERR$" || d == u"CON")) {
+            s = condrv_open(d == u"CONIN$" ? u"\\CurrentIn" : d == u"CON" ? u"\\Console" : u"\\CurrentOut", 0, access, options, 0, 0, f);
+            if (!nt_success(s)) return s;
+        }
         else if (d == u"CONOUT$" || d == u"CONERR$") f = make_fd_file(d == u"CONOUT$" ? 1 : 2, false, Device::Pipe);
         else if (d == u"CONIN$") f = make_fd_file(0, false, Device::Pipe);
         else if (d == u"NAMEDPIPE" || d.compare(0, 10, u"NAMEDPIPE\\") == 0) {
@@ -318,6 +324,12 @@ NTSYS(NtReadFile) {
     ssize_t n;
     if (f->dev == Device::Afd) return afd_read_write(c, f, false);
     if (f->dev == Device::Pipe && f->sock) return pipe_read(c, f, buf, len);
+    if (f->dev == Device::ConDrv) {
+        u64 done = 0;
+        s = condrv_transfer(*f, buf, len, false, done);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, done);
+        return s;
+    }
     if (f->dev == Device::Console) {
         u64 done = 0;
         s = console_read(c, *f, buf, len, done);
@@ -353,6 +365,12 @@ NTSYS(NtWriteFile) {
     ssize_t n;
     if (f->dev == Device::Afd) return afd_read_write(c, f, true);
     if (f->dev == Device::Pipe && f->sock) return pipe_write(c, f, buf, len);
+    if (f->dev == Device::ConDrv) {
+        u64 done = 0;
+        s = condrv_transfer(*f, buf, len, true, done);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, done);
+        return s;
+    }
     if (f->dev == Device::Console) {
         u64 done = 0;
         s = console_write(c, *f, buf, len, done);
@@ -948,6 +966,12 @@ NTSYS(NtDeviceIoControlFile) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
     if (!f) return s;
+    if (f->dev == Device::ConDrv) {
+        u64 info = 0;
+        s = condrv_ioctl(c, f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
     if (f->dev == Device::Console) {
         u64 info = 0;
         s = console_ioctl(c, *f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);

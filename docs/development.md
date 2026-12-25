@@ -16,7 +16,7 @@ is built; to replace it:
 ./scripts/build_driver.sh && adb push build/guest/pntd3d.dll /data/local/tmp/pnt/rootfs/Windows/System32/
 ```
 
-So is the shell, `pntshell.exe`, which shows the desktop and the taskbar:
+So is the shell, `pntshell.exe`, which shows the desktop, Start and the taskbar:
 
 ```bash
 ./scripts/build_shell.sh && adb push build/guest/pntshell.exe /data/local/tmp/pnt/rootfs/Windows/System32/
@@ -26,7 +26,9 @@ So is the shell, `pntshell.exe`, which shows the desktop and the taskbar:
 adb shell "cd /data/local/tmp/pnt && ./pocketnt --root rootfs --log k.log -v notepad.exe"
 ```
 
-Start `pntshell.exe` in place of `notepad.exe` for the whole desktop.
+Start `pntshell.exe` in place of `notepad.exe` for the whole desktop. The first start on a new root
+makes the user's account and takes some seconds longer. The app needs neither of the two pushes above: an
+APK built after them brings the driver and the shell along.
 
 GUI programs write `screen.bmp` next to `rootfs` unless `POCKETNT_SCREEN` says otherwise:
 
@@ -44,8 +46,12 @@ t Hello            characters
 k 13 1             Enter down (Windows virtual-key code)
 k 13 0             Enter up
 w -120             wheel one notch towards the user
+p some text        put this on the clipboard
 d 0                write the list of windows to the log
+r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
 ```
+
+The desktop takes keys about 14 seconds after its start.
 
 ## Logs
 
@@ -66,6 +72,9 @@ Environment variables for debugging:
 | `POCKETNT_STACK=NtService` | who calls this service (needs `-vv`) |
 | `POCKETNT_HRTRACE=a.dll,b.dll` | every failing result these modules' status checks see |
 | `POCKETNT_BREAK=a.dll+rva,...` | the registers whenever this code is reached |
+| `POCKETNT_BREAKMEM=1` | with `POCKETNT_BREAK`, also the memory around what `x2` points to |
+| `POCKETNT_WATCH=x,y` | who draws on this point of the screen |
+| `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
@@ -80,21 +89,29 @@ Environment variables for debugging:
 
 builds and pushes everything, runs each `tests/guest/*.cmd` under `cmd.exe` on the device and
 compares the output with the `.expected` file next to it. `--update` records the current output
-(check it first). Three tests are programs of their own, in `tests/guest/src`:
+(check it first); `REPEAT=5` runs each test five times, which finds races; names as arguments run only
+those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 
-- `graphics` shows windows with Direct3D (both present models), Direct2D and DirectWrite, and
-  DirectComposition, and checks pixels on the screen, with WARP and with the GPU.
-- `gpu` draws 41 scenes with WARP and with the GPU and compares the results. `gpu.exe SCENE -v`
-  runs one, `gpu.exe -b` measures frame times.
-- `changes` checks directory change notifications, file attributes and file times.
+| Test | What it checks |
+| --- | --- |
+| `graphics` | Windows with Direct3D (both present models), Direct2D and DirectWrite, and DirectComposition: pixels on the screen, with WARP and with the GPU |
+| `gpu` | 41 scenes, drawn with WARP and with the GPU and compared. `gpu.exe SCENE -v` runs one, `gpu.exe -b` measures frame times |
+| `changes` | Directory change notifications, file attributes and times |
+| `sharing` | Share modes, and files that are mapped, run or deleted while open |
+| `threads` | Suspending, inspecting, redirecting and ending threads |
+| `messages` | Messages between threads and processes, timeouts, programs that hang |
+| `winhooks` | Window hooks, and the hook of the message loop |
+| `hotkeys` | Hot keys and the shell hook |
+| `look` | What windows and controls look like |
 
 ```bash
 ./scripts/test_apps.sh
 ```
 
-starts whole programs (the desktop, Explorer, Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY,
-Notepad++) and looks for their windows. The last three have to be installed in the root's
-`Program Files`; they are skipped otherwise.
+starts whole programs (the desktop, a program and the Command Prompt from Start, Explorer,
+Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY, Notepad++) and looks for
+their windows. The last three have to be installed in the root's `Program Files`; they are
+skipped otherwise.
 
 ## Rules for this code base
 

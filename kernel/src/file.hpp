@@ -17,7 +17,7 @@ constexpr u32 FILE_NON_DIRECTORY_FILE = 0x40;
 constexpr u32 FILE_DELETE_ON_CLOSE = 0x1000;
 constexpr u32 FILE_OPEN_FOR_BACKUP_INTENT = 0x4000;
 
-enum class Device : u8 { Disk, Null, Pipe, Console, Random, Ksec, Afd, Nsi, Mount, CmNotify, Pcw };
+enum class Device : u8 { Disk, Null, Pipe, Console, Random, Ksec, Afd, Nsi, Mount, CmNotify, Pcw, ConDrv };
 
 struct Call;
 struct PipeInstance;
@@ -52,8 +52,10 @@ struct File : Object {
     u64 port_key = 0;
     u8 port_flags = 0;  // 1: no packet for a request that succeeds at once
     bool io_done = true;
-    bool waitable() const override { return directory || dev == Device::Afd || dev == Device::Pipe; }
-    bool signaled(Thread*) const override { return io_done; }
+    std::shared_ptr<Object> wait_on;     // a console input handle: the event of its console host
+    bool waitable() const override { return wait_on || directory || dev == Device::Afd || dev == Device::Pipe; }
+    bool signaled(Thread*) const override { return wait_on ? wait_on->signaled(nullptr) : io_done; }
+    bool shared() const override { return wait_on != nullptr || Object::shared(); }
 
     std::mutex mu;
     // The current offset is the host descriptor's, which duplicates share, in other processes too.

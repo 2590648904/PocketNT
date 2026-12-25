@@ -661,8 +661,11 @@ bool take_input(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m
         }
         if (remove) {
             q.input.erase(q.input.begin() + static_cast<ptrdiff_t>(i));
-            if (m.message >= 0x100 && m.message <= 0x105 && !(m.message & 2))
-                set_key(q.keys, static_cast<u8>(m.wParam), !(m.message & 1));
+            if (m.message >= 0x100 && m.message <= 0x105 && !(m.message & 2)) {
+                u8 vk = static_cast<u8>(m.wParam);
+                if ((vk == 0x11 || vk == 0x12) && (m.lParam & (1 << 24))) vk = vk == 0x11 ? 0xA3 : 0xA5;
+                set_key(q.keys, vk, !(m.message & 1));
+            }
             // Nothing more to come: the thread's view of the keyboard is the current one.
             if (q.input.empty()) std::memcpy(q.keys, input_state().keys, sizeof q.keys);
         }

@@ -475,13 +475,17 @@ static void install_inherited(const BootSpec& spec) {
                 (unsigned long long)hin, (unsigned long long)hout, (unsigned long long)herr, spec.handles.size());
         // No console (0) or a new one (-2, or -3 without a window): it gets the one terminal we
         // have; without a terminal the process runs detached (-1) on its std handles.
-        if (hcon == 0 || hcon == ~0ull - 1 || hcon == ~0ull - 2)
+        // Where consoles are windows, kernelbase makes one itself (nt/condrv.cpp).
+        g_config.console_windows = spec.console_windows;
+        if ((hcon == 0 || hcon == ~0ull - 1 || hcon == ~0ull - 2) && (console_enabled() || !g_config.console_windows))
             hcon = console_enabled() ? handles().insert(console_file(ConKind::Reference), 0x12019F) : ~0ull;
     } else {
         hin = handles().insert(std_file(0), 0x12019F);
         hout = handles().insert(std_file(1), 0x12019F);
         herr = handles().insert(std_file(2), 0x12019F);
-        hcon = console_enabled() ? handles().insert(console_file(ConKind::Reference), 0x12019F) : ~0ull;
+        // A program with windows, started without a terminal: the console programs it starts get windows too.
+        g_config.console_windows = !console_enabled() && exe->img.subsystem == 2;
+        hcon = console_enabled() ? handles().insert(console_file(ConKind::Reference), 0x12019F) : g_config.console_windows ? 0 : ~0ull;
     }
 
     // Current directory.

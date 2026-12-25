@@ -65,7 +65,7 @@ Goal: the desktop itself, and folder windows that work.
 
 The shell is our own program, `pntshell.exe` (`shell/`). It hosts the desktop that `shell32` provides
 and draws a taskbar. `explorer.exe` does not start as the shell: its taskbar is an app package that
-needs the platform v0.6 is about. Folder windows are Explorer's.
+needs a platform of its own (see v0.6). Folder windows are Explorer's.
 
 - The desktop: wallpaper, icons, context menus, new folders and text documents.
 - A taskbar with a Start menu of a few programs, a button for each window, and a clock.
@@ -79,28 +79,41 @@ needs the platform v0.6 is about. Folder windows are Explorer's.
 - **Done when** the app opens on a desktop with icons, a folder window copies and deletes files,
   and a double click on a text file opens Notepad.
 
-## v0.6: Taskbar and Start
+## v0.6: Taskbar and Start (done)
 
-Goal: the rest of the Windows 11 shell. This is the version with the most unknowns: the taskbar
-and the Start menu are XAML programs delivered as system packages.
+Goal: the rest of a desktop shell: start programs, switch between them, be told things.
 
-- The system packages the shell needs (`Windows\SystemApps`) in the root filesystem.
-- Package identity and activation, so that `StartMenuExperienceHost` and
-  `ShellExperienceHost` start.
-- XAML and `Windows.UI.Composition`: visual trees, animations and effects, drawn on the GPU.
-  Either Microsoft's DWM runs on top of our graphics kernel, or `win32k/dcomp.cpp` grows.
-- Window switching, notification area icons, notifications.
-- **Decision point:** a taskbar that shows and switches windows is the first step. If the XAML one
-  cannot be made to run in reasonable time, the app provides its own launcher and window
-  list, and the versions below go ahead.
+- A Start menu with pinned programs, all programs by their names in the language of Windows, search,
+  and a power button that ends the session as Windows does: programs are asked first.
+- A taskbar with a button for each window, icons and thumbnails, a window switcher (Alt+Tab), snapping,
+  the usual keys, notification area icons and notifications.
+- What the management console and Task Manager ask for: window hooks, MDI.
+- **Decision.** The Windows 11 taskbar and Start menu are XAML programs in system packages. XAML's
+  objects can be created here, but to draw them XAML talks to the compositor in an undocumented
+  protocol, and the packages need the whole app platform: identity, a state repository, activation.
+  That is a project of its own, with little gained for running programs. So PocketNT keeps its own
+  shell, and packaged apps moved to *Later*.
 - **Done when** a program starts from the Start menu and shows up in the taskbar, which
   switches between windows.
+
+### v0.6.1: Fixes (done)
+
+- A user account that logs on through Windows' own `lsass.exe`, in place of an invented token.
+- The phone's time zone and daylight saving time.
+- Calls between processes take a third to a half of the time they took (0.7 to 1.7 ms on the Pixel),
+  and the Services console opens twice as fast.
+- Work that DirectUI brings from other threads is done at once: icons in folder windows appear by
+  themselves, and scroll bars have their right length.
+- Console programs started from the desktop have a window, by Windows' own `conhost.exe`: the Command
+  Prompt opens from Start, with Ctrl+C, colors and resizing.
+- Titles of active windows, translated folder names, Start entries that did nothing.
 
 ## v0.7: More programs
 
 Goal: the frameworks that most programs still missing depend on.
 
-- .NET Framework (WinForms, WPF, PowerShell 5) and current .NET for ARM64.
+- .NET Framework (WinForms, WPF, PowerShell 5, the console's Event Viewer and Task Scheduler) and
+  current .NET for ARM64.
 - MSI and the common installers, with entries in the Start menu and the desktop.
 - Sound: WASAPI over Android's audio, playing first, then recording.
 - Resources shared between processes on the GPU, which browsers and Electron programs use.
@@ -117,7 +130,8 @@ Goal: comfortable for somebody who does not use adb.
 - Touch: scrolling, long press, zoom; the on-screen keyboard follows the text field.
   External display, mouse and keyboard.
 - Windows programs as Android windows of their own.
-- Start time, memory and battery use; surviving in the background.
+- Start time, memory and battery use; surviving in the background. DLLs that programs have in common
+  are in memory once.
 - Phones with other GPUs (Adreno, Mali).
 - **Done when** a new user gets from the APK to a running desktop on the phone alone, and the tests
   pass on phones with two kinds of GPU.
@@ -136,3 +150,23 @@ Goal: enough programs, well enough tested, to rely on.
 - **x64 programs** through Windows' own x64 emulator, which ships in Windows on ARM. PocketNT
   would still not write a translator or JIT, but it would host Microsoft's. Without it,
   PocketNT runs native ARM64 programs only.
+
+## Later
+
+- **Packaged apps**: the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
+  Settings and the Store's apps need them.
+
+## Known limits
+
+Apart from what the versions above are about:
+
+- Event Viewer, Task Scheduler, Firewall and Print Management do not work, since their consoles
+  are .NET; Start leaves them out. Device Manager ends when it shows its tree. Local Users and
+  Groups and `net user` need services that are not started.
+- Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
+  those of the program that set them.
+- Security descriptors are kept with files but not enforced.
+- Everything is drawn at 96 DPI. The app scales the picture.
+- `TranslateMessage` knows a US keyboard only; text from Android's keyboard is not affected.
+- Performance Monitor lacks some counters, `tasklist` needs WMI, which does not run, and the on-screen
+  keyboard, Magnifier and Narrator do not start.

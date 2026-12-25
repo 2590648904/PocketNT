@@ -30,6 +30,11 @@ void set_key(u8* keys, u8 vk, bool down) {
     if (vk == 0xA0 || vk == 0xA1) set(0x10);
     if (vk == 0xA2 || vk == 0xA3) set(0x11);
     if (vk == 0xA4 || vk == 0xA5) set(0x12);
+    if (vk >= 0x10 && vk <= 0x12) {  // the key without its side is the left one; released, neither is down
+        const u8 left = static_cast<u8>(0xA0 + (vk - 0x10) * 2);
+        if (down ? !(keys[left + 1] & 0x80) : (keys[left] & 0x80) != 0) set(left);
+        if (!down && (keys[left + 1] & 0x80)) set(static_cast<u8>(left + 1));
+    }
 }
 
 void cursor_pos(i32& x, i32& y) {
@@ -216,6 +221,9 @@ void key(u8 vk, bool down) {
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
     u64 lp = 1 | (u64(vk) << 16) | (alt ? 1ull << 29 : 0) | (down ? 0 : 3ull << 30);
+    // Messages name Shift, Ctrl and Alt without the side, of which the extended bit tells.
+    if (vk == 0xA3 || vk == 0xA5) lp |= 1ull << 24;
+    if (vk >= 0xA0 && vk <= 0xA5) vk = static_cast<u8>(0x10 + (vk - 0xA0) / 2);
     post_input(keyboard_target(), msg, vk, lp);
 }
 

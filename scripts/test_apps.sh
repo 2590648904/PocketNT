@@ -19,6 +19,7 @@ apps=(
     "taskmgr|50|C:\\Windows\\System32\\Taskmgr.exe -d|TaskManagerWindow ';;SysTabControl32 '"
     "desktop|50|C:\\Windows\\System32\\pntshell.exe|Shell_TrayWnd ';;Progman 'Program Manager' .* 1280x800 client .* style 9;;SHELLDLL_DefView ';;SysListView32 'FolderView'"
     "start|60|C:\\Windows\\System32\\pntshell.exe|Shell_TrayWnd ';;PntStart ';;Notepad '|22:k 91 1;;23:k 91 0;;25:t notepad;;28:k 13 1;;29:k 13 0"
+    "console|75|C:\\Windows\\System32\\pntshell.exe|ConsoleWindowClass '.*typed here|22:k 91 1;;23:k 91 0;;25:t cmd;;28:k 13 1;;29:k 13 0;;42:t title typed here;;44:k 13 1;;45:k 13 0"
     "explorer|60|C:\\Windows\\explorer.exe 'C:\\Windows'|CabinetWClass ';;UIRibbonWorkPane ;;SHELLDLL_DefView ;;DirectUIHWND '"
     "7zip|25|C:\\Program Files\\7-Zip\\7zFM.exe|7-Zip::FM ';;ToolbarWindow32 ';;SysListView32 '"
     "putty|25|C:\\Program Files\\PuTTY\\putty.exe|PuTTYConfigBox 'PuTTY Configuration';;Button '&Open';;Static 'Host &Name"

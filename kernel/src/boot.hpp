@@ -9,6 +9,7 @@
 namespace pn {
 
 struct BootConfig {
+    bool console_windows = false;  // console programs without a terminal get a window, from conhost.exe
     std::u16string cwd = u"C:\\Users\\user";
     u32 acp = 936, oemcp = 936;  // code pages of the installed Windows language
     u32 lcid = 0x804;

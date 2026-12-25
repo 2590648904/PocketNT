@@ -25,6 +25,7 @@
 #include "../thread.hpp"
 #include "../vm.hpp"
 #include "alpc.hpp"
+#include "condrv.hpp"
 
 namespace pn {
 
@@ -152,6 +153,13 @@ NTSTATUS handle_api(u64 m) {
             u64 out = *gp<u64>(m + msg::Data + 0xB8);
             if (out) *gp<u64>(out) = *gp<u64>(*gp<u64>(t_self->teb + 0x60) + 0x2F8);
             return st::SUCCESS;
+        }
+        case 0x00030401: {
+            // winsrv EndConsoleTask {status, window, process id, event, flags}: Ctrl+C or Ctrl+Break in a
+            // console window, or it is being closed. Its host asks this for each program there.
+            u64 pid = *gp<u64>(m + msg::Data + 0x10);
+            u32 event = *gp<u32>(m + msg::Data + 0x18);
+            return console_control(pid, event) ? st::SUCCESS : st::UNSUCCESSFUL;
         }
         default:
             PN_INFO("[csr] api %u:%u not handled", dll, number);

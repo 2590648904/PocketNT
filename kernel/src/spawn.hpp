@@ -51,6 +51,7 @@ struct BootSpec {
     u16 attr = 7;
     u32 in_cp = 0, out_cp = 0, in_mode = 0, out_mode = 0;
     std::u16string con_title;
+    bool console_windows = false;  // consoles are windows here (g_config.console_windows)
 };
 
 std::string encode_handle(const SpecHandle& h);
@@ -86,6 +87,8 @@ enum class RpcOp : u32 {
     Allocate = 1, Free, Protect, Query, CloseHandle,
     TakeHandle,  // (handle, options): describes one of its handles
     GiveHandle,  // an object: puts it in its table
+    ConsoleReference,  // its console, for a process that attaches to it
+    ConsoleControl,    // (event): runs its console control handlers
 };
 
 // Descriptor numbers in a child: 0-2 the terminal, then these, then the inherited ones.
