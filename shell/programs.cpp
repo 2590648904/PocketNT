@@ -16,6 +16,14 @@ static constexpr wchar_t kKey[] = L"Software\\PocketNT\\Shell", kPins[] = L"Pinn
 // Windows has no shortcuts for these: they are apps of the Store there, or found by searching.
 static const wchar_t *const kMore[] = {L"notepad.exe", L"winver.exe", L"msinfo32.exe"};
 
+// These start and then fail: they need .NET Framework, XAML windows, or parts of Windows that do not run
+// here (docs/roadmap.md).
+static const wchar_t *const kNotYet[] = {
+    L"powershell.exe", L"powershell_ise.exe", L"eventvwr.msc", L"taskschd.msc", L"wf.msc", L"printmanagement.msc",
+    L"psr.exe", L"osk.exe", L"magnify.exe", L"narrator.exe", L"livecaptions.exe", L"voiceaccess.exe",
+    L"recoverydrive.exe", L"dfrgui.exe",
+};
+
 static std::wstring system_file(const wchar_t *name) {
     wchar_t dir[MAX_PATH];
     GetSystemDirectoryW(dir, MAX_PATH);
@@ -36,6 +44,7 @@ static bool leads_somewhere(const std::wstring &path, std::wstring &target) {
             link->GetPath(raw, MAX_PATH, nullptr, SLGP_RAWPATH) == S_OK && raw[0]) {
             ExpandEnvironmentStringsW(raw, full, MAX_PATH);
             ok = GetFileAttributesW(full) != INVALID_FILE_ATTRIBUTES;
+            for (const wchar_t *name : kNotYet) ok &= lstrcmpiW(PathFindFileNameW(full), name) != 0;
             target = full;
         }
         // Some start a program for another processor, by way of cmd.

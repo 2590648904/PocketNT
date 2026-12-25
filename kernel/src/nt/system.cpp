@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "../timezone.hpp"
 #include "../boot.hpp"
 #include "../fs.hpp"
 #include "../hostinfo.hpp"
@@ -177,6 +178,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             } t{};
             t.CurrentTime = system_time_100ns();
             t.BootTime = t.CurrentTime - interrupt_time_100ns();
+            t.TimeZoneBias = static_cast<u64>(timezone_bias(t.TimeZoneId));
             return put_fixed(buf, len, ret, t);
         }
         case 0x05: return process_list(buf, len, ret, false);
@@ -227,10 +229,16 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             if (ret) *ret = n;
             if (len < n) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, n);
-            const char16_t* name = u"Coordinated Universal Time";
-            std::memcpy(gp<void>(buf + 4), name, 2 * std::char_traits<char16_t>::length(name));
-            std::memcpy(gp<void>(buf + 0x58), name, 2 * std::char_traits<char16_t>::length(name));
-            if (cls == 0x66) std::memcpy(gp<void>(buf + 0xAC), u"UTC", 6);
+            const TimeZone& z = timezone();
+            auto text = [&](u32 at, const std::u16string& t) { std::memcpy(gp<void>(buf + at), t.data(), 2 * t.size()); };
+            *gp<i32>(buf) = z.bias;
+            text(4, z.standard);
+            std::memcpy(gp<void>(buf + 0x44), z.standard_date, 16);
+            *gp<i32>(buf + 0x54) = z.standard_bias;
+            text(0x58, z.daylight);
+            std::memcpy(gp<void>(buf + 0x98), z.daylight_date, 16);
+            *gp<i32>(buf + 0xA8) = z.daylight_bias;
+            if (cls == 0x66) text(0xAC, z.key);
             return st::SUCCESS;
         }
         case 0x37:    // SystemNumaProcessorMap

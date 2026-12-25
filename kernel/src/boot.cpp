@@ -23,6 +23,7 @@
 #include "ke.hpp"
 #include "log.hpp"
 #include "nt/accounts.hpp"
+#include "timezone.hpp"
 #include "nt/token.hpp"
 #include "syscall.hpp"
 #include "vm.hpp"
@@ -35,7 +36,7 @@ BootConfig g_config;
 
 namespace kusd {
 constexpr u32 TickCountMultiplier = 0x004, InterruptTime = 0x008, SystemTime = 0x014,
-              ImageNumberLow = 0x02C, ImageNumberHigh = 0x02E, NtSystemRoot = 0x030, NtBuildNumber = 0x260,
+              TimeZoneBias = 0x020, TimeZoneId = 0x240, ImageNumberLow = 0x02C, ImageNumberHigh = 0x02E, NtSystemRoot = 0x030, NtBuildNumber = 0x260,
               NtProductType = 0x264, ProductTypeIsValid = 0x268, NativeProcessorArchitecture = 0x26A,
               NtMajorVersion = 0x26C, NtMinorVersion = 0x270, ProcessorFeatures = 0x274, SuiteMask = 0x2D0,
               ActiveConsoleId = 0x2D8, CyclesPerYield = 0x2D6, NumberOfPhysicalPages = 0x2E8, QpcFrequency = 0x300, TickCount = 0x320,
@@ -74,6 +75,12 @@ static void update_kusd() {
     put_ksystem_time(g_kusd_rw + kusd::TickCount, ticks);
 }
 
+static void update_timezone() {
+    u32 id;
+    put_ksystem_time(g_kusd_rw + kusd::TimeZoneBias, static_cast<u64>(timezone_bias(id)));
+    *reinterpret_cast<u32*>(g_kusd_rw + kusd::TimeZoneId) = id;
+}
+
 static void setup_kusd() {
     int fd = static_cast<int>(syscall(SYS_memfd_create, "KUSER_SHARED_DATA", MFD_CLOEXEC));
     if (fd < 0 || ftruncate(fd, kPage) != 0) fatal("memfd for KUSER_SHARED_DATA failed");
@@ -109,8 +116,9 @@ static void setup_kusd() {
     k[kusd::ActiveGroupCount] = 1;
     update_kusd();
     std::thread([] {
-        for (;;) {
+        for (u32 n = 1;; ++n) {
             update_kusd();
+            if (n % 2500 == 0) update_timezone();  // daylight saving time may begin or end
             usleep(4000);
         }
     }).detach();
@@ -372,6 +380,8 @@ static void install_inherited(const BootSpec& spec) {
         std::filesystem::create_directories(fs_root() + "/Users/user/" + d, ec);
     }
     registry_init(fs_root(), u"S-1-5-21-1385281523-3014575127-2380912836-1000");
+    timezone_init();
+    update_timezone();
 
     // The program.
     std::u16string image_dos = spec.image;

@@ -37,6 +37,7 @@ if [ "${NO_BUILD:-0}" != 1 ]; then
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs "$PNT_DIR/rootfs/t/"
+adb shell "TZ=UTC touch -t 202601150000 $PNT_DIR/rootfs/t/_helper.cmd"
 # Programs in tests/guest/src are built with zig, which has the Windows headers and libraries.
 if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
@@ -68,8 +69,9 @@ trap 'rm -rf "$tmp"' EXIT
 pass=0 fail=0
 for n in "${names[@]}"; do
     for ((r = 1; r <= REPEAT; r++)); do
+        # In a time zone of its own, so that the time test does not depend on the phone's.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
-        adb shell "cd $PNT_DIR && timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
+        adb shell "cd $PNT_DIR && TZ=Asia/Kolkata timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
             tr -d '\r' >"$tmp/$n.out"
         if [ $update = 1 ]; then
             cp "$tmp/$n.out" "tests/guest/$n.expected"

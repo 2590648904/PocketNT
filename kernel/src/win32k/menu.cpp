@@ -336,12 +336,20 @@ NTSYS(NtUserSetMenu) {
 }
 
 // NtUserDrawMenuBar(hwnd)
-NTSYS(NtUserDrawMenuBar) {
-    Window* w = window(c.arg(0));
+static u64 redraw_frame(Window* w) {
     if (!w) return 0;
     w->ncpaint = true;
     invalidate(w, nullptr, false, false);
     return 1;
+}
+NTSYS(NtUserDrawMenuBar) { return redraw_frame(window(c.arg(0))); }
+NTSYS(NtUserRedrawFrameAndHook) { return redraw_frame(window(c.arg(0))); }
+
+// NtUserPaintMenuBar(hwnd, hdc, left, right, top, flags) -> its height. The frame is drawn as a whole
+// (paint.cpp), after uxtheme's own part of it, so nothing is left to draw.
+NTSYS(NtUserPaintMenuBar) {
+    Window* w = window(c.arg(0));
+    return w && w->menu ? static_cast<u64>(menu_bar_height(w)) : 0;
 }
 
 // The system menu of a window, made when first asked for.

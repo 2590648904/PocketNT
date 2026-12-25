@@ -116,6 +116,15 @@ NTSYS(NtUserSetCursorPos) {
 // NtUserGetKeyboardLayout(tid) -> HKL
 NTSYS(NtUserGetKeyboardLayout) { return 0x04090409; }
 
+// NtUserGetKeyboardLayoutName(UNICODE_STRING*)
+NTSYS(NtUserGetKeyboardLayoutName) {
+    u64 us = c.arg(0);
+    if (!us || !*gp<u64>(us + 8) || gp<u16>(us)[1] < 18) return 0;
+    std::memcpy(gp<void>(*gp<u64>(us + 8)), u"00000409", 18);
+    *gp<u16>(us) = 16;
+    return 1;
+}
+
 // NtUserGetKeyboardLayoutList(count, HKL*)
 NTSYS(NtUserGetKeyboardLayoutList) {
     if (c.arg32(0) && c.arg(1)) *gp<u64>(c.arg(1)) = 0x04090409;

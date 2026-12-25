@@ -115,6 +115,8 @@ SharedSection& shared() {
         // INIFILE_MAPPING {FileNames, DefaultFileNameMapping, WinIniFileMapping}: nothing is mapped to
         // the registry, so .ini files are just files.
         *reinterpret_cast<u64*>(b + 0x170) = ss.guest + ss.alloc(0x20, 16);
+        // TermsrvClientTimeZoneId: no remote client whose time zone goes before the machine's.
+        *reinterpret_cast<u32*>(b + 0x9C8) = ~0u;
         // kernelbase relocates the string pointers above by (where the server says this block is) minus
         // this self pointer, so it must hold the block's own address.
         *reinterpret_cast<u64*>(b + 0x9E8) = ss.guest + base;

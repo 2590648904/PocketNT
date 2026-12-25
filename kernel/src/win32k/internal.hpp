@@ -102,7 +102,7 @@ constexpr u64 Size = 0x100;
 namespace wnd {
 constexpr u64 h = 0x00;
 constexpr u64 pSelf = 0x08;
-constexpr u64 state = 0x10;       // u32 flags; byte 0x12: 1 dialog, 4 server-side proc, 8 ANSI proc
+constexpr u64 state = 0x10;       // u32 flags; byte 0x10: 0x40 caption active; byte 0x12: 1 dialog, 4 server-side proc, 8 ANSI proc
 constexpr u64 ExStyle = 0x18;
 constexpr u64 style = 0x1c;
 constexpr u64 hModule = 0x20;

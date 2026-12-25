@@ -1093,6 +1093,15 @@ NTSYS(NtUserSetWindowPos) {
                           static_cast<i32>(c.arg32(4)), static_cast<i32>(c.arg32(5)), c.arg32(6)) ? 1 : 0;
 }
 
+// NtUserArrangeIconicWindows(parent) -> the height of a row of minimized windows; they keep their places
+NTSYS(NtUserArrangeIconicWindows) {
+    Window* w = window(c.arg(0));
+    if (!w) return 0;
+    for (Window* k = w->first_child(); k; k = k->next())
+        if (k->style() & WS_MINIMIZE) return static_cast<u64>(k->rect().height());
+    return 0;
+}
+
 // NtUserMoveWindow(hwnd, x, y, cx, cy, repaint)
 NTSYS(NtUserMoveWindow) {
     Window* w = window(c.arg(0));
