@@ -10,9 +10,9 @@ and the kernel share that process's address space. `AddressSpace` (`vm.hpp`) kee
 Windows view of it: every range Windows code can see was reserved through it, with its
 allocation base, state, protection and type, and those are applied to the host mapping.
 
-Child processes come from a zygote (`spawn.hpp`): a copy of the kernel forked at start,
-before the seccomp filter and any thread exist. On request it forks and runs a fresh
-kernel. The parent describes the new process in a `BootSpec` and sends it over a control
+Child processes come from the session's zygote (`spawn.hpp`): a copy of the kernel forked at the very
+start, before the seccomp filter and any thread exist. On request it forks and runs a fresh
+kernel. There is one for all processes, because Android lets the apps of a phone have few child processes. The parent describes the new process in a `BootSpec` and sends it over a control
 socket with the file descriptors behind inherited handles. The socket then carries the
 child's "ready" report, the parent's "resume" and, at the end, the exit status.
 
@@ -27,6 +27,14 @@ thread, KUSER_SHARED_DATA (kept current by a host thread), the process parameter
 API set schema and the NLS tables. The thread enters `LdrInitializeThunk`, and the
 Windows loader in `ntdll` takes over: it loads DLLs, runs their initializers and calls the
 program's entry point. PocketNT only answers its system calls.
+
+**Shared images.** Sections in Windows' files are not aligned to pages, so the files cannot be mapped as they
+are. For everything in `C:\Windows` and `C:\Program Files`, `image.cpp` keeps a copy next to the root
+(`rootfs.images`) that can be: laid out as in memory, and relocated to an address of its own, the same in every
+process. The pages of a DLL are then in memory once, and the phone can drop them and read them again. On the
+Pixel the desktop's 13 processes take 253 MB this way and 623 MB without. A copy is made when an image is first
+used, and again when its file has changed. Android does not let an app run pages of a file that were written to,
+so code that a program patches becomes memory of its own (`vm.cpp`).
 
 ## System calls
 
@@ -50,7 +58,7 @@ reading some system registers with `MRS`.
 | --- | --- |
 | Virtual memory, sections, images | `vm.cpp`, `image.cpp`, `nt/vm.cpp` |
 | Objects, handles, the object namespace | `object.cpp` |
-| Files: drive C: is the root, Z: is the host's `/`; case-insensitive lookups | `fs.cpp`, `nt/file.cpp` |
+| Files: drive C: is the root, Z: is the host's `/`, others by `--drive`; case-insensitive lookups | `fs.cpp`, `nt/file.cpp` |
 | Registry: hives read in place, changes journaled next to them | `registry.cpp`, `nt/registry.cpp` |
 | Events, mutants, semaphores, timers, waits | `object.cpp`, `nt/sync.cpp` |
 | Directory change notifications, over inotify | `nt/notify.cpp` |
@@ -157,7 +165,10 @@ GDI. It lives in `kernel/src/win32k`.
   the frame buffer, takes input in, has the visual style loaded, and cleans up after processes
   that died. When the session ends it asks every program first (`WM_QUERYENDSESSION`), and waits
   for answers but not for programs that hang. The display goes to the app through shared memory,
-  or to a BMP file.
+  or to a BMP file. A comment in the file describes what app and host say to each other.
+- **Views** (`view.cpp`). The desktop can change its size at any time. A program's main window can leave it
+  for a view: a screen of its own, which the window fills and where its menus and dialogs open. The app shows each
+  view as an Android window.
 - **Menus, moving and sizing, clipboard** (`popup.cpp`, `sizing.cpp`, `clipboard.cpp`). These
   loops run on the owner's thread as on Windows. Text is exchanged with Android's clipboard.
 - **Text** (`font.cpp`). A TrueType reader (character maps, glyph outlines, metrics) and a
@@ -244,7 +255,18 @@ Known limits:
 `app/` is a small Java app built without Gradle (`scripts/build_apk.sh`). The kernel ships
 as `lib/arm64-v8a/libpocketnt.so`, since an app may only execute files from its native
 library directory; `libpntgpu.so` next to it is `pntgpu`. The app imports a root into its
-private files. `libpntsound.so` is `pntsound`. The APK also carries `pntshell.exe`, `pntd3d.dll` and `pntaudio.dll` and replaces those in the root when
-they differ. It then starts a session (`--session`). Over a socket it gets the frame buffer as
-shared memory with the rectangles that changed, and sends input, clipboard text and requests to
-start programs.
+private files, or makes one on the phone (below). `libpntsound.so` is `pntsound`. The APK also carries
+`pntshell.exe`, `pntd3d.dll` and `pntaudio.dll` and replaces those in the root when they differ.
+
+`Session` starts the kernel (`--session`) and lives as long as the app, kept alive by a foreground service.
+`MainActivity` shows the desktop, `ProgramActivity` one program's window. Each connects to the host's socket on its
+own, gets a frame buffer as shared memory with the rectangles that changed, and sends input (`Link`, `PanelView`).
+The desktop's connection also carries clipboard text, the list of windows, and requests to start programs.
+
+**Setup.** `setup/` is `pntsetup`, an Android program that reads Windows images: UDF in ISO files, and WIM with
+its compressions LZX and LZMS. It makes the same root as `scripts/make_rootfs.py`, with one thread for each
+processor, and checks what it unpacks against the image's checksums.
+
+**Files.** With Android's permission the phone's storage is drive D:. Files that other apps open or share go to
+`Downloads` in Windows, unless they are on D: already. *Open in Android* and *Share with Android* in Explorer's menu
+hand a file to Android.

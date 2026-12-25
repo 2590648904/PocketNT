@@ -19,6 +19,7 @@
 
 #include "../../../driver/common/sound.hpp"
 #include "../log.hpp"
+#include "../spawn.hpp"
 #include "../vm.hpp"
 #include "host.hpp"
 
@@ -359,6 +360,7 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     r->magic = kMagic;
     setenv("POCKETNT_SESSION", "1", 1);
     display_init(w, h);
+    zygote_start();
 
     // The write end stays open in every process of the session; the host reads end of file
     // when the last is gone.

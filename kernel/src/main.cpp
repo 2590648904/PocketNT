@@ -140,6 +140,7 @@ int main(int argc, char** argv) {
     // Before any thread exists and before the seccomp filter: the zygote that starts children.
     spawn_init(kernel_args);
     fs_init(root);
+    images_init(root, !child);
     if (console != 0) {
         if (spec.child) {
             ConsoleState cs = spec.console_state();

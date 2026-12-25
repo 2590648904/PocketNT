@@ -2,10 +2,12 @@
 
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 
 #include "image.hpp"
 #include "log.hpp"
@@ -355,6 +357,30 @@ NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
     return invalid_param(4);
 }
 
+// Android does not let an app run pages of a file that were changed. They become memory of no file then, in one
+// step: other threads may be running there.
+static bool detach_from_file(u64 start, u64 end, int prot) {
+    const u64 size = end - start;
+    // With a page before and after, or it may become one with a thread's stack, which must not be run either.
+    void* room = mmap(nullptr, size + 2 * kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (room == MAP_FAILED) return false;
+    void* p = static_cast<u8*>(room) + kPage;
+    iovec to{p, size}, from{reinterpret_cast<void*>(start), size};
+    const bool done = mprotect(p, size, PROT_READ | PROT_WRITE) == 0 &&
+                      process_vm_readv(getpid(), &to, 1, &from, 1, 0) == static_cast<ssize_t>(size) &&
+                      mprotect(p, size, prot) == 0 &&
+                      mremap(p, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, reinterpret_cast<void*>(start)) != MAP_FAILED;
+    if (done) {
+        munmap(room, kPage);
+        munmap(static_cast<u8*>(p) + size, kPage);
+    } else {
+        logf("[vm] changed code at %llx (%llx bytes) cannot run: %s", (unsigned long long)start, (unsigned long long)size,
+             strerror(errno));
+        munmap(room, size + 2 * kPage);
+    }
+    return done;
+}
+
 NTSTATUS AddressSpace::protect(u64& base, u64& size, u32 prot, u32& old_prot) {
     if (!valid_protection(prot)) return st::INVALID_PAGE_PROTECTION;
     std::lock_guard lk(mu_);
@@ -369,7 +395,10 @@ NTSTATUS AddressSpace::protect(u64& base, u64& size, u32 prot, u32& old_prot) {
     for (auto j = it; j != regions_.end() && j->first < end; ++j) {
         if (j->second.alloc_base != ab || j->second.state != MEM_COMMIT) return st::NOT_COMMITTED;
     }
-    if (mprotect(reinterpret_cast<void*>(start), end - start, host_prot(prot)) != 0) return st::INVALID_PAGE_PROTECTION;
+    const int host = host_prot(prot);
+    if (mprotect(reinterpret_cast<void*>(start), end - start, host) != 0 &&
+        !(errno == EACCES && host & PROT_EXEC && allocs_.at(ab).type == MEM_IMAGE && detach_from_file(start, end, host)))
+        return st::INVALID_PAGE_PROTECTION;
     apply(start, end, MEM_COMMIT, prot);
     base = start;
     size = end - start;

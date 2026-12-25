@@ -64,8 +64,10 @@ ssize_t recv_fds(int sock, void* data, size_t len, std::vector<int>& fds);
 std::string encode_spec(const BootSpec& s);
 bool decode_spec(const std::string& data, BootSpec& s);
 
-// Starts the zygote. Call before the seccomp filter and before any thread; kernel_args are the
-// options every child kernel gets (root, log, verbosity...).
+// Starts the zygote, which starts the session's processes: once, by the one that makes the session, before the
+// seccomp filter and before any thread.
+void zygote_start();
+// kernel_args are the options every child kernel gets (root, log, verbosity...).
 void spawn_init(const std::vector<std::string>& kernel_args);
 
 // Starts a child kernel. fds: its stdin, stdout, stderr, its end of the control

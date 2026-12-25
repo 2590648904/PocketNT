@@ -1283,7 +1283,7 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
             std::u16string up = upcase(sec->nt_path);
             if (up.size() >= 10 && up.compare(up.size() - 10, 10, u"WIN32U.DLL") == 0) win32k::bind(base);
         }
-        return base == sec->img.image_base ? st::SUCCESS : st::IMAGE_NOT_AT_BASE;
+        return st::SUCCESS;  // wherever it is: it has been relocated, and its header says so
     }
     u64 offset = offset_ptr ? *gp<u64>(offset_ptr) : 0;
     u64 size = size_ptr ? *gp<u64>(size_ptr) : 0;

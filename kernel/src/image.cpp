@@ -1,10 +1,18 @@
 #include "image.hpp"
 
+#include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/random.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include "file.hpp"
 #include "log.hpp"
@@ -204,19 +212,26 @@ static u32 section_protection(u32 chars) {
     return PAGE_READONLY;
 }
 
-static void relocate(u64 base, const ImageInfo& img, u64 delta) {
-    if (!img.reloc_rva || !img.reloc_size) return;
-    u64 p = base + img.reloc_rva, end = p + img.reloc_size;
+static bool runs_code(const ImageInfo::Sec& s) { return s.chars & 0x20000000; }
+
+// before(page) is called for each page that is going to change.
+template <class F>
+static void relocate(u8* image, const ImageInfo& img, u64 delta, F&& before) {
+    if (!img.reloc_rva || !img.reloc_size || u64{img.reloc_rva} + img.reloc_size > img.size_of_image) return;
+    const u8 *p = image + img.reloc_rva, *end = p + img.reloc_size;
     while (p + 8 <= end) {
-        u32 page = *gp<u32>(p), block = *gp<u32>(p + 4);
-        if (block < 8) break;
-        for (u64 e = p + 8; e + 2 <= p + block; e += 2) {
-            u16 v = *gp<u16>(e);
-            u64 at = base + page + (v & 0xFFF);
+        const u32 page = rd<u32>(p), block = rd<u32>(p + 4);
+        if (block < 8 || p + block > end) break;
+        if (page < img.size_of_image) before(page);
+        for (const u8* e = p + 8; e + 2 <= p + block; e += 2) {
+            const u16 v = rd<u16>(e);
+            const u32 rva = page + (v & 0xFFF);
+            if (u64{rva} + 8 > img.size_of_image) continue;
+            u8* at = image + rva;
             switch (v >> 12) {
                 case 0: break;  // IMAGE_REL_BASED_ABSOLUTE
-                case 3: *gp<u32>(at) += static_cast<u32>(delta); break;  // HIGHLOW
-                case 10: *gp<u64>(at) += delta; break;                    // DIR64
+                case 3: { u32 x = rd<u32>(at) + static_cast<u32>(delta); std::memcpy(at, &x, 4); break; }  // HIGHLOW
+                case 10: { u64 x = rd<u64>(at) + delta; std::memcpy(at, &x, 8); break; }                   // DIR64
                 default: logf("[image] unsupported relocation type %u", v >> 12);
             }
         }
@@ -224,11 +239,264 @@ static void relocate(u64 base, const ImageInfo& img, u64 delta) {
     }
 }
 
-NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
+// The mapped headers carry the actual base, as the Windows memory manager does.
+static void write_base(u8* image, const ImageInfo& img, u64 base) {
+    u8* oh = image + rd<u32>(image + 0x3C) + 24;
+    if (img.il_only) {
+        u32 low = static_cast<u32>(base);
+        std::memcpy(oh + 0x1C, &low, 4);
+    } else {
+        std::memcpy(oh + 0x18, &base, 8);
+    }
+}
+
+// The image as it is in memory when it is at `base`, into writable zeros.
+static bool lay_out(const Section& sec, u8* image, u64 base) {
+    const ImageInfo& img = sec.img;
+    if (!full_pread(sec.fd, image, std::min<u32>(img.size_of_headers, img.file_size), 0)) return false;
+    for (auto& sc : img.sections) {
+        u32 raw = std::min<u32>(sc.raw_size, sc.vsize ? static_cast<u32>(align_up(sc.vsize, 0x200)) : sc.raw_size);
+        raw = std::min<u32>(raw, img.size_of_image - std::min(sc.va, img.size_of_image));
+        if (raw && sc.raw_off && !full_pread(sec.fd, image + sc.va, raw, sc.raw_off)) return false;
+    }
+    make_changes(image, img.size_of_image, img.changes);
+    if (base != img.image_base) {
+        relocate(image, img, base - img.image_base, [](u32) {});
+        write_base(image, img, base);
+    }
+    return true;
+}
+
+static void protect_section(u64 at, const ImageInfo& img, const ImageInfo::Sec& sc, u32 prot) {
+    u64 sb = at + align_down(sc.va, kPage);
+    u64 ss = align_up(at + sc.va + std::max(sc.vsize, sc.raw_size), kPage) - sb;
+    u32 old;
+    if (sb + ss > at + img.size_of_image) ss = at + img.size_of_image - sb;
+    if (sb < at + img.size_of_image && ss) AddressSpace::get().protect(sb, ss, prot, old);
+}
+
+// ---- images that processes share ----
+//
+// Sections in Windows' files are not aligned to pages, so a file cannot be mapped as it is. For what is installed,
+// a copy that can is kept next to the root: laid out as in memory, and relocated to an address of its own that is the
+// same in every process. Then the phone has the pages of a DLL once, however many programs use it, and can drop and
+// read them again. After the image comes a page that tells what it was made from.
+
+namespace {
+
+struct Origin {
+    char magic[8];
+    u64 base;
+    u64 device, inode, size;
+    i64 changed_s, changed_ns;
+    u32 image_size, path_len;
+};
+constexpr char kOriginMagic[8] = {'P', 'N', 'T', 'I', 'M', 'G', '0', '1'};
+// Where they go: above what programs usually get, below the session (win32k::kSessionBase).
+constexpr u64 kSharedLow = 0x2000000000, kSharedHigh = 0x2F00000000;
+
+std::string g_images;  // the directory; empty: none
+std::vector<std::string> g_installed;  // the directories whose images are kept
+
+bool origin_of(int fd, const std::string& path, Origin& o) {
+    struct stat sb;
+    if (fstat(fd, &sb) != 0) return false;
+    std::memset(&o, 0, sizeof o);
+    std::memcpy(o.magic, kOriginMagic, 8);
+    o.device = sb.st_dev, o.inode = sb.st_ino, o.size = static_cast<u64>(sb.st_size);
+    o.changed_s = sb.st_ctim.tv_sec, o.changed_ns = sb.st_ctim.tv_nsec;
+    o.path_len = static_cast<u32>(path.size());
+    return true;
+}
+
+bool same_origin(const Origin& a, const Origin& b) {
+    return !std::memcmp(a.magic, b.magic, 8) && a.device == b.device && a.inode == b.inode && a.size == b.size &&
+           a.changed_s == b.changed_s && a.changed_ns == b.changed_ns && a.path_len == b.path_len;
+}
+
+std::string shared_name(const std::string& path) {
+    u64 h = 0xCBF29CE484222325;
+    for (unsigned char c : path) h = (h ^ c) * 0x100000001B3;
+    char name[24];
+    std::snprintf(name, sizeof name, "/%016llx", static_cast<unsigned long long>(h));
+    return g_images + name;
+}
+
+// The next address for an image, for good: they do not overlap until all have been given out.
+u64 new_base(u64 size) {
+    int fd = ::open((g_images + "/next").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0) return 0;
+    flock(fd, LOCK_EX);
+    u64 next = 0;
+    if (pread(fd, &next, sizeof next, 0) != sizeof next || next < kSharedLow || next + size > kSharedHigh) {
+        u32 r = 0;
+        if (getentropy(&r, sizeof r) != 0) r = static_cast<u32>(getpid());
+        next = kSharedLow + (u64{r & 0xFFFF} << 16);
+    }
+    u64 after = align_up(next + size, kAllocationGranularity);
+    if (pwrite(fd, &after, sizeof after, 0) != sizeof after) next = 0;
+    ::close(fd);
+    return next;
+}
+
+int make_shared_image(const Section& sec, const std::string& name, Origin& o) {
+    const ImageInfo& img = sec.img;
+    const u64 size = align_up(img.size_of_image, kPage);
+    const bool moves = img.reloc_rva && img.reloc_size;
+    o.base = moves ? new_base(size) : img.image_base;
+    o.image_size = img.size_of_image;
+    if (!o.base) return -1;
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return -1;
+    auto* image = static_cast<u8*>(p);
+    std::string temp = g_images + "/new.XXXXXX";
+    int fd = -1;
+    bool ok = lay_out(sec, image, o.base) && (fd = mkostemp(temp.data(), O_CLOEXEC)) >= 0 &&
+              ftruncate(fd, static_cast<off_t>(size + kPage)) == 0;
+    static const u8 zeros[kPage] = {};
+    for (u64 at = 0; ok && at < size;) {
+        if (!std::memcmp(image + at, zeros, kPage)) {
+            at += kPage;
+            continue;
+        }
+        u64 end = at + kPage;
+        while (end < size && std::memcmp(image + end, zeros, kPage)) end += kPage;
+        while (ok && at < end) {
+            ssize_t n = pwrite(fd, image + at, end - at, static_cast<off_t>(at));
+            if (n > 0) at += static_cast<u64>(n);
+            else ok = n < 0 && errno == EINTR;
+        }
+    }
+    munmap(p, size);
+    // What it was made from is written last, when the rest is safe.
+    std::string tail(reinterpret_cast<char*>(&o), sizeof o);
+    tail += sec.host_path;
+    ok = ok && tail.size() <= kPage && fdatasync(fd) == 0 &&
+         pwrite(fd, tail.data(), tail.size(), static_cast<off_t>(size)) == static_cast<ssize_t>(tail.size()) &&
+         rename(temp.c_str(), name.c_str()) == 0;
+    if (!ok && fd >= 0) {
+        unlink(temp.c_str());
+        ::close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
+int shared_image(const Section& sec, Origin& o) {
+    if (g_images.empty() || sec.img.il_only || sec.img.size_of_image < kPage) return -1;
+    bool installed = false;
+    for (auto& d : g_installed) installed |= sec.host_path.compare(0, d.size(), d) == 0;
+    if (!installed || !origin_of(sec.fd, sec.host_path, o)) return -1;
+    const std::string name = shared_name(sec.host_path);
+    int fd = ::open(name.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        Origin there;
+        if (pread(fd, &there, sizeof there, static_cast<off_t>(align_up(sec.img.size_of_image, kPage))) == sizeof there &&
+            same_origin(o, there) && there.image_size == sec.img.size_of_image) {
+            o = there;
+            return fd;
+        }
+        ::close(fd);
+    }
+    return make_shared_image(sec, name, o);
+}
+
+NTSTATUS map_shared_image(const std::shared_ptr<Section>& sec, int fd, u64 made_for, u64& base) {
     const ImageInfo& img = sec->img;
     auto& as = AddressSpace::get();
-    u64 want = base ? base : img.image_base;
-    u64 at = want;
+    u64 at = base ? base : made_for;
+    NTSTATUS s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec);
+    if (!nt_success(s)) {
+        if (base) return s;
+        if (!img.reloc_rva && !(img.dll_characteristics & 0x40)) return st::CONFLICTING_ADDRESSES;
+        at = 0;
+        s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec);
+        if (!nt_success(s)) return s;
+    }
+    // Code first: it stays as it is in the file.
+    for (auto& sc : img.sections)
+        if (runs_code(sc)) protect_section(at, img, sc, section_protection(sc.chars));
+    if (at != made_for) {
+        u64 b = at, n = img.size_of_headers;
+        u32 old;
+        as.protect(b, n, PAGE_READWRITE, old);
+        for (auto& sc : img.sections)
+            if (!runs_code(sc)) protect_section(at, img, sc, PAGE_READWRITE);
+        relocate(gp<u8>(at), img, at - made_for, [&](u32 page) {
+            for (auto& sc : img.sections) {
+                if (!runs_code(sc) || page < sc.va || page >= sc.va + sc.vsize) continue;
+                u64 p = at + page, two = 2 * kPage;  // a value may reach into the next page
+                as.protect(p, two, PAGE_READWRITE, old);
+            }
+        });
+        write_base(gp<u8>(at), img, at);
+        for (auto& sc : img.sections)
+            if (runs_code(sc)) protect_section(at, img, sc, section_protection(sc.chars));
+        b = at, n = img.size_of_headers;
+        as.protect(b, n, PAGE_READONLY, old);
+    }
+    for (auto& sc : img.sections)
+        if (!runs_code(sc)) protect_section(at, img, sc, section_protection(sc.chars));
+    base = at;
+    return st::SUCCESS;
+}
+
+// Once a day: what was made from files that are gone or have changed.
+void tidy_shared_images() {
+    const std::string mark = g_images + "/tidied";
+    struct stat sb;
+    const time_t now = time(nullptr);
+    if (stat(mark.c_str(), &sb) == 0 && now >= sb.st_mtime && now - sb.st_mtime < 86400) return;
+    int m = ::open(mark.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (m < 0 || write(m, "1", 1) != 1) return void(m >= 0 && ::close(m));
+    ::close(m);
+    DIR* d = opendir(g_images.c_str());
+    if (!d) return;
+    while (dirent* e = readdir(d)) {
+        const std::string name = e->d_name, path = g_images + "/" + name;
+        if (name.compare(0, 4, "new.") == 0) {
+            if (stat(path.c_str(), &sb) == 0 && now - sb.st_mtime > 3600) unlink(path.c_str());
+            continue;
+        }
+        if (name.size() != 16) continue;
+        int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        char tail[kPage + 1] = {};
+        bool good = fstat(fd, &sb) == 0 && sb.st_size > static_cast<off_t>(kPage) &&
+                    pread(fd, tail, kPage, sb.st_size - static_cast<off_t>(kPage)) == static_cast<ssize_t>(kPage);
+        ::close(fd);
+        Origin was, is;
+        std::memcpy(&was, tail, sizeof was);
+        const std::string from = tail + sizeof was;
+        int src = good ? ::open(from.c_str(), O_RDONLY | O_CLOEXEC) : -1;
+        good = src >= 0 && origin_of(src, from, is) && same_origin(was, is);
+        if (src >= 0) ::close(src);
+        if (!good) unlink(path.c_str());
+    }
+    closedir(d);
+}
+
+}  // namespace
+
+void images_init(const std::string& root, bool tidy) {
+    if (const char* e = std::getenv("POCKETNT_SHARED_IMAGES"); e && *e == '0') return;
+    g_images = root + ".images";
+    if (mkdir(g_images.c_str(), 0700) != 0 && errno != EEXIST) return g_images.clear();
+    for (const char* d : {"/Windows/", "/Program Files/", "/Program Files (x86)/", "/Program Files (Arm)/"})
+        g_installed.push_back(root + d);
+    if (tidy) tidy_shared_images();
+}
+
+NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
+    const ImageInfo& img = sec->img;
+    Origin o;
+    if (int fd = shared_image(*sec, o); fd >= 0) {
+        NTSTATUS s = map_shared_image(sec, fd, o.base, base);
+        ::close(fd);
+        return s;
+    }
+    auto& as = AddressSpace::get();
+    u64 at = base ? base : img.image_base;
     NTSTATUS s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec);
     if (!nt_success(s)) {
         if (base) return s;  // caller asked for a fixed address
@@ -237,36 +505,15 @@ NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
         s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec, img.il_only ? 0xFFFFFFFF : 0);
         if (!nt_success(s)) return s;
     }
-    if (!full_pread(sec->fd, gp<void>(at), std::min<u32>(img.size_of_headers, img.file_size), 0)) {
+    if (!lay_out(*sec, gp<u8>(at), at)) {
         as.unmap_view(at);
         return st::INVALID_IMAGE_FORMAT;
-    }
-    for (auto& sc : img.sections) {
-        u32 raw = std::min<u32>(sc.raw_size, sc.vsize ? static_cast<u32>(align_up(sc.vsize, 0x200)) : sc.raw_size);
-        raw = std::min<u32>(raw, img.size_of_image - std::min(sc.va, img.size_of_image));
-        if (raw && sc.raw_off && !full_pread(sec->fd, gp<void>(at + sc.va), raw, sc.raw_off)) {
-            as.unmap_view(at);
-            return st::INVALID_IMAGE_FORMAT;
-        }
-    }
-    make_changes(gp<u8>(at), img.size_of_image, img.changes);
-    if (at != img.image_base) {
-        relocate(at, img, at - img.image_base);
-        // The mapped headers carry the actual base, as the Windows memory manager does.
-        u32 lfanew = *gp<u32>(at + 0x3C);
-        if (img.il_only) *gp<u32>(at + lfanew + 24 + 0x1C) = static_cast<u32>(at);
-        else *gp<u64>(at + lfanew + 24 + 0x18) = at;
     }
     // Page protections: headers read-only, then each section.
     u64 hb = at, hs = align_up(img.size_of_headers, kPage);
     u32 old;
     as.protect(hb, hs, PAGE_READONLY, old);
-    for (auto& sc : img.sections) {
-        u64 sb = at + align_down(sc.va, kPage);
-        u64 ss = align_up(at + sc.va + std::max(sc.vsize, sc.raw_size), kPage) - sb;
-        if (sb + ss > at + img.size_of_image) ss = at + img.size_of_image - sb;
-        if (ss) as.protect(sb, ss, section_protection(sc.chars), old);
-    }
+    for (auto& sc : img.sections) protect_section(at, img, sc, section_protection(sc.chars));
     base = at;
     return st::SUCCESS;
 }

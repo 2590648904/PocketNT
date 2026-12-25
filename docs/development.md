@@ -47,8 +47,31 @@ k 13 1             Enter down (Windows virtual-key code)
 k 13 0             Enter up
 w -120             wheel one notch towards the user
 p some text        put this on the clipboard
+h 120              wheel to the right
+z 1600 900         the screen gets this size
 d 0                write the list of windows to the log
 r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
+```
+
+`--drive D=/sdcard=Phone` adds a drive. In a debug build of the app, a program can be started on the desktop or in a
+window of its own:
+
+```bash
+adb shell am start -n dev.pocketnt.app/.MainActivity --es run notepad.exe
+```
+
+```bash
+adb shell "am start -n dev.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
+```
+
+The app can also take a root made on a computer. Push it as an archive and let the app import it:
+
+```bash
+COPYFILE_DISABLE=1 tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
+```
+
+```bash
+adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
 ```
 
 The desktop takes keys about 14 seconds after its start.
@@ -77,6 +100,7 @@ Environment variables for debugging:
 | `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
+| `POCKETNT_SHARED_IMAGES=0` | every process reads DLLs into memory of its own |
 | `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
 

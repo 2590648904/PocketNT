@@ -25,6 +25,7 @@ been tried.
 
 | Area | Works today |
 | --- | --- |
+| Phone | Setup from a Windows image on the phone alone, touch, programs as Android windows, the phone's files as a drive |
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
@@ -49,17 +50,41 @@ Inside, PocketNT does not enforce Windows' own boundaries: file permissions, res
 containers are kept but not checked. A browser's sandbox starts, but protects less than it does on
 Windows. Do not use PocketNT to open what you do not trust.
 
-## Requirements
+## Install
 
-- **Device:** an arm64 phone or tablet with Android 12 or later, USB debugging, and about 5 GB
-  of free space (twice that while the app imports its files).
-- **Windows files:** a Windows 11 ARM64 install image from Microsoft (`.esd` or `.wim`) that you
-  are licensed to use. This repository contains no Windows files.
-- **Build tools:** a macOS or Linux computer with the Android NDK, CMake, Ninja,
-  [Zig](https://ziglang.org), Python 3 and `wimlib-imagex`. The app also needs the Android SDK
-  build tools and a JDK.
+You need an arm64 phone or tablet with Android 12 or later and a Windows 11 ARM64 image from Microsoft that you
+are licensed to use: an ISO, `.esd` or `.wim` file. This repository, and the app, contain no Windows files.
+Windows takes about 5 GB, besides the image, which you can delete afterwards.
+
+1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
+2. Get the Windows image onto the phone.
+3. Open PocketNT, choose the image, and pick an edition. The app makes its Windows files from it.
+
+The desktop comes up when that is done. The first start takes longer, since Windows creates its accounts then.
+
+## Use
+
+- **Touch.** A tap is a click. One finger scrolls, or drags a title bar. A long press is a right click, and
+  a long press and then a move drags. Two fingers zoom, move the picture, and scroll; two fingers' tap is a right
+  click too.
+- **Keyboard.** It appears when you tap where text goes, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
+- **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
+  storage, the log.
+- **Windows of their own.** *Window of its own* turns a program's window into an Android window, with its own card
+  among the recent apps. *Add to Home screen* makes an icon that starts the program that way.
+- **Files.** *Phone storage* asks Android for access and gives Windows the phone's files as drive D:. Without it,
+  files can be opened in PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
+- **Displays, mouse, keyboard.** The desktop takes the size of its window, also on another display. With a
+  keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E, R, D, M, S, N, Tab and the arrows. Android may
+  keep the Windows key for itself.
+- **Start** searches: type a program's name, in English or in the language of Windows. Its power button shuts
+  Windows down or restarts it.
+- Windows keeps running when you leave the app. The notification leads back to it, or turns it off.
 
 ## Build
+
+This takes a macOS or Linux computer with the Android NDK, SDK build tools, CMake, Ninja,
+[Zig](https://ziglang.org), Python 3 and a JDK.
 
 ```bash
 git clone https://github.com/everettjf/PocketNT.git && cd PocketNT
@@ -81,7 +106,17 @@ And the shell, which shows the desktop, the Start menu and the taskbar:
 ./scripts/build_shell.sh
 ```
 
-Make the root filesystem, the C: drive, from the Windows image. The driver and the shell built
+## Build and install the app
+
+```bash
+./scripts/build_apk.sh && adb install -r build-apk/PocketNT.apk
+```
+
+A newer APK brings its own shell, graphics driver and audio library along; the Windows files stay.
+
+## Run it from a shell
+
+This is the quicker way to work on PocketNT itself. Make the root filesystem, the C: drive, on the computer; this needs `wimlib-imagex`. The driver and the shell built
 above go into it. Set `--lang` to the language of the image.
 
 ```bash
@@ -90,39 +125,6 @@ python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
 
 This takes about 4 GB. With `--small` it takes about 600 MB and has console programs only. With `--edge`
 the image's Microsoft Edge goes along, another 750 MB.
-
-## Run it as an app
-
-```bash
-./scripts/build_apk.sh && adb install -r build-apk/PocketNT.apk
-```
-
-Push the root filesystem and let the app import it:
-
-```bash
-COPYFILE_DISABLE=1 tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
-```
-
-```bash
-adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
-```
-
-The app opens the desktop. The first start takes longer, since Windows creates its accounts then.
-
-- A tap is a click, a long press is a right click, and dragging scrolls lists.
-- The handle at the left edge opens a bar that starts the desktop again, shows the keyboard, or shows
-  the kernel log.
-- Text files, folders and programs open from the desktop, from Start and from **Run**. Start also
-  searches: type a program's name, in English or in the language of Windows.
-- The power button in Start shuts Windows down or restarts it.
-- With a keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E, R, D, M, S, N, Tab and the
-  arrows. Android may keep the Windows key for itself.
-
-A newer APK brings its own shell, graphics driver and audio library along, so the root need not be imported again.
-
-## Run it from a shell
-
-This is the quicker way to work on PocketNT itself.
 
 ```bash
 adb shell mkdir -p /data/local/tmp/pnt && adb push build/android/pocketnt build/android/pntgpu build/android/pntsound rootfs /data/local/tmp/pnt/
@@ -152,6 +154,7 @@ this way, and how to read the logs.
   call. It reads the call numbers from the DLLs at start, so it is not tied to one Windows build.
 - **Processes.** Every Windows process is an Android process. Windows, registry changes and shared
   kernel objects live in memory that all of them map.
+- **Memory.** The DLLs that programs have in common are in the phone's memory once.
 - **Shell.** The desktop's icons and folder windows are Microsoft's code. Start, the taskbar and
   notifications are a small program of PocketNT's own.
 - **Graphics.** Microsoft's Direct3D runtime loads PocketNT's display driver, which draws with the

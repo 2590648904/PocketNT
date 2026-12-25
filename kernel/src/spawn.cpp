@@ -176,7 +176,7 @@ bool decode_spec(const std::string& data, BootSpec& s) {
     return r.ok;
 }
 
-constexpr int kMaxFds = 128;
+constexpr int kMaxFds = 160;  // fewer than win32k::kSessionFd
 
 bool send_fds(int sock, const void* data, size_t len, const std::vector<int>& fds) {
     msghdr m{};
@@ -226,7 +226,6 @@ ssize_t recv_fds(int sock, void* data, size_t len, std::vector<int>& fds) {
 
 namespace {
 
-int g_zygote = -1;                     // our end of the request socket
 std::vector<std::string> g_child_args;  // argv for a child kernel
 std::string g_self;                    // this kernel's executable
 int g_ctl = -1;                        // in a child: the control socket to the parent
@@ -243,7 +242,7 @@ void close_from(int lowest) {
 [[noreturn]] void exec_child(std::vector<int>& fds, const std::vector<std::string>& args) {
     // Move the descriptors to 0..n-1, above everything first so none is overwritten early.
     int n = static_cast<int>(fds.size());
-    for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
+    for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 300);
     for (int k = 0; k < n; ++k) dup2(fds[k], k);  // dup2 clears close-on-exec
     close_from(n);
     for (int sig : {SIGINT, SIGQUIT, SIGCHLD, SIGPIPE, SIGTTOU, SIGTTIN}) signal(sig, SIG_DFL);
@@ -279,25 +278,53 @@ std::string gpu_program() {
     _exit(127);
 }
 
+// What comes with a request, before the child's own descriptors.
+struct Request {
+    enum : u32 { Child, Gpu } what = Child;
+    u32 alive = 0;   // the session's liveness descriptor comes too
+    int32_t sid = 0;  // the session (of the host) the one who asks is in
+};
+
+// One for the whole session: phones let an app have few processes. It ends when nobody is left who could ask.
 [[noreturn]] void zygote_main(int sock) {
-    prctl(PR_SET_PDEATHSIG, SIGKILL);
-    signal(SIGINT, SIG_IGN);  // Ctrl+C on the terminal is for the Windows processes
-    signal(SIGQUIT, SIG_IGN);
+    const int32_t sid = getsid(0);
+    prctl(PR_SET_NAME, "zygote");
+    for (int sig : {SIGINT, SIGQUIT, SIGHUP, SIGTSTP}) signal(sig, SIG_IGN);  // for the Windows processes
     signal(SIGCHLD, SIG_IGN);  // children are reaped automatically
     for (;;) {
-        char buf[4];
+        std::string buf(64 << 10, '\0');
         std::vector<int> fds;
-        ssize_t n = recv_fds(sock, buf, sizeof(buf), fds);
-        if (n <= 0) _exit(0);  // the kernel that owns us is gone
+        ssize_t n = recv_fds(sock, buf.data(), buf.size(), fds);
+        if (n <= 0) _exit(0);
+        Request r;
+        if (static_cast<size_t>(n) < sizeof r || fds.size() < 2u) {
+            for (int fd : fds) ::close(fd);
+            continue;
+        }
+        std::memcpy(&r, buf.data(), sizeof r);
         pid_t pid = fork();
         if (pid == 0) {
             ::close(sock);
-            if (!memcmp(buf, "VGPU", 4)) exec_gpu(fds);
-            exec_child(fds, g_child_args);
+            signal(SIGHUP, SIG_DFL);
+            signal(SIGTSTP, SIG_DFL);
+            if (r.sid != sid) setsid();  // a service's: not the terminal's
+            std::vector<int> own(fds.begin() + 2 + (r.alive ? 1 : 0), fds.end());
+            if (r.what == Request::Gpu) exec_gpu(own);
+            // Above what is moved around next.
+            int ask = fcntl(fds[1], F_DUPFD, 300), alive = r.alive ? fcntl(fds[2], F_DUPFD, 300) : -1;
+            for (int& fd : own) fd = fcntl(fd, F_DUPFD_CLOEXEC, 300);
+            dup2(ask, win32k::kZygoteFd);
+            if (r.alive) dup2(alive, win32k::kLivenessFd);
+            std::vector<std::string> args;
+            for (size_t at = sizeof r; at < static_cast<size_t>(n);) {
+                args.emplace_back(buf.c_str() + at);
+                at += args.back().size() + 1;
+            }
+            exec_child(own, args);
         }
-        for (int fd : fds) ::close(fd);
         int32_t reply = pid;
-        if (send(sock, &reply, sizeof(reply), MSG_NOSIGNAL) != sizeof(reply)) _exit(0);
+        send(fds[0], &reply, sizeof reply, MSG_NOSIGNAL);
+        for (int fd : fds) ::close(fd);
     }
 }
 
@@ -327,35 +354,39 @@ bool write_full(int fd, const void* p, size_t n) {
 
 }  // namespace
 
-void spawn_init(const std::vector<std::string>& kernel_args) {
+static void find_self() {
     char buf[4096];
     ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-    if (n <= 0) return;
-    g_self.assign(buf, static_cast<size_t>(n));
+    if (n > 0) g_self.assign(buf, static_cast<size_t>(n));
+}
+
+void zygote_start() {
+    find_self();
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return;
+    int size = 256 << 10;
+    setsockopt(sv[0], SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
+    pid_t pid = fork();
+    if (pid == 0) {
+        // The request socket; and what the session's processes share, but for what tells that one is alive.
+        dup2(sv[1], 3);
+        ::close(win32k::kLivenessFd);
+        close_from(4);
+        int null = ::open("/dev/null", O_RDWR | O_CLOEXEC);  // the terminal, or a pipe, may end before the session does
+        for (int k = 0; k < 3; ++k) dup2(null, k);
+        ::close(null);
+        zygote_main(3);
+    }
+    ::close(sv[1]);
+    if (pid > 0) dup2(sv[0], win32k::kZygoteFd);
+    ::close(sv[0]);
+}
+
+void spawn_init(const std::vector<std::string>& kernel_args) {
+    find_self();
     g_child_args = {"pocketnt"};
     g_child_args.insert(g_child_args.end(), kernel_args.begin(), kernel_args.end());
     g_child_args.push_back("--child");
-    int sv[2];
-    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return;
-    pid_t pid = fork();
-    if (pid < 0) {
-        ::close(sv[0]);
-        ::close(sv[1]);
-        return;
-    }
-    if (pid == 0) {
-        ::close(sv[0]);
-        // Keep only what the zygote needs: the request socket.
-        int keep = fcntl(sv[1], F_DUPFD_CLOEXEC, 3);
-        if (keep != 3) {
-            dup2(sv[1], 3);
-            keep = 3;
-        }
-        close_from(4);
-        zygote_main(keep);
-    }
-    ::close(sv[1]);
-    g_zygote = sv[0];
 }
 
 bool gpu_available() {
@@ -363,19 +394,32 @@ bool gpu_available() {
     return yes;
 }
 
-static int request(const char* req, const std::vector<int>& fds) {
-    if (g_zygote < 0 || fds.size() > kMaxFds) return -1;
-    static std::mutex mu;  // one request at a time: replies come in order
-    std::lock_guard lk(mu);
-    if (!send_fds(g_zygote, req, 4, fds)) return -1;
+static int request(decltype(Request::what) what, const std::vector<int>& fds) {
+    if (fds.size() + 3 > kMaxFds) return -1;
+    Request r;
+    r.what = what;
+    r.alive = fcntl(win32k::kLivenessFd, F_GETFD) >= 0;
+    r.sid = getsid(0);
+    std::string data(reinterpret_cast<char*>(&r), sizeof r);
+    for (auto& a : g_child_args) data.append(a.c_str(), a.size() + 1);
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return -1;
+    std::vector<int> all{sv[1], win32k::kZygoteFd};
+    if (r.alive) all.push_back(win32k::kLivenessFd);
+    all.insert(all.end(), fds.begin(), fds.end());
+    const bool sent = send_fds(win32k::kZygoteFd, data.data(), data.size(), all);
+    ::close(sv[1]);
     int32_t pid = -1;
-    ssize_t n;
-    do n = recv(g_zygote, &pid, sizeof(pid), 0);
-    while (n < 0 && errno == EINTR);
+    ssize_t n = 0;
+    if (sent) {
+        do n = recv(sv[0], &pid, sizeof(pid), 0);
+        while (n < 0 && errno == EINTR);
+    }
+    ::close(sv[0]);
     return n == sizeof(pid) ? pid : -1;
 }
-int spawn_child(const std::vector<int>& fds) { return request("SPWN", fds); }
-int spawn_gpu(const std::vector<int>& fds) { return request("VGPU", fds); }
+int spawn_child(const std::vector<int>& fds) { return request(Request::Child, fds); }
+int spawn_gpu(const std::vector<int>& fds) { return request(Request::Gpu, fds); }
 
 // ---- in a child ----
 

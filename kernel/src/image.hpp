@@ -91,6 +91,8 @@ struct Section : Object {
 int reopen_file(int fd);  // an open file of its own for fd's file: what it is marked with ends with it
 
 NTSTATUS read_image_info(int fd, ImageInfo& out);
+// Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.
+void images_init(const std::string& root, bool tidy);
 // Maps an image section. base is in-out (0 = preferred base, then anywhere).
 NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base);
 SectionImageInformation image_information(const ImageInfo& img);
