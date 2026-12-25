@@ -530,6 +530,7 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
     signal(SIGPIPE, SIG_IGN);
     signal(SIGCHLD, SIG_IGN);  // started programs are reaped automatically
     signal(SIGINT, SIG_IGN);
+    trap_report_init();
     g_w = w;
     g_h = h;
     g_args = kernel_args;

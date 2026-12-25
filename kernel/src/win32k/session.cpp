@@ -59,6 +59,21 @@ long futex(std::atomic<u32>* w, int op, u32 val, const timespec* ts = nullptr) {
 // the two were in each other's critical sections.
 u32 self_tid() { return static_cast<u32>(gettid()); }
 
+// A process that has ended keeps its id until its parent asks for its status: kill() finds it still.
+bool thread_dead(u32 tid) {
+    if (kill(static_cast<pid_t>(tid), 0) != 0) return errno == ESRCH;
+    char path[40], line[256];
+    std::snprintf(path, sizeof path, "/proc/%u/stat", tid);
+    int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT;
+    ssize_t n = ::read(fd, line, sizeof line - 1);
+    ::close(fd);
+    if (n <= 0) return n < 0 && errno == ESRCH;
+    line[n] = 0;
+    const char* state = std::strrchr(line, ')');
+    return state && state[1] && (state[2] == 'Z' || state[2] == 'X');
+}
+
 // Size classes: 16-byte steps to 1 KB, then four steps per doubling.
 int bin_of(u64 size, u64& rounded) {
     if (size <= 1024) {
@@ -83,27 +98,25 @@ void user_lock() {
         ++r->depth;
         return;
     }
-    u32 free = 0, waited = 0;
+    u32 free = 0, waited = 0, holder = 0;
     if (!r->lock_word.compare_exchange_strong(free, 1, std::memory_order_acquire)) {
         while (r->lock_word.exchange(2, std::memory_order_acquire) != 0) {
             timespec ts{0, 200 * 1000000};
-            if (++waited == 10) {
-                u32 what = r->service;
-                logf("[session] thread %u has waited 2 s for the user lock, which %u holds (depth %u) in %s", me,
-                     r->owner.load(), r->depth, syscall_name(what));
-                syscall(SYS_tkill, r->owner.load(), SIGUSR2);  // it logs where it is (trap.cpp)
+            if (futex(&r->lock_word, FUTEX_WAIT, 2, &ts) == 0 || errno != ETIMEDOUT) continue;
+            // A holder that was killed never lets go. What it was changing may be half
+            // done; that is still better than a desktop that never moves again.
+            u32 o = r->owner.load();
+            if (o && thread_dead(o) && r->owner.compare_exchange_strong(o, me)) {
+                logf("[session] took the user lock from dead thread %u", o);
+                r->depth = 1;
+                return;
             }
-            if (futex(&r->lock_word, FUTEX_WAIT, 2, &ts) != 0 && errno == ETIMEDOUT) {
-                // A holder that was killed never lets go. What it was changing may be half
-                // done; that is still better than a desktop that never moves again.
-                u32 o = r->owner.load();
-                if (o && kill(static_cast<pid_t>(o), 0) != 0 && errno == ESRCH) {
-                    if (r->owner.compare_exchange_strong(o, me)) {
-                        logf("[session] took the user lock from dead thread %u", o);
-                        r->depth = 1;
-                        return;
-                    }
-                }
+            // Only time without any change of hands counts: under load others get the lock first.
+            if (o != holder) holder = o, waited = 0;
+            if (++waited == 10 && o) {
+                logf("[session] thread %u has waited 2 s for the user lock, which %u holds (depth %u) in %s", me, o,
+                     r->depth, syscall_name(r->service));
+                syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
             }
         }
     }
@@ -158,7 +171,7 @@ void ShmLock::lock() {
                 logf("[session] thread %u has waited 2 s for a lock that %u holds (depth %u)", me, o, depth);
                 syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
             }
-            if (o && kill(static_cast<pid_t>(o), 0) != 0 && errno == ESRCH && owner.compare_exchange_strong(o, me)) {
+            if (o && thread_dead(o) && owner.compare_exchange_strong(o, me)) {
                 logf("[session] took a lock from dead thread %u", o);
                 break;
             }

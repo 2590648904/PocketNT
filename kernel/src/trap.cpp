@@ -695,15 +695,26 @@ static void install_seccomp() {
     PN_INFO("[trap] seccomp active: %zu host code ranges pass, every other svc traps", g_host_text.size());
 }
 
+// Without the handler the question where a thread is would end its process.
+void trap_report_init() {
+    struct sigaction sa{};
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_sigaction = [](int, siginfo_t*, void* uc) {
+        int e = errno;
+        log_own_stack(static_cast<ucontext_t*>(uc));
+        errno = e;
+    };
+    sigaction(SIGUSR2, &sa, nullptr);
+}
+
 void trap_init() {
     struct sigaction sa{};
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
     sigemptyset(&sa.sa_mask);
     sa.sa_sigaction = on_sigsys;
     sigaction(SIGSYS, &sa, nullptr);
-    sa.sa_sigaction = on_fault;
-    sa.sa_sigaction = [](int, siginfo_t*, void* uc) { log_own_stack(static_cast<ucontext_t*>(uc)); };
-    sigaction(SIGUSR2, &sa, nullptr);
+    trap_report_init();
     sa.sa_sigaction = on_stop;
     sa.sa_flags |= SA_RESTART;
     sigaction(SIGUSR1, &sa, nullptr);
