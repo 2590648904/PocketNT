@@ -2,6 +2,9 @@
 
 The aim: run real Windows software on Android, more of it with each version, and run it well.
 
+ARM64 only: PocketNT runs native ARM64 programs. x86 and x64 programs are not a goal, neither by a
+translator of its own nor by hosting the one in Windows.
+
 Developed on Windows 11 Pro 24H2 for ARM64, build 26100.4349.
 
 Each version ends with checks that can be shown on the Pixel and in `tests/`.
@@ -144,12 +147,6 @@ Goal: enough programs, well enough tested, to rely on.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - A newer Windows build than the one developed on passes the tests.
 - **Done when** the list is published and all of its tests pass three times in a row.
-
-## Needs a decision first
-
-- **x64 programs** through Windows' own x64 emulator, which ships in Windows on ARM. PocketNT
-  would still not write a translator or JIT, but it would host Microsoft's. Without it,
-  PocketNT runs native ARM64 programs only.
 
 ## Later
 

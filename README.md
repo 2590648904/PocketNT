@@ -32,9 +32,12 @@ been tried.
 | Network | Sockets, DNS, HTTPS and `ping` |
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
 
-Not supported yet: x86 and x64 programs, .NET and PowerShell, Store and other packaged apps (the
-Windows 11 Start menu, taskbar and Settings are such apps), MSI installers, Direct3D 9 and 12, sound
-and printing. The [roadmap](docs/roadmap.md) says what comes next and lists the known limits.
+PocketNT runs ARM64 programs only, by design: x86 and x64 programs are not a goal. Many programs
+have an ARM64 version to download.
+
+Not supported yet: .NET and PowerShell, Store and other packaged apps (the Windows 11 Start menu,
+taskbar and Settings are such apps), MSI installers, Direct3D 9 and 12, sound and printing. The
+[roadmap](docs/roadmap.md) says what comes next and lists the known limits.
 
 ## Requirements
 
