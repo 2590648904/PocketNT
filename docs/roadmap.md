@@ -111,18 +111,23 @@ Goal: the rest of a desktop shell: start programs, switch between them, be told 
   Prompt opens from Start, with Ctrl+C, colors and resizing.
 - Titles of active windows, translated folder names, Start entries that did nothing.
 
-## v0.7: More programs
+## v0.7: More programs (done)
 
 Goal: the frameworks that most programs still missing depend on.
 
-- .NET Framework (WinForms, WPF, PowerShell 5, the console's Event Viewer and Task Scheduler) and
-  current .NET for ARM64.
-- MSI and the common installers, with entries in the Start menu and the desktop.
-- Sound: WASAPI over Android's audio, playing first, then recording.
-- Resources shared between processes on the GPU, which browsers and Electron programs use.
-- Direct3D 12 by WARP; Direct3D 9 on top of 11 or 12, as Windows does it.
+- .NET Framework 4.8: PowerShell 5, WinForms, WPF and the management consoles written for it, such as
+  Event Viewer.
+- Windows Installer packages install and uninstall, with their entries in Start and on the desktop.
+- Sound: programs play by WASAPI, the wave functions, DirectSound, Media Foundation and MCI, and can
+  record.
+- Chromium: Microsoft Edge from the Windows image browses, with its processes, its sandbox, and drawing
+  on the GPU. Electron programs are built on the same.
+- Direct3D 12 and Direct3D 9, both by WARP.
 - **Done when** PowerShell, a WinForms program, a program installed from an MSI, and one
   Electron program do their main job, and a media player is heard.
+- **State.** All of this was tested with what Windows itself brings, and with programs and a package
+  of our own. Edge stands for the Electron program: no Electron program was tried, nor current .NET for
+  ARM64, nor installers other than MSI. Recording was tested without a microphone only.
 
 ## v0.8: On the phone
 
@@ -157,9 +162,16 @@ Goal: enough programs, well enough tested, to rely on.
 
 Apart from what the versions above are about:
 
-- Event Viewer, Task Scheduler, Firewall and Print Management do not work, since their consoles
-  are .NET; Start leaves them out. Device Manager ends when it shows its tree. Local Users and
-  Groups and `net user` need services that are not started.
+- Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
+  leaves them out. Device Manager ends when it shows its tree. Local Users and Groups and `net user`
+  need services that are not started.
+- .NET programs start slowly: their assemblies are compiled at each start, since the image has no
+  native images for ARM64. PowerShell takes about 9 seconds on the Pixel.
+- AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
+- Edge's pages do not run in app containers, which need the firewall's service, and its first-run pages
+  are turned off. Restricted tokens and integrity levels are kept but not enforced, so its sandbox
+  protects less than on Windows.
+- Textures cannot be shared between processes that draw with Direct3D 11 on the GPU.
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.
 - Security descriptors are kept with files but not enforced.

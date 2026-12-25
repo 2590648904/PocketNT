@@ -1,10 +1,14 @@
 // The GDI handle table, stock objects, and object creation.
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include <cstring>
 
 #include "../boot.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "host.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -123,6 +127,30 @@ std::shared_ptr<Bitmap> screen() {
         return b;
     }();
     return s;
+}
+
+Bitmap* shown_screen() {
+    static Bitmap* b = []() -> Bitmap* {
+        size_t size = kFrameHeader + size_t(g_config.screen_w) * g_config.screen_h * 4;
+        void* p = mmap(nullptr, size, PROT_READ, MAP_SHARED, kFrameFd, 0);
+        if (p == MAP_FAILED) return screen().get();
+        auto* m = new Bitmap;
+        m->width = g_config.screen_w;
+        m->height = g_config.screen_h;
+        m->external = reinterpret_cast<u32*>(static_cast<u8*>(p) + kFrameHeader);
+        return m;
+    }();
+    // What was drawn before is on it, if the host is not too busy.
+    u32 depth = user_unlock_all();
+    for (int i = 0; i < 100; ++i) {
+        {
+            UserGuard g;
+            if (display().dirty.empty()) break;
+        }
+        ::usleep(1000);
+    }
+    user_relock(depth);
+    return b;
 }
 
 // User attributes of GDI objects: ordinary memory of the process, in fixed-size cells.

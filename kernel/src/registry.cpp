@@ -837,6 +837,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     RegNode* edge = &machine;
     for (const char16_t* k : {u"SOFTWARE", u"Policies", u"Microsoft", u"Edge"}) edge = &ensure(*edge, k, false);
     set_dword(*edge, u"RendererAppContainerEnabled", 0);
+    // The pages of its first start need services that are not there, and end the browser.
+    set_dword(*edge, u"HideFirstRunExperience", 1);
     set_sz(ensure(ensure(*edge, u"WebView2", false), u"AdditionalBrowserArguments", false), u"*", u"--disable-features=RendererAppContainer");
 
     // The name server that answers with Android's resolver (nt/dns.cpp).

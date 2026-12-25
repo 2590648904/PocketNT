@@ -12,6 +12,8 @@ system calls they make. There is no virtual machine, no instruction translation 
 | --- | --- |
 | ![The Start menu](docs/images/start.jpg) | ![The window switcher over Task Manager](docs/images/switcher.jpg) |
 
+![PowerShell on the desktop](docs/images/powershell.jpg)
+
 These pictures are from the app on a Pixel 10 Pro, with a Chinese Windows. The language is that of
 the Windows image you use.
 
@@ -26,22 +28,30 @@ been tried.
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
-| Programs | Notepad, Registry Editor, Task Manager, Character Map, the Services console, 7-Zip, PuTTY, Notepad++ |
+| Programs | Notepad, Registry Editor, Task Manager, Character Map, 7-Zip, PuTTY, Notepad++, Microsoft Edge |
+| Frameworks | .NET Framework 4.8 with WinForms and WPF, PowerShell 5, management consoles such as Services and Event Viewer |
+| Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
 | System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
 | Network | Sockets, DNS, HTTPS and `ping` |
-| Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
+| Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 9 and 12 on the processor |
+| Sound | Programs play and record through Android's audio |
 
 PocketNT runs ARM64 programs only, by design: x86 and x64 programs are not a goal. Many programs
 have an ARM64 version to download.
 
-Not supported yet: .NET and PowerShell, Store and other packaged apps (the Windows 11 Start menu,
-taskbar and Settings are such apps), MSI installers, Direct3D 9 and 12, sound and printing. The
+Not supported yet: Store and other packaged apps (the Windows 11 Start menu, taskbar and Settings are
+such apps), printing, AAC sound, and Windows' own firewall and task scheduler. The
 [roadmap](docs/roadmap.md) says what comes next and lists the known limits.
+
+**On security.** Programs run with the rights of the Android app that hosts them, and nothing more.
+Inside, PocketNT does not enforce Windows' own boundaries: file permissions, restricted tokens and app
+containers are kept but not checked. A browser's sandbox starts, but protects less than it does on
+Windows. Do not use PocketNT to open what you do not trust.
 
 ## Requirements
 
-- **Device:** an arm64 phone or tablet with Android 12 or later, USB debugging, and about 4 GB
+- **Device:** an arm64 phone or tablet with Android 12 or later, USB debugging, and about 5 GB
   of free space (twice that while the app imports its files).
 - **Windows files:** a Windows 11 ARM64 install image from Microsoft (`.esd` or `.wim`) that you
   are licensed to use. This repository contains no Windows files.
@@ -55,7 +65,7 @@ taskbar and Settings are such apps), MSI installers, Direct3D 9 and 12, sound an
 git clone https://github.com/everettjf/PocketNT.git && cd PocketNT
 ```
 
-Build the kernel, then the Direct3D driver:
+Build the kernel, then the Direct3D driver and the audio library:
 
 ```bash
 ./scripts/build_kernel.sh
@@ -78,7 +88,8 @@ above go into it. Set `--lang` to the language of the image.
 python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
 ```
 
-This takes about 3.5 GB. With `--small` it takes about 600 MB and has console programs only.
+This takes about 4 GB. With `--small` it takes about 600 MB and has console programs only. With `--edge`
+the image's Microsoft Edge goes along, another 750 MB.
 
 ## Run it as an app
 
@@ -107,14 +118,14 @@ The app opens the desktop. The first start takes longer, since Windows creates i
 - With a keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E, R, D, M, S, N, Tab and the
   arrows. Android may keep the Windows key for itself.
 
-A newer APK brings its own shell and graphics driver along, so the root need not be imported again.
+A newer APK brings its own shell, graphics driver and audio library along, so the root need not be imported again.
 
 ## Run it from a shell
 
 This is the quicker way to work on PocketNT itself.
 
 ```bash
-adb shell mkdir -p /data/local/tmp/pnt && adb push build/android/pocketnt build/android/pntgpu rootfs /data/local/tmp/pnt/
+adb shell mkdir -p /data/local/tmp/pnt && adb push build/android/pocketnt build/android/pntgpu build/android/pntsound rootfs /data/local/tmp/pnt/
 ```
 
 ```bash
@@ -160,7 +171,7 @@ With a device connected and the root filesystem in `/data/local/tmp/pnt`:
 ./scripts/test_apps.sh
 ```
 
-The first compares the output of 20 scripts and small programs with what is expected. The second
+The first compares the output of 25 scripts and small programs with what is expected. The second
 starts whole programs and looks for their windows.
 
 ## Clean room

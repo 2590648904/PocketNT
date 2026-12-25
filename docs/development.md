@@ -2,18 +2,18 @@
 
 ## Device workflow
 
-Everything runs from `/data/local/tmp/pnt` on the device: the `pocketnt` and `pntgpu` binaries
-and the `rootfs` directory made by `scripts/make_rootfs.py`.
+Everything runs from `/data/local/tmp/pnt` on the device: the `pocketnt`, `pntgpu` and `pntsound`
+binaries and the `rootfs` directory made by `scripts/make_rootfs.py`.
 
 ```bash
-./scripts/build_kernel.sh && adb push build/android/pocketnt build/android/pntgpu /data/local/tmp/pnt/
+./scripts/build_kernel.sh && adb push build/android/pocketnt build/android/pntgpu build/android/pntsound /data/local/tmp/pnt/
 ```
 
-The Direct3D driver is a Windows DLL, built with zig. `make_rootfs.py` puts it into the root if it
-is built; to replace it:
+The Direct3D driver and the audio library are Windows DLLs, built with zig. `make_rootfs.py` puts them
+into the root if they are built; to replace them:
 
 ```bash
-./scripts/build_driver.sh && adb push build/guest/pntd3d.dll /data/local/tmp/pnt/rootfs/Windows/System32/
+./scripts/build_driver.sh && adb push build/guest/pntd3d.dll build/guest/pntaudio.dll /data/local/tmp/pnt/rootfs/Windows/System32/
 ```
 
 So is the shell, `pntshell.exe`, which shows the desktop, Start and the taskbar:
@@ -28,7 +28,7 @@ adb shell "cd /data/local/tmp/pnt && ./pocketnt --root rootfs --log k.log -v not
 
 Start `pntshell.exe` in place of `notepad.exe` for the whole desktop. The first start on a new root
 makes the user's account and takes some seconds longer. The app needs neither of the two pushes above: an
-APK built after them brings the driver and the shell along.
+APK built after them brings the DLLs and the shell along.
 
 GUI programs write `screen.bmp` next to `rootfs` unless `POCKETNT_SCREEN` says otherwise:
 
@@ -77,6 +77,7 @@ Environment variables for debugging:
 | `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
+| `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
 
 `--system` runs a program as the system account, as services run.
@@ -96,6 +97,10 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | --- | --- |
 | `graphics` | Windows with Direct3D (both present models), Direct2D and DirectWrite, and DirectComposition: pixels on the screen, with WARP and with the GPU |
 | `gpu` | 41 scenes, drawn with WARP and with the GPU and compared. `gpu.exe SCENE -v` runs one, `gpu.exe -b` measures frame times |
+| `direct3d` | Direct3D 12 (30 frames) and Direct3D 9 in a window, by WARP |
+| `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
+| `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |
+| `msi` | A package made on the device is installed and removed |
 | `changes` | Directory change notifications, file attributes and times |
 | `sharing` | Share modes, and files that are mapped, run or deleted while open |
 | `threads` | Suspending, inspecting, redirecting and ending threads |

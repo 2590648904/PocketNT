@@ -1,0 +1,11 @@
+package written
+install 0
+from the package
+    Installed    REG_SZ    yes
+shortcut
+    DisplayName    REG_SZ    PocketNT Test Package
+remove 0
+file gone
+shortcut gone
+key 1
+[exit 0]

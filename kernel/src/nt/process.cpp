@@ -334,6 +334,15 @@ NTSYS(NtSetInformationThread) {
         if (t && t->type != ObjType::Token) return st::OBJECT_TYPE_MISMATCH;
         th->token = t;
     }
+    if (c.arg32(1) == 10) {  // ThreadZeroTlsCell: a slot is given to somebody new, who expects 0 in every thread
+        u32 i = *gp<u32>(c.arg(2));
+        for (auto& t : live_threads()) {
+            if (!t->teb || !AddressSpace::get().readable(t->teb, 0x1788)) continue;
+            u64 cells = t->teb + 0x1480;  // TlsSlots; the rest in TlsExpansionSlots
+            if (i >= 64) cells = *gp<u64>(t->teb + 0x1780), cells -= cells ? 64 * 8 : 0;
+            if (cells) *gp<u64>(cells + u64(i) * 8) = 0;
+        }
+    }
     return st::SUCCESS;  // priority, name, affinity, ...
 }
 
@@ -423,7 +432,12 @@ NTSYS(NtSetContextThread) {
 NTSYS(NtTerminateProcess) {
     u64 h = c.arg(0);
     u32 status = c.arg32(1);
-    if (status >= 0xC0000000u && g_verbose >= 1) {
+    // ntdll ends a process with STATUS_THREAD_IS_TERMINATING if it needs a critical section on the way out
+    // that belonged to one of the threads ended before. What counts is what the program ended with.
+    static std::atomic<u32> ends_with{0};
+    if (h == 0) ends_with = status;
+    else if (status == 0xC000004B && h == ~0ull) status = ends_with;
+    if (status >= 0xC0000000u) {
         // A process that ends on an error: where it decided to.
         u64 mask = AddressSpace::get().limit() - 1;
         u64 fp = c.uc->uc_mcontext.regs[29];

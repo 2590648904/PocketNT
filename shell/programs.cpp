@@ -14,18 +14,20 @@ namespace programs {
 static constexpr wchar_t kKey[] = L"Software\\PocketNT\\Shell", kPins[] = L"Pinned";
 
 // Windows has no shortcuts for these: they are apps of the Store there, or found by searching.
-static const wchar_t *const kMore[] = {L"notepad.exe", L"winver.exe", L"msinfo32.exe"};
+static const wchar_t *const kMore[] = {L"notepad.exe", L"winver.exe", L"msinfo32.exe",
+                                       L"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"};
 
-// These start and then fail: they need .NET Framework, XAML windows, or parts of Windows that do not run
-// here (docs/roadmap.md).
+// These start and then fail: they need XAML windows, or services of Windows that do not run here
+// (docs/roadmap.md).
 static const wchar_t *const kNotYet[] = {
-    L"powershell.exe", L"powershell_ise.exe", L"eventvwr.msc", L"taskschd.msc", L"wf.msc", L"printmanagement.msc",
+    L"taskschd.msc", L"wf.msc", L"printmanagement.msc",
     L"psr.exe", L"osk.exe", L"magnify.exe", L"narrator.exe", L"livecaptions.exe", L"voiceaccess.exe",
     L"recoverydrive.exe", L"dfrgui.exe",
 };
 
 static std::wstring system_file(const wchar_t *name) {
     wchar_t dir[MAX_PATH];
+    if (*name == L'%') return ExpandEnvironmentStringsW(name, dir, MAX_PATH) ? dir : L"";
     GetSystemDirectoryW(dir, MAX_PATH);
     return std::wstring(dir) + L"\\" + name;
 }

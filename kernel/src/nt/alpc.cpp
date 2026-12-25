@@ -675,6 +675,12 @@ NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
     if (flags & ALPC_MSGFLG_SYNC_REQUEST) wait_id = m->id;
     // What the program sent now has its identity.
     *gp<u32>(send + pm::MessageId) = m->id;
+    // Its context too: rpcrt4 cancels an asynchronous call by it, and waits until it is there.
+    if (u64 a = attribute(attrs, ATTR_CONTEXT); a && (*gp<u32>(attrs + 4) & ATTR_CONTEXT)) {
+        *gp<u32>(a + 0x10) = 0;
+        *gp<u32>(a + 0x14) = m->id;
+        *gp<u32>(a + 0x18) = 0;
+    }
     deliver(m);
     wake_self();
     return st::SUCCESS;

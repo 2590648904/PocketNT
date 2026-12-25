@@ -91,6 +91,8 @@ bool user_lock_held();  // by this thread
 // For callbacks and waits: gives the lock up entirely, and takes it back as deep as it was.
 u32 user_unlock_all();
 void user_relock(u32 depth);
+// Before a process ends: from here on only the calling thread gets the session's locks.
+void last_thread();
 struct UserGuard {
     UserGuard() { user_lock(); }
     ~UserGuard() { user_unlock(); }

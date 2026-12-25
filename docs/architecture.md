@@ -62,6 +62,7 @@ reading some system registers with `MRS`.
 | ALPC, the ports under local RPC and COM | `nt/alpc.cpp` |
 | Sockets, network interfaces, DNS, ping | `nt/afd.cpp`, `nt/nsi.cpp`, `nt/dns.cpp`, `nt/icmp.cpp` |
 | Tokens, access checks, the security driver | `nt/token.cpp`, `nt/ksec.cpp` |
+| Sound streams, the multimedia class scheduler | `nt/sound.cpp`, `nt/mmcss.cpp` |
 | The user's account | `nt/accounts.cpp` |
 | The time zone | `timezone.cpp` |
 | Security descriptors: kept with files, not enforced | `nt/security.cpp` |
@@ -78,6 +79,10 @@ also wakes the threads of other processes that wait for a shared object, and onl
 it, and the thread that reads the port wakes without a detour through anything else. A call to a
 service and back takes 0.7 to 1.7 ms on the Pixel.
 
+**Counting messages.** `rpcrt4` frees what it has for a port when it has handled as many messages as
+`NtAlpcQueryInformation` says came. So the count has to include every message, also the answers that a
+thread was waiting for, or a server frees a connection that another thread still works on.
+
 **Files that others have open.** Share modes, and the rules about deleting or replacing a file that
 is mapped or runs, hold between all processes. Each open file has locks on bytes far behind any
 real end of the file, one for each kind of access it uses or denies. The host's kernel keeps them
@@ -86,6 +91,23 @@ and drops them when a process dies, however it ends.
 **Suspending threads.** A thread is stopped by a signal and reports the registers of its Windows
 code, also from within a system call. This is what debuggers, garbage collectors and crash
 handlers build on.
+
+**Address space.** Windows gives programs 47 bits of addresses, the phone's kernel 39. Programs are told
+the Windows limits, since some check them, and what they reserve at an address of their own choosing
+beyond the phone's range is refused; those tested then take what they get. Placeholders, which
+Chromium and .NET use to split and replace reservations, are kept by `AddressSpace`.
+
+**Thread-local storage.** When a slot is given to a new owner, it is cleared in all threads of the process.
+
+**Images for two processors.** Many System32 DLLs also contain code for programs of another processor
+(ARM64X). Only their native part is used.
+
+**Several versions of one DLL.** Windows makes an activation context from a program's manifest and the
+assemblies in WinSxS. Here (`sxs.cpp`) it says two things: common controls are always version 6, and
+where the DLLs of private assemblies are, which are directories next to the program.
+
+**Job objects.** Processes can be put into jobs, with their limits and notifications. The limit on the
+number of processes and ending with the job are enforced; memory and time limits are only kept (`nt/job.cpp`).
 
 **Services.** Microsoft's `services.exe`, `lsass.exe` and `svchost.exe` run as they are. The
 kernel starts the service control manager when a program first looks for one of its ports, and
@@ -165,6 +187,15 @@ shortcuts of the Start menu's folders and leaves out those whose programs cannot
 (`programs.cpp` has the list). Folder windows and the Control Panel are `explorer.exe`'s; it runs
 beside the shell and not as the shell, because its taskbar is an app package.
 
+## Sound
+
+The audio library that Windows programs load, `pntaudio.dll`, is our own (`driver/audio`). It has WASAPI and
+the wave functions; DirectSound, XAudio2, Media Foundation, DirectShow and MCI are Microsoft's and work
+on top of them. A stream is a ring in the session's memory. `pntsound` (`driver/sound`), an Android
+program that the session's host starts when there is something to hear, mixes the rings into an AAudio
+stream and fills the rings of those that record. A program's event for a stream is set as its buffers run
+down, so nothing goes through system calls while it plays.
+
 ## Graphics
 
 Direct3D, DXGI, Direct2D, DirectWrite and DirectComposition are Microsoft's DLLs. What they
@@ -187,19 +218,23 @@ program → d3d11.dll → pntd3d.dll ──ring and arenas──► pntgpu → V
   5) and are translated to SPIR-V once (`dxbc.cpp`). This translates a graphics language for
   the GPU, not processor instructions.
 
+**Direct3D 12** runs on WARP with display driver model 2: programs submit command lists to queues, wait
+for fences in shared memory, and use the GPU's addresses, which for WARP are those of the process
+(`dxgk_work.cpp`). The kernel keeps the order of submissions, waits and signals; WARP's threads draw.
+**Direct3D 9** is WARP's too, which has that driver interface itself.
+
 The GPU adapter is there when `pntgpu` is next to the kernel and `pntd3d.dll` in System32;
 otherwise programs get WARP.
 
 **Presenting.** There is no DWM. A frame is copied into the window's surface, for both the blt
 and the flip model. Trees of DirectComposition visuals are drawn by the process that made them
-into an overlay of its window (`dcomp.cpp`).
+into an overlay of its window (`dcomp.cpp`). A visual can also belong to another process than the
+window, as in Chromium, whose GPU process draws for the browser's windows.
 
 Known limits:
 
-- WARP waits for its threads when a program rewrites one constant buffer between draws, about
-  2 ms each time on the Pixel 10 Pro. It avoids that only with display driver model 2, whose
-  kernel half it talks to in a private protocol. The GPU driver has no such limit.
-- The GPU driver does not share resources between processes, has no pipeline statistics, counts
+- There is no Direct3D 12 on the GPU, and none of 9: both draw on the processor.
+- The GPU driver does not share textures between processes, has no pipeline statistics, counts
   stream output for stream 0 only, does not copy the stencil half of a depth buffer, and cannot
   read BC6H and BC7 images back. The PowerVR GPU lacks these two formats, so they are decoded
   on upload.
@@ -209,7 +244,7 @@ Known limits:
 `app/` is a small Java app built without Gradle (`scripts/build_apk.sh`). The kernel ships
 as `lib/arm64-v8a/libpocketnt.so`, since an app may only execute files from its native
 library directory; `libpntgpu.so` next to it is `pntgpu`. The app imports a root into its
-private files. The APK also carries `pntshell.exe` and `pntd3d.dll` and replaces those in the root when
+private files. `libpntsound.so` is `pntsound`. The APK also carries `pntshell.exe`, `pntd3d.dll` and `pntaudio.dll` and replaces those in the root when
 they differ. It then starts a session (`--session`). Over a socket it gets the frame buffer as
 shared memory with the rectangles that changed, and sends input, clipboard text and requests to
 start programs.

@@ -93,6 +93,19 @@ int bin_of(u64 size, u64& rounded) {
 
 // ---- lock ---------------------------------------------------------------------------------
 
+// The thread that ends this process, once nobody else here may hold a lock of the session: one that is
+// held when its thread vanishes leaves what it guards half changed.
+static std::atomic<u32> g_last_thread{0};
+
+static bool too_late(u32 me) {
+    u32 last = g_last_thread.load();
+    return last && last != me;
+}
+
+[[noreturn]] static void park() {
+    for (;;) ::pause();
+}
+
 void user_lock() {
     Root* r = root();
     u32 me = self_tid();
@@ -124,6 +137,10 @@ void user_lock() {
     }
     r->owner.store(me, std::memory_order_relaxed);
     r->depth = 1;
+    if (too_late(me)) {
+        user_unlock();
+        park();
+    }
 }
 
 void user_lock_for(u32 service) {
@@ -181,12 +198,25 @@ void ShmLock::lock() {
     }
     owner.store(me, std::memory_order_relaxed);
     depth = 1;
+    if (too_late(me)) {
+        unlock();
+        park();
+    }
 }
 
 void ShmLock::unlock() {
     if (--depth) return;
     owner.store(0, std::memory_order_relaxed);
     if (word.exchange(0, std::memory_order_release) == 2) futex(&word, FUTEX_WAKE, 1);
+}
+
+void last_thread() {
+    if (!root()) return;
+    g_last_thread = self_tid();
+    user_lock();
+    user_unlock();
+    root()->heap.lock();
+    root()->heap.unlock();
 }
 
 u64 session_id() { return root()->id; }

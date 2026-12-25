@@ -466,6 +466,10 @@ void detach(u32 status) {
     wake_holders(wake & ~bit);
 }
 
+void last_thread() {
+    if (session_has(SLOT_KE)) Guard g;
+}
+
 void kill_all() {
     if (!session_has(SLOT_KE)) return;
     for (auto& s : state().slots)

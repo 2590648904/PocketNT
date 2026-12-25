@@ -144,7 +144,8 @@ void region_changed(Region& r);
 u64 attr_alloc();  // zeroed; the object's end frees it
 
 // The desktop's own bitmap, which DCs for the screen draw on.
-std::shared_ptr<Bitmap> screen();
+std::shared_ptr<Bitmap> screen();  // the desktop's own picture, which drawing on the screen changes
+Bitmap* shown_screen();            // with all windows on it, as reading from the screen sees it
 
 // ---- rectangle lists: regions (region.cpp) ------------------------------------------------
 

@@ -8,12 +8,15 @@ themes read, the registry hives, a user profile and our own Direct3D driver.
 
 With --small the root has only the console programs listed below plus every DLL they need:
 their imports and delay imports, followed through the API set schema of the same image.
-That is a few hundred MB instead of three GB; services, Explorer and Direct3D are not in it.
+That is a few hundred MB instead of four GB; services, Explorer, .NET and Direct3D are not in it.
 
-usage: make_rootfs.py --image win11_arm64.esd [--index 6] [--stage DIR] [--out rootfs] [--small]
+With --edge the root also has the image's Microsoft Edge, another 750 MB.
+
+usage: make_rootfs.py --image win11_arm64.esd [--index 6] [--stage DIR] [--out rootfs] [--small] [--edge]
 Needs wimlib-imagex (brew install wimlib / apt install wimtools).
 """
 import argparse
+import glob
 import os
 import shutil
 import struct
@@ -56,6 +59,7 @@ explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System
 LATER = """Microsoft.NET/FrameworkArm64 Microsoft.NET/assembly/GAC_MSIL Microsoft.NET/assembly/GAC_Arm64
 assembly/GAC_MSIL assembly/GAC_Arm64 assembly/GAC_64 System32/WindowsPowerShell System32/wbem Media""".split()
 
+EDGE = "Program Files (x86)/Microsoft/Edge"
 MENU = "ProgramData/Microsoft/Windows/Start Menu"
 
 AUDIO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntaudio.dll")
@@ -202,6 +206,7 @@ def main():
     ap.add_argument("--out", default="rootfs")
     ap.add_argument("--lang", default="zh-CN", help="UI language of the image")
     ap.add_argument("--small", action="store_true", help="console programs and what they import only")
+    ap.add_argument("--edge", action="store_true", help="also Microsoft Edge")
     a = ap.parse_args()
     stage = a.stage or os.path.join(os.path.dirname(os.path.abspath(a.image)), "stage")
     sys32_stage = os.path.join(stage, "Windows", "System32")
@@ -223,6 +228,12 @@ def main():
         run(["wimlib-imagex", "extract", a.image, a.index] +
             ["/Windows/System32/config/" + h for h in HIVES] + ["/Users/Default/NTUSER.DAT",
              "--dest-dir=" + extra, "--no-acls", "--nullglob", "--preserve-dir-structure"])
+
+    if a.edge:
+        if not os.path.isdir(os.path.join(stage, EDGE)):
+            run(["wimlib-imagex", "extract", a.image, a.index, "/" + EDGE, "--dest-dir=" + stage, "--no-acls",
+                 "--nullglob", "--preserve-dir-structure"])
+        copy_tree(os.path.join(stage, EDGE), os.path.join(a.out, EDGE))
 
     menus = os.path.join(stage, "menus")  # the Start menu's shortcuts: everyone's, and those of a new user
     if not os.path.isdir(menus):
@@ -260,6 +271,12 @@ def main():
     want = ["ntdll.dll", "apisetschema.dll", "kernel32.dll", "kernelbase.dll"] + PROGRAMS + DYNAMIC if a.small else []
     if not a.small:
         copy_tree(os.path.join(stage, "Windows"), os.path.join(a.out, "Windows"))
+        # WPF looks for the lists of fonts that make up its own in this directory on every 64-bit Windows.
+        net = os.path.join(a.out, "Windows", "Microsoft.NET")
+        lists = os.path.join(net, "Framework64", "v4.0.30319", "WPF")
+        os.makedirs(lists, exist_ok=True)
+        for f in glob.glob(os.path.join(net, "FrameworkArm64", "v4.0.30319", "WPF", "*.CompositeFont")):
+            shutil.copy2(f, lists)
         have = {n for n in by_lower if n in overrides}
     while want:
         n = resolve(want.pop(), apisets)

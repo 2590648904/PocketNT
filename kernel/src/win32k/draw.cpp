@@ -380,6 +380,7 @@ void blit(Dc& dst, i32 x, i32 y, i32 cx, i32 cy, Dc* src, i32 xs, i32 ys, i32 cx
     u32 fg = to_pixel(*gp<u32>(dst.user + dca::crForeground) & 0xFFFFFF);
     u32 bg = to_pixel(*gp<u32>(dst.user + dca::crBackground) & 0xFFFFFF);
     Bitmap& db = *dst.surface;
+    if (sb && sb == screen().get() && &db != sb) sb = shown_screen();
     bool mono = sb && sb->bpp == 1 && db.bpp != 1;
     bool to_mono = sb && sb->bpp != 1 && db.bpp == 1;  // the source's background becomes 1, the rest 0
     u32 src_bg = to_mono && src->user ? to_pixel(*gp<u32>(src->user + dca::crBackground) & 0xFFFFFF) : 0;
@@ -874,7 +875,8 @@ NTSYS(NtGdiGetPixel) {
     if (!d || !d->surface) return 0xFFFFFFFF;
     i32 x = d->org_x + static_cast<i32>(c.arg32(1)), y = d->org_y + static_cast<i32>(c.arg32(2));
     if (clipped_out(*d, x, y)) return 0xFFFFFFFF;
-    return to_colorref(d->surface->row(y)[x]);
+    Bitmap* from = d->surface == screen() ? shown_screen() : d->surface.get();
+    return to_colorref(from->row(y)[x]);
 }
 
 NTSYS(NtGdiSetPixel) {

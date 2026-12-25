@@ -840,6 +840,8 @@ void exit_process(u32 status) {
     ke::detach(status);
     console_shutdown();
     child_report_exit(status);
+    win32k::last_thread();
+    ke::last_thread();
     _exit(static_cast<int>(status & 0xFF ? status & 0xFF : (status ? 1 : 0)));
 }
 
