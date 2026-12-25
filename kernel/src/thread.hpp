@@ -11,6 +11,7 @@
 #include <atomic>
 #include <deque>
 #include <initializer_list>
+#include <memory>
 #include <vector>
 #include <string>
 
@@ -58,7 +59,17 @@ struct Thread : Object {
     bool alerted = false;        // NtAlertThread
     bool id_alert = false;       // NtAlertThreadByThreadId
     std::deque<Apc> apcs;  // user APCs, guarded by wait_mutex()
+    // Control by other threads (trap.cpp). `control` is not zero while there is something to look at
+    // before the thread goes back to its program; the rest is under wait_mutex().
+    std::atomic<u32> control{0};
     int suspend_count = 0;
+    bool ending = false;                        // another thread terminated it
+    u32 ending_status = 0;
+    std::atomic<ucontext_t*> in_call{nullptr};  // of the system call it is in
+    ucontext_t* halted = nullptr;               // of where it is suspended
+    std::unique_ptr<Context> set_context;       // to go on with instead
+    bool started = true;                        // false until a thread created here first runs
+    Context first{};                            // what it starts with
     sigjmp_buf exit_jmp;
     void* altstack = nullptr;
     u64 host_scs[512] = {};  // x18 target for host code (shadow call stack, if used)
@@ -111,6 +122,13 @@ NTSTATUS create_thread(u64 start, u64 param, bool suspended, u64 stack_reserve, 
                        std::shared_ptr<Thread>& out);
 // Ends the calling Windows thread. Called from a system call.
 [[noreturn]] void exit_current_thread(u32 status);
+// Threads of this process, by another one of its threads. A suspended thread stops in its program, or
+// on the way back there from a system call; thread_context() gives its registers as the program sees them.
+NTSTATUS suspend_thread(Thread& th, u32& previous);
+NTSTATUS resume_thread(Thread& th, u32& previous);
+NTSTATUS thread_context(Thread& th, Context& out);
+NTSTATUS set_thread_context(Thread& th, const Context& in);
+void terminate_thread(const std::shared_ptr<Thread>& th, u32 status);
 [[noreturn]] void exit_process(u32 status);
 // Child processes (nt/spawn.cpp): a handle's remote process, or null; starts a child's thread.
 std::shared_ptr<Process> remote_process(u64 handle);

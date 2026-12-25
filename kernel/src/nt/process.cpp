@@ -358,10 +358,17 @@ NTSYS(NtGetContextThread) {
     NTSTATUS s;
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
-    if (th.get() != c.th) return st::NOT_SUPPORTED;
+    if (th->remote) return st::NOT_SUPPORTED;
     auto* out = gp<Context>(c.arg(1));
     u32 flags = out->ContextFlags;
     Context cur;
+    if (th.get() != c.th) {
+        s = thread_context(*th, cur);
+        if (!nt_success(s)) return s;
+        cur.ContextFlags = flags;
+        std::memcpy(out, &cur, sizeof(cur));
+        return st::SUCCESS;
+    }
     context_from_uc(c.uc, cur);
     cur.X[0] = st::SUCCESS;  // what the caller sees after the call returns
     cur.ContextFlags = flags;
@@ -373,9 +380,10 @@ NTSYS(NtSetContextThread) {
     NTSTATUS s;
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
-    if (th.get() != c.th) return st::NOT_SUPPORTED;
+    if (th->remote) return st::NOT_SUPPORTED;
     Context ctx;
     std::memcpy(&ctx, gp<void>(c.arg(1)), sizeof(ctx));
+    if (th.get() != c.th) return set_thread_context(*th, ctx);
     load_context(c, ctx);
     return st::SUCCESS;
 }
@@ -427,8 +435,12 @@ NTSYS(NtTerminateThread) {
         if (live_thread_count() <= 1 && h != 0) exit_process(status);
         exit_current_thread(status);
     }
-    PN_INFO("[thread] terminating another thread is not supported");
-    return st::NOT_SUPPORTED;
+    NTSTATUS s;
+    auto th = thread_of(c, h, s);
+    if (!th) return s;
+    if (th->remote) return st::NOT_SUPPORTED;
+    terminate_thread(th, status);
+    return st::SUCCESS;
 }
 
 // ---- thread creation and APCs ---------------------------------------------------------------
@@ -470,10 +482,10 @@ NTSYS(NtResumeThread) {
         resume_remote(*th);
         return st::SUCCESS;
     }
-    std::lock_guard lk(wait_mutex());
-    if (c.arg(1)) *gp<u32>(c.arg(1)) = th->suspend_count;
-    if (th->suspend_count > 0 && --th->suspend_count == 0) wake_waiters();
-    return st::SUCCESS;
+    u32 previous = 0;
+    s = resume_thread(*th, previous);
+    if (c.arg(1)) *gp<u32>(c.arg(1)) = previous;
+    return s;
 }
 
 NTSYS(NtAlertResumeThread) { return sys_NtResumeThread(c); }
@@ -482,9 +494,11 @@ NTSYS(NtSuspendThread) {
     NTSTATUS s;
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
-    if (c.arg(1)) *gp<u32>(c.arg(1)) = th->suspend_count;
-    PN_INFO("[thread] NtSuspendThread is not supported; ignored");
-    return st::SUCCESS;
+    if (th->remote) return st::NOT_SUPPORTED;
+    u32 previous = 0;
+    s = suspend_thread(*th, previous);
+    if (nt_success(s) && c.arg(1)) *gp<u32>(c.arg(1)) = previous;
+    return s;
 }
 
 static NTSTATUS queue_apc(Call& c, u64 h, u64 routine, u64 a1, u64 a2, u64 a3) {

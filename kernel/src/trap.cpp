@@ -342,6 +342,7 @@ NTSTATUS user_callback(Call& c, u32 api, const void* in, u32 len, std::vector<u8
     Thread::Callout co;
     th->callouts.push_back(&co);
     u32 locked = win32k::user_unlock_all();  // user code runs without the user lock
+    ucontext_t* call = th->in_call.exchange(nullptr);  // it is in its program for as long
     if (sigsetjmp(co.back, 1) == 0) {
         set_signal_stack(th->callout_stacks[depth]);
         u64 regs[33] = {};
@@ -352,6 +353,7 @@ NTSTATUS user_callback(Call& c, u32 api, const void* in, u32 len, std::vector<u8
         pn_enter(regs);
     }
     ENTER_HOST();
+    th->in_call.store(call);
     win32k::user_relock(locked);
     th->callouts.pop_back();
     if (out) *out = std::move(co.out);
@@ -483,22 +485,165 @@ void stop_other_threads() {
     }
 }
 
+// ---- threads that others suspend, look at and terminate --------------------------------------
+
+static void merge_context(const Context& from, Context& to) {
+    u32 fl = from.ContextFlags;
+    if ((fl & CONTEXT_INTEGER) == CONTEXT_INTEGER) std::memcpy(to.X, from.X, 29 * sizeof(u64));
+    if ((fl & CONTEXT_CONTROL) == CONTEXT_CONTROL) {
+        to.X[29] = from.X[29];
+        to.X[30] = from.X[30];
+        to.Sp = from.Sp;
+        to.Pc = from.Pc;
+        to.Cpsr = from.Cpsr;
+    }
+    if ((fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
+        std::memcpy(to.V, from.V, sizeof to.V);
+        to.Fpcr = from.Fpcr;
+        to.Fpsr = from.Fpsr;
+    }
+}
+
+// wait_mutex() held.
+static void update_control(Thread& th) { th.control.store(th.suspend_count > 0 || th.ending || th.set_context ? 1 : 0); }
+
+// This thread is about to run its program again at uc: what others asked for happens first.
+static void obey(Thread* th, ucontext_t* uc) {
+    {
+        std::unique_lock lk(wait_mutex());
+        th->halted = uc;
+        wait_cv().notify_all();
+        while (th->suspend_count > 0 && !th->ending) wait_cv().wait(lk);
+        th->halted = nullptr;
+        if (th->set_context) {
+            u64 x18 = uc->uc_mcontext.regs[18];
+            context_to_uc(*th->set_context, uc);
+            uc->uc_mcontext.regs[18] = x18;
+            th->set_context.reset();
+        }
+        update_control(*th);
+    }
+    if (th->ending) exit_current_thread(th->ending_status);
+}
+
+// Until the thread is where it cannot run its program any more. wait_mutex() held; false if it did not get there.
+static bool stop_thread(Thread& th, std::unique_lock<std::mutex>& lk, int ms) {
+    for (int i = 0; i < ms; ++i) {
+        // A thread that is suspended from the start has not registered a context yet.
+        if (th.exited || th.halted || th.in_call.load() || !th.started) return true;
+        // Between two system calls: the signal finds it in its program, or misses and is sent again.
+        syscall(SYS_tkill, static_cast<pid_t>(th.tid / 8), SIGUSR1);
+        wait_cv().wait_for(lk, std::chrono::milliseconds(1));
+    }
+    return th.exited || th.halted || th.in_call.load();
+}
+
+NTSTATUS suspend_thread(Thread& th, u32& previous) {
+    std::unique_lock lk(wait_mutex());
+    if (th.exited || th.ending) return st::THREAD_IS_TERMINATING;
+    previous = static_cast<u32>(th.suspend_count);
+    if (th.suspend_count >= 127) return st::SUSPEND_COUNT_EXCEEDED;
+    ++th.suspend_count;
+    update_control(th);
+    // The caller itself stops at the end of this call.
+    if (&th != t_self && !stop_thread(th, lk, 1000)) PN_INFO("[thread] %llu does not stop", (unsigned long long)th.tid);
+    return st::SUCCESS;
+}
+
+NTSTATUS resume_thread(Thread& th, u32& previous) {
+    std::lock_guard lk(wait_mutex());
+    previous = static_cast<u32>(th.suspend_count);
+    if (th.suspend_count > 0 && --th.suspend_count == 0) {
+        update_control(th);
+        wake_waiters();
+    }
+    return st::SUCCESS;
+}
+
+static bool current_context(Thread& th, Context& out) {
+    const ucontext_t* uc = th.halted ? th.halted : th.in_call.load();
+    if (uc) context_from_uc(uc, out);
+    else if (!th.started) out = th.first;
+    else return false;
+    if (th.set_context) merge_context(*th.set_context, out);
+    out.X[18] = th.teb;
+    return true;
+}
+
+// The registers of a thread that runs are what they were at some moment, as on Windows.
+NTSTATUS thread_context(Thread& th, Context& out) {
+    std::unique_lock lk(wait_mutex());
+    if (th.exited) return st::THREAD_IS_TERMINATING;
+    bool running = th.suspend_count == 0;
+    if (running) ++th.suspend_count, update_control(th);
+    bool ok = stop_thread(th, lk, 1000) && current_context(th, out);
+    if (running && --th.suspend_count == 0) {
+        update_control(th);
+        wake_waiters();
+    }
+    return ok ? st::SUCCESS : st::UNSUCCESSFUL;
+}
+
+NTSTATUS set_thread_context(Thread& th, const Context& in) {
+    Context now;
+    if (NTSTATUS s = thread_context(th, now); !nt_success(s)) return s;
+    std::lock_guard lk(wait_mutex());
+    if (!th.set_context) {
+        th.set_context = std::make_unique<Context>();
+        std::memset(th.set_context.get(), 0, sizeof(Context));
+        th.set_context->ContextFlags = CONTEXT_FULL;
+        merge_context(now, *th.set_context);
+    }
+    merge_context(in, *th.set_context);
+    update_control(th);
+    return st::SUCCESS;
+}
+
+void terminate_thread(const std::shared_ptr<Thread>& th, u32 status) {
+    std::unique_lock lk(wait_mutex());
+    if (th->exited || th->ending) return;
+    th->ending = true;
+    th->ending_status = status;
+    update_control(*th);
+    wake_waiters();
+    for (int i = 0; i < 100 && !th->exited; ++i) {
+        if (!th->in_call.load()) syscall(SYS_tkill, static_cast<pid_t>(th->tid / 8), SIGUSR1);
+        wait_cv().wait_for(lk, std::chrono::milliseconds(1));
+    }
+    if (th->exited) return;
+    // It is in a system call that nothing ends. It stays there and never returns to its program.
+    th->exit_status = status;
+    th->exited = true;
+    wake_waiters();
+    lk.unlock();
+    ke::thread_ended(th->tid);
+}
+
 static void on_sigsys(int, siginfo_t* si, void* ucv) {
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
+    if (t_self) t_self->in_call.store(uc);
     u64 pc = uc->uc_mcontext.pc;
     u32 insn = *gp<u32>(pc - 4);
     if ((insn & 0xFFE0001F) != 0xD4000001) dump_and_die("unexpected system call", si, uc);
     Call c{uc, t_self};
     dispatch_syscall((insn >> 5) & 0xFFFF, c);
     if (stopped()) park();
+    if (Thread* th = t_self) {
+        // Whoever suspends it takes in_call for a sign that it will look here.
+        th->in_call.store(nullptr);
+        if (th->control.load()) obey(th, uc);
+    }
 }
 
 static void on_stop(int, siginfo_t*, void* ucv) {
     ENTER_HOST();
-    bool in_program = !host_pc(static_cast<ucontext_t*>(ucv)->uc_mcontext.pc);
-    g_stop_seen.fetch_add(1);
-    if (in_program && stopped()) park();
+    auto* uc = static_cast<ucontext_t*>(ucv);
+    bool in_program = !host_pc(uc->uc_mcontext.pc);
+    if (process().exiting.load(std::memory_order_relaxed)) g_stop_seen.fetch_add(1);
+    if (!in_program) return;
+    if (stopped()) park();
+    if (t_self && t_self->control.load()) obey(t_self, uc);
 }
 
 // ---- seccomp ------------------------------------------------------------------------------
@@ -708,7 +853,13 @@ static void* host_thread_main(void* p) {
     sem_post(&si->started);
     if (suspended) {
         std::unique_lock lk(wait_mutex());
-        wait_cv().wait(lk, [&] { return th->suspend_count == 0 || th->exited; });
+        wait_cv().wait(lk, [&] { return th->suspend_count == 0 || th->exited || th->ending; });
+    }
+    {
+        std::lock_guard lk(wait_mutex());
+        if (th->set_context) merge_context(*th->set_context, ctx), th->set_context.reset();
+        th->started = true;
+        update_control(*th);
     }
     run_initial_thread(th.get(), ctx);
 }
@@ -722,6 +873,7 @@ NTSTATUS create_thread(u64 start, u64 param, bool suspended, u64 reserve, u64 co
     if (!nt_success(s)) return s;
     StartInfo si;
     si.th = th;
+    update_control(*th);
     std::memset(&si.ctx, 0, sizeof(Context));
     si.ctx.ContextFlags = CONTEXT_FULL;
     si.ctx.Pc = g_ntdll.RtlUserThreadStart;
@@ -731,6 +883,8 @@ NTSTATUS create_thread(u64 start, u64 param, bool suspended, u64 reserve, u64 co
     si.ctx.Sp = th->stack_base;
     si.ctx.Fpcr = 0;
     si.suspended = suspended;
+    th->first = si.ctx;
+    th->started = false;
     sem_init(&si.started, 0, 0);
     pthread_attr_t attr;
     pthread_attr_init(&attr);

@@ -258,18 +258,27 @@ NTSYS(NtGdiCreateDIBSection) {
     if (!parse(c.arg(3), c.arg32(4), d) || !d.height || (d.compression != 0 && d.compression != 3)) return 0;
     if (u64 out = c.arg(8)) *gp<u64>(out) = 0;
     u64 size = u64(d.stride) * d.height, base = 0;
-    if (c.arg(1)) {
-        PN_INFO("[gdi] CreateDIBSection on a section handle is not implemented");
-        return 0;
-    }
-    if (!nt_success(AddressSpace::get().allocate(base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE))) return 0;
     struct DibBitmap : Bitmap {
+        u64 view = 0;  // of the program's section, if that is where the pixels are
         ~DibBitmap() override {
             u64 b = dib_bits, z = 0;
-            AddressSpace::get().free(b, z, MEM_RELEASE);
+            if (view) AddressSpace::get().unmap_view(view);
+            else AddressSpace::get().free(b, z, MEM_RELEASE);
         }
     };
     auto b = std::make_shared<DibBitmap>();
+    if (c.arg(1)) {
+        NTSTATUS s;
+        auto sec = ref_as<Section>(c.arg(1), pn::ObjType::Section, s);
+        u64 offset = c.arg32(2), from = align_down(offset, kAllocationGranularity);
+        if (!sec || sec->image || offset > sec->size || size > sec->size - offset) return 0;
+        if (!nt_success(AddressSpace::get().map_view(b->view, offset - from + size, MEM_MAPPED, PAGE_READWRITE, sec->fd,
+                                                     sec->fd_base + from, true, sec)))
+            return 0;
+        base = b->view + (offset - from);
+    } else if (!nt_success(AddressSpace::get().allocate(base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE))) {
+        return 0;
+    }
     b->width = d.width;
     b->height = d.height;
     b->bpp = static_cast<u16>(d.bpp);

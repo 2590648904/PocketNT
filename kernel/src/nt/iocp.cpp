@@ -329,6 +329,10 @@ NTSTATUS remove_packets(Call& c, IoCompletion& port, u64 out, u32 max, u32* got,
             *got = 1;
             break;
         }
+        if (c.th && c.th->ending) {
+            result = st::THREAD_IS_TERMINATING;
+            break;
+        }
         if (factory && factory->shutdown) {
             result = 0xC0000184;  // STATUS_INVALID_DEVICE_STATE
             break;
