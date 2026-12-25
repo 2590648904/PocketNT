@@ -33,7 +33,7 @@ static std::wstring system_file(const wchar_t *name) {
 static bool same(const std::wstring &a, const std::wstring &b) { return lstrcmpiW(a.c_str(), b.c_str()) == 0; }
 
 // Whether what a shortcut opens is there: the root does not have every program of Windows.
-static bool leads_somewhere(const std::wstring &path, std::wstring &target) {
+static bool leads_somewhere(const std::wstring &path, std::wstring &target, std::wstring &place) {
     IShellLinkW *link = nullptr;
     IPersistFile *file = nullptr;
     bool ok = true;
@@ -46,6 +46,11 @@ static bool leads_somewhere(const std::wstring &path, std::wstring &target) {
             ok = GetFileAttributesW(full) != INVALID_FILE_ATTRIBUTES;
             for (const wchar_t *name : kNotYet) ok &= lstrcmpiW(PathFindFileNameW(full), name) != 0;
             target = full;
+        } else if (PIDLIST_ABSOLUTE id = nullptr; SUCCEEDED(link->GetIDList(&id)) && id) {
+            wchar_t *name = nullptr;
+            if (SUCCEEDED(SHGetNameFromIDList(id, SIGDN_DESKTOPABSOLUTEPARSING, &name))) place = name;
+            CoTaskMemFree(name);
+            CoTaskMemFree(id);
         }
         // Some start a program for another processor, by way of cmd.
         wchar_t args[512] = L"";
@@ -88,7 +93,7 @@ static std::wstring stem(const std::wstring &path) {
     return name.substr(0, name.rfind(L'.'));
 }
 
-static void add(std::vector<Program> &all, const std::wstring &path, std::wstring name, const std::wstring &target) {
+static void add(std::vector<Program> &all, const std::wstring &path, std::wstring name, const std::wstring &target, const std::wstring &place) {
     if (name.empty()) {
         SHFILEINFOW info{};
         SHGetFileInfoW(path.c_str(), 0, &info, sizeof info, SHGFI_DISPLAYNAME);
@@ -96,7 +101,7 @@ static void add(std::vector<Program> &all, const std::wstring &path, std::wstrin
     }
     for (const Program &p : all)
         if (same(p.name, name)) return;
-    all.push_back({name, path, icon_of(path), stem(path) + L" " + stem(target)});
+    all.push_back({name, path, icon_of(path), place, stem(path) + L" " + stem(target)});
 }
 
 static void look_in(std::vector<Program> &all, std::vector<std::wstring> &targets, const std::wstring &dir, int depth) {
@@ -104,11 +109,11 @@ static void look_in(std::vector<Program> &all, std::vector<std::wstring> &target
     HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &f);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
-        std::wstring name = f.cFileName, path = dir + L"\\" + name, target;
+        std::wstring name = f.cFileName, path = dir + L"\\" + name, target, place;
         if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             if (name[0] != L'.' && depth < 4 && !same(name, L"Startup")) look_in(all, targets, path, depth + 1);
-        } else if (name.size() > 4 && same(name.substr(name.size() - 4), L".lnk") && leads_somewhere(path, target)) {
-            add(all, path, translated(dir, f.cFileName), target);
+        } else if (name.size() > 4 && same(name.substr(name.size() - 4), L".lnk") && leads_somewhere(path, target, place)) {
+            add(all, path, translated(dir, f.cFileName), target, place);
             targets.push_back(target);
         }
     } while (FindNextFileW(h, &f));
@@ -126,13 +131,22 @@ std::vector<Program> *find() {
         std::wstring path = system_file(name);
         bool have = GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES;
         for (const std::wstring &t : targets) have |= same(t, path);
-        if (!have) add(*all, path, description(path), path);
+        if (!have) add(*all, path, description(path), path, L"");
     }
     std::sort(all->begin(), all->end(), [](const Program &a, const Program &b) {
         return CompareStringEx(LOCALE_NAME_USER_DEFAULT, NORM_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr,
                                nullptr, 0) == CSTR_LESS_THAN;
     });
     return all;
+}
+
+// Windows leaves opening these to Explorer's desktop, which does not run here. Explorer's windows do.
+void start(const Program &p) {
+    static const wchar_t kRun[] = L"::{2559A1F3-21D7-11D4-BDAF-00C04F60B9F0}", kControlPanel[] = L"::{26EE0668-A00A-44D7-9371-BEB064C98683}";
+    if (same(p.place, kRun)) return ui::run_dialog(nullptr);
+    if (same(p.place, kControlPanel)) return ui::open(L"explorer.exe", (std::wstring(L"shell:") + kControlPanel).c_str());
+    if (same(stem(p.path), L"Administrative Tools")) return ui::open(L"explorer.exe", L"\"shell:Common Administrative Tools\"");
+    ui::open(p.path.c_str());
 }
 
 std::vector<std::wstring> pins() {

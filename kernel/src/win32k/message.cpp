@@ -19,6 +19,7 @@ constexpr u32 QS_INPUT = 0x7, QS_POSTMESSAGE = 0x8, QS_TIMER = 0x10, QS_PAINT = 
 // CLIENTTHREADINFO, which user32 reads for GetFocus, GetActiveWindow, GetInputState.
 namespace cti {
 constexpr u64 fsWakeBits = 0x04;
+constexpr u64 cPumpHooks = 0x1c;  // i32: how many message pump hooks the thread has
 constexpr u64 hwndFocus = 0x20;
 constexpr u64 hwndActive = 0x28;
 constexpr u64 Size = 0x40;
@@ -78,6 +79,7 @@ u32 queue_bits(Queue& q) {
     u64 t = now_ms();
     for (auto& tm : q.timers)
         if (tm.due <= t) b |= QS_TIMER;
+    if ((q.track_flags & 1) && q.hover_due && t >= q.hover_due) b |= QS_TIMER;
     return b;
 }
 
@@ -742,15 +744,33 @@ void wait_for_message(Queue& q, u64 max_ms) {
     user_relock(depth);
 }
 
-// NtUserGetMessage(MSG*, hwnd, min, max) -> 0 for WM_QUIT, else 1
-NTSYS(NtUserGetMessage) {
+// ---- the message pump hook ----------------------------------------------------------------
+// DirectUI brings work from other threads to a window's thread inside its message loop. For that it
+// registers a hook: user32 then calls it in place of the services below, those that user32 does not
+// look at itself through a callback from here. The hook does its work and calls the "real" ones.
+
+constexpr u64 kMsgSize = 0x30;
+
+static bool pump_hooked(const Queue& q) { return q.cti && *gp<i32>(q.cti + cti::cPumpHooks) > 0; }
+
+NTSYS(NtUserDoInitMessagePumpHook) {
     Queue& q = queue_of(w32(c).tid);
-    u64 hwnd = c.arg(1);
+    sync_cti(c, q);
+    if (q.cti) ++*gp<i32>(q.cti + cti::cPumpHooks);
+    return q.cti != 0;
+}
+NTSYS(NtUserDoUninitMessagePumpHook) {
+    Queue& q = queue_of(w32(c).tid);
+    if (pump_hooked(q)) --*gp<i32>(q.cti + cti::cPumpHooks);
+    return 1;
+}
+
+static u64 get_message(Call& c, u64 msg, u64 hwnd, u32 lo, u32 hi) {
+    Queue& q = queue_of(w32(c).tid);
     if (hwnd && static_cast<i32>(hwnd) != -1 && !window(hwnd)) {
         set_last_error(c, 1400);
         return static_cast<u64>(-1);
     }
-    u32 lo = c.arg32(2), hi = c.arg32(3);
     Msg m;
     while (!next_message(c, q, hwnd, lo, hi, true, m)) {
         sync_cti(c, q);
@@ -762,37 +782,102 @@ NTSYS(NtUserGetMessage) {
     q.last = m;
     PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
              (unsigned long long)m.hwnd);
-    write_msg(c.arg(0), m);
-    call_hooks(c, WH_GETMESSAGE, 0, 1 /*PM_REMOVE*/, c.arg(0));  // may change it
+    write_msg(msg, m);
+    call_hooks(c, WH_GETMESSAGE, 0, 1 /*PM_REMOVE*/, msg);  // may change it
     sync_cti(c, q);
-    return *gp<u32>(c.arg(0) + 8) == WM_QUIT ? 0 : 1;
+    return *gp<u32>(msg + 8) == WM_QUIT ? 0 : 1;
 }
 
-// NtUserPeekMessage(MSG*, hwnd, min, max, flags) -> TRUE if a message was found
-NTSYS(NtUserPeekMessage) {
+static u64 peek_message(Call& c, u64 msg, u64 hwnd, u32 lo, u32 hi, u32 flags) {
     Queue& q = queue_of(w32(c).tid);
     Msg m;
-    u32 flags = c.arg32(4);
-    if (!next_message(c, q, c.arg(1), c.arg32(2), c.arg32(3), (flags & 1) != 0, m)) {
+    if (!next_message(c, q, hwnd, lo, hi, (flags & 1) != 0, m)) {
         sync_cti(c, q);
         return 0;
     }
     if (flags & 1) q.last = m;
     PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
              (unsigned long long)m.hwnd);
-    write_msg(c.arg(0), m);
-    call_hooks(c, WH_GETMESSAGE, 0, flags & 1, c.arg(0));
+    write_msg(msg, m);
+    call_hooks(c, WH_GETMESSAGE, 0, flags & 1, msg);
     sync_cti(c, q);
     return 1;
 }
 
-// NtUserWaitMessage()
+// The hook's answer comes with the message it found, where user32's part keeps it.
+static bool hooked_message(Call& c, u64 msg, u64 hwnd, u32 lo, u32 hi, u32 flags, bool wait, u64& result) {
+    if (!pump_hooked(queue_of(w32(c).tid))) return false;
+    struct {
+        u64 hwnd;
+        u32 lo, hi, flags, wait;
+    } in{hwnd, lo, hi, flags, wait};
+    std::vector<u8> out;
+    if (!nt_success(user_callback(c, CB_ClientGetMessageMPH, &in, sizeof in, &out)) || out.size() < 0x18) return false;
+    i64 r;
+    u64 size, at;
+    std::memcpy(&r, out.data(), 8);
+    std::memcpy(&size, out.data() + 8, 8);
+    std::memcpy(&at, out.data() + 16, 8);
+    result = static_cast<u64>(r);
+    if (msg && at && size >= kMsgSize && (r > 0 || wait)) std::memcpy(gp<void>(msg), gp<void>(at), kMsgSize);
+    return true;
+}
+
+// NtUserGetMessage(MSG*, hwnd, min, max) -> 0 for WM_QUIT, else 1
+NTSYS(NtUserGetMessage) {
+    u64 r;
+    if (hooked_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3), 1, true, r)) return r;
+    return get_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3));
+}
+
+// NtUserPeekMessage(MSG*, hwnd, min, max, flags) -> TRUE if a message was found
+NTSYS(NtUserPeekMessage) {
+    u64 r;
+    if (hooked_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3), c.arg32(4), false, r)) return r;
+    return peek_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3), c.arg32(4));
+}
+
+// NtUserRealInternalGetMessage(MSG*, hwnd, min, max, flags, wait)
+NTSYS(NtUserRealInternalGetMessage) {
+    if (c.arg32(5)) return get_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3));
+    return peek_message(c, c.arg(0), c.arg(1), c.arg32(2), c.arg32(3), c.arg32(4));
+}
+
 NTSYS(NtUserReplyMessage) { return reply_message(c, c.arg(0)); }
 
+// NtUserWaitMessage()
 NTSYS(NtUserWaitMessage) {
     Queue& q = queue_of(w32(c).tid);
+    if (pump_hooked(q)) {
+        const u32 in[2] = {0x5CFF /*QS_ALLINPUT and pointers*/, 0xFFFFFFFF};
+        std::vector<u8> out;
+        if (nt_success(user_callback(c, CB_ClientWaitMessageExMPH, in, sizeof in, &out)) && out.size() >= 4)
+            return *reinterpret_cast<u32*>(out.data());
+    }
     Msg m;
     while (!next_message(c, q, 0, 0, 0, false, m)) wait_for_message(q);
+    sync_cti(c, q);
+    return 1;
+}
+
+// NtUserRealWaitMessageEx(wake mask, ms)
+NTSYS(NtUserRealWaitMessageEx) {
+    Queue& q = queue_of(w32(c).tid);
+    const u32 mask = c.arg32(0), ms = c.arg32(1);
+    const u64 end = ms == 0xFFFFFFFF ? ~0ull : now_ms() + ms;
+    for (;;) {
+        u32 seen = q.ev.seq.load();
+        receive_sent(c, q);
+        if (queue_bits(q) & mask) break;
+        u64 t = now_ms();
+        if (t >= end) return 0;
+        q.looked = t;
+        u64 wait = std::min<u64>(end - t, 1000);
+        if (mask & QS_TIMER) wait = timer_wait(q, wait);
+        u32 depth = user_unlock_all();
+        if (wait) q.ev.wait(seen, wait);
+        user_relock(depth);
+    }
     sync_cti(c, q);
     return 1;
 }
@@ -833,7 +918,8 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
         }
         u64 t = now_ms();
         if (t >= end) return 258;
-        u64 wait = timer_wait(q, std::min<u64>(end - t, 1000));
+        u64 wait = std::min<u64>(end - t, 1000);
+        if (mask & QS_TIMER) wait = timer_wait(q, wait);
         u32 depth = user_unlock_all();
         if (wait) q.ev.wait(seen, wait);
         user_relock(depth);

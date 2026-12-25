@@ -65,8 +65,9 @@ static void layout() {
     int width = v.right - v.left, y = 0;
     g_pinned_title = g_apps_title = -1;
     if (!g_typed.empty()) {
-        for (size_t i = 0; i < g_all.size(); i++)
-            if (matches(g_all[i].name) || matches(g_all[i].also)) {
+        for (bool by_name : {true, false})
+            for (size_t i = 0; i < g_all.size(); i++) {
+                if (matches(g_all[i].name) != by_name || !(by_name || matches(g_all[i].also))) continue;
                 g_items.push_back({{px(8), y, width - px(8), y + px(44)}, static_cast<int>(i), false});
                 y += px(44);
             }
@@ -214,7 +215,7 @@ static void launch(int item) {
         ui::open(file.c_str(), args.c_str());
     } else if (item >= 0 && item < static_cast<int>(g_items.size())) {
         hide();
-        ui::open(g_all[g_items[item].program].path.c_str());
+        programs::start(g_all[g_items[item].program]);
     }
 }
 

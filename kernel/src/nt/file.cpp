@@ -70,7 +70,7 @@ std::u16string file_device_path(Object* o) {
 
 // ---- time and attributes --------------------------------------------------------------------
 
-constexpr u32 FILE_ATTRIBUTE_READONLY = 0x1, FILE_ATTRIBUTE_HIDDEN = 0x2, FILE_ATTRIBUTE_DIRECTORY = 0x10,
+constexpr u32 FILE_ATTRIBUTE_READONLY = 0x1, FILE_ATTRIBUTE_HIDDEN = 0x2, FILE_ATTRIBUTE_SYSTEM = 0x4, FILE_ATTRIBUTE_DIRECTORY = 0x10,
               FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80;
 
 static u64 nt_time(const timespec& ts) {
@@ -94,6 +94,10 @@ static u32 attributes_of(const struct stat& sb, const std::string& path) {
         a = type ? type : FILE_ATTRIBUTE_ARCHIVE;
         std::string name = base_name(path);
         if (!name.empty() && name[0] == '.' && name != "." && name != "..") a |= FILE_ATTRIBUTE_HIDDEN;
+        // Setup marks these, and the folders whose names and icons they give. The root is only a copy of the
+        // files. Without the marks the shell shows the first and does not read the second.
+        if (strcasecmp(name.c_str(), "desktop.ini") == 0) a |= FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+        if (type && ::access((path + "/desktop.ini").c_str(), F_OK) == 0) a |= FILE_ATTRIBUTE_READONLY;
     }
     if (!(sb.st_mode & S_IWUSR)) a |= FILE_ATTRIBUTE_READONLY;
     return a ? a : FILE_ATTRIBUTE_NORMAL;

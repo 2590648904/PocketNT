@@ -10,12 +10,14 @@ namespace programs {
 struct Program {
     std::wstring name, path;
     HICON icon;
+    std::wstring place;  // a shortcut to a place of the shell, not to a file: its class id
     std::wstring also;  // what else a search finds it by: the names of its shortcut and its program
 };
 
 // Everyone's shortcuts, the user's own, and a few programs of Windows that have none. Needs COM, and
 // takes a while.
 std::vector<Program> *find();
+void start(const Program &p);
 
 // The paths of the pinned ones, in order; kept in the registry.
 std::vector<std::wstring> pins();

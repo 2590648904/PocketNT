@@ -65,6 +65,34 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_NCCREATE && !g_quiet) std::printf("window: nccreate\n");
     return DefWindowProcW(w, m, wp, lp);
 }
+// The hook of the message loop itself, which DirectUI uses. user32 fills in the real functions.
+struct Pump {
+    DWORD size;
+    BOOL(WINAPI *get)(MSG *, HWND, UINT, UINT, UINT, BOOL);
+    BOOL(WINAPI *wait)(UINT, DWORD);
+    DWORD(WINAPI *status)(UINT);
+    DWORD(WINAPI *wait_objects)(DWORD, const HANDLE *, DWORD, DWORD, DWORD);
+};
+static Pump g_real;
+static BOOL WINAPI pump_get(MSG *m, HWND w, UINT lo, UINT hi, UINT flags, BOOL wait) {
+    BOOL r = g_real.get(m, w, lo, hi, flags, wait);
+    std::printf("pump: %s %d\n", wait ? "get" : "peek", r);
+    return r;
+}
+static BOOL WINAPI pump_wait(UINT mask, DWORD ms) {
+    BOOL r = g_real.wait(mask, ms);
+    std::printf("pump: wait %d\n", r);
+    return r;
+}
+static BOOL WINAPI pump_hook(DWORD what, Pump *p) {
+    if (what == 0) {
+        g_real = *p;
+        p->get = pump_get;
+        p->wait = pump_wait;
+    }
+    return TRUE;
+}
+
 static void pump() {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
@@ -133,4 +161,21 @@ int main() {
     HWND quiet = make(L"Four");
     std::printf("other thread: %d\n", other != nullptr && quiet != nullptr);
     std::printf("bad: %d, error %lu\n", SetWindowsHookExW(99, cbt, nullptr, me) != nullptr, GetLastError());
+
+    using Register = BOOL(WINAPI *)(BOOL(WINAPI *)(DWORD, Pump *));
+    using Unregister = BOOL(WINAPI *)();
+    HMODULE user = GetModuleHandleW(L"user32.dll");
+    auto hook = reinterpret_cast<Register>(GetProcAddress(user, "RegisterMessagePumpHook"));
+    auto unhook = reinterpret_cast<Unregister>(GetProcAddress(user, "UnregisterMessagePumpHook"));
+    pump();
+    std::printf("pump hook: %d\n", hook(pump_hook));
+    PostThreadMessageW(me, WM_USER + 5, 6, 0);
+    WaitMessage();
+    PeekMessageW(&m, nullptr, WM_USER + 5, WM_USER + 5, PM_NOREMOVE);
+    m = {};
+    GetMessageW(&m, nullptr, WM_USER + 5, WM_USER + 5);
+    std::printf("message %u, %lld\n", m.message - WM_USER, (long long)m.wParam);
+    PeekMessageW(&m, nullptr, WM_USER + 5, WM_USER + 5, PM_REMOVE);
+    std::printf("unhooked: %d\n", unhook());
+    PeekMessageW(&m, nullptr, WM_USER + 5, WM_USER + 5, PM_REMOVE);
 }

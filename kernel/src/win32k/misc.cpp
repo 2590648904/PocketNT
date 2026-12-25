@@ -701,9 +701,6 @@ NTSYS(NtUserSetMsgBox) { return 1; }
 NTSYS(NtUserChangeWindowMessageFilterEx) { return 1; }  // every process has the same integrity
 NTSYS(NtUserTraceLoggingSendMixedModeTelemetry) { return 0; }
 
-// DirectUI has user32 call it in place of the message services; user32 keeps the functions.
-NTSYS(NtUserDoInitMessagePumpHook) { return 1; }
-NTSYS(NtUserDoUninitMessagePumpHook) { return 1; }
 
 // Every window is at 96 DPI and nothing changes that.
 NTSYS(NtUserIsWindowBroadcastingDpiToChildren) { return 0; }
