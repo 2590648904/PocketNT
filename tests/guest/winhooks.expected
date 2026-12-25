@@ -1,0 +1,25 @@
+cbt: create HookTest 'One' 300x200
+the older one, too
+window: nccreate
+cbt: activate
+cbt: setfocus
+cbt: minmax
+cbt: minmax
+refused 3
+made: 0
+refused 4
+destroyed: 0
+again: 0, error 1404
+ansi: 'Three'
+before: 2 3
+after: result 5
+sent: 5
+sent: 9
+got: 5, left
+got: 5, removed
+window: 7
+filtered: 0 0
+window: nccreate
+other thread: 1
+bad: 0, error 1426
+[exit 0]

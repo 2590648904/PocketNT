@@ -31,12 +31,14 @@ u64 next_luid() { return (static_cast<u64>(getpid()) << 24) + g_luid++; }
 std::mutex g_mu;
 std::shared_ptr<Token> g_token;
 
+u64 users_logon();
+
 u64 logon_id(Account a) {
     switch (a) {
         case Account::System: return 0x3E7;
         case Account::LocalService: return 0x3E5;
         case Account::NetworkService: return 0x3E4;
-        default: return 0x2D3A1;
+        default: return users_logon();
     }
 }
 
@@ -67,11 +69,16 @@ struct Logon {
     win32k::svector<Group> groups;
 };
 struct Logons {
+    std::atomic<u64> user{0};  // the user's logon session, once lsass has made one
     std::atomic<u32> count{1};
     Logon* all[8192] = {};
 };
 constexpr u32 kLogonShift = 48;
 Logons& logons() { return win32k::shared_state<Logons>(win32k::SLOT_LOGONS); }
+u64 users_logon() {
+    u64 id = win32k::session_has(win32k::SLOT_LOGONS) ? logons().user.load() : 0;
+    return id ? id : 0x2D3A1;
+}
 const Logon* logon_of(const Token& t) { return t.logon ? logons().all[t.logon] : nullptr; }
 u32 add_logon(u64 id, const std::vector<Group>& g) {
     ke::Guard lk;
@@ -310,10 +317,10 @@ NTSYS(NtQueryInformationToken) {
             if (!need(0x38)) return st::BUFFER_TOO_SMALL;
             std::memset(gp<void>(buf), 0, 0x38);
             *gp<u64>(buf) = t->id;
-            // lsass knows no logon session of the user's, who never logged on: for it and the other
-            // services the user's credentials are those of the system's session.
+            // If the user could not be logged on, lsass knows of no session of theirs: for it and the other
+            // services the user's credentials are then those of the system's session.
             static const bool service = fcntl(win32k::kLivenessFd, F_GETFD) < 0;
-            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User ? 0x3E7 : logon_id(*t);
+            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User && !logons().user ? 0x3E7 : logon_id(*t);
             *gp<u64>(buf + 0x10) = 0x7FFFFFFFFFFFFFFFull;  // ExpirationTime
             *gp<u32>(buf + 0x18) = t->impersonation ? 2 : 1;
             *gp<u32>(buf + 0x1C) = t->impersonation ? t->level : 0;
@@ -476,6 +483,10 @@ static NTSTATUS create_token(Call& c) {
     u64 sid = *gp<u64>(user);
     auto t = make_token(0);
     t->account = Account::User;
+    u8 user_sid[32];
+    u32 user_len = write_account_sid(reinterpret_cast<u64>(user_sid), Account::User);
+    if (u64 none = 0; sid && c.arg(4) && !std::memcmp(gp<void>(sid), user_sid, user_len))
+        logons().user.compare_exchange_strong(none, *gp<u64>(c.arg(4)));
     if (sid && *gp<u8>(sid + 1) == 1 && *gp<u8>(sid + 7) == 5) {
         u32 rid = *gp<u32>(sid + 8);
         if (rid == 18) t->account = Account::System;

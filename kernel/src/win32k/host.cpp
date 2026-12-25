@@ -294,11 +294,18 @@ struct Outside {
 
 pid_t run_program(const std::string& line, bool service = false);
 
+bool signalled(const char16_t* event) {
+    std::lock_guard lk(wait_mutex());
+    ke::Guard g;
+    ke::Cell* cell = ke::find_name(event);
+    return cell && cell->state;
+}
+
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
     u64 written = 0, last_reap = 0;
-    pid_t loader = -1;
+    pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
     ShmEvent* ev;
@@ -349,9 +356,22 @@ pid_t run_program(const std::string& line, bool service = false);
         }
         if (display().services == 1) {
             display().services = 2;
-            // services.exe waits for lsass by itself.
-            run_program("r\t--no-console\t--system\tlsass.exe", true);
-            run_program("r\t--no-console\t--system\tservices.exe", true);
+            lsass = run_program("r\t--no-console\t--system\tlsass.exe", true);
+        } else if (display().services == 2) {
+            if (kill(lsass, 0) != 0) {  // it has made its databases (nt/accounts.cpp), or cannot run
+                ke::reap_dead();
+                if (display().accounts.exchange(0) != kAccountsMaking) display().accounts = kAccountsReady;
+                else lsass = run_program("r\t--no-console\t--system\tlsass.exe", true);
+                if (display().accounts == kAccountsReady) display().services = 3;
+            } else if (display().accounts != kAccountsMaking && signalled(u"\\SAM_SERVICE_STARTED")) {
+                display().services = 3;
+                logon = run_program("r\t--no-console\t--system\tpntshell.exe\tlogon", true);
+                run_program("r\t--no-console\t--system\tservices.exe", true);
+            }
+        }
+        if (logon > 0 && kill(logon, 0) != 0) {
+            logon = -1;
+            display().accounts = kAccountsReady;
         }
         if (display().theme == 1) {
             display().theme = 2;
@@ -363,7 +383,7 @@ pid_t run_program(const std::string& line, bool service = false);
         }
         // At most about 120 frames a second.
         if (!dirty.empty()) ::usleep(6000);
-        ev->wait(seen, display().theme == 2 ? 10 : unwritten && path ? 50 : 250);
+        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 ? 10 : unwritten && path ? 50 : 250);
     }
 }
 

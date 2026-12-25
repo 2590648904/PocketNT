@@ -1,0 +1,5 @@
+@echo off
+rem The user has an account of the machine, and is logged on.
+whoami
+whoami /groups | findstr /c:"S-1-5-32-544" > nul && echo administrator
+whoami /logonid > nul && echo logged on

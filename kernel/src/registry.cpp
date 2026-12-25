@@ -789,6 +789,15 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(text, u"", u"Text Document");
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
 
+    // The image's own name is the one of the machine it was made on.
+    for (const char16_t* k : {u"ComputerName", u"ActiveComputerName"}) {
+        RegNode& name = ensure(ensure(ensure(ensure(*system, widen(set), false), u"Control", false), u"ComputerName", false), k, false);
+        set_sz(name, u"ComputerName", u"POCKETNT");
+    }
+
+    // The user has no password, and nobody can log on from elsewhere.
+    set_dword(ensure(ensure(ensure(*system, widen(set), false), u"Control", false), u"Lsa", false), u"LimitBlankPasswordUse", 0);
+
     // The name server that answers with Android's resolver (nt/dns.cpp).
     RegNode* tcp = system.get();
     for (const std::u16string& k : {widen(set), std::u16string(u"Services"), std::u16string(u"Tcpip"), std::u16string(u"Parameters")})

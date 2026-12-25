@@ -963,6 +963,10 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
         activate(&c, w);
         if (w->dead) return false;
     }
+    if (w->child() && !(flags & 0x10)) {  // how MDI learns which of its windows is the active one
+        send_message(c, w, 0x22 /*WM_CHILDACTIVATE*/, 0, 0);
+        if (w->dead) return false;
+    }
     if (now_visible && !(flags & 0x2000 /*SWP_DEFERERASE*/)) erase_now(c, w);
     if (w->dead) return false;
     send_struct(c, w, 0x47 /*WM_WINDOWPOSCHANGED*/, 0, wp);
@@ -1035,7 +1039,7 @@ bool show_window(Call& c, Window* w, u32 cmd) {
             if (w->have_normal) r = w->normal;
             flags = (flags & ~3u) | 0x20;
         }
-        if (cmd == 4 || cmd == 8 || cmd == 7) flags |= 0x10;
+        if (cmd == 4 || cmd == 8 || cmd == 7 || (!top && !(w->exstyle() & 0x40 /*WS_EX_MDICHILD*/))) flags |= 0x10;
     }
     set_window_pos(c, w, 0, r.left, r.top, r.width(), r.height(), flags);
     if (w->dead) return was;

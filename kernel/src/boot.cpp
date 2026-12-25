@@ -22,6 +22,7 @@
 #include "debug.hpp"
 #include "ke.hpp"
 #include "log.hpp"
+#include "nt/accounts.hpp"
 #include "nt/token.hpp"
 #include "syscall.hpp"
 #include "vm.hpp"
@@ -382,6 +383,7 @@ static void install_inherited(const BootSpec& spec) {
     if (!nt_success(s)) fatal("cannot map %s (0x%x)", narrow(image_dos).c_str(), s);
     proc.image_base = eb;
     proc.image_path = dos_to_nt(image_dos);
+    prepare_accounts(proc.image_path);
 
     // PEB.
     u64 p = alloc_guest(0x1000);

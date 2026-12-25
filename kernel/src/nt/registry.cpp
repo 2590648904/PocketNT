@@ -5,6 +5,7 @@
 #include "../registry.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "accounts.hpp"
 
 namespace pn {
 
@@ -320,12 +321,7 @@ NTSYS(NtEnumerateKey) {
 // lsass.exe makes its databases only while Windows Setup runs, and to everybody else setup is over
 // (registry_init). So on a new root it is told otherwise, once.
 static bool setup_for_lsass(const std::u16string& value) {
-    if (upcase(value) != u"SYSTEMSETUPINPROGRESS") return false;
-    static const bool yes = [] {
-        std::u16string image = upcase(process().image_path);
-        return image.ends_with(u"\\SYSTEM32\\LSASS.EXE") && !security_database_exists();
-    }();
-    return yes;
+    return making_accounts() && upcase(value) == u"SYSTEMSETUPINPROGRESS";
 }
 
 NTSYS(NtQueryValueKey) {

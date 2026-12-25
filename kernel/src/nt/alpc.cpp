@@ -11,6 +11,7 @@
 //
 // All of it is in the session's shared memory under ke's lock. Data views are too, at the
 // same address in every process, so passing one means passing its address.
+#include "accounts.hpp"
 #include "alpc.hpp"
 
 #include <unistd.h>
@@ -787,12 +788,15 @@ bool wait_for_service(const std::u16string& name) {
     if (!com && port != u"NTSVCS" && port != u"LSAPOLICYLOOKUP" && port != u"LSARPC_ENDPOINT" && port != u"LSASSPIRPC" &&
         port != u"SAMSS LPC" && port != u"PROTECTED_STORAGE" && port != u"UMPO" && port != u"LSMAPI" && port != u"DNSRESOLVER")
         return false;
+    // Who asks lsass about the user has to find the user logged on.
+    bool accounts = port == u"LSAPOLICYLOOKUP" || port == u"LSARPC_ENDPOINT" || port == u"LSASSPIRPC" || port == u"SAMSS LPC";
     {
         std::lock_guard lk(wait_mutex());
         Guard g;
-        if (Cell* cell = ke::find_name(name); cell && !com) return true;
+        if (Cell* cell = ke::find_name(name); cell && !com && !accounts) return true;
     }
     if (!win32k::want_services()) return false;
+    if (accounts) wait_for_logon();
     // The services are other processes, which wake nobody here when they create a name.
     for (int i = 0; i < 1000; ++i) {
         {

@@ -11,6 +11,7 @@
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../win32k/session.hpp"
+#include "accounts.hpp"
 
 namespace pn {
 
@@ -180,6 +181,7 @@ static NTSTATUS event_op(Call& c, int op) {  // 0 set, 1 reset, 2 pulse
     std::lock_guard lk(wait_mutex());
     if (c.arg(1)) *gp<u32>(c.arg(1)) = ev->get();
     ev->set(op != 1);
+    if (op == 0 && making_accounts()) accounts_event(ev->name);
     if (op == 2) ev->set(false);  // waiters that run before this see the pulse; good enough
     return st::SUCCESS;
 }

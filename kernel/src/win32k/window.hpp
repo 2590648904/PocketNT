@@ -413,11 +413,13 @@ void write_msg(u64 p, const Msg& m);
 
 // ---- the display (host.cpp, caret.cpp) ----------------------------------------------------
 
+constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
     Rect dirty;
     ShmEvent ev;
     u64 background = 0;  // the desktop's own pixels
-    std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 when started
+    std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 lsass runs, 3 all started
+    std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
     std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
 };

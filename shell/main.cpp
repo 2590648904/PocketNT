@@ -1,5 +1,6 @@
 // PocketNT's shell: the desktop that shell32 provides, and a taskbar. The taskbar of Windows 11 is an
 // app package that needs the whole app platform, and Explorer does not start as the shell without it.
+#include "logon.hpp"
 #include "taskbar.hpp"
 #include "wallpaper.hpp"
 
@@ -43,7 +44,8 @@ static constexpr WPARAM kIcons = 2;  // 1 is a wallpaper, which would need the d
 
 static Tray g_tray;
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
+    if (!wcscmp(line, L"logon")) return log_user_on();
     // One shell per session.
     if (GetShellWindow()) return 1;
     SetProcessDPIAware();
