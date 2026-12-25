@@ -791,7 +791,7 @@ bool wait_for_service(const std::u16string& name) {
     std::u16string port = upper.substr(rpc.size());
     bool com = port == u"EPMAPPER" || port == u"ACTKERNEL";
     if (!com && port != u"NTSVCS" && port != u"LSAPOLICYLOOKUP" && port != u"LSARPC_ENDPOINT" && port != u"LSASSPIRPC" &&
-        port != u"SAMSS LPC" && port != u"PROTECTED_STORAGE" && port != u"UMPO" && port != u"LSMAPI" && port != u"DNSRESOLVER")
+        port != u"SAMSS LPC" && port != u"PROTECTED_STORAGE" && port != u"UMPO" && port != u"LSMAPI" && port != u"EVENTLOG" && port != u"DNSRESOLVER")
         return false;
     // Who asks lsass about the user has to find the user logged on.
     bool accounts = port == u"LSAPOLICYLOOKUP" || port == u"LSARPC_ENDPOINT" || port == u"LSASSPIRPC" || port == u"SAMSS LPC";
@@ -802,6 +802,7 @@ bool wait_for_service(const std::u16string& name) {
     }
     if (!win32k::want_services()) return false;
     if (accounts) wait_for_logon();
+    if (port == u"EVENTLOG") win32k::want_event_log();  // not one of those that start by themselves
     // The services are other processes, which wake nobody here when they create a name.
     for (int i = 0; i < 1000; ++i) {
         {
@@ -913,6 +914,8 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
 }
 
 }  // namespace
+
+void alpc_event_log() { wait_for_service(u"\\RPC Control\\eventlog"); }
 
 bool PortObject::signaled(Thread*) const {
     Guard g;

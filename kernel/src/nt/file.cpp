@@ -228,7 +228,10 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     u32 info = FILE_OPENED;
     if (exists) {
         if (disposition == FILE_CREATE) return st::OBJECT_NAME_COLLISION;
-        if (S_ISDIR(sb.st_mode) && (options & FILE_NON_DIRECTORY_FILE)) return st::FILE_IS_A_DIRECTORY;
+        if (S_ISDIR(sb.st_mode) && (options & FILE_NON_DIRECTORY_FILE)) {
+            PN_TRACE("    open %s: a directory", narrow(path).c_str());
+            return st::FILE_IS_A_DIRECTORY;
+        }
         if (!S_ISDIR(sb.st_mode) && (options & FILE_DIRECTORY_FILE)) return st::NOT_A_DIRECTORY;
         bool replaces = disposition == FILE_SUPERSEDE || disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF;
         // WRITE_DATA, APPEND_DATA, GENERIC_WRITE, GENERIC_ALL
@@ -1143,6 +1146,11 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
             return st::INVALID_IMAGE_FORMAT;
         }
         sec->size = sec->img.size_of_image;
+        // Event Viewer asks the service manager whether the log's service runs, and does not start it.
+        static const std::u16string viewer = u"\\EVENTVIEWER.DLL";
+        std::u16string up = upcase(sec->nt_path);
+        if (up.size() > viewer.size() && up.compare(up.size() - viewer.size(), viewer.size(), viewer) == 0)
+            alpc_event_log();
     } else {
         sec = std::make_shared<Section>();
         sec->attrs = alloc_attrs;

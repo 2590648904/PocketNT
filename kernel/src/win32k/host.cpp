@@ -369,6 +369,10 @@ bool signalled(const char16_t* event) {
                 run_program("r\t--no-console\t--system\tservices.exe", true);
             }
         }
+        if (display().event_log == 1 && display().services == 3) {
+            display().event_log = 2;
+            run_program("r\t--no-console\t--system\tsc.exe\tstart\tEventLog", true);
+        }
         if (logon > 0 && kill(logon, 0) != 0) {
             logon = -1;
             display().accounts = kAccountsReady;
@@ -535,6 +539,11 @@ bool want_services() {
     u32 none = 0;
     if (display().services.compare_exchange_strong(none, 1)) display().ev.notify_all();
     return true;
+}
+
+void want_event_log() {
+    u32 none = 0;
+    if (display().event_log.compare_exchange_strong(none, 1)) display().ev.notify_all();
 }
 
 void end_session(bool restart) {

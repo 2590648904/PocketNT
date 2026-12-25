@@ -692,11 +692,40 @@ NTSYS(NtTraceControl) {
             if (c.arg(5)) *gp<u32>(c.arg(5)) = 0xA0;
             return st::SUCCESS;
         }
+        // Trace sessions. No events flow through them, but whoever makes one, or asks for one of those
+        // Windows starts with (the event log service does), finds it there. The buffer is a
+        // WMI_LOGGER_INFORMATION; the session's number goes to Wnode.HistoricalContext.
+        case 1: case 3: case 4: case 5: {  // start, query, update, flush
+            const u64 in = c.arg(1), out = c.arg(3);
+            if (!in || !out || c.arg32(2) < 0xB0 || c.arg32(4) < 0xB0) return st::BUFFER_TOO_SMALL;
+            if (out != in) std::memmove(gp<void>(out), gp<void>(in), std::min(c.arg32(2), c.arg32(4)));
+            const std::u16string name = upcase(read_ustr(in + 0x90));
+            PN_INFO("[trace] session '%s', code %u", narrow(name).c_str(), c.arg32(0));
+            if (c.arg32(0) != 1 && name.rfind(u"EVENTLOG-", 0) != 0 && !*gp<u64>(in + 8)) return 0xC0000296;  // STATUS_WMI_INSTANCE_NOT_FOUND
+            if (!*gp<u64>(out + 8)) *gp<u64>(out + 8) = 0x10 + (std::hash<std::u16string>{}(name) & 0x1F);
+            u32* w = gp<u32>(out);
+            if (!w[12]) w[12] = 64;                         // BufferSize, KB
+            if (!w[13]) w[13] = 2, w[14] = 32;              // buffers
+            w[22] = w[23] = w[13];                          // NumberOfBuffers, FreeBuffers
+            if (c.arg(5)) *gp<u32>(c.arg(5)) = c.arg32(4);
+            return st::SUCCESS;
+        }
+        case 2:  // stop
+            return st::SUCCESS;
+        case 0xC: {  // a new activity id
+            if (!c.arg(3) || c.arg32(4) < 16) return st::BUFFER_TOO_SMALL;
+            static std::atomic<u32> n{0};
+            u32* id = gp<u32>(c.arg(3));
+            id[0] = ++n, id[1] = static_cast<u32>(process().pid), id[2] = 0, id[3] = 0x504E54;
+            if (c.arg(5)) *gp<u32>(c.arg(5)) = 16;
+            return st::SUCCESS;
+        }
         case 0x18:  // lsass: the security log's provider
         case 0x1B:  // the event to signal when a trace wants something from this process
         case 0x1E:  // provider traits
             return st::SUCCESS;
     }
+    PN_INFO("[trace] control code %x not supported", c.arg32(0));
     return st::NOT_SUPPORTED;
 }
 NTSYS(NtTraceEvent) { return st::SUCCESS; }

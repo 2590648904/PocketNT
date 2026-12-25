@@ -50,10 +50,10 @@ TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl 
 PARTS = """Cursors Fonts Globalization Registration Branding ShellComponents ShellExperiences SystemResources Web resources en-US {lang}
 explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc System32/WinMetadata""".split()
 
-# .NET Framework as ARM64 code, its assemblies, and PowerShell. Extracted on their own, so that a stage
-# made before they were wanted gets them too.
+# .NET Framework as ARM64 code, its assemblies, PowerShell, the snap-ins and the management classes.
+# Extracted on their own, so that a stage made before they were wanted gets them too.
 DOTNET = """Microsoft.NET/FrameworkArm64 Microsoft.NET/assembly/GAC_MSIL Microsoft.NET/assembly/GAC_Arm64
-System32/WindowsPowerShell""".split()
+assembly/GAC_MSIL assembly/GAC_Arm64 assembly/GAC_64 System32/WindowsPowerShell System32/wbem""".split()
 
 MENU = "ProgramData/Microsoft/Windows/Start Menu"
 
@@ -315,7 +315,7 @@ def main():
     for sub in ("AppData/Local/Temp", "AppData/Roaming", "Desktop", "Documents", "Downloads"):
         os.makedirs(os.path.join(a.out, "Users", "user", sub), exist_ok=True)
     for d in ("ProgramData/Microsoft/Windows/AppRepository", "ProgramData/Microsoft/Windows/Start Menu/Programs",
-              "Program Files", "Windows/Temp", "Windows/INF", "Windows/System32/LogFiles", "Users/Public/Desktop"):
+              "Program Files", "Windows/Temp", "Windows/INF", "Windows/System32/LogFiles", "Windows/System32/winevt/Logs", "Users/Public/Desktop"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
     if not a.small:
         copy_tree(os.path.join(menus, MENU), os.path.join(a.out, MENU))

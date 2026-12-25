@@ -34,6 +34,8 @@ u64 csr_send(Call& c);  // NtAlpcSendWaitReceivePort on csrss's port
 // of its notification procedure, as NDR.
 void alpc_nsi_service();
 bool alpc_nsi_notify(const std::vector<u8>& ndr);
+// Starts the event log service if it does not run, and waits for it.
+void alpc_event_log();
 // Queues a packet on an I/O completion port (nt/iocp.cpp). wait_mutex() held.
 void iocp_post(Object* port, u64 key, u64 apc, u64 status, u64 information);
 
