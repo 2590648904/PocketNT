@@ -26,19 +26,24 @@ The [releases](https://github.com/everettjf/PocketNT/releases) have the details.
 
 ## v0.9: Any phone, in English
 
-Goal: what works on the one phone and the one image of development works for other people.
+Goal: what works on the one phone of development works for other people, without looking for files first.
 
-- **The Windows that Microsoft offers today**, 26H2, passes all tests. It is what a new user downloads, and
-  PocketNT has only been tested with 24H2.
-- **An English image** passes all tests, and becomes the one that development and the pictures in the README use.
-  The Chinese one keeps passing them. The tests' scripts must not depend on the language.
-- **Microsoft's own ISO file** goes through setup on the phone, in both languages.
-- **Phones with other GPUs**: Adreno and Mali. This was a goal of 0.8 that is still open, as there was only one phone, with a
+Done:
+
+- **One version of Windows, supported well**: 11 Pro 24H2, as Microsoft's `.esd` file. The app downloads it, goes on after
+  interruptions, checks it, installs it and keeps it for the next time.
+- **English and Simplified Chinese**, both for Windows and for the app. All tests pass with both.
+- **Windows can be installed again**, in the other language too, and the user's files stay.
+
+Open:
+
+- **Phones with other GPUs**: Adreno and Mali. This was a goal of 0.8, but there was only one phone, with a
   PowerVR GPU.
 - **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
   and keyboard, Android's split screen.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
-- **Done when** somebody with an English ISO file and a phone that is not a Pixel gets to the desktop and passes the tests.
+- Pictures in the README from an English Windows.
+- **Done when** somebody with a phone that is not a Pixel gets to the desktop, and the tests pass there.
 
 ## v1.0: Everyday use
 
@@ -47,11 +52,13 @@ Goal: enough programs, well enough tested, to rely on.
 - Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device. Among them what 0.7 left
   open: an Electron program, current .NET for ARM64, installers other than MSI.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
-- Each new version of Windows 11 passes the tests soon after Microsoft offers it.
+- The Windows that Microsoft offers then passes the tests, and takes the place of 24H2 in the app. Microsoft's download
+  page has 26H2 now.
 - **Done when** the list is published and all of its tests pass three times in a row.
 
 ## Later
 
+- **More languages** for Windows and the app, each after a pass of all tests: Traditional Chinese, Japanese and Korean first.
 - **Packaged apps**: the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
   Settings and the Store's apps need them.
   They would also bring Windows' own Start menu and taskbar, which are XAML programs in such packages; until then

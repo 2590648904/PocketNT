@@ -27,7 +27,6 @@ import java.util.Locale;
  * grant that goes with an intent; what they give to Windows is found on drive D:, or copied to the Downloads folder.
  */
 public final class WindowsFiles extends ContentProvider {
-    private static final String AUTHORITY = "dev.pocketnt.app.files";
 
     static File storage() {
         return Environment.getExternalStorageDirectory();
@@ -49,7 +48,7 @@ public final class WindowsFiles extends ContentProvider {
             return i;
         }
         File f = new File(what).getCanonicalFile();
-        if (!f.isFile()) throw new IOException(f.getName() + " is not a file. Folders cannot be shared.");
+        if (!f.isFile()) throw new IOException(ctx.getString(R.string.file_folder, f.getName()));
         Uri uri = address(ctx, f);
         String type = typeOf(f.getName());
         if (share) i.setType(type).putExtra(Intent.EXTRA_STREAM, uri).setClipData(
@@ -62,11 +61,11 @@ public final class WindowsFiles extends ContentProvider {
         for (String drive : new String[] {"c", "d"}) {
             String base = (drive.equals("c") ? root(ctx) : storage()).getCanonicalPath() + "/";
             if (!f.getPath().startsWith(base)) continue;
-            Uri.Builder b = new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(AUTHORITY).appendPath(drive);
+            Uri.Builder b = new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(ctx.getPackageName() + ".files").appendPath(drive);
             for (String part : f.getPath().substring(base.length()).split("/")) b.appendPath(part);
             return b.build();
         }
-        throw new IOException(f + " is not on a drive of Windows.");
+        throw new IOException(ctx.getString(R.string.file_elsewhere, f));
     }
 
     private File file(Uri uri) throws FileNotFoundException {
@@ -170,10 +169,10 @@ public final class WindowsFiles extends ContentProvider {
         File to = new File(dir, name);
         for (int n = 2; to.exists(); n++) to = new File(dir, stem + " (" + n + ")" + end);
         try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("The file cannot be read.");
+            if (in == null) throw new IOException(ctx.getString(R.string.file_unreadable));
             Files.copy(in, to.toPath());
         } catch (SecurityException e) {
-            throw new IOException("The file may not be read.");
+            throw new IOException(ctx.getString(R.string.file_unreadable));
         }
         return "C:\\Users\\user\\Downloads\\" + to.getName();
     }

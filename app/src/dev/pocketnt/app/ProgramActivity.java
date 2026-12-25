@@ -59,7 +59,7 @@ public final class ProgramActivity extends PanelActivity {
             return;
         }
         makePanel();
-        TextView t = text("Starting " + program.substring(program.lastIndexOf('\\') + 1) + "…", 16, 0xFFCFD8DC);
+        TextView t = text(getString(R.string.starting, program.substring(program.lastIndexOf('\\') + 1)), 16, 0xFFCFD8DC);
         waiting = t;
         ((FrameLayout) panel.getParent()).addView(t, 1, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         panel.post(() -> {
@@ -68,16 +68,16 @@ public final class ProgramActivity extends PanelActivity {
                 session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))));
                 session.startFor(this, program);
             } catch (IOException e) {
-                showError("Could not start Windows: " + e.getMessage());
+                showError(getString(R.string.not_started, e.getMessage()));
             }
         });
     }
 
     private void makePanel() {
         showPanel();
-        barButton("Keyboard", () -> panel.toggleKeyboard());
-        barButton("Add to Home screen", this::addShortcut);
-        barButton("To the desktop", this::toDesktop);
+        barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barButton(R.string.bar_shortcut, this::addShortcut);
+        barButton(R.string.bar_desktop, this::toDesktop);
     }
 
     /** The window is there. */
@@ -131,7 +131,7 @@ public final class ProgramActivity extends PanelActivity {
     static void makeShortcut(Context ctx, Session.Window w) {
         ShortcutManager m = ctx.getSystemService(ShortcutManager.class);
         if (m == null || !m.isRequestPinShortcutSupported()) {
-            Toast.makeText(ctx, "This home screen takes no shortcuts.", Toast.LENGTH_LONG).show();
+            Toast.makeText(ctx, R.string.no_shortcuts, Toast.LENGTH_LONG).show();
             return;
         }
         String name = w.file().replaceAll("(?i)\\.exe$", "");

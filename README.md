@@ -21,14 +21,13 @@ the Windows image you use.
 
 PocketNT is young, and many programs will not start yet. Version 0.8 is the first that needs only a phone.
 
-It has been tested on one device, a Pixel 10 Pro, with one image, Windows 11 Pro 24H2 (build 26100.4349) in Chinese.
-Other phones, other languages (English among them) and newer versions of Windows have not been tried. Microsoft's
-download page now offers a newer one, 26H2, so a fresh download may not work yet. That is what
+It has been tested on one device, a Pixel 10 Pro, with one version of Windows, 11 Pro 24H2 (build 26100.4349), in
+English and in Simplified Chinese. Other phones have not been tried; that is what
 [the next version](docs/roadmap.md) is about.
 
 | Area | Works today |
 | --- | --- |
-| Phone | Setup from a Windows image on the phone alone, touch, programs as Android windows, the phone's files as a drive |
+| Phone | Setup on the phone alone, with the download of Windows; the app in English and Simplified Chinese, touch, programs as Android windows, the phone's files as a drive |
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
@@ -55,19 +54,18 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need:
-
-- an arm64 phone or tablet with Android 12 or later, with about 10 GB of free space;
-- Windows 11 for ARM64, which you download from Microsoft. The app contains no Windows files.
+You need an arm64 phone or tablet with Android 12 or later, about 11 GB of free space, and a license for Windows 11.
+The app contains no Windows files; it gets them from Microsoft.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
-2. Download the [Windows 11 ISO for Arm64](https://www.microsoft.com/software-download/windows11arm64), about 5 GB, in
-   the language you want.
-3. Open PocketNT, choose the file, and pick an edition. The app takes what it needs from it, which is a matter of minutes.
+2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.
+3. Tap *Download and install*. The app downloads Windows from Microsoft's server, 4.5 GB, checks it and installs it. You can
+   use other apps meanwhile, and a download that was interrupted goes on where it stopped.
 
-The desktop comes up when that is done. The first start takes longer, since Windows creates its accounts then.
-You can delete the ISO file afterwards. [The Windows image](docs/windows-image.md) explains the other kinds of files that
-work (`.esd`, `.wim`), languages, and what has been tested.
+If you would rather download on a computer, *Copy link* has the address, and *Choose file* takes the file.
+[The Windows image](docs/windows-image.md) has the details.
+
+The first start of the desktop takes longer, since Windows creates its accounts then.
 
 ## Use
 
@@ -76,7 +74,7 @@ work (`.esd`, `.wim`), languages, and what has been tested.
   click too.
 - **Keyboard.** It appears when you tap where text goes, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 - **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
-  storage, the log.
+  storage, installing Windows again, the log.
 - **Windows of their own.** *Window of its own* turns a program's window into an Android window, with its own card
   among the recent apps. *Add to Home screen* makes an icon that starts the program that way.
 - **Files.** *Phone storage* asks Android for access and gives Windows the phone's files as drive D:. Without it,
@@ -87,6 +85,8 @@ work (`.esd`, `.wim`), languages, and what has been tested.
   keep the Windows key for itself.
 - **Start** searches: type a program's name, in English or in the language of Windows. Its power button shuts
   Windows down or restarts it.
+- **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in
+  Documents, Downloads, Pictures, Music and Videos stays; programs and settings go.
 - Windows keeps running when you leave the app. The notification leads back to it, or turns it off.
 
 ## How it works

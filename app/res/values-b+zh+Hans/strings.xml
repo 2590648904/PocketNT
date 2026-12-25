@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone">手机</string>
+
+    <string name="cancel">取消</string>
+    <string name="close">关闭</string>
+    <string name="later">以后再说</string>
+    <string name="next">继续</string>
+    <string name="back">返回</string>
+
+    <string name="language_title">欢迎使用 PocketNT</string>
+    <string name="language_about">在手机上运行 Windows on Arm 程序。您想用哪种语言的 Windows？</string>
+    <string name="language_note">以后要更换语言，需要重新安装 Windows。</string>
+    <string name="again_title">重新安装 Windows</string>
+    <string name="again_about">Windows 会恢复成全新的。桌面、文档、下载、图片、音乐和视频里的文件会保留，安装过的程序和设置会被清除。</string>
+    <string name="again_back">返回 Windows</string>
+
+    <string name="agree_title">开始之前</string>
+    <string name="agree_windows">PocketNT 需要微软的 Windows 11，本应用不包含它。</string>
+    <string name="agree_space">安装需要 %1$s 可用空间，您现在有 %2$s。</string>
+    <string name="agree_box">我拥有 Windows 11 的许可，并接受微软的许可条款。</string>
+    <string name="agree_first">请先接受条款。</string>
+    <string name="agree_read">查看条款</string>
+
+    <string name="get_title">获取 Windows 11</string>
+    <string name="get_about">Windows 11 专业版 %1$s（Arm），%2$s。PocketNT 是为这个版本制作的。</string>
+    <string name="get_change">更改</string>
+    <string name="get_download">从微软下载</string>
+    <string name="get_download_about">%1$s，建议使用 Wi-Fi</string>
+    <string name="get_download_button">下载并安装</string>
+    <string name="get_part_about">已下载 %1$s，共 %2$s</string>
+    <string name="get_part_button">继续下载</string>
+    <string name="get_here">手机上已有安装文件</string>
+    <string name="get_here_about">%1$s，%2$s</string>
+    <string name="get_here_button">安装</string>
+    <string name="get_own">我有 ESD 文件</string>
+    <string name="get_own_about">例如在电脑上下载的</string>
+    <string name="get_own_link">复制链接</string>
+    <string name="get_own_button">选择文件</string>
+    <string name="get_tar">导入 rootfs.tar</string>
+    <string name="link_copied">已复制微软文件的下载链接。</string>
+    <string name="metered_title">使用移动数据？</string>
+    <string name="metered_about">当前网络可能会产生流量费用，需要下载 %1$s。</string>
+    <string name="metered_button">下载</string>
+    <string name="other_language_title">%1$s版 Windows</string>
+    <string name="other_language_about">您选择了%1$s，但这个文件是%2$s版 Windows。要安装它吗？</string>
+    <string name="install">安装</string>
+
+    <string name="work_title">正在安装 Windows</string>
+    <string name="work_about">您可以先去使用其他应用。</string>
+    <string name="work_download">下载</string>
+    <string name="work_check">校验文件</string>
+    <string name="work_install">安装</string>
+    <string name="work_amount">%1$s，共 %2$s</string>
+    <string name="work_waiting">正在等待网络连接…</string>
+    <string name="work_pause">暂停</string>
+    <string name="discard_title">停止下载？</string>
+    <string name="discard_about">已下载的部分会被删除。想保留请用“暂停”。</string>
+    <string name="discard_button">停止并删除</string>
+
+    <string name="ready_title">Windows 已准备好</string>
+    <string name="ready_about">第一次启动会稍慢一些。</string>
+    <string name="ready_tap">轻点是单击，长按是右键</string>
+    <string name="ready_scroll">单指滚动，双指缩放</string>
+    <string name="ready_bar">左侧边缘的把手可以打开键盘和更多功能</string>
+    <string name="ready_kept">安装文件已保留，下次可以直接使用：%1$s，%2$s</string>
+    <string name="ready_delete">删除</string>
+    <string name="ready_deleted">安装文件已删除。</string>
+    <string name="ready_open">打开桌面</string>
+
+    <string name="error_connection">无法连接微软的服务器。已下载的部分会保留。</string>
+    <string name="error_gone">微软不再提供这个文件。如果您有 ESD 文件，仍然可以使用。</string>
+    <string name="error_space">空间不足：需要 %1$s，可用 %2$s。</string>
+    <string name="error_space_button">存储设置</string>
+    <string name="error_other_file">PocketNT 不能使用这个文件。需要 Windows 11 %1$s（Arm）的 ESD 文件，英文或简体中文版；点“复制链接”可以得到下载地址。</string>
+    <string name="error_damaged">文件已损坏，请重新下载。</string>
+    <string name="error_open">无法打开这个文件。</string>
+    <string name="error_no_chooser">这台手机上没有可以选择文件的应用。</string>
+    <string name="error_no_browser">没有找到浏览器。网址是 %1$s</string>
+    <string name="error_setup">安装已停止：%1$s</string>
+
+    <string name="bar_handle">显示或隐藏工具栏</string>
+    <string name="bar_keyboard">键盘</string>
+    <string name="bar_own_window">独立窗口</string>
+    <string name="bar_shortcut">添加到主屏幕</string>
+    <string name="bar_storage">手机存储</string>
+    <string name="bar_again">重新安装 Windows</string>
+    <string name="bar_log">日志</string>
+    <string name="bar_desktop">回到桌面</string>
+    <string name="no_window">请先打开一个程序。</string>
+    <string name="no_shortcuts">这个主屏幕不支持添加快捷方式。</string>
+
+    <string name="starting">正在启动 %1$s…</string>
+    <string name="not_started">Windows 无法启动：%1$s</string>
+    <string name="lost_title">Windows 已停止</string>
+    <string name="lost_about">Windows 意外退出，日志里可能有原因。</string>
+    <string name="lost_again">重新启动</string>
+    <string name="log_title">PocketNT 日志</string>
+    <string name="running">Windows 正在运行</string>
+    <string name="turn_off">关闭</string>
+    <string name="channel_setup">安装</string>
+
+    <string name="drive_about">重新启动 Windows 后就会出现 D: 盘。</string>
+    <string name="drive_restart">立即重启</string>
+    <string name="storage_about">Windows 可以把手机里的文件当作 D: 盘，所有程序都能读取和修改它们。安卓把这个权限叫作“所有文件访问权限”。</string>
+    <string name="storage_allow">允许</string>
+    <string name="storage_not_now">暂不</string>
+    <string name="text_brought">文字已放到 Windows 的剪贴板。</string>
+    <string name="open_title">在 Windows 中打开 %1$s？</string>
+    <string name="open_about">程序可以修改和发送您的文件，请只打开您信任的内容。</string>
+    <string name="open_button">打开</string>
+    <string name="file_folder">%1$s 不是文件，文件夹无法分享。</string>
+    <string name="file_elsewhere">%1$s 不在 Windows 的磁盘上。</string>
+    <string name="file_unreadable">无法读取这个文件。</string>
+</resources>

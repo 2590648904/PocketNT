@@ -22,6 +22,7 @@ adb install -r build-apk/PocketNT.apk
 
 A newer APK brings its own shell, graphics driver and audio library along; the Windows files stay.
 `POCKETNT_RELEASE=1` makes the APK of a release, which cannot be debugged.
+`POCKETNT_APP_ID=dev.pocketnt.app.test` makes an app that can be installed beside the usual one, with a Windows of its own.
 
 ## The root filesystem
 

@@ -125,7 +125,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         grip.setCornerRadius(dp(2));
         View handle = new View(this);
         handle.setBackground(new InsetDrawable(grip, dp(4), dp(8), dp(12), dp(8)));
-        handle.setContentDescription("Show or hide the bar");
+        handle.setContentDescription(getString(R.string.bar_handle));
         handle.setOnClickListener(v -> bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         frame.addView(handle, new FrameLayout.LayoutParams(dp(20), dp(80), Gravity.START | Gravity.CENTER_VERTICAL));
         panel.onTouched(() -> bar.setVisibility(View.GONE));
@@ -204,8 +204,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(0xFF101820);
         s.addView(t);
-        new AlertDialog.Builder(this).setTitle("pocketnt log").setView(s)
-                .setPositiveButton("Close", null).show();
+        new AlertDialog.Builder(this).setTitle(R.string.log_title).setView(s)
+                .setPositiveButton(R.string.close, null).show();
     }
 
     protected void showError(String msg) {
@@ -224,8 +224,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return t;
     }
 
-    protected View barButton(String label, Runnable r) {
-        TextView t = text(label, 13, Color.WHITE);
+    protected View barButton(int label, Runnable r) {
+        TextView t = text(getString(label), 13, Color.WHITE);
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setGravity(Gravity.CENTER);
         t.setOnClickListener(v -> {

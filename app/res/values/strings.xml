@@ -1,5 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Another language is a copy of this file in a directory of its own, and a line in xml/locales_config.xml. -->
 <resources>
-    <string name="app_name">PocketNT</string>
+    <string name="app_name" translatable="false">PocketNT</string>
     <string name="phone">Phone</string>
+
+    <!-- Buttons in many places -->
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="later">Later</string>
+    <string name="next">Continue</string>
+    <string name="back">Back</string>
+
+    <!-- Setup: the language -->
+    <string name="language_title">Welcome to PocketNT</string>
+    <string name="language_about">Run Windows on Arm programs on your phone. Which language should Windows have?</string>
+    <string name="language_note">To change it later, Windows has to be installed again.</string>
+    <string name="again_title">Install Windows again</string>
+    <string name="again_about">Windows starts from new. What is on the desktop and in Documents, Downloads, Pictures, Music and Videos stays. Installed programs and settings are removed.</string>
+    <string name="again_back">Back to Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="agree_title">Before you start</string>
+    <string name="agree_windows">PocketNT needs Windows 11 from Microsoft. It is not part of this app.</string>
+    <string name="agree_space">Setup needs %1$s of free space. You have %2$s.</string>
+    <string name="agree_box">I have a license for Windows 11 and accept Microsoft\'s license terms.</string>
+    <string name="agree_first">Accept the terms to continue.</string>
+    <string name="agree_read">Read the terms</string>
+
+    <!-- Setup: the file -->
+    <string name="get_title">Get Windows 11</string>
+    <string name="get_about">Windows 11 Pro %1$s for Arm, %2$s. This is the version PocketNT is made for.</string>
+    <string name="get_change">Change</string>
+    <string name="get_download">Download from Microsoft</string>
+    <string name="get_download_about">%1$s, Wi-Fi recommended</string>
+    <string name="get_download_button">Download and install</string>
+    <string name="get_part_about">%1$s of %2$s are on this phone</string>
+    <string name="get_part_button">Go on</string>
+    <string name="get_here">Already on this phone</string>
+    <string name="get_here_about">%1$s, %2$s</string>
+    <string name="get_here_button">Install</string>
+    <string name="get_own">I have the ESD file</string>
+    <string name="get_own_about">Downloaded on a computer, for example</string>
+    <string name="get_own_link">Copy link</string>
+    <string name="get_own_button">Choose file</string>
+    <string name="get_tar">Import rootfs.tar</string>
+    <string name="link_copied">The link to Microsoft\'s file is copied.</string>
+    <string name="metered_title">Use mobile data?</string>
+    <string name="metered_about">This connection may cost money. %1$s are to be downloaded.</string>
+    <string name="metered_button">Download</string>
+    <string name="other_language_title">Windows in %1$s</string>
+    <string name="other_language_about">You chose %1$s, but this file is Windows in %2$s. Install it?</string>
+    <string name="install">Install</string>
+
+    <!-- Setup: at work -->
+    <string name="work_title">Setting up Windows</string>
+    <string name="work_about">You can use other apps meanwhile.</string>
+    <string name="work_download">Download</string>
+    <string name="work_check">Check the file</string>
+    <string name="work_install">Install</string>
+    <string name="work_amount">%1$s of %2$s</string>
+    <string name="work_waiting">Waiting for the connection…</string>
+    <string name="work_pause">Pause</string>
+    <string name="discard_title">Stop the download?</string>
+    <string name="discard_about">What is there already will be deleted. With Pause it is kept.</string>
+    <string name="discard_button">Stop and delete</string>
+
+    <!-- Setup: done -->
+    <string name="ready_title">Windows is ready</string>
+    <string name="ready_about">The first start takes a little longer.</string>
+    <string name="ready_tap">Tap to click, hold for a right click</string>
+    <string name="ready_scroll">One finger scrolls, two fingers zoom</string>
+    <string name="ready_bar">The handle at the left edge opens the keyboard and more</string>
+    <string name="ready_kept">The setup file is kept for next time: %1$s, %2$s</string>
+    <string name="ready_delete">Delete</string>
+    <string name="ready_deleted">The setup file is deleted.</string>
+    <string name="ready_open">Open the desktop</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="error_connection">There is no connection to Microsoft\'s server. What was downloaded is kept.</string>
+    <string name="error_gone">Microsoft no longer offers this file. You can still use the ESD file if you have it.</string>
+    <string name="error_space">There is not enough space: %1$s are needed, %2$s are free.</string>
+    <string name="error_space_button">Storage settings</string>
+    <string name="error_other_file">PocketNT cannot use this file. It needs the ESD file of Windows 11 %1$s for Arm, in English or Simplified Chinese; \"Copy link\" has its address.</string>
+    <string name="error_damaged">The file is damaged. Please download it again.</string>
+    <string name="error_open">The file cannot be opened.</string>
+    <string name="error_no_chooser">This phone has no app to choose files with.</string>
+    <string name="error_no_browser">There is no browser. The page is %1$s</string>
+    <string name="error_setup">Setup stopped: %1$s</string>
+
+    <!-- The bar -->
+    <string name="bar_handle">Show or hide the bar</string>
+    <string name="bar_keyboard">Keyboard</string>
+    <string name="bar_own_window">Window of its own</string>
+    <string name="bar_shortcut">Add to Home screen</string>
+    <string name="bar_storage">Phone storage</string>
+    <string name="bar_again">Install Windows again</string>
+    <string name="bar_log">Log</string>
+    <string name="bar_desktop">To the desktop</string>
+    <string name="no_window">Open a program first.</string>
+    <string name="no_shortcuts">This home screen takes no shortcuts.</string>
+
+    <!-- Windows starts and ends -->
+    <string name="starting">Starting %1$s…</string>
+    <string name="not_started">Windows could not start: %1$s</string>
+    <string name="lost_title">Windows stopped</string>
+    <string name="lost_about">The session ended unexpectedly. The log may say why.</string>
+    <string name="lost_again">Start again</string>
+    <string name="log_title">PocketNT\'s log</string>
+    <string name="running">Windows is running</string>
+    <string name="turn_off">Turn off</string>
+    <string name="channel_setup">Setup</string>
+
+    <!-- Files -->
+    <string name="drive_about">Drive D: will be there once Windows starts again.</string>
+    <string name="drive_restart">Restart now</string>
+    <string name="storage_about">Windows can have the phone\'s files as drive D:, where every program can read and change them. Android calls this \"All files access\".</string>
+    <string name="storage_allow">Allow</string>
+    <string name="storage_not_now">Not now</string>
+    <string name="text_brought">The text is on Windows\' clipboard.</string>
+    <string name="open_title">Open %1$s in Windows?</string>
+    <string name="open_about">Programs can change and send your files. Open only what you trust.</string>
+    <string name="open_button">Open</string>
+    <string name="file_folder">%1$s is not a file. Folders cannot be shared.</string>
+    <string name="file_elsewhere">%1$s is not on a drive of Windows.</string>
+    <string name="file_unreadable">The file cannot be read.</string>
 </resources>

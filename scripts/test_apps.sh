@@ -6,6 +6,7 @@
 #
 # Programs that are not in the device's root filesystem are skipped. Third-party ones are
 # looked for in C:\Program Files; they are not part of this repository.
+# Several can run at once, each with a PNT_DIR of its own.
 set -uo pipefail
 PNT_DIR=${PNT_DIR:-/data/local/tmp/pnt}
 R=$PNT_DIR/rootfs
@@ -48,7 +49,7 @@ for line in "${apps[@]}"; do
     done
     # Ask for the windows every two seconds until all are there or the time is up.
     adb shell "cd $PNT_DIR; rm -f app.log app.in; touch app.in; $typing
-        POCKETNT_INPUT=app.in timeout $secs ./pocketnt --root rootfs --log app.log -v '$exe'$args >/dev/null 2>&1 </dev/null &
+        POCKETNT_INPUT=app.in timeout $secs ./pocketnt --root rootfs --log $PNT_DIR/app.log -v '$exe'$args >/dev/null 2>&1 </dev/null &
         i=0; while [ \$i -lt $((secs / 2)) ]; do sleep 2; echo 'd 0' >> app.in; i=\$((i+1)); done; wait" &
     waiter=$!
     missing=$want
@@ -66,7 +67,7 @@ for line in "${apps[@]}"; do
     done
     crash=$(adb shell "grep -a 'exception\]' $PNT_DIR/app.log | grep -av '^<' | head -3" 2>/dev/null)
     # Only the kernel started above is stopped, by its log's name.
-    adb shell "pkill -9 -f '[l]og app.log'" >/dev/null 2>&1
+    adb shell "pkill -9 -f '[l]og $PNT_DIR/app.log'" >/dev/null 2>&1
     wait $waiter 2>/dev/null
     if [ -z "$missing" ] && [ -z "$crash" ]; then
         echo "ok   $name"

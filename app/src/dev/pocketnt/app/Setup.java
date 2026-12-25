@@ -1,14 +1,25 @@
 package dev.pocketnt.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
+import android.os.StatFs;
+import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -26,6 +37,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -40,28 +52,50 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * The first screen: makes the Windows files from an image the user has from Microsoft. libpntsetup.so
- * (setup/ in the repository) reads it and unpacks what PocketNT uses.
+ * The first screens: the language, the license, the file with Windows, from Microsoft's server or from the user, and
+ * then the work. libpntsetup.so (setup/ in the repository) reads the file and unpacks what PocketNT uses.
  */
 final class Setup {
     static final int PICK = 2;  // the request code of the file chooser
-    private static final String DOWNLOAD = "https://www.microsoft.com/software-download/windows11arm64";
+    private static final String TERMS = "https://www.microsoft.com/useterms";
+    private static final long ROOT = 6_500_000_000L;  // the files of Windows, with some room to start
+    private static final int LIGHT = 0xFFB0BEC5, ACCENT = 0xFF4CC2FF, WARNING = 0xFFF2A541;
 
-    private final Activity activity;
+    private enum Page { LANGUAGE, AGREE, GET, WORK, READY }
+
+    private final MainActivity activity;
     private final Kernel kernel;
-    private final Runnable done;
+    private final Runnable done, back;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final SharedPreferences prefs;
 
-    private TextView status;
-    private ProgressBar progress;
-    private Button download, choose, cancel, ready;
+    private Page page;
+    private WindowsImage image;
+    private ScrollView scroll;
+    private String problem;            // why the work stopped, for the page with the file
+    private boolean problemIsSpace;
+    private Uri kept;                  // the app's own copy of the file Windows was made from
+
     private volatile Process process;
     private volatile boolean cancelled, working;
+    private volatile boolean discard;  // the user does not want the rest of the download
 
-    Setup(Activity activity, Kernel kernel, Runnable done) {
+    /** `back` leads to the Windows there is already, null if there is none. */
+    Setup(MainActivity activity, Kernel kernel, Runnable done, Runnable back) {
         this.activity = activity;
         this.kernel = kernel;
         this.done = done;
+        this.back = back;
+        prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE);
+        String language = prefs.getString("windows language", null);
+        if (language == null) {
+            Locale l = activity.getResources().getConfiguration().getLocales().get(0);
+            // Traditional characters are another language of Windows.
+            boolean traditional = l.getScript().equals("Hant") || l.getScript().isEmpty()
+                    && Arrays.asList("TW", "HK", "MO").contains(l.getCountry());
+            language = traditional ? "en" : l.getLanguage();
+        }
+        image = WindowsImage.of(language);
     }
 
     boolean working() {
@@ -69,90 +103,266 @@ final class Setup {
     }
 
     View view() {
-        LinearLayout col = new LinearLayout(activity);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(32), dp(24), dp(32), dp(24));
-        col.setGravity(Gravity.CENTER_VERTICAL);
-
-        col.addView(text("PocketNT", 28, Color.WHITE));
-        TextView about = text("Runs Windows on ARM programs on Android. For this it needs Windows 11 for Arm, which is not"
-                + " part of the app:\n\n"
-                + "1.  Download the ISO file from Microsoft, about 5 GB, with this phone or any other device. Take the"
-                + " one for Arm, in the language you want.\n"
-                + "2.  Choose the file here. PocketNT takes what it needs, another 5 GB, which is a matter of minutes."
-                + " You can delete the ISO file afterwards.\n\n"
-                + "Microsoft's license terms apply to Windows.", 15, 0xFFB0BEC5);
-        about.setPadding(0, dp(8), 0, dp(16));
-        col.addView(about);
-
-        LinearLayout row = new LinearLayout(activity);
-        row.addView(download = button("Microsoft's download page", v -> openPage()));
-        row.addView(choose = button("Choose the file", v -> pick()));
-        row.addView(ready = button("Import rootfs.tar", v -> importTar()));
-        row.addView(cancel = button("Cancel", v -> cancel()));
-        col.addView(row);
-
-        progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);
-        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        wide.topMargin = dp(12);
-        col.addView(progress, wide);
-        status = text("", 15, 0xFFF2A541);
-        status.setPadding(0, dp(8), 0, 0);
-        col.addView(status);
-        idle("");
-
-        ScrollView scroll = new ScrollView(activity);
+        scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xFF101820);
         scroll.setFitsSystemWindows(true);
-        scroll.addView(col);
+        // After an interrupted download the user has been through the first pages.
+        boolean goOn = back == null && prefs.getBoolean("terms accepted", false) && image.part(activity) > 0;
+        show(goOn ? Page.GET : Page.LANGUAGE);
         return scroll;
     }
 
-    private void idle(String message) {
-        working = false;
-        activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        status.setText(message);
-        progress.setVisibility(View.GONE);
-        cancel.setVisibility(View.GONE);
-        download.setVisibility(View.VISIBLE);
-        choose.setVisibility(View.VISIBLE);
-        ready.setVisibility(kernel.importTar().isFile() ? View.VISIBLE : View.GONE);
+    /** The Back button. False if there is no page before this one. */
+    boolean goBack() {
+        if (working || page == Page.LANGUAGE && back == null || page == Page.READY) return false;
+        if (page == Page.LANGUAGE) back.run();
+        else show(page == Page.AGREE ? Page.LANGUAGE : Page.AGREE);
+        return true;
     }
 
-    private void busy(String message) {
-        working = true;
-        current = this;
-        cancelled = false;
-        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        status.setText(message);
-        progress.setIndeterminate(true);
-        progress.setVisibility(View.VISIBLE);
-        cancel.setVisibility(View.VISIBLE);
-        download.setVisibility(View.GONE);
-        choose.setVisibility(View.GONE);
-        ready.setVisibility(View.GONE);
-    }
+    // ---- The pages ----
 
-    private void openPage() {
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)));
-        } catch (ActivityNotFoundException e) {
-            status.setText("There is no browser. The page is " + DOWNLOAD);
+    private LinearLayout col;
+
+    private void show(Page p) {
+        if (p != Page.GET) problem = null;
+        page = p;
+        col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        int side = Math.max(dp(32), (activity.getResources().getDisplayMetrics().widthPixels - dp(640)) / 2);
+        col.setPadding(side, dp(20), side, dp(20));
+        switch (p) {
+            case LANGUAGE: language(); break;
+            case AGREE: agree(); break;
+            case GET: get(); break;
+            case WORK: work(); break;
+            case READY: ready(); break;
         }
+        scroll.removeAllViews();
+        scroll.addView(col);
+    }
+
+    private void language() {
+        title(back == null ? R.string.language_title : R.string.again_title);
+        about(string(back == null ? R.string.language_about : R.string.again_about));
+        RadioGroup group = new RadioGroup(activity);
+        for (int i = 0; i < WindowsImage.ALL.length; i++) {
+            RadioButton b = new RadioButton(activity);
+            b.setId(i + 1);
+            b.setText(WindowsImage.ALL[i].name);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            b.setMinHeight(dp(48));
+            b.setPadding(dp(8), 0, dp(24), 0);
+            group.addView(b);
+            if (WindowsImage.ALL[i] == image) group.check(i + 1);
+        }
+        group.setOnCheckedChangeListener((g, id) -> image = WindowsImage.ALL[id - 1]);
+        col.addView(group);
+        TextView note = text(string(R.string.language_note), 13, LIGHT);
+        note.setPadding(0, dp(4), 0, dp(16));
+        col.addView(note);
+        Button next = mainButton(R.string.next, v -> {
+            prefs.edit().putString("windows language", image.language).apply();
+            show(Page.AGREE);
+        });
+        if (back == null) row(col, next);
+        else row(col, next, button(R.string.again_back, v -> back.run()));
+    }
+
+    private void agree() {
+        title(R.string.agree_title);
+        LinearLayout card = card();
+        card.addView(text(string(R.string.agree_windows), 15, Color.WHITE));
+        TextView space = text(string(R.string.agree_space, gb(needed()), gb(free())), 15, needed() > free() ? WARNING : LIGHT);
+        space.setPadding(0, dp(6), 0, 0);
+        card.addView(space);
+        CheckBox box = new CheckBox(activity);
+        box.setText(string(R.string.agree_box));
+        box.setTextColor(Color.WHITE);
+        box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        box.setMinHeight(dp(48));
+        box.setChecked(prefs.getBoolean("terms accepted", false));
+        col.addView(box);
+        TextView first = text("", 13, WARNING);
+        first.setPadding(0, 0, 0, dp(8));
+        first.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        col.addView(first);
+        box.setOnCheckedChangeListener((b, on) -> first.setText(""));
+        row(col, mainButton(R.string.next, v -> {
+            if (!box.isChecked()) {
+                first.setText(string(R.string.agree_first));
+                return;
+            }
+            prefs.edit().putBoolean("terms accepted", true).apply();
+            show(Page.GET);
+        }), button(R.string.agree_read, v -> open(TERMS)), button(R.string.back, v -> goBack()));
+    }
+
+    private void get() {
+        title(R.string.get_title);
+        about(string(R.string.get_about, WindowsImage.VERSION, image.name));
+        if (problem != null) {
+            LinearLayout card = card();
+            TextView t = text(problem, 15, WARNING);
+            t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            card.addView(t);
+            if (problemIsSpace) row(card, button(R.string.error_space_button, v ->
+                    start(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), null)));
+        }
+        Uri here = image.here(activity);
+        long part = here != null ? 0 : image.part(activity);
+        if (here != null) {
+            option(string(R.string.get_here), string(R.string.get_here_about, WindowsImage.FOLDER, gb(image.size)),
+                    mainButton(R.string.get_here_button, v -> begin(here, true)));
+        } else if (part > 0) {
+            option(string(R.string.get_download), string(R.string.get_part_about, gb(part), gb(image.size)),
+                    mainButton(R.string.get_part_button, v -> askForData()));
+        } else {
+            option(string(R.string.get_download), string(R.string.get_download_about, gb(image.size)),
+                    mainButton(R.string.get_download_button, v -> askForData()));
+        }
+        option(string(R.string.get_own), string(R.string.get_own_about),
+                button(R.string.get_own_link, v -> {
+                    activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newRawUri("Windows", Uri.parse(image.url)));
+                    toast(R.string.link_copied);
+                }), button(R.string.get_own_button, v -> pick()));
+        Button change = button(R.string.get_change, v -> show(Page.LANGUAGE));
+        if (kernel.importTar().isFile()) row(col, button(R.string.get_tar, v -> importTar()), change);
+        else row(col, change);
+    }
+
+    // The three lines of the page at work, and what is behind them.
+    private final TextView[] amounts = new TextView[3];
+    private final ProgressBar[] bars = new ProgressBar[3];
+    private Button pause;
+    private boolean downloads;
+
+    private void work() {
+        title(R.string.work_title);
+        about(string(R.string.work_about));
+        int[] names = {R.string.work_download, R.string.work_check, R.string.work_install};
+        LinearLayout card = card();
+        for (int i = 0; i < 3; i++) {
+            LinearLayout line = new LinearLayout(activity);
+            line.setPadding(0, dp(4), 0, 0);
+            line.addView(text(string(names[i]), 15, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(amounts[i] = text("", 15, LIGHT));
+            bars[i] = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+            bars[i].setMax(1000);
+            bars[i].setProgressTintList(ColorStateList.valueOf(ACCENT));
+            if (i == 0 && !downloads) continue;
+            card.addView(line);
+            card.addView(bars[i], new LinearLayout.LayoutParams(-1, -2));
+        }
+        pause = button(R.string.work_pause, v -> cancel());
+        Button cancel = button(R.string.cancel, v -> stop());
+        if (downloads) row(col, pause, cancel);
+        else row(col, cancel);
+    }
+
+    private void ready() {
+        title(R.string.ready_title);
+        about(string(R.string.ready_about));
+        LinearLayout card = card();
+        for (int s : new int[] {R.string.ready_tap, R.string.ready_scroll, R.string.ready_bar}) {
+            TextView t = text(string(s), 15, Color.WHITE);
+            t.setPadding(0, dp(3), 0, dp(3));
+            card.addView(t);
+        }
+        if (kept != null) {
+            LinearLayout line = card();
+            TextView t = text(string(R.string.ready_kept, WindowsImage.FOLDER, gb(image.size)), 14, LIGHT);
+            line.addView(t);
+            Button[] delete = {null};
+            delete[0] = button(R.string.ready_delete, v -> {
+                WindowsImage.delete(activity, kept);
+                kept = null;
+                t.setText(string(R.string.ready_deleted));
+                delete[0].setVisibility(View.GONE);
+            });
+            row(line, delete[0]);
+        }
+        row(col, mainButton(R.string.ready_open, v -> done.run()));
+    }
+
+    // ---- What the buttons do ----
+
+    private void askForData() {
+        ConnectivityManager net = activity.getSystemService(ConnectivityManager.class);
+        if (net.getActiveNetwork() == null || !net.isActiveNetworkMetered()) {
+            begin(null, true);
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle(string(R.string.metered_title))
+                .setMessage(string(R.string.metered_about, gb(image.size - image.part(activity))))
+                .setPositiveButton(R.string.metered_button, (d, w) -> begin(null, true))
+                .setNegativeButton(R.string.cancel, null).show();
     }
 
     private void pick() {
         // Image files have no type of their own that every file manager knows.
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", "primary:" + WindowsImage.FOLDER));
         try {
             activity.startActivityForResult(i, PICK);
         } catch (ActivityNotFoundException e) {
-            status.setText("This phone has no app to choose files with.");
+            fail(string(R.string.error_no_chooser), false);
         }
     }
+
+    /** The file the user chose. */
+    void picked(Uri file) {
+        if (working || page != Page.GET) return;
+        long size = WindowsImage.sizeOf(activity, file);
+        WindowsImage is = WindowsImage.ofSize(size);
+        if (is == null) {
+            fail(size < 0 ? string(R.string.error_open) : string(R.string.error_other_file, WindowsImage.VERSION), false);
+            return;
+        }
+        if (is == image) {
+            begin(file, false);
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle(string(R.string.other_language_title, is.name))
+                .setMessage(string(R.string.other_language_about, image.name, is.name))
+                .setPositiveButton(R.string.install, (d, w) -> {
+                    image = is;
+                    begin(file, false);
+                }).setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private void stop() {
+        if (!downloading) {
+            cancel();
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle(string(R.string.discard_title)).setMessage(string(R.string.discard_about))
+                .setPositiveButton(R.string.discard_button, (d, w) -> {
+                    if (!downloading) return;  // complete by now
+                    discard = true;
+                    cancel();
+                }).setNegativeButton(R.string.back, null).show();
+    }
+
+    private void fail(String why, boolean space) {
+        problem = why;
+        problemIsSpace = space;
+        show(Page.GET);
+    }
+
+    private long needed() {
+        return ROOT + (image.here(activity) != null ? 0 : image.size - Math.min(image.size, image.part(activity)));
+    }
+
+    private long free() {
+        return new StatFs(activity.getFilesDir().getPath()).getAvailableBytes();
+    }
+
+    // ---- The work ----
 
     private static Setup current;
 
@@ -161,83 +371,85 @@ final class Setup {
         if (current != null) current.cancel();
     }
 
+    /** Ends the work; what was downloaded stays. */
     void cancel() {
         cancelled = true;
         Process p = process;
         if (p != null) p.destroy();
     }
 
-    // ---- The image ----
+    private volatile boolean downloading;
 
-    /** The file the user chose. */
-    void picked(Uri file) {
-        busy("Looking into the file…");
-        inBackground(() -> {
-            List<String[]> editions = new ArrayList<>();
-            boolean windows = false;
-            for (String line : tool(file, null, "list", "-")) {
-                String[] f = line.split("\t", -1);  // index, id, name, language, architecture, build, type
-                if (f.length < 7 || !f[6].equals("Client")) continue;
-                windows = true;
-                if (f[4].equals("12")) editions.add(f);
-            }
-            if (editions.isEmpty()) {
-                throw new IOException(windows ? "This Windows is for PCs with Intel or AMD processors. PocketNT needs"
-                        + " Windows 11 for Arm." : "There is no Windows 11 in this file.");
-            }
-            main.post(() -> {
-                idle("");
-                if (!activity.isFinishing()) ask(file, editions);
-            });
-        });
-    }
-
-    private void ask(Uri file, List<String[]> editions) {
-        LinearLayout col = new LinearLayout(activity);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(24), dp(12), dp(24), 0);
-        RadioGroup group = new RadioGroup(activity);
-        for (int i = 0; i < editions.size(); i++) {
-            String[] e = editions.get(i);
-            RadioButton b = new RadioButton(activity);
-            b.setId(i + 1);
-            b.setText(String.format("%s (%s, %s)", e[2], e[3], e[5]));
-            group.addView(b);
-            if (i == 0 || e[1].equals("Professional")) group.check(i + 1);
+    /** Installs from this file, or from Microsoft's if it is null. `ours` is a file of the app's own. */
+    private void begin(Uri file, boolean ours) {
+        long need = ROOT + (file != null ? 0 : image.size - Math.min(image.size, image.part(activity)));
+        if (need > free()) {
+            fail(string(R.string.error_space, gb(need), gb(free())), true);
+            return;
         }
-        CheckBox edge = new CheckBox(activity);
-        edge.setText("With Microsoft Edge, another 0.7 GB");
-        edge.setChecked(true);
-        col.addView(group);
-        col.addView(edge);
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(col);
-        new AlertDialog.Builder(activity).setTitle("Which edition?").setView(scroll)
-                .setPositiveButton("Install", (d, w) ->
-                        install(file, editions.get(Math.max(group.getCheckedRadioButtonId(), 1) - 1)[0], edge.isChecked()))
-                .setNegativeButton("Cancel", null).show();
+        prefs.edit().putString("windows language", image.language).apply();
+        activity.askForNotifications();
+        kept = null;
+        WindowsImage from = image;
+        run(file == null, () -> {
+            Uri f = file;
+            if (f == null) {
+                downloading = true;
+                f = from.download(activity, (at, of, waiting) -> progress(0, at, of, waiting));
+                downloading = false;
+                main.post(() -> pause.setVisibility(View.GONE));
+            }
+            try {
+                from.check(activity, f, (at, of, waiting) -> progress(1, at, of, waiting));
+            } catch (WindowsImage.Damaged e) {
+                if (ours) WindowsImage.delete(activity, f);
+                throw e;
+            }
+            if (file == null) WindowsImage.publish(activity, f);
+            install(f, edition(f));
+            if (ours) kept = f;
+        });
     }
 
-    private void install(Uri file, String edition, boolean edge) {
-        busy("Unpacking Windows…");
-        SessionService.startSetup(activity);
-        inBackground(() -> {
-            File tmp = fresh();
-            long[] total = {0};
-            List<String> args = new ArrayList<>(Arrays.asList("install", "-", edition, tmp.getAbsolutePath()));
-            if (edge) args.add("--edge");
-            tool(file, line -> {
-                if (line.startsWith("total ")) total[0] = Long.parseLong(line.substring(6));
-                if (!line.startsWith("done ") || total[0] == 0) return;
-                long at = Long.parseLong(line.substring(5));
-                main.post(() -> {
-                    progress.setIndeterminate(false);
-                    progress.setProgress((int) (at * 1000 / total[0]));
-                    status.setText(String.format(Locale.ROOT, "Unpacking Windows: %.1f of %.1f GB", at / 1e9, total[0] / 1e9));
-                });
-            }, args.toArray(new String[0]));
-            finish(tmp);
-        });
+    private String edition(Uri file) throws IOException, InterruptedException {
+        for (String line : tool(file, null, "list", "-")) {
+            String[] f = line.split("\t", -1);  // index, id, name, language, architecture, build, type
+            if (f.length >= 7 && f[1].equals(WindowsImage.EDITION) && f[6].equals("Client") && f[4].equals("12")) return f[0];
+        }
+        throw new IOException(string(R.string.error_other_file, WindowsImage.VERSION));
+    }
+
+    private void install(Uri file, String edition) throws IOException, InterruptedException {
+        File tmp = fresh();
+        long[] total = {0};
+        tool(file, line -> {
+            if (line.startsWith("total ")) total[0] = Long.parseLong(line.substring(6));
+            else if (line.startsWith("done ") && total[0] > 0) progress(2, Long.parseLong(line.substring(5)), total[0], false);
+        }, "install", "-", edition, tmp.getAbsolutePath(), "--edge");
+        kernel.replaceRoot(tmp);
+    }
+
+    private long shown;
+
+    /** Called by the thread at work, often. */
+    private boolean progress(int line, long at, long of, boolean waiting) {
+        long now = System.nanoTime();
+        if (now - shown > 300e6 || at == of) {
+            shown = now;
+            int percent = (int) (at * 100 / of);
+            String amount = waiting ? string(R.string.work_waiting) : string(R.string.work_amount, gb(at), gb(of));
+            main.post(() -> {
+                if (page != Page.WORK) return;
+                for (int i = 0; i < line; i++) {
+                    bars[i].setProgress(1000);
+                    amounts[i].setText("✓");
+                }
+                bars[line].setProgress((int) (at * 1000 / of));
+                amounts[line].setText(amount);
+            });
+            SessionService.progress(activity, percent, new int[] {R.string.work_download, R.string.work_check, R.string.work_install}[line]);
+        }
+        return !cancelled;
     }
 
     /** Runs pntsetup with the file as its standard input, and returns the lines it wrote. */
@@ -249,7 +461,7 @@ final class Setup {
         Process p;
         // The file may be opened by this process only: it hands the descriptor on.
         try (ParcelFileDescriptor f = activity.getContentResolver().openFileDescriptor(file, "r")) {
-            if (f == null) throw new IOException("The file cannot be opened.");
+            if (f == null) throw new IOException(activity.getString(R.string.error_open));
             synchronized (Setup.class) {
                 FileDescriptor none = null;
                 try {
@@ -262,7 +474,7 @@ final class Setup {
                 }
             }
         } catch (ErrnoException | SecurityException e) {
-            throw new IOException("The file cannot be opened: " + e.getMessage());
+            throw new IOException(activity.getString(R.string.error_open) + " " + e.getMessage());
         }
         process = p;
         if (cancelled) p.destroy();
@@ -287,9 +499,7 @@ final class Setup {
     // ---- A root made on a computer ----
 
     void importTar() {
-        busy("Importing rootfs.tar…");
-        SessionService.startSetup(activity);
-        inBackground(() -> {
+        run(false, () -> {
             File tar = kernel.importTar(), tmp = fresh();
             Process p = process = new ProcessBuilder("/system/bin/tar", "-xf", tar.getAbsolutePath(), "-C",
                     tmp.getAbsolutePath()).redirectErrorStream(true).start();
@@ -303,7 +513,7 @@ final class Setup {
             process = null;
             if (cancelled) throw new InterruptedException();
             if (code != 0) throw new IOException("tar: " + out);
-            finish(tmp);
+            kernel.replaceRoot(tmp);
             if (!tar.delete()) tar.deleteOnExit();
         });
     }
@@ -317,43 +527,143 @@ final class Setup {
         return tmp;
     }
 
-    private void finish(File tmp) throws IOException {
-        File root = kernel.root();
-        Kernel.deleteTree(root);
-        if (!tmp.renameTo(root)) throw new IOException("rename " + tmp);
-        if (!kernel.installed()) throw new IOException("These are not the files PocketNT needs.");
-        kernel.updatePrograms();
-        main.post(() -> {
-            idle("");
-            if (activity.isDestroyed()) SessionService.stop(activity);
-            else done.run();
-        });
-    }
-
     private interface Work {
         void run() throws IOException, InterruptedException;
     }
 
-    private void inBackground(Work work) {
+    private void run(boolean download, Work work) {
+        if (back != null) activity.session.stop();  // its files are about to go
+        working = true;
+        current = this;
+        cancelled = discard = false;
+        downloads = download;
+        problem = null;
+        WindowsImage from = image;
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        SessionService.startSetup(activity);
+        show(Page.WORK);
         new Thread(() -> {
-            String message;
+            // The screen may go off once the user is elsewhere; the processor should not.
+            PowerManager.WakeLock awake = activity.getSystemService(PowerManager.class)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketNT:setup");
+            awake.acquire(6 * 3600 * 1000L);
+            String why = null;
+            boolean space = false, ok = false;
             try {
                 work.run();
-                return;
+                ok = true;
             } catch (InterruptedException e) {
-                message = "Cancelled.";
+                if (discard) from.delete(activity);
+            } catch (WindowsImage.Gone e) {
+                why = string(R.string.error_gone);
+            } catch (WindowsImage.NoConnection e) {
+                why = string(R.string.error_connection);
+            } catch (WindowsImage.Damaged e) {
+                why = string(R.string.error_damaged);
             } catch (IOException | RuntimeException e) {
                 Log.i(Kernel.TAG, "setup", e);
-                message = e.getMessage();
+                space = free() < 100_000_000;
+                why = space ? string(R.string.error_space, gb(ROOT), gb(free())) : string(R.string.error_setup, e.getMessage());
             }
             process = null;
-            Kernel.deleteTree(kernel.newRoot());
-            String m = message;
+            downloading = false;
+            if (!ok) Kernel.deleteTree(kernel.newRoot());
+            awake.release();
+            boolean finished = ok, isSpace = space;
+            String message = why;
             main.post(() -> {
+                working = false;
                 SessionService.stop(activity);
-                idle(m);
+                if (activity.isDestroyed()) return;
+                activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (finished) show(Page.READY);
+                else if (message != null) fail(message, isSpace);
+                else show(Page.GET);
+                if (!activity.isShown() && (finished || message != null))
+                    SessionService.tell(activity, finished ? string(R.string.ready_title) : message);
             });
         }, "pocketnt-setup").start();
+    }
+
+    // ---- Small view helpers ----
+
+    private String string(int id, Object... with) {
+        return activity.getString(id, with);
+    }
+
+    private static String gb(long bytes) {
+        return String.format(Locale.getDefault(), "%.1f GB", bytes / 1e9);
+    }
+
+    private void toast(int id) {
+        Toast.makeText(activity, id, Toast.LENGTH_SHORT).show();
+    }
+
+    private void open(String page) {
+        start(new Intent(Intent.ACTION_VIEW, Uri.parse(page)), string(R.string.error_no_browser, page));
+    }
+
+    private void start(Intent i, String otherwise) {
+        try {
+            activity.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            if (otherwise != null) Toast.makeText(activity, otherwise, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void title(int id) {
+        TextView t = text(string(id), 26, Color.WHITE);
+        t.setAccessibilityHeading(true);
+        col.addView(t);
+    }
+
+    private void about(String s) {
+        TextView t = text(s, 15, LIGHT);
+        t.setPadding(0, dp(4), 0, dp(12));
+        col.addView(t);
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF1B2630);
+        bg.setCornerRadius(dp(12));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(4);
+        lp.bottomMargin = dp(8);
+        col.addView(card, lp);
+        return card;
+    }
+
+    /** A card with a name and a line about it at the left, and its buttons at the right. */
+    private void option(String name, String about, Button... buttons) {
+        LinearLayout card = card(), words = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView n = text(name, 16, Color.WHITE);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        words.addView(n);
+        words.addView(text(about, 14, LIGHT));
+        card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        for (Button b : buttons) add(card, b);
+    }
+
+    private void row(LinearLayout to, Button... buttons) {
+        LinearLayout row = new LinearLayout(activity);
+        for (Button b : buttons) add(row, b);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(4);
+        to.addView(row, lp);
+    }
+
+    private void add(LinearLayout to, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = to.getChildCount() > 0 ? dp(4) : -dp(4);  // a button has 4 dp around it
+        to.addView(b, lp);
     }
 
     private TextView text(String s, int sp, int color) {
@@ -364,11 +674,21 @@ final class Setup {
         return t;
     }
 
-    private Button button(String label, View.OnClickListener l) {
+    private Button button(int label, View.OnClickListener l) {
         Button b = new Button(activity);
-        b.setText(label);
+        b.setText(string(label));
         b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(ColorStateList.valueOf(0xFF33424F));
         b.setOnClickListener(l);
+        return b;
+    }
+
+    /** The one most people want. */
+    private Button mainButton(int label, View.OnClickListener l) {
+        Button b = button(label, l);
+        b.setTextColor(0xFF00202E);
+        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
         return b;
     }
 

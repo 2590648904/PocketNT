@@ -50,6 +50,44 @@ final class Kernel {
         return new File(ctx.getExternalFilesDir(null), "rootfs.tar");
     }
 
+    private File oldRoot() {
+        return new File(ctx.getFilesDir(), "rootfs.old");
+    }
+
+    /** Puts a new root in place. The user's own files come along from the one there was. */
+    void replaceRoot(File made) throws IOException {
+        if (!new File(made, "Windows/System32/ntdll.dll").isFile()) throw new IOException("ntdll.dll");
+        deleteTree(oldRoot());
+        if (root().exists() && !root().renameTo(oldRoot())) throw new IOException("rename " + root());
+        if (!made.renameTo(root())) throw new IOException("rename " + made);
+        tidy();
+        updatePrograms();
+    }
+
+    /** Finishes what replaceRoot() began, at the next start if the app ended in between. */
+    void tidy() {
+        File old = oldRoot();
+        if (!old.exists()) return;
+        if (!installed()) {
+            if (!root().exists() && !old.renameTo(root())) Log.i(TAG, "the old root is lost");
+            return;
+        }
+        for (String name : new String[] {"Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"}) {
+            File from = new File(old, "Users/user/" + name), to = new File(root(), "Users/user/" + name);
+            File[] files = from.listFiles();
+            if (files == null) continue;
+            to.mkdirs();
+            for (File f : files) {
+                File there = new File(to, f.getName());
+                if (!there.exists() && !f.renameTo(there)) {
+                    Log.i(TAG, "not kept: " + f);
+                    return;  // the old root stays, with the files
+                }
+            }
+        }
+        new Thread(() -> deleteTree(old), "pocketnt-tidy").start();
+    }
+
     static void deleteTree(File f) {
         if (!Files.isSymbolicLink(f.toPath())) {
             File[] kids = f.listFiles();

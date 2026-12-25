@@ -30,11 +30,12 @@ public final class MainActivity extends PanelActivity {
         // `adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
         boolean reimport = getIntent().getBooleanExtra("import", false) && session.kernel.importTar().isFile();
+        session.kernel.tidy();
         if (session.kernel.installed() && !reimport) {
             showDesktop();
         } else {
             session.kernel.killStrays();
-            showSetup(reimport);
+            showSetup(reimport, false);
         }
     }
 
@@ -44,12 +45,12 @@ public final class MainActivity extends PanelActivity {
         if (!askedForStorage) return;
         askedForStorage = false;
         if (Environment.isExternalStorageManager() && panel != null && session.running() && !session.kernel.hasDriveD())
-            new AlertDialog.Builder(this).setMessage("Drive D: will be there once Windows starts again.")
-                    .setPositiveButton("Restart now", (d, w) -> {
+            new AlertDialog.Builder(this).setMessage(R.string.drive_about)
+                    .setPositiveButton(R.string.drive_restart, (d, w) -> {
                         session.stop();
                         launch(null);
                     })
-                    .setNegativeButton("Later", null).show();
+                    .setNegativeButton(R.string.later, null).show();
     }
 
     @Override
@@ -61,12 +62,18 @@ public final class MainActivity extends PanelActivity {
 
     // ---- Setup ----
 
-    private void showSetup(boolean reimport) {
+    /** `again` replaces the Windows there is, and can still go back to it. */
+    private void showSetup(boolean reimport, boolean again) {
         setup = new Setup(this, session.kernel, () -> {
             setup = null;
             showDesktop();
-            askForStorage();
+            if (!Environment.isExternalStorageManager()) askForStorage();
+        }, !again ? null : () -> {
+            setup = null;
+            showDesktop();
         });
+        panel = null;
+        bar = null;
         setContentView(setup.view());
         if (reimport) setup.importTar();
     }
@@ -82,16 +89,17 @@ public final class MainActivity extends PanelActivity {
 
     private void showDesktop() {
         showPanel();
-        barButton("Keyboard", () -> panel.toggleKeyboard());
-        barButton("Window of its own", this::popOut);
-        barButton("Add to Home screen", () -> {
+        barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barButton(R.string.bar_own_window, this::popOut);
+        barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();
-            if (w == null) Toast.makeText(this, "Open a program first.", Toast.LENGTH_SHORT).show();
+            if (w == null) Toast.makeText(this, R.string.no_window, Toast.LENGTH_SHORT).show();
             else ProgramActivity.makeShortcut(this, w);
         });
-        View storage = barButton("Phone storage", this::askForStorage);
+        View storage = barButton(R.string.bar_storage, this::askForStorage);
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
-        barButton("Log", this::showLog);
+        barButton(R.string.bar_again, () -> showSetup(false, true));
+        barButton(R.string.bar_log, this::showLog);
         // Once the view has its size, so the display can match it.
         String first = program(getIntent());
         panel.post(() -> {
@@ -103,7 +111,7 @@ public final class MainActivity extends PanelActivity {
     /** The window in front becomes an Android window. */
     private void popOut() {
         Session.Window w = session.frontWindow();
-        if (w == null) Toast.makeText(this, "Open a program first.", Toast.LENGTH_SHORT).show();
+        if (w == null) Toast.makeText(this, R.string.no_window, Toast.LENGTH_SHORT).show();
         else session.bringUp(this, w.hwnd);
     }
 
@@ -126,7 +134,7 @@ public final class MainActivity extends PanelActivity {
             onSize();
             session.start(Math.max(size[0], 640), Math.max(size[1], 400));
         } catch (IOException e) {
-            showError("Could not start pocketnt: " + e.getMessage());
+            showError(getString(R.string.not_started, e.getMessage()));
             return;
         }
         panel.attach(session.link());
@@ -136,7 +144,7 @@ public final class MainActivity extends PanelActivity {
     }
 
     /** Once: the notification that leads back to Windows, and turns it off. */
-    private void askForNotifications() {
+    void askForNotifications() {
         SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
         if (Build.VERSION.SDK_INT < 33 || prefs.getBoolean("asked for notifications", false)
                 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
@@ -147,12 +155,12 @@ public final class MainActivity extends PanelActivity {
     @Override
     public void onLost() {
         if (isDestroyed() || isFinishing()) return;
-        new AlertDialog.Builder(this).setTitle("Windows stopped")
-                .setMessage("The session ended unexpectedly. The log may say why.")
+        new AlertDialog.Builder(this).setTitle(R.string.lost_title)
+                .setMessage(R.string.lost_about)
                 .setCancelable(false)
-                .setPositiveButton("Start again", (d, w) -> launch(null))
-                .setNeutralButton("Log", (d, w) -> showLog())
-                .setNegativeButton("Close", (d, w) -> finishAndRemoveTask())
+                .setPositiveButton(R.string.lost_again, (d, w) -> launch(null))
+                .setNeutralButton(R.string.bar_log, (d, w) -> showLog())
+                .setNegativeButton(R.string.close, (d, w) -> finishAndRemoveTask())
                 .show();
     }
 
@@ -160,6 +168,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     public void onBackPressed() {
         if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
+        else if (setup != null && setup.goBack()) return;
         else if (setup != null && setup.working() || session.running()) moveTaskToBack(true);
         else finish();
     }
@@ -198,7 +207,7 @@ public final class MainActivity extends PanelActivity {
                 if (one != null) files.add(one);
                 else if (text != null) {
                     session.link().clipboard(text.toString());
-                    Toast.makeText(this, "The text is on Windows' clipboard.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.text_brought, Toast.LENGTH_LONG).show();
                 }
                 break;
             }
@@ -219,9 +228,9 @@ public final class MainActivity extends PanelActivity {
             return;
         }
         // Another app can send a program here without the user's doing.
-        new AlertDialog.Builder(this).setTitle("Open " + name + " in Windows?")
-                .setMessage("Programs can change and send your files. Open only what you trust.")
-                .setPositiveButton("Open", (d, w) -> bring(files, true)).setNegativeButton("Cancel", null).show();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.open_title, name))
+                .setMessage(R.string.open_about)
+                .setPositiveButton(R.string.open_button, (d, w) -> bring(files, true)).setNegativeButton(R.string.cancel, null).show();
     }
 
     private void bring(List<Uri> files, boolean open) {
@@ -241,10 +250,9 @@ public final class MainActivity extends PanelActivity {
     private boolean askedForStorage;
 
     private void askForStorage() {
-        new AlertDialog.Builder(this).setTitle("Phone storage")
-                .setMessage("Windows can have the phone's files as drive D:, where every program can read and change them."
-                        + " Android calls this \"All files access\".")
-                .setPositiveButton("Allow", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(R.string.bar_storage)
+                .setMessage(R.string.storage_about)
+                .setPositiveButton(R.string.storage_allow, (d, w) -> {
                     askedForStorage = true;
                     try {
                         startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -253,6 +261,6 @@ public final class MainActivity extends PanelActivity {
                         startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
                     }
                 })
-                .setNegativeButton("Not now", null).show();
+                .setNegativeButton(R.string.storage_not_now, null).show();
     }
 }

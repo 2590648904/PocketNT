@@ -70,6 +70,7 @@ const wchar_t *word(Word w) {
         wchar_t text[200];
         HMODULE m = LoadLibraryExW(from.file, nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
         int n = m ? LoadStringW(m, from.id, text, 200) : 0;
+        if (n > 0) CharUpperBuffW(text, 1);  // "pinned" in English
         s = n > 0 ? text : from.fallback;
         if (m) FreeLibrary(m);
     }

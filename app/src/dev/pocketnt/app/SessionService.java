@@ -37,6 +37,46 @@ public final class SessionService extends Service {
         ctx.stopService(new Intent(ctx, SessionService.class));
     }
 
+    private static PendingIntent opener(Context ctx) {
+        return PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN),
+                PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static Notification.Builder atWork(Context ctx) {
+        return new Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(ctx.getString(R.string.work_title)).setContentIntent(opener(ctx)).setOngoing(true)
+                .setOnlyAlertOnce(true);
+    }
+
+    private static int lastPercent = -1, lastWhat;
+
+    /** How far the setup is. */
+    static void progress(Context ctx, int percent, int what) {
+        if (percent == lastPercent && what == lastWhat) return;
+        lastPercent = percent;
+        lastWhat = what;
+        if (!active) return;
+        ctx.getSystemService(NotificationManager.class).notify(1,
+                atWork(ctx).setContentText(ctx.getString(what)).setProgress(100, percent, false).build());
+    }
+
+    /** The end of the setup, for a user who is elsewhere. */
+    static void tell(Context ctx, String what) {
+        NotificationManager m = ctx.getSystemService(NotificationManager.class);
+        m.createNotificationChannel(new NotificationChannel("setup", ctx.getString(R.string.channel_setup),
+                NotificationManager.IMPORTANCE_DEFAULT));
+        m.notify(2, new Notification.Builder(ctx, "setup").setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(what).setContentIntent(opener(ctx)).setAutoCancel(true).build());
+    }
+
+    private static volatile boolean active;  // the setup's notification is there
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        active = false;
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && STOP.equals(intent.getAction())) {
@@ -45,19 +85,19 @@ public final class SessionService extends Service {
             return START_NOT_STICKY;
         }
         setup = intent != null && SETUP.equals(intent.getAction());
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Windows is running", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel ch = new NotificationChannel(CHANNEL, getString(R.string.running), NotificationManager.IMPORTANCE_LOW);
         ch.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN),
-                PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = opener(this);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, SessionService.class).setAction(STOP),
                 PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(setup ? "Setting up Windows" : "Windows is running").setContentIntent(open).setOngoing(true);
-        if (!setup) b.addAction(new Notification.Action.Builder(null, "Turn off", stop).build());
-        Notification n = b.build();
+        Notification n = setup ? atWork(this).build() : new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(getString(R.string.running)).setContentIntent(open)
+                .setOngoing(true).addAction(new Notification.Action.Builder(null, getString(R.string.turn_off), stop).build())
+                .build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
+        active = setup;
         return START_NOT_STICKY;
     }
 
