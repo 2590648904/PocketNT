@@ -29,7 +29,6 @@ struct AtomTable {
     u16 next = 0xC000;
 };
 
-AtomTable& user_atoms() { return shared_state<AtomTable>(SLOT_USER_ATOMS); }
 AtomTable& global_atoms() { return shared_state<AtomTable>(SLOT_GLOBAL_ATOMS); }
 
 // "#123" names an integer atom.
@@ -84,6 +83,29 @@ bool atom_name(AtomTable& t, u16 atom, std::u16string& out) {
     if (it == t.by_atom.end()) return false;
     out = str(it->second.name);
     return true;
+}
+
+// The clipboard formats Windows has from the start, with the numbers they have there: OLE asks for
+// ObjectLink only and counts on from it.
+constexpr u16 kFirstFormat = 0xC002;
+const char16_t* const kFormats[] = {
+    u"ObjectLink", u"OwnerLink", u"Native", u"Binary", u"FileName", u"FileNameW", u"NetworkName", u"DataObject",
+    u"Embedded Object", u"Embed Source", u"Custom Link Source", u"Link Source", u"Object Descriptor",
+    u"Link Source Descriptor", u"OleDraw", u"PBrush", u"MSDraw", u"Ole Private Data", u"Screen Picture",
+    u"OleClipboardPersistOnFlush", u"MoreOlePrivateData",
+};
+
+AtomTable& user_atoms() {
+    auto& t = shared_state<AtomTable>(SLOT_USER_ATOMS);
+    std::lock_guard lk(t.mu);
+    if (t.next < kFirstFormat) {
+        t.next = kFirstFormat;
+        for (auto* name : kFormats) {
+            t.by_name[sstr(upcase(name))] = t.next;
+            t.by_atom[t.next++] = Entry{sstr(name), 1, true};
+        }
+    }
+    return t;
 }
 
 static NTSTATUS atom_delete(AtomTable& t, u16 atom) {
@@ -170,7 +192,9 @@ NTSYS(NtQueryInformationAtom) {
 // NtUserRegisterWindowMessage(PUNICODE_STRING) -> message number (an atom), 0 on failure
 NTSYS(NtUserRegisterWindowMessage) {
     u16 a = 0;
-    if (!nt_success(atom_add(user_atoms(), read_ustr(c.arg(0)), a))) return 0;
+    std::u16string name = read_ustr(c.arg(0));
+    if (!nt_success(atom_add(user_atoms(), name, a))) return 0;
+    PN_TRACE("    message or format '%s' is %x", narrow(name).c_str(), a);
     return a;
 }
 

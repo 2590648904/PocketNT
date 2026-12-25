@@ -217,57 +217,6 @@ NTSYS(NtOpenThreadTokenEx) { return open_thread_token(c, c.arg(4)); }
 NTSYS(NtImpersonateAnonymousToken) { return st::SUCCESS; }
 NTSYS(NtImpersonateThread) { return st::SUCCESS; }
 
-// Every object has one security descriptor: the user owns it and Everyone may do anything.
-// NtQuerySecurityObject(Handle, SecurityInformation, Descriptor, Length, LengthNeeded)
-NTSYS(NtQuerySecurityObject) {
-    if (!handles().get(c.arg(0)) && c.arg(0) != kCurrentProcess && c.arg(0) != kCurrentThread) return st::INVALID_HANDLE;
-    u32 what = c.arg32(1);
-    u64 buf = c.arg(2);
-    u32 len = c.arg32(3);
-    u8 sd[128] = {};
-    u32 at = 20;  // SECURITY_DESCRIPTOR_RELATIVE
-    u16 control = 0x8000;  // SE_SELF_RELATIVE
-    u64 base = reinterpret_cast<u64>(sd);
-    auto put_u32 = [&](u32 off, u32 v) { std::memcpy(sd + off, &v, 4); };
-    if (what & 1) {  // OWNER_SECURITY_INFORMATION
-        put_u32(4, at);
-        at += write_account_sid(base + at, Account::User);
-    }
-    if (what & 2) {  // GROUP_SECURITY_INFORMATION
-        put_u32(8, at);
-        at += write_account_sid(base + at, Account::User);
-    }
-    if (what & 4) {  // DACL_SECURITY_INFORMATION: one ACE, Everyone, all access, inherited by children
-        control |= 0x4;  // SE_DACL_PRESENT
-        put_u32(16, at);
-        u32 acl = at;
-        sd[acl] = 2;  // ACL_REVISION
-        u16 count = 1;
-        std::memcpy(sd + acl + 4, &count, 2);
-        u32 ace = acl + 8;
-        sd[ace] = 0;     // ACCESS_ALLOWED_ACE_TYPE
-        sd[ace + 1] = 3;  // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
-        put_u32(ace + 4, 0x1F01FF);
-        u32 ace_size = 8 + write_sid(base + ace + 8, 1, {0});
-        std::memcpy(sd + ace + 2, &ace_size, 2);
-        u16 acl_size = static_cast<u16>(8 + ace_size);
-        std::memcpy(sd + acl + 2, &acl_size, 2);
-        at += acl_size;
-    }
-    sd[0] = 1;  // SECURITY_DESCRIPTOR_REVISION
-    std::memcpy(sd + 2, &control, 2);
-    if (c.arg(4)) *gp<u32>(c.arg(4)) = at;
-    if (len < at) return st::BUFFER_TOO_SMALL;
-    std::memcpy(gp<void>(buf), sd, at);
-    return st::SUCCESS;
-}
-
-// Nothing is enforced, so a new descriptor changes nothing.
-NTSYS(NtSetSecurityObject) {
-    if (!handles().get(c.arg(0))) return st::INVALID_HANDLE;
-    return st::SUCCESS;
-}
-
 // ---- questions ----------------------------------------------------------------------------
 
 NTSYS(NtQueryInformationToken) {

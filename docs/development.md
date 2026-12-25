@@ -16,9 +16,17 @@ is built; to replace it:
 ./scripts/build_driver.sh && adb push build/guest/pntd3d.dll /data/local/tmp/pnt/rootfs/Windows/System32/
 ```
 
+So is the shell, `pntshell.exe`, which shows the desktop and the taskbar:
+
+```bash
+./scripts/build_shell.sh && adb push build/guest/pntshell.exe /data/local/tmp/pnt/rootfs/Windows/System32/
+```
+
 ```bash
 adb shell "cd /data/local/tmp/pnt && ./pocketnt --root rootfs --log k.log -v notepad.exe"
 ```
+
+Start `pntshell.exe` in place of `notepad.exe` for the whole desktop.
 
 GUI programs write `screen.bmp` next to `rootfs` unless `POCKETNT_SCREEN` says otherwise:
 
@@ -72,18 +80,19 @@ Environment variables for debugging:
 
 builds and pushes everything, runs each `tests/guest/*.cmd` under `cmd.exe` on the device and
 compares the output with the `.expected` file next to it. `--update` records the current output
-(check it first). Two tests are programs of their own, in `tests/guest/src`:
+(check it first). Three tests are programs of their own, in `tests/guest/src`:
 
 - `graphics` shows windows with Direct3D (both present models), Direct2D and DirectWrite, and
   DirectComposition, and checks pixels on the screen, with WARP and with the GPU.
 - `gpu` draws 41 scenes with WARP and with the GPU and compares the results. `gpu.exe SCENE -v`
   runs one, `gpu.exe -b` measures frame times.
+- `changes` checks directory change notifications, file attributes and file times.
 
 ```bash
 ./scripts/test_apps.sh
 ```
 
-starts whole programs (Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY,
+starts whole programs (the desktop, Explorer, Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY,
 Notepad++) and looks for their windows. The last three have to be installed in the root's
 `Program Files`; they are skipped otherwise.
 

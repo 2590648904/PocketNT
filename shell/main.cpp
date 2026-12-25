@@ -37,7 +37,6 @@ struct Tray final : DeskTray {
 // To the desktop window; lParam: the taskbar is ready.
 static constexpr UINT kTaskbarReady = WM_USER + 75;
 
-
 // Also to it: the parts in wParam may load now.
 static constexpr UINT kStartParts = WM_USER + 92;
 static constexpr WPARAM kIcons = 2;  // 1 is a wallpaper, which would need the desktop compositor

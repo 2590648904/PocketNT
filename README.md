@@ -14,14 +14,14 @@ been tried.
 
 | Area | Works today |
 | --- | --- |
-| Desktop | Several programs side by side, with menus, dialogs, themes, and a clipboard shared with Android |
+| Desktop | Wallpaper, icons and a simple taskbar; Explorer's folder windows open, copy and delete files. Several programs side by side, with menus, dialogs, themes, and a clipboard shared with Android |
 | Programs | Notepad, Registry Editor, Task Manager, Character Map, 7-Zip, PuTTY, Notepad++ |
 | Command line | `cmd.exe` and many of the System32 console tools |
 | Services | The service control manager, `lsass`, local RPC and COM |
 | Network | Sockets, DNS, HTTPS and `ping` |
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
 
-Not supported yet: the Windows desktop shell (Explorer, taskbar, Start menu), x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
+Not supported yet: the Windows 11 taskbar and Start menu (PocketNT has a simple one of its own), x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
 printing. The [roadmap](docs/roadmap.md) says what comes next.
 
 ## Requirements
@@ -50,8 +50,14 @@ Build the kernel, then the Direct3D driver:
 ./scripts/build_driver.sh
 ```
 
-Make the root filesystem, the C: drive, from the Windows image. The driver built above goes into
-it. Set `--lang` to the language of the image.
+And the shell, which shows the desktop and the taskbar:
+
+```bash
+./scripts/build_shell.sh
+```
+
+Make the root filesystem, the C: drive, from the Windows image. The driver and the shell built
+above go into it. Set `--lang` to the language of the image.
 
 ```bash
 python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
@@ -75,8 +81,7 @@ tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.p
 adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
 ```
 
-The app opens Notepad. The side bar starts other programs, shows the keyboard and shows the
-kernel log.
+The app opens the desktop. The side bar starts it again, shows the keyboard and shows the kernel log.
 
 ## Run it from a shell
 

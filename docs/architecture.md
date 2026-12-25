@@ -53,6 +53,7 @@ reading some system registers with `MRS`.
 | Files: drive C: is the root, Z: is the host's `/`; case-insensitive lookups | `fs.cpp`, `nt/file.cpp` |
 | Registry: hives read in place, changes journaled next to them | `registry.cpp`, `nt/registry.cpp` |
 | Events, mutants, semaphores, timers, waits | `object.cpp`, `nt/sync.cpp` |
+| Directory change notifications, over inotify | `nt/notify.cpp` |
 | I/O completion, named pipes | `nt/iocp.cpp`, `nt/pipe.cpp` |
 | Processes and threads | `nt/process.cpp`, `nt/spawn.cpp`, `spawn.cpp` |
 | The console driver and a console host on the terminal | `console.cpp` |
@@ -61,6 +62,8 @@ reading some system registers with `MRS`.
 | ALPC, the ports under local RPC and COM | `nt/alpc.cpp` |
 | Sockets, network interfaces, DNS, ping | `nt/afd.cpp`, `nt/nsi.cpp`, `nt/dns.cpp`, `nt/icmp.cpp` |
 | Tokens, access checks, the security driver | `nt/token.cpp`, `nt/ksec.cpp` |
+| Security descriptors: kept with files, not enforced | `nt/security.cpp` |
+| Windows Notification Facility | `nt/wnf.cpp` |
 | File locks, the mount manager | `nt/lock.cpp`, `nt/mount.cpp` |
 
 **Waits.** One lock guards all signal states of a process. A thread that blocks registers a

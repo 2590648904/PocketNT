@@ -173,9 +173,7 @@ public final class MainActivity extends Activity implements Link.Listener {
         bg.setColor(0xB0101820);
         bg.setCornerRadius(dp(12));
         bar.setBackground(bg);
-        bar.addView(barButton("Notepad", v -> launch("notepad.exe")));
-        bar.addView(barButton("Registry", v -> launch("regedit.exe")));
-        bar.addView(barButton("About", v -> launch("winver.exe")));
+        bar.addView(barButton("Desktop", v -> launch(desktop())));
         bar.addView(barButton("Keyboard", v -> panel.toggleKeyboard()));
         bar.addView(barButton("Log", v -> showLog()));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -190,7 +188,12 @@ public final class MainActivity extends Activity implements Link.Listener {
         clipboard.addPrimaryClipChangedListener(clipChanged);
         // Once the view has its size, so the display can match it.
         String first = getIntent().getStringExtra("run");
-        panel.post(() -> launch(first != null ? first : "notepad.exe"));
+        panel.post(() -> launch(first != null ? first : desktop()));
+    }
+
+    /** Our shell, or Notepad with a root filesystem that was made without it. */
+    private String desktop() {
+        return new File(kernel.root(), "Windows/System32/pntshell.exe").isFile() ? "pntshell.exe" : "notepad.exe";
     }
 
     /**

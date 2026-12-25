@@ -79,6 +79,8 @@ struct FileStat {
     u32 attributes;
 };
 bool file_stat(const std::string& path, FileStat& out);
+// Takes the parts `what` names from the descriptor (nt/security.cpp).
+void set_file_security(const std::string& path, u64 descriptor, u32 what);
 // Directory change requests (nt/notify.cpp); true if there was one to end.
 bool notify_cancel(File& f, u64 iosb, Thread* th, bool closing);
 // Ends a request that finished within its call: IOSB, event, APC or completion packet.

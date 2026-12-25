@@ -5,6 +5,7 @@
 #include <linux/seccomp.h>
 #include <pthread.h>
 #include <sys/mman.h>
+#include <sys/uio.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -431,21 +432,26 @@ extern "C" char __executable_start;
 
 // Where this thread is in the kernel's own code, as offsets for llvm-symbolizer. Sent by a
 // thread that waits too long for a lock this one holds.
+// Runs in a signal handler, on a thread that may hold any lock: it takes none and allocates nothing.
 void log_own_stack(ucontext_t* uc) {
-    auto off = [](u64 a) { return (a & 0xFFFFFFFFFFull) - (reinterpret_cast<u64>(&__executable_start) & 0xFFFFFFFFFFull); };
-    std::string out;
-    char b[24];
-    auto add = [&](u64 a) { std::snprintf(b, sizeof b, " %llx", static_cast<unsigned long long>(off(a))); out += b; };
+    char out[26 * 18];
+    int n = 0;
+    auto add = [&](u64 a) {
+        a = (a & 0xFFFFFFFFFFull) - (reinterpret_cast<u64>(&__executable_start) & 0xFFFFFFFFFFull);
+        n += std::snprintf(out + n, sizeof out - n, " %llx", static_cast<unsigned long long>(a));
+    };
     add(uc->uc_mcontext.pc);
     add(uc->uc_mcontext.regs[30]);
     u64 fp = uc->uc_mcontext.regs[29];
-    for (int i = 0; i < 24 && fp && !(fp & 7) && AddressSpace::get().readable(fp, 16) | (fp > 0x7000000000ull); ++i) {
-        add(reinterpret_cast<u64*>(fp)[1]);
-        u64 next = reinterpret_cast<u64*>(fp)[0];
-        if (next <= fp) break;
-        fp = next;
+    for (int i = 0; i < 24 && fp && !(fp & 7); ++i) {
+        u64 frame[2];
+        iovec to{frame, sizeof frame}, from{reinterpret_cast<void*>(fp), sizeof frame};
+        if (process_vm_readv(getpid(), &to, 1, &from, 1, 0) != static_cast<ssize_t>(sizeof frame)) break;
+        add(frame[1]);
+        if (frame[0] <= fp) break;
+        fp = frame[0];
     }
-    logf("[session] thread %d is at%s", gettid(), out.c_str());
+    logf("[session] thread %d is at%s", gettid(), out);
 }
 
 // ---- the end of the process ---------------------------------------------------------------

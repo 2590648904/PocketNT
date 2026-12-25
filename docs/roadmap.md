@@ -61,17 +61,29 @@ Goal: programs that draw with DirectX, Direct2D and DirectWrite.
 
 ## v0.5: Explorer
 
-Goal: the desktop itself. `explorer.exe` runs as the shell, and its folder windows work.
+Goal: the desktop itself, and folder windows that work.
 
-- Where it stands: started without arguments, Explorer keeps running and does its first-run work,
-  but stops at a message box of the Internet Explorer per-user setup (a file is not found) before
-  it makes a desktop. Opening a folder ends it with a fail-fast exception (`0xc0000409`).
-- The desktop window: wallpaper, icons, its context menu, dragging files.
-- Folder windows: browse, copy, move, rename, delete, the Recycle Bin, properties, file
-  associations. Directory change notifications, so that windows follow what happens to files.
-- What Explorer asks for and does not get: private namespaces, suspending threads, the
-  remaining information classes in its log.
-- The app starts Explorer instead of Notepad.
+The shell is our own program, `pntshell.exe` (`shell/`). It hosts the desktop that `shell32` provides
+and draws a taskbar. `explorer.exe` does not start as the shell: its taskbar is an app package that
+needs the platform v0.6 is about. Folder windows are Explorer's.
+
+Done:
+
+- The desktop: wallpaper, icons, double click on files and folders.
+- A taskbar with a Start menu of a few programs, a button for each window, and a clock.
+- Folder windows browse, copy, paste and delete.
+- Directory change notifications, file attributes and times, security descriptors of files, private
+  namespaces, WNF, completion ports bound to message queues.
+- The app starts the desktop instead of Notepad.
+
+Open:
+
+- A folder window does not show a copied file, or drop a deleted one, until it is opened again.
+- Deleted files are gone at once: they do not go to the Recycle Bin.
+- The title bar of a folder window is black while another window is active, and the buttons beside the
+  address bar are black.
+- Moving, renaming, dragging, the desktop's context menu and properties have not been tried.
+- Suspending threads.
 - **Done when** the app opens on a desktop with icons, a folder window copies and deletes files,
   and a double click on a text file opens Notepad.
 

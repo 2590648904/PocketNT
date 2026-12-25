@@ -156,6 +156,8 @@ void forget_shell_window(Window* w) {
     if (s.shell == w) s.shell = nullptr;
     for (u64 field : {di::spwndShell, di::spwndTaskman, di::spwndProgman})
         if (*gp<u64>(desktop_info() + field) == w->pwnd) set_shell_link(field, nullptr);
+    for (bool composited : {false, true})
+        if (u64& h = *gp<u64>(desktop_info(composited) + di::hwndShellChangeNotify); h == w->hwnd) h = 0;
     std::erase(s.shell_hooks, w->hwnd);
 }
 
@@ -680,8 +682,11 @@ NTSYS(NtUserSetTaskmanWindow) {
     return 1;
 }
 
-// Where shell32 sends what changed; it finds the window by itself.
-NTSYS(NtUserSetShellChangeNotifyHWND) { return 1; }
+// The window that shell32, in any process, tells of changes.
+NTSYS(NtUserSetShellChangeNotifyHWND) {
+    for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + di::hwndShellChangeNotify) = c.arg(0);
+    return 1;
+}
 
 NTSYS(NtUserRegisterShellHookWindow) {
     Window* w = window(c.arg(0));

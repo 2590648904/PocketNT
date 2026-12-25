@@ -235,6 +235,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         info = FILE_CREATED;
         if (attributes & kKeptAttributes & ~FILE_ATTRIBUTE_ARCHIVE)
             set_attributes(rp.host, attributes | (options & FILE_DIRECTORY_FILE ? 0 : FILE_ATTRIBUTE_ARCHIVE));
+        if (u64 sd = gp<ObjectAttributes>(attrs)->SecurityDescriptor) set_file_security(rp.host, sd, 7);  // owner, group, DACL
         stat(rp.host.c_str(), &sb);
     }
 
