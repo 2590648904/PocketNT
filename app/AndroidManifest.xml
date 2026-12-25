@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- For the phone's storage as drive D:, if the user wants that. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Windows goes on while the user is elsewhere. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
@@ -23,6 +28,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density"
             android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
@@ -52,6 +58,23 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- A program's window by itself: from the desktop's bar, or a shortcut on the home screen. -->
+        <activity
+            android:name=".ProgramActivity"
+            android:exported="false"
+            android:documentLaunchMode="intoExisting"
+            android:taskAffinity=""
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <service
+            android:name=".SessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the user's Windows programs, which would lose their work if they ended" />
+        </service>
         <provider
             android:name=".WindowsFiles"
             android:authorities="dev.pocketnt.app.files"

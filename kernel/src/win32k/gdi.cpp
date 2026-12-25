@@ -120,27 +120,24 @@ u64 stock_object(int index) {
 
 std::shared_ptr<Bitmap> screen() {
     static std::shared_ptr<Bitmap> s = [] {
-        auto b = std::make_shared<Bitmap>();
-        b->width = g_config.screen_w;
-        b->height = g_config.screen_h;
-        b->external = gp<u32>(display().background);
-        return b;
+        return std::make_shared<Bitmap>();
     }();
+    s->width = screen_w();
+    s->height = screen_h();
+    s->external = gp<u32>(display().background);
     return s;
 }
 
 Bitmap* shown_screen() {
     static Bitmap* b = []() -> Bitmap* {
-        size_t size = kFrameHeader + size_t(g_config.screen_w) * g_config.screen_h * 4;
-        void* p = mmap(nullptr, size, PROT_READ, MAP_SHARED, kFrameFd, 0);
+        void* p = mmap(nullptr, kFrameSize, PROT_READ, MAP_SHARED, kFrameFd, 0);
         if (p == MAP_FAILED) return screen().get();
         auto* m = new Bitmap;
-        m->width = g_config.screen_w;
-        m->height = g_config.screen_h;
         m->external = reinterpret_cast<u32*>(static_cast<u8*>(p) + kFrameHeader);
         return m;
     }();
     // What was drawn before is on it, if the host is not too busy.
+    display().reading = 1;
     u32 depth = user_unlock_all();
     for (int i = 0; i < 100; ++i) {
         {
@@ -150,6 +147,8 @@ Bitmap* shown_screen() {
         ::usleep(1000);
     }
     user_relock(depth);
+    b->width = screen_w();
+    b->height = screen_h();
     return b;
 }
 

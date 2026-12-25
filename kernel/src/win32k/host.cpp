@@ -38,6 +38,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -54,16 +56,6 @@ namespace pn::win32k {
 
 Display& display() { return shared_state<Display>(SLOT_DISPLAY); }
 
-void display_init(int w, int h) {
-    u64 p = shm_alloc(u64(w) * u64(h) * 4);
-    for (int y = 0; y < h; ++y) {  // a plain blue, a little darker towards the bottom
-        u32 k = static_cast<u32>(y * 40 / h);
-        std::fill_n(gp<u32>(p) + size_t(y) * w, w, 0x00003B6E - 0x000100 * (k / 2) - k / 2 + 0x001800);
-    }
-    display().background = p;
-    display().dirty = Rect{0, 0, w, h};
-}
-
 namespace {
 
 struct FrameHeader {
@@ -71,31 +63,100 @@ struct FrameHeader {
     std::atomic<u64> frames;
 };
 
-u8* g_frame = nullptr;
+u8* g_frame = nullptr;  // the screen's
 i32 g_w = 0, g_h = 0;
-std::atomic<int> g_client{-1};
-std::mutex g_send_mu;
 std::mutex g_held_mu;
 std::string g_held_clip;  // from outside, before there is a desktop to put it on
 std::vector<std::string> g_args;
 
-u32* frame_pixels() { return reinterpret_cast<u32*>(g_frame + kFrameHeader); }
+// What is being composed: the screen, or a view of one window.
+struct Target {
+    u32* pixels = nullptr;
+    i32 w = 0, h = 0;
+    u64 view = 0;
+} g_to;
+u32* frame_pixels() { return g_to.pixels; }
 
 // Whether the Windows side has set the desktop up.
 bool ready() { return session_has(SLOT_SHARED) && session_has(SLOT_WINDOWS) && session_has(SLOT_QUEUES); }
-
-void say(const std::string& line) {
-    std::lock_guard lk(g_send_mu);
-    int fd = g_client.load();
-    if (fd < 0) return;
-    std::string s = line + "\n";
-    if (::send(fd, s.data(), s.size(), MSG_NOSIGNAL) != static_cast<ssize_t>(s.size())) ::shutdown(fd, SHUT_RDWR);
-}
 
 std::string numbers(char what, std::initializer_list<i32> v) {
     std::string s(1, what);
     for (i32 n : v) s += " " + std::to_string(n);
     return s;
+}
+
+// ---- who shows it -------------------------------------------------------------------------
+//
+// The display connects once for the desktop, and once more for each window it shows alone. It says
+// what it is first:
+//   z <width> <height>          the desktop; 0 0 when nobody sees it at the moment
+//   v <hwnd> <width> <height>   a view of this window
+// and again when it has another size. Then it may send what input.cpp describes, and
+//   r<TAB>program<TAB>argument...   starts a program
+//   f                               the input comes from here now
+//   o <hwnd>                        asks for a window's icon
+//   x <hwnd>                        asks a window to close
+// It is told, by lines too:
+//   f <width> <height> <bytes a row> <offset>   the picture, with its shared memory
+//   d <x> <y> <width> <height>                  a part of it changed
+//   i <x> <y> <w> <h> <x> <y> <w> <h>           the caret, and the window it is in
+//   g <1|2> <x> <y>             what a finger that moves does there: 1 scroll, 2 drag
+//   q <shape>                   the pointer (IDC_*), 0 for none
+//   e | m                       a view's window is gone | was minimized
+// and, for the desktop:
+//   l <hwnd> <1 if minimized><TAB>program<TAB>title   a window, new or changed;  - <hwnd>   it is gone
+//   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
+//   o <hwnd> <size> <hex>       an icon, BGRA
+//   n <windows>, p <text>, a 1 (a program records), s <verb> <path>, x <1 to start again>
+
+struct Client {
+    int fd = -1;
+    bool known = false, gone = false, fresh = false;
+    u64 view = 0;
+    i32 w = 0, h = 0;  // what it asks for
+    bool hidden = false;
+    std::string pending;     // an icon asked for
+    // Only the composing thread uses these.
+    int memory = -1;
+    u8* frame = nullptr;
+    i32 frame_w = 0, frame_h = 0;
+    Rect caret, caret_in;
+    bool closed = false, minimized = false;
+    i32 touch_x = -1, touch_y = -1;
+    u32 touch = 0, shape = 1;
+    ~Client() {
+        if (frame) munmap(frame, kFrameHeader + size_t(frame_w) * frame_h * 4);
+        if (memory >= 0) ::close(memory);
+        if (fd >= 0) ::close(fd);
+    }
+};
+std::mutex g_clients_mu;
+std::vector<std::shared_ptr<Client>> g_clients;
+
+std::vector<std::shared_ptr<Client>> clients() {
+    std::lock_guard lk(g_clients_mu);
+    std::erase_if(g_clients, [](auto& c) { return c->gone; });
+    return g_clients;
+}
+
+// Only the composing thread writes to the display.
+void say(Client& c, const std::string& line) {
+    if (c.gone) return;
+    std::string s = line + "\n";
+    for (size_t at = 0; at < s.size();) {
+        ssize_t n = ::send(c.fd, s.data() + at, s.size() - at, MSG_NOSIGNAL);
+        if (n <= 0) {
+            ::shutdown(c.fd, SHUT_RDWR);
+            return;
+        }
+        at += static_cast<size_t>(n);
+    }
+}
+
+void say(const std::string& line) {
+    for (auto& c : clients())
+        if (c->known && !c->view) say(*c, line);
 }
 
 // ---- composing ----------------------------------------------------------------------------
@@ -111,7 +172,7 @@ void copy_window(Window* w, const Rect& r0) {
     Rect r = intersect(r0, Rect{wr.left, wr.top, wr.left + w->surf_w, wr.top + w->surf_h});
     u32* out = frame_pixels();
     for (i32 y = r.top; y < r.bottom; ++y)
-        std::memcpy(out + size_t(y) * g_w + r.left, w->surf + size_t(y - wr.top) * w->surf_w + (r.left - wr.left),
+        std::memcpy(out + size_t(y) * g_to.w + r.left, w->surf + size_t(y - wr.top) * w->surf_w + (r.left - wr.left),
                     size_t(r.width()) * 4);
 }
 
@@ -122,12 +183,12 @@ void show_glass(Window* w, const Rect& r0) {
     for (const Rect& s : glass_region(w)) {
         Rect r = intersect(intersect(r0, s), Rect{wr.left, wr.top, wr.left + w->surf_w, wr.top + w->surf_h});
         if (r.empty()) continue;
-        Painter p(frame_pixels(), g_w, g_h, r);
+        Painter p(frame_pixels(), g_to.w, g_to.h, r);
         draw_glass(p, w);
         r = intersect(r, w->client());
         for (i32 y = r.top; y < r.bottom; ++y) {
             const u32* from = w->surf + size_t(y - wr.top) * w->surf_w - wr.left;
-            u32* to = frame_pixels() + size_t(y) * g_w;
+            u32* to = frame_pixels() + size_t(y) * g_to.w;
             for (i32 x = r.left; x < r.right; ++x) {
                 u32 f = from[x], back = mix(0, to[x], f >> 24), out = 0;
                 for (int sh : {16, 8, 0}) out |= std::min<u32>(255, (f >> sh & 0xFF) + (back >> sh & 0xFF)) << sh;
@@ -147,7 +208,7 @@ void blend_window(Window* w, const Rect& r0) {
     u32* out = frame_pixels();
     for (i32 y = r.top; y < r.bottom; ++y) {
         const u32* from = w->surf + size_t(y - wr.top) * w->surf_w - wr.left;
-        u32* to = out + size_t(y) * g_w;
+        u32* to = out + size_t(y) * g_to.w;
         for (i32 x = r.left; x < r.right; ++x) {
             u32 s = from[x];
             if ((w->layered & 1) && (s & 0xFFFFFF) == w->colorkey) continue;
@@ -170,7 +231,7 @@ void lay_over(Window* w, const Rect& r0) {
     if (w->over)
         for (i32 y = r.top; y < std::min(r.bottom, at.top + w->over_h); ++y) {
             const u32* from = w->over + size_t(y - at.top) * w->over_w - at.left;
-            u32* to = frame_pixels() + size_t(y) * g_w;
+            u32* to = frame_pixels() + size_t(y) * g_to.w;
             for (i32 x = r.left; x < std::min(r.right, at.left + w->over_w); ++x) {
                 u32 s = from[x], a = s >> 24;
                 if (a == 255) to[x] = s;
@@ -191,7 +252,7 @@ void compose(const Rect& dirty) {
     std::vector<Later> later;
     if (ready()) {
         for (Window* w = desktop()->first_child(); w && !left.empty(); w = w->next()) {
-            if (!w->visible() || !w->surf || w->destroying) continue;
+            if (!w->visible() || !w->surf || w->destroying || view_of(w) != g_to.view) continue;
             if (w->layered && !(w->layered & 8)) continue;  // not told how to look yet
             Rects mine = intersect_with(left, w->rect());
             if (mine.empty()) continue;
@@ -208,19 +269,19 @@ void compose(const Rect& dirty) {
             }
         }
     }
-    const u32* bg = reinterpret_cast<const u32*>(display().background);
+    const u32* bg = g_to.view ? nullptr : reinterpret_cast<const u32*>(display().background);
     for (const Rect& r : left)
         for (i32 y = r.top; y < r.bottom; ++y) {
-            u32* to = frame_pixels() + size_t(y) * g_w;
-            if (bg) std::memcpy(to + r.left, bg + size_t(y) * g_w + r.left, size_t(r.width()) * 4);
-            else std::fill(to + r.left, to + r.right, 0x00A56E3A);
+            u32* to = frame_pixels() + size_t(y) * g_to.w;
+            if (bg) std::memcpy(to + r.left, bg + size_t(y) * g_to.w + r.left, size_t(r.width()) * 4);
+            else std::fill(to + r.left, to + r.right, 0x00202020);
         }
     for (size_t i = later.size(); i-- > 0;)
         for (const Rect& r : later[i].r) {
             blend_window(later[i].w, r);
             if (later[i].w->overlays) lay_over(later[i].w, r);
         }
-    if (ready()) draw_caret(frame_pixels(), g_w, g_h, dirty);
+    if (ready()) draw_caret(frame_pixels(), g_to.w, g_to.h, dirty);
 }
 
 void write_bmp(const std::string& path) {
@@ -264,45 +325,175 @@ std::string escape(const std::u16string& s) {
 
 bool g_records = false;  // a program has recorded
 
-// Tells the display what else changed: the caret, the clipboard, the number of windows.
+// Tells the desktop's display what else changed: the clipboard and the windows.
 struct Outside {
-    Rect caret;
+    struct Known {
+        bool minimized;
+        sstring title;
+    };
     u32 clip = 0;
-    i32 windows = -1;
+    i32 count = -1;
     bool records = false;
-    int client = -1;
-    std::vector<std::string> look() {
-        std::vector<std::string> out;
-        if (int now = g_client.load(); now != client) {
-            *this = Outside{};
-            client = now;
-        }
-        if (client < 0 || !ready()) return out;
-        Rect k;
-        if (!caret_position(k)) k = Rect{};
-        if (std::memcmp(&k, &caret, sizeof k) != 0) {
-            caret = k;
-            out.push_back(numbers('i', {k.left, k.top, k.width(), k.height()}));
-        }
+    std::map<u64, Known> windows;
+    void look(std::vector<std::string>& out) {
+        if (!ready()) return;
         if (session_has(SLOT_CLIPBOARD) && clipboard_sequence() != clip) {
             clip = clipboard_sequence();
             std::u16string s;
             if (clipboard_text(s) && s.size() < 100000) out.push_back("p " + escape(s));
         }
         i32 n = 0;
-        for (Window* w = desktop()->first_child(); w; w = w->next())
+        std::map<u64, Known> now;
+        for (Window* w = desktop()->first_child(); w; w = w->next()) {
             if (w->visible() && !w->server_proc && w->rect().width() > 1) ++n;
-        if (n != windows) {
-            windows = n;
+            if (!main_window(w)) continue;
+            Known k{(w->style() & WS_MINIMIZE) != 0, w->text};
+            auto old = windows.find(w->hwnd);
+            if (old == windows.end() || old->second.minimized != k.minimized || old->second.title != k.title) {
+                std::u16string title = w->title(), program = str(w->program);
+                if (program.starts_with(u"\\??\\")) program.erase(0, 4);
+                for (char16_t& ch : title)
+                    if (ch < 0x20) ch = u' ';
+                out.push_back(numbers('l', {static_cast<i32>(w->hwnd), k.minimized}) + "\t" + cp_from_utf16(65001, program) + "\t" + cp_from_utf16(65001, title));
+            }
+            now.emplace(w->hwnd, std::move(k));
+        }
+        for (auto& [h, k] : windows)
+            if (!now.contains(h)) out.push_back(numbers('-', {static_cast<i32>(h)}));
+        windows = std::move(now);
+        if (n != count) {
+            count = n;
             out.push_back(numbers('n', {n}));
         }
         if (g_records && !records) {
             records = true;
             out.push_back(numbers('a', {1}));
         }
-        return out;
     }
 };
+
+// What each connection is told of its own part.
+void look_at(Client& c, std::vector<std::string>& out) {
+    if (!ready()) return;
+    if (c.view) {
+        Window* w = window(c.view);
+        if (!w || !w->visible()) {
+            if (!c.closed) out.push_back("e");
+            c.closed = true;
+            return;
+        }
+        const bool minimized = (w->style() & WS_MINIMIZE) != 0;
+        if (minimized && !c.minimized) out.push_back("m");
+        c.minimized = minimized;
+    }
+    Rect k, in;
+    if (!caret_position(k, &in)) k = in = Rect{};
+    if (std::memcmp(&k, &c.caret, sizeof k) != 0 || std::memcmp(&in, &c.caret_in, sizeof in) != 0) {
+        c.caret = k;
+        c.caret_in = in;
+        out.push_back(numbers('i', {k.left, k.top, k.width(), k.height(), in.left, in.top, in.width(), in.height()}));
+    }
+    if (!session_has(SLOT_INPUT)) return;
+    Input& now = input_state();
+    if (now.touch && (now.touch != c.touch || now.touch_x != c.touch_x || now.touch_y != c.touch_y)) {
+        c.touch = now.touch;
+        c.touch_x = now.touch_x;
+        c.touch_y = now.touch_y;
+        out.push_back(numbers('g', {static_cast<i32>(c.touch), c.touch_x, c.touch_y}));
+    }
+    if (u32 shape = cursor_shape(now.cursor); shape != c.shape) {
+        c.shape = shape;
+        out.push_back(numbers('q', {static_cast<i32>(shape)}));
+    }
+    std::string asked;
+    {
+        std::lock_guard lk(g_clients_mu);
+        std::swap(asked, c.pending);
+    }
+    if (asked.empty()) return;
+    const u64 h = std::strtoull(asked.c_str(), nullptr, 10);
+    std::vector<u32> px;
+    i32 size = 0;
+    if (Window* w = window(h))
+        for (u64 icon : {w->icon, w->cls ? w->cls->icon : 0, w->icon_small, w->cls ? w->cls->icon_small : 0})
+            if (icon && !size) size = icon_pixels(icon, px);
+    if (!size) return;
+    std::string line = numbers('o', {static_cast<i32>(h), size}) + " ";
+    static const char kHex[] = "0123456789abcdef";
+    for (u32 v : px)
+        for (int sh = 28; sh >= 0; sh -= 4) line += kHex[v >> sh & 15];
+    out.push_back(std::move(line));
+}
+
+bool send_frame(Client& c, int memory, i32 w, i32 h);
+
+// Gives the screen and the views the sizes they are to have.
+void arrange(std::vector<std::shared_ptr<Client>>& all) {
+    static std::vector<std::shared_ptr<Client>> before;
+    if (!ready()) {
+        for (auto& c : all)  // nothing has drawn yet
+            if (c->known && !c->view && c->fresh) {
+                c->fresh = false;
+                if (c->w > 0) resize_screen(c->w, c->h);
+                g_w = screen_w(), g_h = screen_h();
+                send_frame(*c, kFrameFd, g_w, g_h);
+            }
+        return;
+    }
+    for (auto& c : before)  // a view that ended: its window is on the desktop again
+        if (c->gone && c->view)
+            if (Window* w = window(c->view);
+                w && std::none_of(all.begin(), all.end(), [&](auto& o) { return o->view == c->view; }))
+                set_view(w, 0, 0);
+    before = all;
+    i32 sw = 0, sh = 0;
+    for (auto& c : all) {
+        if (!c->known) continue;
+        if (!c->view) {
+            if (c->hidden || c->w <= 0) continue;
+        } else if (Window* w = window(c->view)) {
+            // One that cannot be sized may need more.
+            const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
+            const i32 vw = std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
+            const i32 vh = std::min(kScreenMost, std::max(c->h, fixed ? w->rect().height() : 0));
+            if (vw <= 0 || vh <= 0) continue;
+            if (vw != c->frame_w || vh != c->frame_h || !c->frame) {
+                if (c->frame) munmap(c->frame, kFrameHeader + size_t(c->frame_w) * c->frame_h * 4);
+                if (c->memory >= 0) ::close(c->memory);
+                const size_t size = kFrameHeader + size_t(vw) * vh * 4;
+                c->memory = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-view", 1 /*MFD_CLOEXEC*/));
+                c->frame = nullptr;
+                c->frame_w = vw;
+                c->frame_h = vh;
+                if (c->memory < 0 || ftruncate(c->memory, static_cast<off_t>(size)) != 0) continue;
+                void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, c->memory, 0);
+                if (p == MAP_FAILED) continue;
+                c->frame = static_cast<u8*>(p);
+                c->fresh = true;
+                set_view(w, vw, vh);
+            } else if (!w->view_w) {
+                set_view(w, vw, vh);
+            }
+            sw = std::max(sw, vw);
+            sh = std::max(sh, vh);
+            continue;
+        } else {
+            continue;
+        }
+        sw = std::max(sw, c->w);
+        sh = std::max(sh, c->h);
+    }
+    if (sw > 0 && sh > 0) resize_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
+    const bool other = g_w != screen_w() || g_h != screen_h();
+    g_w = screen_w(), g_h = screen_h();
+    for (auto& c : all) {
+        if (!c->known) continue;
+        if (!c->view && (c->fresh || other)) send_frame(*c, kFrameFd, g_w, g_h);
+        if (c->view && c->fresh && c->frame) send_frame(*c, c->memory, c->frame_w, c->frame_h);
+        if (c->fresh || (other && !c->view)) display().dirty = Rect{0, 0, g_w, g_h};
+        c->fresh = false;
+    }
+}
 
 pid_t run_program(const std::string& line, bool service = false);
 
@@ -363,6 +554,9 @@ bool signalled(const char16_t* event) {
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
+    Client* desk = nullptr;
+    u64 front = 0;
+    Rect unseen;
     SoundProcess sounds;
     ShmEvent* ev;
     {
@@ -373,14 +567,57 @@ bool signalled(const char16_t* event) {
         u32 seen = ev->seq.load();
         Rect dirty;
         std::vector<std::string> lines;
+        std::vector<std::shared_ptr<Client>> all = clients();
+        std::map<Client*, std::vector<std::string>> own;
+        bool seen_by_nobody = false;
         {
             UserGuard g;
+            arrange(all);
             std::swap(dirty, display().dirty);
             dirty = intersect(dirty, Rect{0, 0, g_w, g_h});
+            // Views first, then the screen: it is not composed while nobody looks.
+            for (auto& c : all) {
+                if (!c->known) continue;
+                Rect part = c->view ? intersect(dirty, Rect{0, 0, c->frame_w, c->frame_h}) : dirty;
+                if (c->view && c->frame && !part.empty()) {
+                    g_to = {reinterpret_cast<u32*>(c->frame + kFrameHeader), c->frame_w, c->frame_h, c->view};
+                    compose(part);
+                    own[c.get()].push_back(numbers('d', {part.left, part.top, part.width(), part.height()}));
+                }
+                look_at(*c, own[c.get()]);
+                if (!c->view) {
+                    if (c.get() != desk) outside = Outside{};
+                    desk = c.get();
+                    seen_by_nobody = c->hidden;
+                    outside.look(lines);
+                    // The user brought a window up that has a view.
+                    if (ready()) {
+                        Queue* q = find_queue(foreground_thread());
+                        Window* w = q && !display().front ? window(q->active) : nullptr;
+                        while (w && !main_window(w) && w->owner()) w = w->owner()->top();
+                        u64 v = w && main_window(w) ? w->hwnd : 0;
+                        if (v != front) lines.push_back(numbers(w && w->view_w ? 'u' : 'w', {static_cast<i32>(v)}));
+                        front = v;
+                    }
+                }
+            }
+            if (seen_by_nobody && !display().reading) {
+                unseen = unite(unseen, dirty);
+                dirty = Rect{};
+            } else {
+                dirty = intersect(unite(dirty, unseen), Rect{0, 0, g_w, g_h});
+                unseen = Rect{};
+                display().reading = 0;
+            }
+            g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
             if (!dirty.empty()) compose(dirty);
-            lines = outside.look();
         }
+        for (auto& c : all)
+            for (auto& l : own[c.get()]) say(*c, l);
         if (!dirty.empty()) {
+            h->width = static_cast<u32>(g_w);
+            h->height = static_cast<u32>(g_h);
+            h->stride = static_cast<u32>(g_w * 4);
             h->frames.fetch_add(1, std::memory_order_release);
             say(numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
             unwritten = true;
@@ -481,10 +718,40 @@ pid_t run_program(const std::string& line, bool service) {
     _exit(127);
 }
 
-void take_line(const std::string& line) {
+void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
     if (line[0] == 'r') {
         run_program(line);
+        return;
+    }
+    if (line[0] == 'z' || line[0] == 'v') {
+        if (!from) {  // for tests
+            i32 w = 0, h = 0;
+            UserGuard g;
+            if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) resize_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
+            g_w = screen_w(), g_h = screen_h();
+            return;
+        }
+        unsigned long long hwnd = 0;
+        i32 w = 0, h = 0;
+        if (line[0] == 'z' ? std::sscanf(line.c_str(), "z %d %d", &w, &h) != 2 : std::sscanf(line.c_str(), "v %llu %d %d", &hwnd, &w, &h) != 3) return;
+        {
+            std::lock_guard lk(g_clients_mu);
+            from->hidden = w <= 0 || h <= 0;
+            if (!from->hidden) {
+                from->w = std::clamp(w, 200, kScreenMost);
+                from->h = std::clamp(h, 200, kScreenMost);
+            }
+            from->view = hwnd;
+            if (!from->known) from->known = from->fresh = true;
+        }
+        display().ev.notify_all();
+        return;
+    }
+    if (from && line[0] == 'o') {
+        std::lock_guard lk(g_clients_mu);
+        from->pending = line.substr(1);
+        display().ev.notify_all();
         return;
     }
     if (!ready()) {
@@ -500,7 +767,23 @@ void take_line(const std::string& line) {
         std::swap(held, g_held_clip);
     }
     if (!held.empty() && line[0] != 'p') input_line(held);
-    input_line(line);
+    if (line[0] == 'x') {
+        UserGuard g;
+        if (Window* w = window(std::strtoull(line.c_str() + 1, nullptr, 10))) post_message(w, 0x112 /*WM_SYSCOMMAND*/, 0xF060 /*SC_CLOSE*/, 0);
+        return;
+    }
+    // The input goes where the user is.
+    if (from && std::strchr("fkctmwh", line[0])) {
+        UserGuard g;
+        if (line[0] == 'f') {
+            if (Window* w = window(from->view); w && (w->style() & WS_MINIMIZE)) fit_later(w);
+            bring_to_front(from->view);
+        } else if (display().front != from->view) {
+            if (line[0] == 'm' && line.ends_with(" 0")) return;  // a mouse that only passes
+            bring_to_front(from->view);
+        }
+    }
+    if (line[0] != 'f') input_line(line);
 }
 
 void follow_input_file(std::string p) {
@@ -536,8 +819,8 @@ void follow_input_file(std::string p) {
     }
 }
 
-bool send_frame(int fd) {
-    std::string s = numbers('f', {g_w, g_h, g_w * 4, static_cast<i32>(kFrameHeader)}) + "\n";
+bool send_frame(Client& c, int memory, i32 w, i32 h) {
+    std::string s = numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)}) + "\n";
     iovec io{s.data(), s.size()};
     char ctl[CMSG_SPACE(sizeof(int))] = {};
     msghdr m{};
@@ -545,16 +828,35 @@ bool send_frame(int fd) {
     m.msg_iovlen = 1;
     m.msg_control = ctl;
     m.msg_controllen = sizeof ctl;
-    cmsghdr* c = CMSG_FIRSTHDR(&m);
-    c->cmsg_level = SOL_SOCKET;
-    c->cmsg_type = SCM_RIGHTS;
-    c->cmsg_len = CMSG_LEN(sizeof(int));
-    int f = kFrameFd;
-    std::memcpy(CMSG_DATA(c), &f, sizeof f);
-    return ::sendmsg(fd, &m, MSG_NOSIGNAL) == static_cast<ssize_t>(s.size());
+    cmsghdr* k = CMSG_FIRSTHDR(&m);
+    k->cmsg_level = SOL_SOCKET;
+    k->cmsg_type = SCM_RIGHTS;
+    k->cmsg_len = CMSG_LEN(sizeof(int));
+    std::memcpy(CMSG_DATA(k), &memory, sizeof memory);
+    return ::sendmsg(c.fd, &m, MSG_NOSIGNAL) == static_cast<ssize_t>(s.size());
 }
 
-void serve(int listener) {
+void serve(std::shared_ptr<Client> c) {
+    std::string line;
+    char buf[4096];
+    ssize_t k;
+    while ((k = ::recv(c->fd, buf, sizeof buf, 0)) > 0)
+        for (ssize_t i = 0; i < k; ++i) {
+            if (buf[i] == '\n') {
+                take_line(line, c.get());
+                line.clear();
+            } else {
+                line.push_back(buf[i]);
+            }
+        }
+    {
+        std::lock_guard lk(g_clients_mu);
+        c->gone = true;
+    }
+    display().ev.notify_all();
+}
+
+void accept_all(int listener) {
     for (;;) {
         int fd = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
         if (fd < 0) {
@@ -563,34 +865,17 @@ void serve(int listener) {
         }
         ucred who{};
         socklen_t n = sizeof who;
-        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0 || who.uid != getuid() || !send_frame(fd)) {
+        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0 || who.uid != getuid()) {
             ::close(fd);
             continue;
         }
+        auto c = std::make_shared<Client>();
+        c->fd = fd;
         {
-            std::lock_guard lk(g_send_mu);
-            g_client = fd;
+            std::lock_guard lk(g_clients_mu);
+            g_clients.push_back(c);
         }
-        {
-            UserGuard g;
-            display().dirty = Rect{0, 0, g_w, g_h};
-            display().ev.notify_all();
-        }
-        std::string line;
-        char buf[4096];
-        ssize_t k;
-        while ((k = ::recv(fd, buf, sizeof buf, 0)) > 0)
-            for (ssize_t i = 0; i < k; ++i) {
-                if (buf[i] == '\n') {
-                    take_line(line);
-                    line.clear();
-                } else {
-                    line.push_back(buf[i]);
-                }
-            }
-        std::lock_guard lk(g_send_mu);
-        g_client = -1;
-        ::close(fd);
+        std::thread(serve, c).detach();
     }
 }
 
@@ -651,7 +936,7 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
     g_w = w;
     g_h = h;
     g_args = kernel_args;
-    g_frame = static_cast<u8*>(mmap(nullptr, kFrameHeader + size_t(w) * h * 4, PROT_READ | PROT_WRITE, MAP_SHARED, kFrameFd, 0));
+    g_frame = static_cast<u8*>(mmap(nullptr, kFrameSize, PROT_READ | PROT_WRITE, MAP_SHARED, kFrameFd, 0));
     if (g_frame == MAP_FAILED) fatal("cannot map the frame: %s", strerror(errno));
     auto* fh = reinterpret_cast<FrameHeader*>(g_frame);
     fh->magic = 0x46544E50;  // 'PNTF'
@@ -672,7 +957,7 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
         socklen_t len = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + std::min(socket.size(), sizeof a.sun_path - 2));
         if (s < 0 || ::bind(s, reinterpret_cast<sockaddr*>(&a), len) != 0 || ::listen(s, 4) != 0)
             fatal("session socket %s: %s", socket.c_str(), strerror(errno));
-        std::thread(serve, s).detach();
+        std::thread(accept_all, s).detach();
         compose_loop(false);
     }
     if (const char* in = std::getenv("POCKETNT_INPUT")) std::thread(follow_input_file, std::string(in)).detach();

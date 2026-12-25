@@ -6,7 +6,7 @@
 #include "../nls.hpp"
 #include "../syscall.hpp"
 #include "gdi.hpp"
-#include "internal.hpp"
+#include "window.hpp"
 
 namespace pn::win32k {
 
@@ -146,13 +146,20 @@ u64 the_monitor() {
     *gp<u32>(m + 0x18) = 1;
     for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18}) {
         gp<i32>(at)[0] = gp<i32>(at)[1] = 0;
-        gp<i32>(at)[2] = g_config.screen_w;
-        gp<i32>(at)[3] = g_config.screen_h;
+        gp<i32>(at)[2] = screen_w();
+        gp<i32>(at)[3] = screen_h();
     }
     *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
     *gp<u32>(s.disp_info) = 1;
     *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
     return s.monitor;
+}
+
+void screen_in_monitor() {
+    the_monitor();
+    Shared& s = shared();
+    const u64 m = *gp<u64>(s.disp_info + 8);
+    for (u64 at : {m + 0x1c, s.disp_info + 0x18}) *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
 }
 
 Rect& work_area() {

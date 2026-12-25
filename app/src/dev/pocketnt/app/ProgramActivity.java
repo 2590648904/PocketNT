@@ -1,0 +1,172 @@
+package dev.pocketnt.app;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.IOException;
+
+/**
+ * One window of a Windows program, as an Android window of its own: with its own card among the recent
+ * apps, in split screen, and from a shortcut on the home screen. Not exported: only this app, and the
+ * shortcuts the user made with it, can have programs started.
+ */
+public final class ProgramActivity extends PanelActivity {
+    private static final String RUN = "dev.pocketnt.app.RUN", PROGRAM = "program";
+
+    private long hwnd;
+    private Link view;
+    private View waiting;
+    private boolean free;  // the window goes on without this activity
+
+    /** Shows a window that is there, or goes to where it is shown. */
+    static void open(Context from, long hwnd) {
+        from.startActivity(new Intent(from, ProgramActivity.class).setData(Uri.parse("pocketnt://window/" + hwnd))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT));
+    }
+
+    long hwnd() {
+        return hwnd;
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        session.attach(this);
+        Uri data = getIntent().getData();
+        String program = getIntent().getStringExtra(PROGRAM);
+        if (data != null && "window".equals(data.getHost()) && session.running()) {
+            Session.Window w = session.window(Long.parseLong(data.getLastPathSegment()));
+            if (w != null) {
+                makePanel();
+                show(w);
+                return;
+            }
+        }
+        if (program == null || !session.kernel.installed()) {  // of a Windows that ended
+            finishAndRemoveTask();
+            return;
+        }
+        makePanel();
+        TextView t = text("Starting " + program.substring(program.lastIndexOf('\\') + 1) + "…", 16, 0xFFCFD8DC);
+        waiting = t;
+        ((FrameLayout) panel.getParent()).addView(t, 1, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        panel.post(() -> {
+            try {
+                int[] size = desktopSize();
+                session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))));
+                session.startFor(this, program);
+            } catch (IOException e) {
+                showError("Could not start Windows: " + e.getMessage());
+            }
+        });
+    }
+
+    private void makePanel() {
+        showPanel();
+        barButton("Keyboard", () -> panel.toggleKeyboard());
+        barButton("Add to Home screen", this::addShortcut);
+        barButton("To the desktop", this::toDesktop);
+    }
+
+    /** The window is there. */
+    void show(Session.Window w) {
+        hwnd = w.hwnd;
+        if (waiting != null) waiting.setVisibility(View.GONE);
+        describe(w);
+        int[] size = desktopSize();
+        view = new Link(session.kernel.socket(), hwnd, size[0], size[1], this);
+        panel.attach(view);
+        if (hasWindowFocus()) view.focus();
+        panel.post(this::onSize);
+    }
+
+    /** The card among the recent apps. */
+    void describe(Session.Window w) {
+        setTitle(w.title);
+        setTaskDescription(new ActivityManager.TaskDescription(w.title, w.icon));
+    }
+
+    @Override
+    protected Link link() {
+        return view;
+    }
+
+    @Override
+    protected void onSize() {
+        if (view == null || !isShown()) return;
+        int[] size = desktopSize();
+        if (size[0] > 0) view.size(size[0], size[1]);
+    }
+
+    private void toDesktop() {
+        free = true;
+        startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN));
+        finishAndRemoveTask();
+    }
+
+    private void addShortcut() {
+        Session.Window w = session.window(hwnd);
+        if (w == null) return;
+        makeShortcut(this, w);
+    }
+
+    /** Starts a program in a window of its own. */
+    static Intent starter(Context ctx, String program) {
+        return new Intent(RUN, Uri.parse("pocketnt://program/" + Uri.encode(program)), ctx, ProgramActivity.class)
+                .putExtra(PROGRAM, program).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+    }
+
+    static void makeShortcut(Context ctx, Session.Window w) {
+        ShortcutManager m = ctx.getSystemService(ShortcutManager.class);
+        if (m == null || !m.isRequestPinShortcutSupported()) {
+            Toast.makeText(ctx, "This home screen takes no shortcuts.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = w.file().replaceAll("(?i)\\.exe$", "");
+        // "Untitled - Notepad": the program's name is mostly the last part.
+        String[] parts = w.title.split(" [-–—] ");
+        String label = parts.length > 1 ? parts[parts.length - 1] : name;
+        Intent i = starter(ctx, w.program);
+        Icon icon = w.icon == null ? Icon.createWithResource(ctx, R.drawable.ic_launcher)
+                : Icon.createWithBitmap(Bitmap.createScaledBitmap(w.icon, 144, 144, true));
+        m.requestPinShortcut(new ShortcutInfo.Builder(ctx, "program:" + w.program).setShortLabel(label)
+                .setLongLabel(label).setIcon(icon).setIntent(i).build(), null);
+    }
+
+    @Override
+    public void onWindowGone() {
+        main.post(this::finishAndRemoveTask);
+    }
+
+    @Override
+    public void onWindowMinimized() {
+        main.post(() -> moveTaskToBack(true));
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
+        else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Its card was swiped away: the window closes, as with its button.
+        if (isFinishing() && !free && hwnd != 0 && session.link() != null) session.link().closeWindow(hwnd);
+        if (view != null) view.close();
+        session.detach(this);
+    }
+}

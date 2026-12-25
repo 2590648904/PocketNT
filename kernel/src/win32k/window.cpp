@@ -287,7 +287,7 @@ Window* desktop() {
     WinState& s = state();
     if (s.desktop) return s.desktop;
     Window* w = new_root(u"#32769", 0x8001, FNID_DESKTOP);
-    w->rect() = Rect{0, 0, g_config.screen_w, g_config.screen_h};
+    w->rect() = Rect{0, 0, screen_w(), screen_h()};
     w->client() = w->rect();
     for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + di::spwnd) = w->pwnd;
     s.desktop = w;
@@ -400,16 +400,16 @@ MinMaxInfo min_max_info(Call& c, Window* w) {
     MinMaxInfo mm{};
     i32 b = (w->style() & WS_THICKFRAME) ? frame_width(w) : 0;  // a maximized window's frame is off the screen
     // A window without a caption covers the taskbar when it is maximized.
-    Rect full{0, 0, g_config.screen_w, g_config.screen_h};
-    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION ? work_area() : full;
+    Rect full = screen_for(w);
+    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area() : full;
     mm.max_size[0] = area.width() + 2 * b;
     mm.max_size[1] = area.height() + 2 * b;
     mm.max_pos[0] = area.left - b;
     mm.max_pos[1] = area.top - b;
     mm.min_track[0] = 136;
     mm.min_track[1] = 39;
-    mm.max_track[0] = g_config.screen_w + 16;
-    mm.max_track[1] = g_config.screen_h + 16;
+    mm.max_track[0] = screen_w() + 16;
+    mm.max_track[1] = screen_h() + 16;
     send_struct(c, w, 0x24 /*WM_GETMINMAXINFO*/, 0, mm);
     return mm;
 }
@@ -480,6 +480,7 @@ Window* window_from_point(i32 x, i32 y, bool all) {
         Window* hit = nullptr;
         for (Window* k = level->first_child(); k; k = k->next()) {
             if (!k->visible() || k->destroying || !inside(k->rect())) continue;
+            if (level == desktop() && !in_front_view(k)) continue;
             if (!all && level != desktop() && (k->style() & WS_DISABLED)) continue;
             if ((k->exstyle() & 0x80020) == 0x80020) continue;  // layered and transparent: mouse goes through
             if (k->has_shape) {
@@ -548,6 +549,7 @@ NTSYS(NtUserCreateWindowEx) {
     w->exstyle() = exstyle;
     w->f<u64>(wnd::hModule) = hinst;
     set_link(w, wnd::spwndOwner, owner);
+    if (parent == desktop()) w->program = sstr(process().image_path);
     if (!w->child() && !hmenu && k->cls && *gp<u64>(k->cls + 0x28)) {
         // The class's menu, which user32 loads from the module's resources.
         struct {
@@ -819,6 +821,7 @@ void destroy_window(Call& c, Window* w) {
         if (w->dead) return;
     }
     w->destroying = true;
+    view_gone(w);
     if (!top && !(w->exstyle() & WS_EX_NOPARENTNOTIFY) && w->child() && w->parent())
         send_message(c, w->parent(), 0x210 /*WM_PARENTNOTIFY*/, 2 | (u64(w->f<u64>(wnd::id) & 0xFFFF) << 16), h);
     // What it owns goes with it.
@@ -983,9 +986,9 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
 // Where a minimized window goes: title bars side by side at the bottom left.
 static Rect minimized_place(Window* w) {
     constexpr i32 kw = 160, kh = 28;
-    i32 per_row = std::max(1, g_config.screen_w / kw);
+    i32 per_row = std::max(1, screen_w() / kw);
     for (i32 i = 0;; ++i) {
-        i32 x = (i % per_row) * kw, y = g_config.screen_h - kh * (i / per_row + 1);
+        i32 x = (i % per_row) * kw, y = screen_h() - kh * (i / per_row + 1);
         Rect r{x, y, x + kw, y + kh};
         bool taken = false;
         for (Window* k = desktop()->first_child(); k; k = k->next())

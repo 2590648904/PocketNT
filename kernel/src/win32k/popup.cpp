@@ -263,7 +263,7 @@ struct Tracker {
         i32 cx, cy;
         lay_out(m, cx, cy);
         l.content = l.view = cy;
-        i32 sw = g_config.screen_w, sh = g_config.screen_h;
+        i32 sw = screen_w(), sh = screen_h();
         i32 h = cy + 6;
         if (h > sh) {
             l.arrows = true;

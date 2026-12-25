@@ -31,7 +31,7 @@ Rects visible_region(Window* w, bool whole, bool clip_children, bool clip_siblin
 }
 
 void damage(const Rect& r0) {
-    Rect r = intersect(r0, Rect{0, 0, g_config.screen_w, g_config.screen_h});
+    Rect r = intersect(r0, Rect{0, 0, screen_w(), screen_h()});  // views are no larger
     if (r.empty()) return;
     Display& s = display();
     bool first = s.dirty.empty();

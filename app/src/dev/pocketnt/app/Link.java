@@ -27,32 +27,56 @@ import java.util.concurrent.Executors;
  * rectangles; input, clipboard text and programs to start go back as lines.
  */
 final class Link {
+    /** What the host says; all of it on the link's thread. */
     interface Listener {
-        /** Called on the link's thread: a part of the frame changed, or the frame is new. */
-        void onFrame(Bitmap frame);
+        /** A part of the frame changed, or the frame is new. */
+        default void onFrame(Bitmap frame) { }
 
-        /** Where the caret is on the desktop; empty when there is none. */
-        void onCaret(Rect caret);
+        /** Where the caret is, and the window it is in; empty when there is none. */
+        default void onCaret(Rect caret, Rect window) { }
 
-        void onClipboard(String text);
+        /** Whether a finger that moves drags what is at this place, or scrolls. */
+        default void onTouchKind(boolean drags, int x, int y) { }
 
-        void onWindows(int count);
+        /** The pointer's shape, one of Windows' IDC_ numbers. */
+        default void onPointerShape(int shape) { }
+
+        /** A view's window was closed, or minimized. */
+        default void onWindowGone() { }
+
+        default void onWindowMinimized() { }
+
+        // For the desktop's link only.
+
+        default void onClipboard(String text) { }
+
+        /** A window is new, or has another title or state. */
+        default void onWindow(long hwnd, boolean minimized, String program, String title) { }
+
+        default void onWindowEnded(long hwnd) { }
+
+        /** This window is in front now, 0 if none is; it may be one that has a view. */
+        default void onFront(long hwnd, boolean hasView) { }
+
+        default void onIcon(long hwnd, Bitmap icon) { }
 
         /** A program records sound. */
-        void onRecording();
+        default void onRecording() { }
 
         /** The user wants a file, or a web address, opened or shared by an app. */
-        void onHandOver(String verb, String what);
+        default void onHandOver(String verb, String what) { }
 
         /** Windows was shut down, or is to start again. */
-        void onEnded(boolean restart);
+        default void onEnded(boolean restart) { }
 
         /** The session closed the connection without saying so. */
-        void onLost();
+        default void onLost() { }
     }
 
     private final String name;
     private final Listener listener;
+    private final long window;  // the one it shows alone, 0: the desktop
+    private int width, height;  // of the display, 0 while nobody sees it
     // Lines go out in order on one thread, so a drag never overtakes the tap before it.
     private final ExecutorService out = Executors.newSingleThreadExecutor();
     private volatile boolean open = true;
@@ -65,10 +89,27 @@ final class Link {
     private int stride;
     private int[] row = new int[0];
 
-    Link(String name, Listener listener) {
+    Link(String name, long window, int width, int height, Listener listener) {
         this.name = name;
+        this.window = window;
+        this.width = width;
+        this.height = height;
         this.listener = listener;
         new Thread(this::run, "pocketnt-link").start();
+    }
+
+    /** The display has another size now; 0, 0 when nobody sees it. */
+    void size(int w, int h) {
+        synchronized (this) {
+            if (w == width && h == height) return;
+            width = w;
+            height = h;
+        }
+        send(hello());
+    }
+
+    private synchronized String hello() {
+        return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
     }
 
     void close() {
@@ -89,6 +130,11 @@ final class Link {
             LocalSocket s = new LocalSocket(LocalSocket.SOCKET_STREAM);
             try {
                 s.connect(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
+                s.getOutputStream().write((hello() + "\n").getBytes(StandardCharsets.UTF_8));
+                synchronized (connected) {
+                    socket = s;
+                    connected.notifyAll();
+                }
                 read(s);
             } catch (IOException | RuntimeException e) {
                 if (socket != null) Log.i(Kernel.TAG, "link: " + e);
@@ -122,10 +168,6 @@ final class Link {
                 if (text.startsWith("f ")) {
                     map(text, fd);
                     fd = null;
-                    synchronized (connected) {
-                        socket = s;
-                        connected.notifyAll();
-                    }
                 } else {
                     take(text);
                 }
@@ -160,6 +202,8 @@ final class Link {
     }
 
     private void take(String line) {
+        if (line.equals("e")) listener.onWindowGone();
+        if (line.equals("m")) listener.onWindowMinimized();
         if (line.length() < 2) return;
         switch (line.charAt(0)) {
             case 'd': {
@@ -169,12 +213,39 @@ final class Link {
             }
             case 'i': {
                 int[] v = numbers(line);
-                listener.onCaret(new Rect(v[0], v[1], v[0] + v[2], v[1] + v[3]));
+                listener.onCaret(new Rect(v[0], v[1], v[0] + v[2], v[1] + v[3]),
+                        new Rect(v[4], v[5], v[4] + v[6], v[5] + v[7]));
                 break;
             }
-            case 'n':
-                listener.onWindows(numbers(line)[0]);
+            case 'g': {
+                int[] v = numbers(line);
+                listener.onTouchKind(v[0] == 2, v[1], v[2]);
                 break;
+            }
+            case 'q':
+                listener.onPointerShape(numbers(line)[0]);
+                break;
+            case 'l': {
+                String[] f = line.split("\t", 3);
+                int[] v = numbers(f[0]);
+                listener.onWindow(v[0], v[1] != 0, f[1], f[2]);
+                break;
+            }
+            case '-':
+                listener.onWindowEnded(numbers(line)[0]);
+                break;
+            case 'w':
+            case 'u':
+                listener.onFront(numbers(line)[0], line.charAt(0) == 'u');
+                break;
+            case 'o': {
+                String[] f = line.split(" ");
+                int size = Integer.parseInt(f[2]);
+                int[] px = new int[size * size];
+                for (int i = 0; i < px.length; i++) px[i] = Integer.parseUnsignedInt(f[3], i * 8, i * 8 + 8, 16);
+                listener.onIcon(Long.parseLong(f[1]), Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888));
+                break;
+            }
             case 'a':
                 listener.onRecording();
                 break;
@@ -221,6 +292,24 @@ final class Link {
 
     void wheel(int delta) {
         send("w " + delta);
+    }
+
+    /** The wheel sideways; positive is to the right. */
+    void wheelSideways(int delta) {
+        send("h " + delta);
+    }
+
+    /** The user is here now. */
+    void focus() {
+        send("f");
+    }
+
+    void askForIcon(long hwnd) {
+        send("o " + hwnd);
+    }
+
+    void closeWindow(long hwnd) {
+        send("x " + hwnd);
     }
 
     void key(int vk, boolean down) {

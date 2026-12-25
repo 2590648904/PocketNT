@@ -91,7 +91,7 @@ void move_size_loop(Call& c, Window* w, u32 hit, bool keyboard, u64 from) {
             if (move) {
                 // The caption stays where a finger can reach it.
                 dy = std::max(dy, -start.top);
-                dy = std::min(dy, g_config.screen_h - 24 - start.top);
+                dy = std::min(dy, screen_h() - 24 - start.top);
                 r = offset(start, dx, dy);
             } else {
                 if (left) r.left = std::clamp(r.left + dx, r.right - mm.max_track[0], r.right - mm.min_track[0]);

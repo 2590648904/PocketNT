@@ -43,8 +43,8 @@ void cursor_pos(i32& x, i32& y) {
 }
 
 void set_cursor_pos(i32 x, i32 y) {
-    input_state().x = std::clamp(x, 0, g_config.screen_w - 1);
-    input_state().y = std::clamp(y, 0, g_config.screen_h - 1);
+    input_state().x = std::clamp(x, 0, screen_w() - 1);
+    input_state().y = std::clamp(y, 0, screen_h() - 1);
 }
 
 u64 mouse_keys() {
@@ -170,6 +170,7 @@ NTSYS(NtUserVkKeyScanEx) {
 //   t <utf-8 text>      characters
 //   m <x> <y> <buttons> the pointer, in screen pixels; buttons: 1 left, 2 right, 4 middle
 //   w <delta>           the mouse wheel, in WHEEL_DELTA units of 120; positive is away
+//   h <delta>           the same sideways; positive is to the right
 //   p <utf-8 text>      the clipboard's text, from outside; \\n and \\\\ are escapes
 //   a <pid>             brings a process's window to the front
 
@@ -269,6 +270,11 @@ void pointer(i32 x, i32 y, u32 buttons) {
     Window* cap = window(in.capture);
     Window* w = cap ? cap : over;
     if (!cap) check_leave(in.x, in.y, over);
+    if (over && over->server_proc) {  // a menu follows the finger
+        in.touch_x = in.x;
+        in.touch_y = in.y;
+        in.touch = 2;
+    }
     if (!w || !w->tid) return;
     in.last_input = now_ms();
     Queue& q = queue_of(w->tid);
@@ -297,14 +303,14 @@ void pointer(i32 x, i32 y, u32 buttons) {
     if (!any) send(0x200);
 }
 
-void wheel(i32 delta) {
+void wheel(i32 delta, bool sideways = false) {
     Input& in = input_state();
     Window* w = window(in.capture);
     if (!w) w = window_from_point(in.x, in.y);
     if (!w || !w->tid) w = keyboard_target();
     u64 wp = (u64(u32(delta) & 0xFFFF) << 16) | mouse_keys();
     u64 lp = u64(u32(in.x) & 0xFFFF) | (u64(u32(in.y) & 0xFFFF) << 16);
-    post_input(w, 0x20A /*WM_MOUSEWHEEL*/, wp, lp);
+    post_input(w, sideways ? 0x20E /*WM_MOUSEHWHEEL*/ : 0x20A /*WM_MOUSEWHEEL*/, wp, lp);
 }
 
 }  // namespace
@@ -332,6 +338,11 @@ void input_line(const std::string& line) {
     case 'w': {
         int d = 0;
         if (std::sscanf(a, "%d", &d) == 1) wheel(d);
+        break;
+    }
+    case 'h': {
+        int d = 0;
+        if (std::sscanf(a, "%d", &d) == 1) wheel(d, true);
         break;
     }
     case 'm': {
@@ -406,8 +417,8 @@ NTSYS(NtUserSendInput) {
             i32 x = input_state().x, y = input_state().y;
             if (flags & 1) {  // MOUSEEVENTF_MOVE
                 bool absolute = flags & 0x8000;
-                x = absolute ? static_cast<i32>(i64(dx) * g_config.screen_w / 65536) : x + dx;
-                y = absolute ? static_cast<i32>(i64(dy) * g_config.screen_h / 65536) : y + dy;
+                x = absolute ? static_cast<i32>(i64(dx) * screen_w() / 65536) : x + dx;
+                y = absolute ? static_cast<i32>(i64(dy) * screen_h() / 65536) : y + dy;
             }
             for (u32 b = 0; b < 3; ++b) {
                 if (flags & (2u << (2 * b))) buttons |= 1u << b;
@@ -415,6 +426,7 @@ NTSYS(NtUserSendInput) {
             }
             if ((flags & 1) || buttons != input_state().buttons) pointer(x, y, buttons);
             if (flags & 0x800) wheel(data);
+            if (flags & 0x1000) wheel(data, true);
         }
     }
     return n;

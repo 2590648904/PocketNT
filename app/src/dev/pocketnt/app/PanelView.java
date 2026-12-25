@@ -1,18 +1,21 @@
 package dev.pocketnt.app;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
@@ -20,15 +23,21 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.OverScroller;
 
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Shows the Windows desktop the session host composes and turns touches and keys into
  * its input events. The desktop is letterboxed into the view; touch coordinates are mapped
- * back into desktop pixels. A tap clicks, a long press is the right button, a drag drags,
- * and two fingers scroll. A mouse and a keyboard work as on a PC. Text an input method is still composing is drawn at the caret.
+ * back into desktop pixels.
+ *
+ * A tap clicks. A finger that moves scrolls, or drags where there is something to take hold of, such
+ * as a title bar, which the host tells; after a long press it always drags, and a long press alone is
+ * the right button. Two fingers scroll, and zoom. A mouse, a pen and a keyboard work as on a PC. Text
+ * an input method is still composing is drawn at the caret.
  */
 final class PanelView extends View {
     private Link link;
@@ -38,17 +47,12 @@ final class PanelView extends View {
     private final RectF dst = new RectF();
     private final int slop;
     private volatile Bitmap shown;
-    private final Rect caret = new Rect();
+    private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
-
-    // Gesture state, in desktop pixels.
-    private float downX, downY, lastX, lastY;
-    private boolean dragging, twoFinger, longPressed;
-    private final Runnable longPress = this::onLongPress;
-    private float wheelAccum;
 
     PanelView(Context ctx) {
         super(ctx);
+        fling = new OverScroller(ctx);
         slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -71,15 +75,20 @@ final class PanelView extends View {
         postInvalidateOnAnimation();
     }
 
-    void setCaret(Rect r) {
+    void setCaret(Rect r, Rect window) {
         caret.set(r);
+        caretWindow.set(window);
         invalidate();
+        removeCallbacks(matchKeyboard);
+        postDelayed(matchKeyboard, 250);  // it goes and comes as the focus moves
     }
 
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
         keyboardHeight = insets.getInsets(WindowInsets.Type.ime()).bottom;
-        if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = false;  // swiped away
+        if (keyboardHeight > 0) keyboardHeight += onKeyboard.applyAsInt(keyboardHeight);
+        else onKeyboard.applyAsInt(0);
+        if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = byItself = false;  // swiped away
         shownKeyboard = keyboardHeight > 0;
         invalidate();
         return insets;
@@ -94,9 +103,12 @@ final class PanelView extends View {
     protected void onDraw(Canvas canvas) {
         Bitmap b = shown;
         if (b == null) return;
-        float scale = Math.min(getWidth() / (float) b.getWidth(), getHeight() / (float) b.getHeight());
+        float scale = zoom * Math.min(getWidth() / (float) b.getWidth(), getHeight() / (float) b.getHeight());
         float w = b.getWidth() * scale, h = b.getHeight() * scale;
-        float left = (getWidth() - w) / 2f, top = (getHeight() - h) / 2f;
+        float overX = Math.max(0, (w - getWidth()) / 2f), overY = Math.max(0, (h - getHeight()) / 2f);
+        panX = Math.max(-overX, Math.min(overX, panX));
+        panY = Math.max(-overY, Math.min(overY, panY));
+        float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
         // Above the soft keyboard, enough of the desktop slides up to keep the caret in sight.
         float below = top + (caret.isEmpty() ? 0 : caret.bottom + 24) * scale - (getHeight() - keyboardHeight);
         if (keyboardHeight > 0 && below > 0) top -= below;
@@ -134,79 +146,278 @@ final class PanelView extends View {
         return (y - dst.top) * b.getHeight() / dst.height();
     }
 
+    // ---- Fingers ----
+
+    private enum Doing { NOTHING, WAITING, SCROLLING, DRAGGING, HELD, TWO, ZOOMING }
+
+    private Doing doing = Doing.NOTHING;
+    private float downX, downY;    // where the finger went down, in the view
+    private float atX, atY;        // the last place, in the view
+    private long downTime;
+    private float zoom = 1, panX, panY;
+    private float span, span0;     // between two fingers
+    private float leftX, leftY;    // of a scroll, less than a step, in desktop pixels
+    private boolean sideways;
+    private int kindX = -1, kindY = -1;
+    private boolean kindDrags;
+    private float tapX, tapY;
+    private long tapTime;
+    private VelocityTracker speed;
+    private final OverScroller fling;
+    private float flungX, flungY;
+    private final Runnable longPress = this::onLongPress;
+    private final Runnable decide = this::decide;
+
+    /** A line of text is about 18 pixels high and scrolls by a third of a notch. */
+    private static final int STEP = 18, STEP_WHEEL = 40;
+
+    void setTouchKind(boolean drags, int x, int y) {
+        kindDrags = drags;
+        kindX = x;
+        kindY = y;
+        if (doing == Doing.WAITING && Math.hypot(atX - downX, atY - downY) > slop) decide();
+    }
+
     private void onLongPress() {
-        if (dragging || twoFinger || link == null) return;
-        longPressed = true;
+        if (doing != Doing.WAITING) return;
+        doing = Doing.HELD;
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        link.click((int) downX, (int) downY, 2);
+    }
+
+    private void press(float x, float y, int buttons) {
+        link.pointer((int) toDesktopX(x), (int) toDesktopY(y), buttons);
+    }
+
+    private void startDrag() {
+        doing = Doing.DRAGGING;
+        removeCallbacks(longPress);
+        press(downX, downY, 0);
+        press(downX, downY, 1);
+        press(atX, atY, 1);
+    }
+
+    /** The finger has moved: takes hold of what is there, or scrolls. The host knows which. */
+    private void decide() {
+        removeCallbacks(decide);
+        if (doing != Doing.WAITING || link == null) return;
+        boolean known = kindX == (int) toDesktopX(downX) && kindY == (int) toDesktopY(downY);
+        if (!known && SystemClock.uptimeMillis() - downTime < 200) {
+            postDelayed(decide, 30);
+            return;
+        }
+        removeCallbacks(longPress);
+        if (known && kindDrags) {
+            startDrag();
+            return;
+        }
+        doing = Doing.SCROLLING;
+        sideways = Math.abs(atX - downX) > Math.abs(atY - downY);
+        leftX = leftY = 0;
+        scroll(atX - downX, atY - downY);
+    }
+
+    /** Moves the content along with the finger: the wheel turned away moves it down. */
+    private void scroll(float dx, float dy) {
+        Bitmap b = shown;
+        if (b == null || link == null || dst.width() == 0) return;
+        float each = b.getWidth() / dst.width();
+        if (sideways) leftX += dx * each;
+        else leftY += dy * each;
+        int nx = (int) (leftX / STEP), ny = (int) (leftY / STEP);
+        leftX -= nx * STEP;
+        leftY -= ny * STEP;
+        if (ny != 0) link.wheel(ny * STEP_WHEEL);
+        if (nx != 0) link.wheelSideways(-nx * STEP_WHEEL);
+    }
+
+    @Override
+    public void computeScroll() {
+        if (!fling.computeScrollOffset()) return;
+        scroll(fling.getCurrX() - flungX, fling.getCurrY() - flungY);
+        flungX = fling.getCurrX();
+        flungY = fling.getCurrY();
+        postInvalidateOnAnimation();
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (link == null) return true;
         if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
-        float x = toDesktopX(e.getX()), y = toDesktopY(e.getY());
+        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return onPen(e);
+        float x = e.getX(), y = e.getY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 requestFocus();
                 touched.run();
-                downX = lastX = x;
-                downY = lastY = y;
-                dragging = false;
-                twoFinger = false;
-                longPressed = false;
+                fling.forceFinished(true);
+                if (speed == null) speed = VelocityTracker.obtain();
+                speed.clear();
+                speed.addMovement(e);
+                downX = atX = x;
+                downY = atY = y;
+                downTime = SystemClock.uptimeMillis();
+                doing = Doing.WAITING;
+                press(x, y, 0);  // what is there says what a finger does
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
-                twoFinger = true;
                 removeCallbacks(longPress);
-                if (dragging) link.pointer((int) lastX, (int) lastY, 0);
-                dragging = false;
-                wheelAccum = 0;
-                lastY = toDesktopY(avgY(e));
+                removeCallbacks(decide);
+                if (doing == Doing.DRAGGING) press(atX, atY, 0);
+                doing = Doing.TWO;
+                span = span0 = spanOf(e);
+                atX = downX = average(e, true);
+                atY = downY = average(e, false);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (longPressed) return true;
-                if (twoFinger) {
-                    float ay = toDesktopY(avgY(e));
-                    wheelAccum += ay - lastY;
-                    lastY = ay;
-                    // One notch per 40 desktop pixels; finger up scrolls content down.
-                    while (Math.abs(wheelAccum) >= 40) {
-                        // Fingers moving down pull the content down: the wheel turned away.
-                        link.wheel(wheelAccum > 0 ? 120 : -120);
-                        wheelAccum -= Math.signum(wheelAccum) * 40;
-                    }
-                } else if (!dragging && Math.hypot(e.getX() - screenX(downX), e.getY() - screenY(downY)) > slop) {
-                    // A drag: press where the finger went down, then follow it.
-                    dragging = true;
-                    removeCallbacks(longPress);
-                    link.pointer((int) downX, (int) downY, 0);
-                    link.pointer((int) downX, (int) downY, 1);
-                } else if (dragging) {
-                    link.pointer((int) x, (int) y, 1);
+                speed.addMovement(e);
+                if (e.getPointerCount() > 1) {
+                    twoFingers(e);
+                    return true;
                 }
-                lastX = x;
-                if (!twoFinger) lastY = y;
+                switch (doing) {
+                    case WAITING:
+                        atX = x;
+                        atY = y;
+                        if (Math.hypot(x - downX, y - downY) > slop) decide();
+                        return true;
+                    case HELD:
+                        atX = x;
+                        atY = y;
+                        if (Math.hypot(x - downX, y - downY) > slop) startDrag();
+                        return true;
+                    case DRAGGING:
+                        press(x, y, 1);
+                        break;
+                    case SCROLLING:
+                        scroll(x - atX, y - atY);
+                        break;
+                    default:
+                        return true;
+                }
+                atX = x;
+                atY = y;
+                return true;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (doing == Doing.TWO && e.getPointerCount() == 2 && e.getEventTime() - downTime < 300)
+                    click(downX, downY, 2);  // a tap with two fingers
+                if (doing != Doing.SCROLLING) doing = Doing.NOTHING;
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(longPress);
-                if (twoFinger || longPressed) return true;
-                if (dragging) {
-                    link.pointer((int) x, (int) y, 1);
-                    link.pointer((int) x, (int) y, 0);
-                } else {
-                    link.click((int) x, (int) y, 1);
+                removeCallbacks(decide);
+                switch (doing) {
+                    case WAITING:
+                        tap(x, y);
+                        break;
+                    case HELD:
+                        click(downX, downY, 2);
+                        break;
+                    case DRAGGING:
+                        press(x, y, 1);
+                        press(x, y, 0);
+                        break;
+                    case SCROLLING:
+                        speed.computeCurrentVelocity(1000);
+                        flungX = flungY = 0;
+                        fling.fling(0, 0, sideways ? (int) speed.getXVelocity() : 0, sideways ? 0 : (int) speed.getYVelocity(),
+                                -100000, 100000, -100000, 100000);
+                        postInvalidateOnAnimation();
+                        break;
+                    default:
                 }
+                doing = Doing.NOTHING;
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(longPress);
-                if (dragging) link.pointer((int) lastX, (int) lastY, 0);
-                dragging = false;
+                removeCallbacks(decide);
+                if (doing == Doing.DRAGGING) press(atX, atY, 0);
+                doing = Doing.NOTHING;
                 return true;
             default:
                 return true;
         }
+    }
+
+    private void click(float x, float y, int button) {
+        link.click((int) toDesktopX(x), (int) toDesktopY(y), button);
+    }
+
+    private void tap(float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        // The second tap of a double click is where the first was.
+        if (now - tapTime < 400 && Math.hypot(x - tapX, y - tapY) < slop * 3) {
+            x = tapX;
+            y = tapY;
+        }
+        tapX = x;
+        tapY = y;
+        tapTime = now;
+        click(x, y, 1);
+        removeCallbacks(matchKeyboard);
+        postDelayed(matchKeyboard, 250);
+    }
+
+    /** Fingers apart zoom, together they scroll, or move what is zoomed. */
+    private void twoFingers(MotionEvent e) {
+        if (doing != Doing.TWO && doing != Doing.ZOOMING && doing != Doing.SCROLLING) return;
+        float x = average(e, true), y = average(e, false), now = spanOf(e);
+        if (doing == Doing.TWO) {
+            if (Math.abs(now - span0) > slop * 2) {
+                doing = Doing.ZOOMING;
+            } else if (Math.hypot(x - downX, y - downY) > slop) {
+                doing = zoom > 1 ? Doing.ZOOMING : Doing.SCROLLING;
+                sideways = Math.abs(x - downX) > Math.abs(y - downY);
+                leftX = leftY = 0;
+            } else {
+                return;
+            }
+            span = now;
+        }
+        if (doing == Doing.SCROLLING) {
+            scroll(x - atX, y - atY);
+        } else {
+            float before = zoom;
+            zoom = Math.max(1, Math.min(5, zoom * now / Math.max(1, span)));
+            if (zoom < 1.05f && now < span) zoom = 1;
+            // What is between the fingers stays there.
+            float fromX = atX - getWidth() / 2f - panX, fromY = atY - getHeight() / 2f - panY;
+            panX = x - getWidth() / 2f - fromX * zoom / before;
+            panY = y - getHeight() / 2f - fromY * zoom / before;
+            invalidate();
+        }
+        span = now;
+        atX = x;
+        atY = y;
+    }
+
+    private static float spanOf(MotionEvent e) {
+        return e.getPointerCount() < 2 ? 1 : (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
+    }
+
+    private static float average(MotionEvent e, boolean horizontal) {
+        return horizontal ? (e.getX(0) + e.getX(1)) / 2 : (e.getY(0) + e.getY(1)) / 2;
+    }
+
+    // ---- A pen and a mouse ----
+
+    /** A pen points where it is, and presses when it touches. */
+    private boolean onPen(MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            requestFocus();
+            touched.run();
+        }
+        boolean down = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE;
+        boolean second = (e.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
+        press(e.getX(), e.getY(), down ? second ? 2 : 1 : 0);
+        if (action == MotionEvent.ACTION_UP) {
+            tapX = e.getX();
+            tapY = e.getY();
+            tapTime = SystemClock.uptimeMillis();
+            postDelayed(matchKeyboard, 250);
+        }
+        return true;
     }
 
     /** A mouse: its buttons are the desktop's, and it is followed while none is down too. */
@@ -218,7 +429,10 @@ final class PanelView extends View {
             touched.run();
         }
         if (action == MotionEvent.ACTION_SCROLL) {
-            link.wheel(Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120));
+            int up = Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120);
+            int right = Math.round(e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120);
+            if (up != 0) link.wheel(up);
+            if (right != 0) link.wheelSideways(right);
             return true;
         }
         int pressed = e.getButtonState(), buttons = 0;
@@ -232,29 +446,40 @@ final class PanelView extends View {
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent e) {
-        return e.isFromSource(InputDevice.SOURCE_MOUSE) ? onMouse(e) : super.onGenericMotionEvent(e);
+        if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
+        if (link != null && e.isFromSource(InputDevice.SOURCE_STYLUS) && e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
+            press(e.getX(), e.getY(), 0);
+            return true;
+        }
+        return super.onGenericMotionEvent(e);
     }
 
-    /** The desktop has no pointer of its own, so Android's stays visible. */
+    private int pointer = PointerIcon.TYPE_ARROW;
+
+    /** The desktop has no pointer of its own: Android's takes the shape Windows wants. */
+    void setPointerShape(int shape) {
+        switch (shape) {
+            case 0: pointer = PointerIcon.TYPE_NULL; break;
+            case 32513: pointer = PointerIcon.TYPE_TEXT; break;
+            case 32514:
+            case 32650: pointer = PointerIcon.TYPE_WAIT; break;
+            case 32515: pointer = PointerIcon.TYPE_CROSSHAIR; break;
+            case 32642: pointer = PointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW; break;
+            case 32643: pointer = PointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW; break;
+            case 32644: pointer = PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW; break;
+            case 32645: pointer = PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW; break;
+            case 32646: pointer = PointerIcon.TYPE_ALL_SCROLL; break;
+            case 32648: pointer = PointerIcon.TYPE_NO_DROP; break;
+            case 32649: pointer = PointerIcon.TYPE_HAND; break;
+            case 32651: pointer = PointerIcon.TYPE_HELP; break;
+            default: pointer = PointerIcon.TYPE_ARROW;
+        }
+        setPointerIcon(PointerIcon.getSystemIcon(getContext(), pointer));
+    }
+
     @Override
     public PointerIcon onResolvePointerIcon(MotionEvent e, int index) {
-        return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_ARROW);
-    }
-
-    private static float avgY(MotionEvent e) {
-        float s = 0;
-        for (int i = 0; i < e.getPointerCount(); i++) s += e.getY(i);
-        return s / e.getPointerCount();
-    }
-
-    private float screenX(float dx) {
-        Bitmap b = shown;
-        return b == null ? dx : dst.left + dx * dst.width() / b.getWidth();
-    }
-
-    private float screenY(float dy) {
-        Bitmap b = shown;
-        return b == null ? dy : dst.top + dy * dst.height() / b.getHeight();
+        return PointerIcon.getSystemIcon(getContext(), pointer);
     }
 
     // ---- Keyboard ----
@@ -262,10 +487,24 @@ final class PanelView extends View {
     private boolean keyboardWanted, shownKeyboard;
     private int keyboardHeight;
 
+    private boolean byItself;  // it came up for a text field, and goes with it
+    private final Runnable matchKeyboard = this::matchKeyboard;
+    private IntUnaryOperator onKeyboard = h -> 0;
+
+    /** Called with the keyboard's height, 0 without one: says how much more is covered above it. */
+    void onKeyboard(IntUnaryOperator r) {
+        onKeyboard = r;
+    }
+
     void toggleKeyboard() {
+        byItself = false;
+        showKeyboard(!keyboardWanted);
+    }
+
+    private void showKeyboard(boolean show) {
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
-        keyboardWanted = !keyboardWanted;
-        if (keyboardWanted) {
+        keyboardWanted = show;
+        if (show) {
             requestFocus();
             imm.restartInput(this);
             imm.showSoftInput(this, 0);
@@ -274,7 +513,22 @@ final class PanelView extends View {
         }
     }
 
-    /** Only the keyboard button brings the IME up; a tap on the desktop is a click. */
+    /** The keyboard comes up when the user has touched a text field, and goes when it loses the caret. */
+    private void matchKeyboard() {
+        Configuration c = getResources().getConfiguration();
+        if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return;
+        if (caret.isEmpty()) {
+            if (byItself && keyboardWanted) showKeyboard(false);
+            byItself = false;
+        } else if (!keyboardWanted && SystemClock.uptimeMillis() - tapTime < 1500
+                && caretWindow.contains((int) toDesktopX(tapX), (int) toDesktopY(tapY))) {
+            byItself = true;
+            tapTime = 0;
+            showKeyboard(true);
+        }
+    }
+
+    /** Without a wish for the keyboard a tap on the desktop is only a click. */
     @Override
     public boolean onCheckIsTextEditor() {
         return keyboardWanted;
@@ -313,6 +567,7 @@ final class PanelView extends View {
 
             private void send(String s) {
                 // Return arrives as "\n" from some keyboards; Windows edits want a key press.
+                if (latched != 0 && s.length() == 1 && typeKey(s.charAt(0))) return;
                 String[] lines = s.split("\n", -1);
                 for (int i = 0; i < lines.length; i++) {
                     if (!lines[i].isEmpty()) link.text(lines[i]);
@@ -368,6 +623,51 @@ final class PanelView extends View {
         Integer vk = held.remove(keyCode);
         if (vk == null || link == null) return super.onKeyUp(keyCode, event);
         link.key(vk, false);
+        return true;
+    }
+
+    // ---- Keys that the soft keyboard has not (KeyRow) ----
+
+    static final int SHIFT = 1, CTRL = 2, ALT = 4, WIN = 8;
+    private int latched;  // held for the next key
+    private Runnable onLatched = () -> { };
+
+    void onLatched(Runnable r) {
+        onLatched = r;
+    }
+
+    int latched() {
+        return latched;
+    }
+
+    void latch(int which) {
+        latched ^= which;
+        onLatched.run();
+    }
+
+    /** Presses a key with what is held for it. */
+    void press(int vk) {
+        if (link == null) return;
+        int[][] all = {{CTRL, 0x11}, {ALT, 0x12}, {SHIFT, 0x10}, {WIN, 0x5B}};
+        for (int[] m : all) if ((latched & m[0]) != 0) link.key(m[1], true);
+        link.press(vk);
+        for (int[] m : all) if ((latched & m[0]) != 0) link.key(m[1], false);
+        if (latched != 0) {
+            latched = 0;
+            onLatched.run();
+        }
+    }
+
+    /** Types a character as the key that has it, so that it can go with Ctrl and the like. */
+    private boolean typeKey(char c) {
+        int vk = 0;
+        if (Character.toUpperCase(c) >= 'A' && Character.toUpperCase(c) <= 'Z') vk = Character.toUpperCase(c);
+        else if (c >= '0' && c <= '9') vk = c;
+        else if (c == ' ') vk = 0x20;
+        else if (c == '\n') vk = 0x0D;
+        else if (PLAIN.indexOf(c) >= 0) vk = MARK_KEYS[PLAIN.indexOf(c)];
+        if (vk == 0) return false;
+        press(vk);
         return true;
     }
 

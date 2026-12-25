@@ -300,6 +300,9 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Activate:
             if (w) activate(&c, w);
             break;
+        case Sent::Fit:
+            if (w) fit_window(c, w);
+            break;
         case Sent::Deactivate:
             deactivate(c, q, s->wp);
             break;
@@ -452,6 +455,10 @@ static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64
     to.notify(QS_SENDMESSAGE);
 }
 
+void fit_later(Window* w) {
+    if (Queue* q = w->tid ? find_queue(w->tid) : nullptr) push_sent(*q, Sent::Fit, w->hwnd, 0, 0, 0);
+}
+
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp) {
     if (w && w->tid)
         if (Queue* q = find_queue(w->tid)) push_sent(*q, Sent::Notify, w->hwnd, msg, wp, lp);
@@ -517,6 +524,22 @@ void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp) {
 namespace {
 
 u32 g_beeps = 0;
+
+void touch_does(Window* w, u64 hit, i32 x, i32 y) {
+    // A finger that moves scrolls, but not where there is something to take hold of.
+    static const char16_t* const kHandles[] = {u"msctls_trackbar32", u"SysHeader32", u"ScrollBar", u"SysTabControl32"};
+    bool drag = hit != 1;
+    const std::u16string name = w->cls ? str(w->cls->name) : u"";
+    for (auto* k : kHandles) drag = drag || name == k;
+    if (w->top()->cls && str(w->top()->cls->name) == u"Progman") drag = true;
+    const u32 shape = cursor_shape(input_state().cursor);
+    if (shape >= 32642 && shape <= 32646) drag = true;  // the arrows that size and move
+    Input& in = input_state();
+    in.touch_x = x;
+    in.touch_y = y;
+    in.touch = drag ? 2 : 1;
+    display().ev.notify_all();
+}
 
 // The window of a mouse event, and what part of it: asks the windows (WM_NCHITTEST), has a
 // click activate the window, sets the cursor. False when the event goes nowhere.
@@ -598,6 +621,7 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
         }
         send_message(c, w, 0x20 /*WM_SETCURSOR*/, w->hwnd, (hit & 0xFFFF) | (u64(m.message) << 16));
         if (w->dead) return false;
+        if (!down) touch_does(w, hit, m.x, m.y);
         // A program that extends the frame and does not know the button is there would drop the press.
         if (ours && (m.message == 0x201 || m.message == 0x203)) {
             track_button(c, w, static_cast<u32>(hit));

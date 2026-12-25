@@ -32,8 +32,9 @@ void changed(const Rect& before) {
 
 }  // namespace
 
-bool caret_position(Rect& r) {
+bool caret_position(Rect& r, Rect* in) {
     r = place(caret());
+    if (Window* w = window(caret().hwnd); w && in) *in = w->client();
     return !r.empty();
 }
 
@@ -45,7 +46,7 @@ void draw_caret(u32* pixels, i32 width, i32 height, const Rect& part) {
     Rect at = offset(Rect{0, 0, k.width, k.height}, w->client().left + k.x, w->client().top + k.y);
     // Only where its window shows.
     Rect r = intersect(intersect(place(k), part), Rect{0, 0, width, height});
-    if (r.empty() || window_from_point(r.left, r.top, true) == nullptr || window_from_point(r.left, r.top, true)->top() != w->top())
+    if (r.empty() || !in_front_view(w) || window_from_point(r.left, r.top, true) == nullptr || window_from_point(r.left, r.top, true)->top() != w->top())
         return;
     for (i32 y = r.top; y < r.bottom; ++y)
         for (i32 x = r.left; x < r.right; ++x) {

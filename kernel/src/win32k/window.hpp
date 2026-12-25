@@ -89,6 +89,10 @@ struct Window {
     // Placement: where a minimized or maximized window goes back to.
     Rect normal;
     bool have_normal = false, was_maximized = false;
+    // The size of the view that shows this window alone (view.cpp), 0 without one.
+    i32 view_w = 0, view_h = 0;
+    bool viewed = false, was_free = false;  // it was put there; it was not maximized before
+    sstring program;                        // of a top-level window: the path of its process's image
     // The surface.
     u32* surf = nullptr;
     i32 surf_w = 0, surf_h = 0;
@@ -183,7 +187,7 @@ struct Timer {
 // A message sent to a window of another thread, or something that thread is to do.
 struct Sent {
     // Callback asks for a Reply, which calls the sender's function with the result.
-    enum Kind : u8 { Send, Notify, Callback, Reply, Activate, Deactivate } kind = Send;
+    enum Kind : u8 { Send, Notify, Callback, Reply, Activate, Deactivate, Fit } kind = Send;
     u64 hwnd = 0;
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
@@ -287,6 +291,8 @@ std::shared_ptr<Dc> dc_get(u64 hdc);
 
 // Draws an icon at a surface position. False if the handle has no picture.
 bool draw_icon(Dc& d, u64 hicon, i32 x, i32 y, i32 cx, i32 cy, u32 flags = 3);
+u32 cursor_shape(u64 hcursor);  // an IDC_* number, 0 for none, 1 for a program's own
+i32 icon_pixels(u64 hicon, std::vector<u32>& bgra);  // its width and height, 0 if it has none
 
 // ---- menus (menu.cpp) ---------------------------------------------------------------------
 
@@ -358,6 +364,8 @@ struct Input {
     bool win_alone = false;  // the same for the Windows key
     u8 eaten = 0;            // a hot key that is still down
     bool menu_ended = false; // EndMenu
+    i32 touch_x = -1, touch_y = -1;  // what a finger that moves does at this place, as last found out:
+    u32 touch = 0;                   // 1 scroll, 2 drag
 };
 Input& input_state();
 // Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
@@ -417,9 +425,13 @@ void write_msg(u64 p, const Msg& m);
 
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
+    i32 w = 0, h = 0;  // the screen
     Rect dirty;
     ShmEvent ev;
-    u64 background = 0;  // the desktop's own pixels
+    u64 background = 0, background_size = 0;  // the desktop's own pixels
+    u32 views = 0;   // how many windows are in views of their own
+    u64 front = 0;   // the one that has the input, 0: the desktop
+    std::atomic<u32> reading{0};  // a program looks at the screen's pixels
     std::atomic<u32> event_log{0};  // the event log service: 1 when a program wants it, 2 when it was started
     std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 lsass runs, 3 all started
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
@@ -431,7 +443,7 @@ struct Display {
 Display& display();
 // Draws the caret; r: the part of the frame being composed.
 void draw_caret(u32* pixels, i32 width, i32 height, const Rect& r);
-bool caret_position(Rect& r);
+bool caret_position(Rect& r, Rect* in = nullptr);  // in: the window that has it
 u32 clipboard_sequence();
 bool clipboard_text(std::u16string& s);  // for the outside
 void clipboard_set_text(const std::u16string& s);
@@ -439,6 +451,23 @@ void clipboard_gone(u32 pid);
 void cursors_gone(u32 pid);
 void menus_gone(u32 pid);
 void accels_gone(u32 pid);
+
+// ---- the screen, and windows in views of their own (view.cpp) -----------------------------
+
+i32 screen_w();
+i32 screen_h();
+void resize_screen(i32 w, i32 h);
+void fill_screen_metrics(u64 psi);  // sysparams.cpp
+void screen_in_monitor();           // shared.cpp
+bool main_window(Window* w);        // one a taskbar would list
+u64 view_of(Window* w);             // the window whose view shows this one, 0: the desktop does
+bool in_front_view(Window* w);      // whether it is where the input goes
+Rect screen_for(Window* w);         // what a maximized window without a caption covers
+void set_view(Window* w, i32 cx, i32 cy);  // 0, 0: back to the desktop
+void view_gone(Window* w);          // the window is being destroyed
+void bring_to_front(u64 view);      // the input is for this view from now on, 0: the desktop
+void fit_later(Window* w);          // has its thread call
+void fit_window(Call& c, Window* w);
 
 // ---- the end of threads and processes (window.cpp) ----------------------------------------
 

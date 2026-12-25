@@ -31,7 +31,7 @@ constexpr int kDpiMetric[][2] = {
 }  // namespace
 
 i32 sys_metric(int i) {
-    i32 w = g_config.screen_w, h = g_config.screen_h;
+    i32 w = screen_w(), h = screen_h();
     switch (i) {
     case 0: case 16: case 78: return w;
     case 1: case 79: return h;
@@ -69,6 +69,10 @@ i32 sys_metric(int i) {
 }
 
 u32 sys_color(int i) { return i >= 0 && i < 31 ? kColors[i] : 0; }
+
+void fill_screen_metrics(u64 psi) {
+    for (int i : {0, 1, 16, 17, 59, 60, 61, 62, 78, 79}) *gp<i32>(psi + srv::aiSysMet + 4u * i) = sys_metric(i);
+}
 
 void fill_server_metrics(u64 psi) {
     for (int i = 0; i < 0x60; ++i) *gp<i32>(psi + srv::aiSysMet + 4u * i) = sys_metric(i);
@@ -156,7 +160,7 @@ NTSYS(NtUserSystemParametersInfo) {
         return 1;
     }
     case 0x2f: {  // SPI_SETWORKAREA: without a rectangle, all of the screen
-        Rect all{0, 0, g_config.screen_w, g_config.screen_h};
+        Rect all{0, 0, screen_w(), screen_h()};
         Rect r = pv ? intersect(*gp<Rect>(pv), all) : all;
         if (r.empty()) return 0;
         work_area() = r;

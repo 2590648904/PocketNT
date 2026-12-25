@@ -434,8 +434,8 @@ NTSYS(NtUserSetWindowPlacement) {
     Rect r = *gp<Rect>(p + 0x1c);
     u32 cmd = *gp<u32>(p + 8);
     if (!w->child()) {  // somewhere it can be seen
-        i32 dx = std::max(std::min(r.left, g_config.screen_w - 60), 60 - r.width()) - r.left;
-        i32 dy = std::max(std::min(r.top, g_config.screen_h - 30), 0) - r.top;
+        i32 dx = std::max(std::min(r.left, screen_w() - 60), 60 - r.width()) - r.left;
+        i32 dy = std::max(std::min(r.top, screen_h() - 30), 0) - r.top;
         r = offset(r, dx, dy);
     }
     w->normal = r;

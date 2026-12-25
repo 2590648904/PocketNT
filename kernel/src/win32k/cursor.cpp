@@ -109,6 +109,22 @@ void cursors_gone(u32 pid) {
     }
 }
 
+u32 cursor_shape(u64 h) {
+    if (!h) return 0;
+    CurIcon* ci = find(h);
+    return ci && ci->res_id >= 32512 && ci->res_id <= 32651 ? ci->res_id : 1;
+}
+
+i32 icon_pixels(u64 h, std::vector<u32>& out) {
+    CurIcon* ci = find(h);
+    if (!ci || ci->frame.color.empty() || ci->frame.cx != ci->frame.cy || ci->frame.cx > 256) return 0;
+    const Frame& f = ci->frame;
+    out.assign(f.color.begin(), f.color.end());
+    if (!f.has_alpha)
+        for (size_t i = 0; i < out.size(); ++i) out[i] = (f.mask[i] & 1) ? 0 : out[i] | 0xFF000000;
+    return f.cx;
+}
+
 bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags) {
     CurIcon* ci = find(h);
     if (!ci || ci->frame.color.empty() || !d.surface) return false;
