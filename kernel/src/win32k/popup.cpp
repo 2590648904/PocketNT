@@ -249,9 +249,17 @@ struct Tracker {
         if (!m || m->items.empty() || !own()) return false;
         Level l;
         l.menu = hmenu;
+        // The window is there before the owner measures items: the shell looks for it, for a device context.
+        Window* w = popup_window(c, own());
+        if (!w) return false;
+        l.hwnd = w->hwnd;
         measure(l);
         m = menu_of(hmenu);
-        if (!m || !own()) return false;
+        if (!(w = window(l.hwnd))) return false;
+        if (!m || !own()) {
+            destroy_window(c, w);
+            return false;
+        }
         i32 cx, cy;
         lay_out(m, cx, cy);
         l.content = l.view = cy;
@@ -278,9 +286,7 @@ struct Tracker {
         }
         x = std::clamp(x, 0, std::max(0, sw - cx));
         y = std::clamp(y, 0, std::max(0, sh - h));
-        Window* w = popup_window(c, own(), Rect{x, y, x + cx, y + h});
-        if (!w) return false;
-        l.hwnd = w->hwnd;
+        show_popup(w, Rect{x, y, x + cx, y + h});
         levels.push_back(l);
         draw(levels.back());
         damage(w);

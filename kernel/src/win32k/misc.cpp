@@ -318,7 +318,7 @@ NTSYS(NtUserFindWindowEx) {
     if (!p) return 0;
     Window* after = window(c.arg(1));
     for (Window* w = after ? after->next() : p->first_child(); w; w = w->next()) {
-        if (w->destroying || w->server_proc) continue;
+        if (w->destroying || (w->server_proc && any_class)) continue;
         if (!any_class && (k.atom ? w->cls->atom != k.atom : upcase(str(w->cls->name)) != upcase(k.text))) continue;
         if (!any_title && upcase(w->title()) != upcase(title)) continue;
         return w->hwnd;

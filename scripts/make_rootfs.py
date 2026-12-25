@@ -56,8 +56,12 @@ SHELL = os.path.join(os.path.dirname(DRIVER), "pntshell.exe")
 # Files that replace their System32 namesakes. Windows picks common controls 6 out of WinSxS
 # through the activation context a program's manifest asks for; we have no activation
 # contexts yet, so every program gets version 6, which also does what version 5 did.
+# Their strings and dialogs are in files by language that belong to the version, and to no other.
 OVERRIDES = {
     "comctl32.dll": "/Windows/WinSxS/arm64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.*/comctl32.dll",
+}
+MUI_OVERRIDES = {
+    "comctl32.dll.mui": "/Windows/WinSxS/arm64_microsoft.windows.c..-controls.resources_6595b64144ccf1df_6.0.*_{lang}_*/comctl32.dll.mui",
 }
 
 
@@ -208,17 +212,24 @@ def main():
              "--dest-dir=" + extra, "--no-acls", "--nullglob", "--preserve-dir-structure"])
 
     over_dir = os.path.join(stage, "overrides")
-    if not os.path.isdir(over_dir):
-        os.makedirs(over_dir)
-        for name, pattern in OVERRIDES.items():
-            tmp = os.path.join(over_dir, "tmp")
-            run(["wimlib-imagex", "extract", a.image, a.index, pattern, "--dest-dir=" + tmp, "--no-acls",
-                 "--nullglob"])
-            found = [os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in fs if f.lower() == name]
-            if found:  # the newest version, by its directory name
-                shutil.move(sorted(found)[-1], os.path.join(over_dir, name))
-            shutil.rmtree(tmp, ignore_errors=True)
-    overrides = {f.lower(): os.path.join(over_dir, f) for f in os.listdir(over_dir)}
+    languages = [a.lang, "en-US"] if a.lang.lower() != "en-us" else ["en-US"]
+    wanted = [(name, name, pattern) for name, pattern in OVERRIDES.items()]
+    wanted += [(name, os.path.join(lang, name), pattern.format(lang=lang.lower()))
+               for lang in languages for name, pattern in MUI_OVERRIDES.items()]
+    for name, target, pattern in wanted:
+        target = os.path.join(over_dir, target)
+        if os.path.exists(target):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = os.path.join(over_dir, "tmp")
+        run(["wimlib-imagex", "extract", a.image, a.index, pattern, "--dest-dir=" + tmp, "--no-acls",
+             "--nullglob", "--preserve-dir-structure"])
+        found = [os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in fs if f.lower() == name]
+        if found:  # the newest version, by its directory name
+            shutil.move(sorted(found)[-1], target)
+        shutil.rmtree(tmp, ignore_errors=True)
+    overrides = {f.lower(): os.path.join(over_dir, f) for f in os.listdir(over_dir)
+                 if os.path.isfile(os.path.join(over_dir, f))}
 
     by_lower = {f.lower(): f for f in os.listdir(sys32_stage)}
     def source(n):
@@ -250,11 +261,13 @@ def main():
         src = source(n)
         shutil.copy2(src, os.path.join(sys32, by_lower[n]))
         total += os.path.getsize(src)
-        for lang in (a.lang, "en-US"):  # message resources
-            mui = os.path.join(sys32_stage, lang, by_lower[n] + ".mui")
+        for lang in languages:  # message resources
+            mui = os.path.join(over_dir, lang, n + ".mui")
+            if not os.path.exists(mui):
+                mui = os.path.join(sys32_stage, lang, by_lower[n] + ".mui")
             if os.path.exists(mui):
                 os.makedirs(os.path.join(sys32, lang), exist_ok=True)
-                shutil.copy2(mui, os.path.join(sys32, lang))
+                shutil.copy2(mui, os.path.join(sys32, lang, by_lower[n] + ".mui"))
                 total += os.path.getsize(mui)
     for f in os.listdir(sys32_stage):  # code page and locale tables
         if f.lower().endswith(".nls"):

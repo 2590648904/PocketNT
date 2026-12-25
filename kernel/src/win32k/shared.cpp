@@ -153,6 +153,11 @@ u64 the_monitor() {
     return s.monitor;
 }
 
+Rect& work_area() {
+    the_monitor();
+    return *gp<Rect>(*gp<u64>(shared().disp_info + 8) + 0x2c);
+}
+
 // NtUserGetHDevName(hmonitor, WCHAR[32])
 NTSYS(NtUserGetHDevName) {
     static const char16_t name[] = u"\\\\.\\DISPLAY1";

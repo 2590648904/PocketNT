@@ -123,7 +123,7 @@ Window* new_root(const char16_t* name, u16 atom, u32 fnid) {
 
 }  // namespace
 
-Window* popup_window(Call& c, Window* owner, const Rect& r) {
+Window* popup_window(Call& c, Window* owner) {
     register_system_classes(c);
     Name n;
     n.atom = 0x8000;  // #32768
@@ -134,14 +134,17 @@ Window* popup_window(Call& c, Window* owner, const Rect& r) {
     w->style() = WS_POPUP | WS_CLIPSIBLINGS;
     w->exstyle() = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
     w->f<u8>(wnd::state + 2) |= 4;
-    w->rect() = w->client() = r;
     if (owner) set_link(w, wnd::spwndOwner, owner->top());
     Window* after = nullptr;
     link(w, desktop(), after);
+    return w;
+}
+
+void show_popup(Window* w, const Rect& r) {
+    w->rect() = w->client() = r;
     ensure_surface(w);
     w->style() |= WS_VISIBLE;
     relayout();
-    return w;
 }
 
 namespace {
@@ -378,9 +381,13 @@ static void calc_client(Call& c, Window* w, bool params = false) {
 MinMaxInfo min_max_info(Call& c, Window* w) {
     MinMaxInfo mm{};
     i32 b = (w->style() & WS_THICKFRAME) ? 8 : 0;  // a maximized window's frame is off the screen
-    mm.max_size[0] = g_config.screen_w + 2 * b;
-    mm.max_size[1] = g_config.screen_h + 2 * b;
-    mm.max_pos[0] = mm.max_pos[1] = -b;
+    // A window without a caption covers the taskbar when it is maximized.
+    Rect full{0, 0, g_config.screen_w, g_config.screen_h};
+    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION ? work_area() : full;
+    mm.max_size[0] = area.width() + 2 * b;
+    mm.max_size[1] = area.height() + 2 * b;
+    mm.max_pos[0] = area.left - b;
+    mm.max_pos[1] = area.top - b;
     mm.min_track[0] = 136;
     mm.min_track[1] = 39;
     mm.max_track[0] = g_config.screen_w + 16;

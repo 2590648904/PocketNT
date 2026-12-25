@@ -137,7 +137,8 @@ void destroy_window(Call& c, Window* w);
 bool set_window_pos(Call& c, Window* w, u64 after, i32 x, i32 y, i32 cx, i32 cy, u32 flags);
 bool show_window(Call& c, Window* w, u32 cmd);
 // A window of the menu class at r (screen coordinates), shown, which the kernel draws.
-Window* popup_window(Call& c, Window* owner, const Rect& r);
+Window* popup_window(Call& c, Window* owner);  // a menu's, hidden
+void show_popup(Window* w, const Rect& r);
 // The client rectangle a window of this style and rectangle has (the default WM_NCCALCSIZE).
 Rect default_client_rect(Window* w, const Rect& r);
 void offset_window(Window* w, i32 dx, i32 dy);  // with its children
@@ -248,6 +249,7 @@ void invalidate(Window* w, const Rect* r, bool erase, bool children);
 Window* window_to_paint(u32 tid);
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
+Rect& work_area();  // of the screen: what the taskbar leaves
 Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
 void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
 void redraw_title(Window* w);

@@ -413,6 +413,8 @@ NTSYS(NtUserBeginPaint) {
     u64 ps = c.arg(1);
     if (w->ncpaint) {
         w->ncpaint = false;
+        // Like DWM's, the frame does not depend on the program: themes leave it out where there is composition.
+        if (!w->child()) draw_frame(w);
         send_message(c, w, 0x85 /*WM_NCPAINT*/, 1, 0);
         if (w->dead) return 0;
     }

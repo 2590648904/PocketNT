@@ -145,12 +145,17 @@ NTSYS(NtUserSystemParametersInfo) {
         *gp<u64>(pv + 0x08) = 0;
         return 1;
     case 0x30: {  // SPI_GETWORKAREA
-        if (pv) {
-            gp<i32>(pv)[0] = 0;
-            gp<i32>(pv)[1] = 0;
-            gp<i32>(pv)[2] = g_config.screen_w;
-            gp<i32>(pv)[3] = g_config.screen_h;
-        }
+        if (pv) *gp<Rect>(pv) = work_area();
+        return 1;
+    }
+    case 0x2f: {  // SPI_SETWORKAREA: without a rectangle, all of the screen
+        Rect all{0, 0, g_config.screen_w, g_config.screen_h};
+        Rect r = pv ? intersect(*gp<Rect>(pv), all) : all;
+        if (r.empty()) return 0;
+        work_area() = r;
+        if (c.arg32(3) & 2)  // SPIF_SENDCHANGE
+            for (Window* w = desktop()->first_child(); w; w = w->next())
+                if (!w->server_proc) post_message(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);
         return 1;
     }
     case 0x26: case 0x0d: case 0x18:  // SPI_GETICONMETRICS-ish / ICONHORIZONTALSPACING / VERTICAL
