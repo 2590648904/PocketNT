@@ -1,5 +1,50 @@
 # Development
 
+## Build
+
+This takes a macOS or Linux computer with the Android NDK, SDK build tools, CMake, Ninja,
+[Zig](https://ziglang.org), Python 3 and a JDK.
+
+```bash
+git clone https://github.com/everettjf/PocketNT.git && cd PocketNT
+```
+
+| Script | Builds |
+| --- | --- |
+| `./scripts/build_kernel.sh` | the kernel, and its Android programs for graphics, sound and setup |
+| `./scripts/build_driver.sh` | the Direct3D driver and the audio library, which are Windows DLLs |
+| `./scripts/build_shell.sh` | the desktop's shell, a Windows program |
+| `./scripts/build_apk.sh` | the app, with all of the above; run it last |
+
+```bash
+adb install -r build-apk/PocketNT.apk
+```
+
+A newer APK brings its own shell, graphics driver and audio library along; the Windows files stay.
+`POCKETNT_RELEASE=1` makes the APK of a release, which cannot be debugged.
+
+## The root filesystem
+
+To work on PocketNT itself it is quicker to run it from a shell than in the app. The C: drive is then made on the
+computer. This needs `wimlib-imagex` and an `.esd` or `.wim` file ([where to get it](windows-image.md)); from an ISO, take
+`sources/install.wim`. Set `--lang` to the language of the image, and `--index` to the edition. The driver and the
+shell built above go into it.
+
+```bash
+python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
+```
+
+This takes about 4 GB. With `--small` it takes about 600 MB and has console programs only. With `--edge`
+the image's Microsoft Edge goes along, another 750 MB.
+
+```bash
+adb shell mkdir -p /data/local/tmp/pnt && adb push build/android/pocketnt build/android/pntgpu build/android/pntsound rootfs /data/local/tmp/pnt/
+```
+
+```bash
+adb shell "cd /data/local/tmp/pnt && ./pocketnt --root rootfs cmd.exe /c ver"
+```
+
 ## Device workflow
 
 Everything runs from `/data/local/tmp/pnt` on the device: the `pocketnt`, `pntgpu` and `pntsound`

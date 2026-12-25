@@ -2,158 +2,48 @@
 
 The aim: run real Windows software on Android, more of it with each version, and run it well.
 
-ARM64 only: PocketNT runs native ARM64 programs. x86 and x64 programs are not a goal, neither by a
-translator of its own nor by hosting the one in Windows.
+Two decisions stand:
 
-Developed on Windows 11 Pro 24H2 for ARM64, build 26100.4349.
+- **ARM64 only.** PocketNT runs native ARM64 programs. x86 and x64 programs are not a goal, neither by a
+  translator of its own nor by hosting the one in Windows.
+- **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
+  Chinese stays supported, and other languages follow.
 
-Each version ends with checks that can be shown on the Pixel and in `tests/`.
+## Where it stands
 
-## v0.1: Foundations (done)
+| Version | What it brought |
+| --- | --- |
+| 0.1 Foundations | The kernel: loader, memory, files, registry, processes. `cmd.exe`, console tools, Notepad |
+| 0.2 Desktop | Several programs with windows at once, menus, dialogs, clipboard |
+| 0.3 Services and COM | Local RPC, COM, sockets. 7-Zip, Notepad++, PuTTY, Task Manager |
+| 0.4 Graphics | Direct3D 11 on the phone's GPU, Direct2D, DirectWrite |
+| 0.5 Explorer | The desktop with its icons, folder windows, the Recycle Bin |
+| 0.6 Taskbar and Start | PocketNT's own Start menu, taskbar, window switcher; a user account that logs on |
+| 0.7 More programs | .NET Framework, PowerShell, MSI installers, sound, Microsoft Edge, Direct3D 9 and 12 |
+| 0.8 On the phone | Setup without a computer, touch, programs as Android windows, a third of the memory |
 
-- Trap engine, loader, memory, files, registry, objects, sync, pipes, processes, console.
-- `cmd.exe` and about 40 System32 console tools; device test suite.
-- win32k: windows, messages, GDI, TrueType text, menu bar, caret, input.
-- Notepad draws and takes text (one GUI program at a time).
-- Android app runs the kernel directly.
+The [releases](https://github.com/everettjf/PocketNT/releases) have the details.
 
-## v0.2: Desktop (done)
+## v0.9: Any phone, in English
 
-Goal: a real desktop where several GUI programs work at once.
+Goal: what works on the one phone and the one image of development works for other people.
 
-- A session server that owns win32k: windows, GDI objects and input shared by every
-  process in the session, so programs see each other's windows.
-- Window management: z-order, activation, dragging, resizing, minimize, maximize, close.
-- Drop-down and context menus, dialogs (`DialogBox`, `MessageBox`), Open and Save dialogs.
-- Clipboard, with the Android clipboard on the other side.
-- App: shared-memory framebuffer with dirty rectangles in place of the BMP file; IME
-  composition shown inline.
-- **Done when** Notepad opens and saves a file through its dialogs, Registry Editor browses
-  and edits, About Windows shows, and two programs run side by side at a smooth frame rate.
-
-## v0.3: Services and COM (done)
-
-Goal: the plumbing modern Win32 programs assume.
-
-- ALPC and local RPC, COM activation (`combase`, `clbcatq`), a small service control
-  manager, the parts of `shell32` and `shlwapi` programs touch.
-- Sockets (the AFD device over host sockets), so `ping`, `curl.exe` and HTTP clients work.
-- Target programs, all with native ARM64 builds: Character Map, Task Manager, 7-Zip,
-  Notepad++, PuTTY.
-- **Done when** each target starts, does its main job, and has a smoke test.
-
-## v0.4: Graphics (done)
-
-Goal: programs that draw with DirectX, Direct2D and DirectWrite.
-
-- DXGK (`D3DKMT*`) with a software adapter, Direct3D 11 through WARP, presentation without
-  DWM, enough DirectComposition for programs that require it.
-- Direct2D and DirectWrite (Microsoft's own DLLs) on top of that.
-- Then hardware acceleration: Direct3D calls to Vulkan on the phone's GPU. This translates
-  the API, not instructions.
-- **Done when** Direct3D 11 samples and Direct2D or DirectWrite programs render.
-- **State:** they do, with WARP and with the GPU. Measured on the Pixel with `gpu.exe -b`
-  (1280×720, no window, time until the frame is finished):
-
-| Load | WARP | GPU |
-| --- | --- | --- |
-| one textured triangle | 16–19 ms | 1.4–2.2 ms |
-| 100 cubes, new constants for each | 172–182 ms | 3.8–4.4 ms |
-| 2000 cubes, one set of constants | 186–205 ms | 12–17 ms |
-| the whole target, 50 steps a pixel | 141–145 ms | 17–19 ms |
-
-## v0.5: Explorer (done)
-
-Goal: the desktop itself, and folder windows that work.
-
-The shell is our own program, `pntshell.exe` (`shell/`). It hosts the desktop that `shell32` provides
-and draws a taskbar. `explorer.exe` does not start as the shell: its taskbar is an app package that
-needs a platform of its own (see v0.6). Folder windows are Explorer's.
-
-- The desktop: wallpaper, icons, context menus, new folders and text documents.
-- A taskbar with a Start menu of a few programs, a button for each window, and a clock.
-- Folder windows browse, copy, move, rename, delete, undo, show properties, and follow changes made
-  elsewhere. Files can be dragged between windows, folders and the desktop.
-- Deleted files go to the Recycle Bin and come back from it.
-- Directory change notifications, share modes, file attributes and times, security descriptors of
-  files, private namespaces, WNF, completion ports bound to message queues, threads that suspend
-  and inspect each other.
-- The app starts the desktop instead of Notepad.
-- **Done when** the app opens on a desktop with icons, a folder window copies and deletes files,
-  and a double click on a text file opens Notepad.
-
-## v0.6: Taskbar and Start (done)
-
-Goal: the rest of a desktop shell: start programs, switch between them, be told things.
-
-- A Start menu with pinned programs, all programs by their names in the language of Windows, search,
-  and a power button that ends the session as Windows does: programs are asked first.
-- A taskbar with a button for each window, icons and thumbnails, a window switcher (Alt+Tab), snapping,
-  the usual keys, notification area icons and notifications.
-- What the management console and Task Manager ask for: window hooks, MDI.
-- **Decision.** The Windows 11 taskbar and Start menu are XAML programs in system packages. XAML's
-  objects can be created here, but to draw them XAML talks to the compositor in an undocumented
-  protocol, and the packages need the whole app platform: identity, a state repository, activation.
-  That is a project of its own, with little gained for running programs. So PocketNT keeps its own
-  shell, and packaged apps moved to *Later*.
-- **Done when** a program starts from the Start menu and shows up in the taskbar, which
-  switches between windows.
-
-### v0.6.1: Fixes (done)
-
-- A user account that logs on through Windows' own `lsass.exe`, in place of an invented token.
-- The phone's time zone and daylight saving time.
-- Calls between processes take a third to a half of the time they took (0.7 to 1.7 ms on the Pixel),
-  and the Services console opens twice as fast.
-- Work that DirectUI brings from other threads is done at once: icons in folder windows appear by
-  themselves, and scroll bars have their right length.
-- Console programs started from the desktop have a window, by Windows' own `conhost.exe`: the Command
-  Prompt opens from Start, with Ctrl+C, colors and resizing.
-- Titles of active windows, translated folder names, Start entries that did nothing.
-
-## v0.7: More programs (done)
-
-Goal: the frameworks that most programs still missing depend on.
-
-- .NET Framework 4.8: PowerShell 5, WinForms, WPF and the management consoles written for it, such as
-  Event Viewer.
-- Windows Installer packages install and uninstall, with their entries in Start and on the desktop.
-- Sound: programs play by WASAPI, the wave functions, DirectSound, Media Foundation and MCI, and can
-  record.
-- Chromium: Microsoft Edge from the Windows image browses, with its processes, its sandbox, and drawing
-  on the GPU. Electron programs are built on the same.
-- Direct3D 12 and Direct3D 9, both by WARP.
-- **Done when** PowerShell, a WinForms program, a program installed from an MSI, and one
-  Electron program do their main job, and a media player is heard.
-- **State.** All of this was tested with what Windows itself brings, and with programs and a package
-  of our own. Edge stands for the Electron program: no Electron program was tried, nor current .NET for
-  ARM64, nor installers other than MSI. Recording was tested without a microphone only.
-
-## v0.8: On the phone (done)
-
-Goal: comfortable for somebody who does not use adb.
-
-- Setup inside the app: it makes the root filesystem from an install image the user picks.
-- Android's shared storage as a drive; opening and sharing files between both sides.
-- Touch: scrolling, long press, zoom; the on-screen keyboard follows the text field.
-  External display, mouse and keyboard.
-- Windows programs as Android windows of their own.
-- Start time, memory and battery use; surviving in the background. DLLs that programs have in common
-  are in memory once.
-- Phones with other GPUs (Adreno, Mali).
-- **Done when** a new user gets from the APK to a running desktop on the phone alone, and the tests
-  pass on phones with two kinds of GPU.
-- **State.** A new user gets from the APK to the desktop on the phone alone. Compared with v0.7 on the
-  same phone, the desktop takes 255 MB in place of 742 and 13 processes in place of 24, its icons are there after
-  7.5 seconds in place of 10, and at rest it hardly uses the processor. The second half of the goal is open: there
-  was only one phone, a Pixel 10 Pro with a PowerVR GPU, so phones with Adreno and Mali GPUs are untested. Setup was
-  tried with the `.esd` file of one Chinese image, and other displays with a simulated one.
+- **An English image** passes all tests, and becomes the one that development and the pictures in the README use.
+  The Chinese one keeps passing them. The tests' scripts must not depend on the language.
+- **Microsoft's own ISO file** goes through setup on the phone, in both languages.
+- **Phones with other GPUs**: Adreno and Mali. This was a goal of 0.8 that is still open, as there was only one phone, with a
+  PowerVR GPU.
+- **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
+  and keyboard, Android's split screen.
+- The keyboard comes by itself in programs that draw their own caret, such as Edge.
+- **Done when** somebody with an English ISO file and a phone that is not a Pixel gets to the desktop and passes the tests.
 
 ## v1.0: Everyday use
 
 Goal: enough programs, well enough tested, to rely on.
 
-- Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device.
+- Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device. Among them what 0.7 left
+  open: an Electron program, current .NET for ARM64, installers other than MSI.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - A newer Windows build than the one developed on passes the tests.
 - **Done when** the list is published and all of its tests pass three times in a row.
@@ -162,10 +52,13 @@ Goal: enough programs, well enough tested, to rely on.
 
 - **Packaged apps**: the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
   Settings and the Store's apps need them.
+  They would also bring Windows' own Start menu and taskbar, which are XAML programs in such packages; until then
+  PocketNT has its own. XAML talks to the compositor in an undocumented protocol, and the packages need
+  identity, a state repository and activation, so this is a project of its own.
 
 ## Known limits
 
-Apart from what the versions above are about:
+Apart from what the next versions are about:
 
 - Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
   leaves them out. Device Manager ends when it shows its tree. Local Users and Groups and `net user`
@@ -186,3 +79,22 @@ Apart from what the versions above are about:
 - `TranslateMessage` knows a US keyboard only; text from Android's keyboard is not affected.
 - Performance Monitor lacks some counters, `tasklist` needs WMI, which does not run, and the on-screen
   keyboard, Magnifier and Narrator do not start.
+
+## Measurements
+
+On a Pixel 10 Pro. The desktop at rest, v0.8 against v0.7:
+
+| | v0.7 | v0.8 |
+| --- | --- | --- |
+| Memory | 742 MB | 255 MB |
+| Processes | 24 | 13 |
+| Icons on the screen after | 10 s | 7.5 s |
+
+Direct3D 11, by `gpu.exe -b` (1280×720, no window, time until the frame is finished), as measured for v0.4:
+
+| Load | WARP | GPU |
+| --- | --- | --- |
+| one textured triangle | 16–19 ms | 1.4–2.2 ms |
+| 100 cubes, new constants for each | 172–182 ms | 3.8–4.4 ms |
+| 2000 cubes, one set of constants | 186–205 ms | 12–17 ms |
+| the whole target, 50 steps a pixel | 141–145 ms | 17–19 ms |
