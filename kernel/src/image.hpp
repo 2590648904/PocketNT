@@ -1,0 +1,87 @@
+// PE images and section objects.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "object.hpp"
+
+namespace pn {
+
+constexpr u16 IMAGE_FILE_MACHINE_ARM64 = 0xAA64;
+constexpr u16 IMAGE_FILE_MACHINE_AMD64 = 0x8664;
+constexpr u16 IMAGE_FILE_DLL = 0x2000;
+
+struct ImageInfo {
+    u16 machine = 0;
+    u16 characteristics = 0;
+    u64 image_base = 0;
+    u32 size_of_image = 0;
+    u32 size_of_headers = 0;
+    u32 entry_rva = 0;
+    u16 subsystem = 0;
+    u16 dll_characteristics = 0;
+    u16 subsystem_major = 0, subsystem_minor = 0;
+    u16 os_major = 0, os_minor = 0;
+    u64 stack_reserve = 0, stack_commit = 0;
+    u32 loader_flags = 0;
+    u32 checksum = 0;
+    u32 file_size = 0;
+    bool contains_code = false;
+    u32 reloc_rva = 0, reloc_size = 0;
+    struct Sec {
+        char name[9];
+        u32 va, vsize, raw_off, raw_size, chars;
+    };
+    std::vector<Sec> sections;
+};
+
+// SECTION_IMAGE_INFORMATION
+struct SectionImageInformation {
+    u64 TransferAddress;
+    u32 ZeroBits;
+    u32 pad;
+    u64 MaximumStackSize;
+    u64 CommittedStackSize;
+    u32 SubSystemType;
+    u16 SubSystemMinorVersion;
+    u16 SubSystemMajorVersion;
+    u16 MinorOperatingSystemVersion;
+    u16 MajorOperatingSystemVersion;
+    u16 ImageCharacteristics;
+    u16 DllCharacteristics;
+    u16 Machine;
+    u8 ImageContainsCode;
+    u8 ImageFlags;
+    u32 LoaderFlags;
+    u32 ImageFileSize;
+    u32 CheckSum;
+};
+static_assert(sizeof(SectionImageInformation) == 0x40);
+
+struct Section : Object {
+    Section() : Object(ObjType::Section) {}
+    ~Section() override;
+    bool image = false;
+    u64 size = 0;
+    u32 prot = 0;    // section page protection
+    u32 attrs = 0;   // SEC_* flags
+    int fd = -1;     // image: source file; data: memfd or file
+    u64 fd_base = 0; // where in it the section starts
+    ImageInfo img;
+    std::string host_path;
+    std::u16string nt_path;  // for images: \??\C:\... of the file
+};
+
+NTSTATUS read_image_info(int fd, ImageInfo& out);
+// Maps an image section. base is in-out (0 = preferred base, then anywhere).
+NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base);
+SectionImageInformation image_information(const ImageInfo& img);
+
+u64 pe_export(u64 base, const char* name);
+void pe_exports(u64 base, const std::function<void(const char* name, u64 va)>& fn);
+// The raw bytes of a named section of a file on disk, e.g. ".apiset".
+std::vector<u8> pe_section_bytes(const std::string& host_path, const char* section);
+
+}  // namespace pn

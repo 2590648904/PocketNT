@@ -1,0 +1,419 @@
+#include "spawn.hpp"
+
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#include <mutex>
+#include <thread>
+
+#include "console.hpp"
+#include "log.hpp"
+#include "vm.hpp"
+#include "win32k/session.hpp"
+
+namespace pn {
+
+// ---- BootSpec encoding: little-endian fields, length-prefixed strings ----
+
+namespace {
+
+struct Writer {
+    std::string out;
+    void raw(const void* p, size_t n) { out.append(static_cast<const char*>(p), n); }
+    template <typename T>
+    void num(T v) {
+        raw(&v, sizeof(v));
+    }
+    void bytes(const std::string& s) {
+        num<u32>(static_cast<u32>(s.size()));
+        out += s;
+    }
+    void str(const std::u16string& s) {
+        num<u32>(static_cast<u32>(s.size()));
+        raw(s.data(), s.size() * 2);
+    }
+};
+
+struct Reader {
+    const std::string& in;
+    size_t at = 0;
+    bool ok = true;
+    void raw(void* p, size_t n) {
+        if (at + n > in.size()) {
+            ok = false;
+            std::memset(p, 0, n);
+            return;
+        }
+        std::memcpy(p, in.data() + at, n);
+        at += n;
+    }
+    template <typename T>
+    T num() {
+        T v;
+        raw(&v, sizeof(v));
+        return v;
+    }
+    std::string bytes() {
+        u32 n = num<u32>();
+        if (!ok || at + n > in.size()) {
+            ok = false;
+            return {};
+        }
+        std::string s = in.substr(at, n);
+        at += n;
+        return s;
+    }
+    std::u16string str() {
+        u32 n = num<u32>();
+        if (!ok || at + 2ull * n > in.size()) {
+            ok = false;
+            return {};
+        }
+        std::u16string s(n, u'\0');
+        raw(s.data(), 2ull * n);
+        return s;
+    }
+};
+
+constexpr u32 kSpecMagic = 0x43455053;  // "SPEC"
+
+}  // namespace
+
+std::string encode_handle(const SpecHandle& h) {
+    Writer w;
+    w.num(h.value);
+    w.num(h.access);
+    w.num(h.attributes);
+    w.num(h.kind);
+    w.num(h.con);
+    w.num(h.dev);
+    w.num<u8>(h.directory);
+    w.num<int32_t>(h.fd);
+    w.num(h.options);
+    w.num(h.cell);
+    w.num(h.size);
+    w.num(h.prot);
+    w.num(h.sec);
+    w.str(h.nt_path);
+    w.bytes(h.host_path);
+    return w.out;
+}
+
+bool decode_handle(const std::string& data, size_t& at, SpecHandle& h) {
+    Reader r{data};
+    r.at = at;
+    h.value = r.num<u64>();
+    h.access = r.num<u32>();
+    h.attributes = r.num<u32>();
+    h.kind = r.num<u8>();
+    h.con = r.num<u8>();
+    h.dev = r.num<u8>();
+    h.directory = r.num<u8>();
+    h.fd = r.num<int32_t>();
+    h.options = r.num<u32>();
+    h.cell = r.num<u64>();
+    h.size = r.num<u64>();
+    h.prot = r.num<u32>();
+    h.sec = r.num<u32>();
+    h.nt_path = r.str();
+    h.host_path = r.bytes();
+    at = r.at;
+    return r.ok;
+}
+
+std::string encode_spec(const BootSpec& s) {
+    Writer w;
+    w.num(kSpecMagic);
+    for (auto* v : {&s.image, &s.cmdline, &s.cwd, &s.dll_path, &s.title, &s.desktop, &s.shell_info, &s.environment,
+                    &s.con_title})
+        w.str(*v);
+    w.bytes(s.runtime_data);
+    w.bytes(s.window);
+    w.num(s.process_flags);
+    for (u64 v : {s.std_in, s.std_out, s.std_err, s.console, s.parent_pid, s.token}) w.num(v);
+    w.num<u32>(s.handles.size());
+    for (auto& h : s.handles) w.out += encode_handle(h);
+    w.num<u8>(s.child);
+    w.num<int32_t>(s.cursor_x);
+    w.num<int32_t>(s.cursor_y);
+    w.num(s.attr);
+    for (u32 v : {s.in_cp, s.out_cp, s.in_mode, s.out_mode}) w.num(v);
+    return w.out;
+}
+
+bool decode_spec(const std::string& data, BootSpec& s) {
+    Reader r{data};
+    if (r.num<u32>() != kSpecMagic) return false;
+    for (auto* v : {&s.image, &s.cmdline, &s.cwd, &s.dll_path, &s.title, &s.desktop, &s.shell_info, &s.environment,
+                    &s.con_title})
+        *v = r.str();
+    s.runtime_data = r.bytes();
+    s.window = r.bytes();
+    s.process_flags = r.num<u32>();
+    for (u64* v : {&s.std_in, &s.std_out, &s.std_err, &s.console, &s.parent_pid, &s.token}) *v = r.num<u64>();
+    u32 n = r.num<u32>();
+    if (n > 4096) return false;
+    for (u32 i = 0; i < n && r.ok; ++i) {
+        SpecHandle h;
+        if (!decode_handle(data, r.at, h)) return false;
+        s.handles.push_back(std::move(h));
+    }
+    s.child = r.num<u8>();
+    s.cursor_x = r.num<int32_t>();
+    s.cursor_y = r.num<int32_t>();
+    s.attr = r.num<u16>();
+    for (u32* v : {&s.in_cp, &s.out_cp, &s.in_mode, &s.out_mode}) *v = r.num<u32>();
+    return r.ok;
+}
+
+constexpr int kMaxFds = 128;
+
+bool send_fds(int sock, const void* data, size_t len, const std::vector<int>& fds) {
+    msghdr m{};
+    iovec io{const_cast<void*>(data), len};
+    m.msg_iov = &io;
+    m.msg_iovlen = 1;
+    std::vector<char> ctl(CMSG_SPACE(sizeof(int) * fds.size()));
+    if (!fds.empty()) {
+        m.msg_control = ctl.data();
+        m.msg_controllen = ctl.size();
+        cmsghdr* c = CMSG_FIRSTHDR(&m);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int) * fds.size());
+        std::memcpy(CMSG_DATA(c), fds.data(), sizeof(int) * fds.size());
+    }
+    ssize_t n;
+    do n = sendmsg(sock, &m, MSG_NOSIGNAL);
+    while (n < 0 && errno == EINTR);
+    return n == static_cast<ssize_t>(len);
+}
+
+ssize_t recv_fds(int sock, void* data, size_t len, std::vector<int>& fds) {
+    msghdr m{};
+    iovec io{data, len};
+    m.msg_iov = &io;
+    m.msg_iovlen = 1;
+    char ctl[CMSG_SPACE(sizeof(int) * kMaxFds)];
+    m.msg_control = ctl;
+    m.msg_controllen = sizeof(ctl);
+    ssize_t n;
+    do n = recvmsg(sock, &m, MSG_CMSG_CLOEXEC);
+    while (n < 0 && errno == EINTR);
+    for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+        for (size_t i = 0; i < k; ++i) {
+            int fd;
+            std::memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+            fds.push_back(fd);
+        }
+    }
+    return n;
+}
+
+// ---- the zygote ----
+
+namespace {
+
+int g_zygote = -1;                     // our end of the request socket
+std::vector<std::string> g_child_args;  // argv for a child kernel
+std::string g_self;                    // this kernel's executable
+int g_ctl = -1;                        // in a child: the control socket to the parent
+
+// Closes every descriptor from `lowest` up, but not the session's.
+void close_from(int lowest) {
+    using win32k::kSessionFd, win32k::kSessionFdEnd;
+    if (syscall(SYS_close_range, lowest, kSessionFd - 1, 0) == 0 && syscall(SYS_close_range, kSessionFdEnd, ~0u, 0) == 0)
+        return;
+    for (int fd = lowest; fd < 1024; ++fd)
+        if (fd < kSessionFd || fd >= kSessionFdEnd) ::close(fd);
+}
+
+[[noreturn]] void exec_child(std::vector<int>& fds, const std::vector<std::string>& args) {
+    // Move the descriptors to 0..n-1, above everything first so none is overwritten early.
+    int n = static_cast<int>(fds.size());
+    for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
+    for (int k = 0; k < n; ++k) dup2(fds[k], k);  // dup2 clears close-on-exec
+    close_from(n);
+    // What a service starts ends with it, as the services do with the session's host.
+    if (fcntl(win32k::kLivenessFd, F_GETFD) < 0) prctl(PR_SET_PDEATHSIG, SIGKILL);
+    for (int sig : {SIGINT, SIGQUIT, SIGCHLD, SIGPIPE, SIGTTOU, SIGTTIN}) signal(sig, SIG_DFL);
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, nullptr);
+    std::vector<char*> argv;
+    for (auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    execv(g_self.c_str(), argv.data());
+    _exit(127);
+}
+
+// The program that has the phone's Vulkan driver (driver/gpu). It is next to the kernel: under its
+// own name, or the one files need to be unpacked from an app.
+std::string gpu_program() {
+    std::string dir = g_self.substr(0, g_self.rfind('/') + 1);
+    for (const char* name : {"pntgpu", "libpntgpu.so"})
+        if (access((dir + name).c_str(), X_OK) == 0) return dir + name;
+    return {};
+}
+
+[[noreturn]] void exec_gpu(std::vector<int>& fds) {
+    int n = static_cast<int>(fds.size());
+    for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
+    for (int k = 0; k < n; ++k) dup2(fds[k], k);
+    syscall(SYS_close_range, n, ~0u, 0);
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, nullptr);
+    std::string path = gpu_program();
+    execl(path.c_str(), "pntgpu", nullptr);
+    _exit(127);
+}
+
+[[noreturn]] void zygote_main(int sock) {
+    prctl(PR_SET_PDEATHSIG, SIGKILL);
+    signal(SIGINT, SIG_IGN);  // Ctrl+C on the terminal is for the Windows processes
+    signal(SIGQUIT, SIG_IGN);
+    signal(SIGCHLD, SIG_IGN);  // children are reaped automatically
+    for (;;) {
+        char buf[4];
+        std::vector<int> fds;
+        ssize_t n = recv_fds(sock, buf, sizeof(buf), fds);
+        if (n <= 0) _exit(0);  // the kernel that owns us is gone
+        pid_t pid = fork();
+        if (pid == 0) {
+            ::close(sock);
+            if (!memcmp(buf, "VGPU", 4)) exec_gpu(fds);
+            exec_child(fds, g_child_args);
+        }
+        for (int fd : fds) ::close(fd);
+        int32_t reply = pid;
+        if (send(sock, &reply, sizeof(reply), MSG_NOSIGNAL) != sizeof(reply)) _exit(0);
+    }
+}
+
+bool read_full(int fd, void* p, size_t n) {
+    auto* b = static_cast<char*>(p);
+    while (n) {
+        ssize_t k = ::read(fd, b, n);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) return false;
+        b += k;
+        n -= static_cast<size_t>(k);
+    }
+    return true;
+}
+
+bool write_full(int fd, const void* p, size_t n) {
+    auto* b = static_cast<const char*>(p);
+    while (n) {
+        ssize_t k = ::send(fd, b, n, MSG_NOSIGNAL);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) return false;
+        b += k;
+        n -= static_cast<size_t>(k);
+    }
+    return true;
+}
+
+}  // namespace
+
+void spawn_init(const std::vector<std::string>& kernel_args) {
+    char buf[4096];
+    ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (n <= 0) return;
+    g_self.assign(buf, static_cast<size_t>(n));
+    g_child_args = {"pocketnt"};
+    g_child_args.insert(g_child_args.end(), kernel_args.begin(), kernel_args.end());
+    g_child_args.push_back("--child");
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return;
+    pid_t pid = fork();
+    if (pid < 0) {
+        ::close(sv[0]);
+        ::close(sv[1]);
+        return;
+    }
+    if (pid == 0) {
+        ::close(sv[0]);
+        // Keep only what the zygote needs: the request socket.
+        int keep = fcntl(sv[1], F_DUPFD_CLOEXEC, 3);
+        if (keep != 3) {
+            dup2(sv[1], 3);
+            keep = 3;
+        }
+        close_from(4);
+        zygote_main(keep);
+    }
+    ::close(sv[1]);
+    g_zygote = sv[0];
+}
+
+bool gpu_available() {
+    static const bool yes = !gpu_program().empty();
+    return yes;
+}
+
+static int request(const char* req, const std::vector<int>& fds) {
+    if (g_zygote < 0 || fds.size() > kMaxFds) return -1;
+    static std::mutex mu;  // one request at a time: replies come in order
+    std::lock_guard lk(mu);
+    if (!send_fds(g_zygote, req, 4, fds)) return -1;
+    int32_t pid = -1;
+    ssize_t n;
+    do n = recv(g_zygote, &pid, sizeof(pid), 0);
+    while (n < 0 && errno == EINTR);
+    return n == sizeof(pid) ? pid : -1;
+}
+int spawn_child(const std::vector<int>& fds) { return request("SPWN", fds); }
+int spawn_gpu(const std::vector<int>& fds) { return request("VGPU", fds); }
+
+// ---- in a child ----
+
+bool child_read_spec(BootSpec& s) {
+    g_ctl = kChildCtlFd;
+    u32 len = 0;
+    if (!read_full(g_ctl, &len, sizeof(len)) || len > (64u << 20)) return false;
+    std::string data(len, '\0');
+    if (!read_full(g_ctl, data.data(), len)) return false;
+    fcntl(g_ctl, F_SETFD, FD_CLOEXEC);
+    return decode_spec(data, s);
+}
+
+bool is_child() { return g_ctl >= 0; }
+
+void child_report_ready(u64 peb, u64 params, u64 tid) {
+    if (g_ctl < 0) return;
+    ReadyMsg m;
+    m.peb = peb;
+    m.params = params;
+    m.tid = tid;
+    write_full(g_ctl, &m, sizeof(m));
+}
+
+void child_wait_resume() {
+    if (g_ctl < 0) return;
+    char b;
+    if (!read_full(g_ctl, &b, 1)) _exit(0xFF);  // the parent went away before starting us
+}
+
+void child_report_exit(u32 status) {
+    if (g_ctl < 0) return;
+    ExitMsg m;
+    m.status = status;
+    if (console_enabled()) {
+        ConsoleState cs = console_state();
+        m.cursor_x = cs.cx;
+        m.cursor_y = cs.cy;
+    }
+    write_full(g_ctl, &m, sizeof(m));
+}
+
+}  // namespace pn

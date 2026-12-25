@@ -1,0 +1,139 @@
+# PocketNT
+
+**Run Windows on ARM64 programs natively on Android.**
+
+PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Microsoft's own DLLs
+into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
+system calls they make. There is no virtual machine, no instruction translation and no JIT.
+
+## Status
+
+PocketNT is young, and many programs will not start yet. Development and testing happen on a
+Pixel 10 Pro; other phones have not been tried.
+
+| Area | Works today |
+| --- | --- |
+| Desktop | Several programs side by side, with menus, dialogs, themes, and a clipboard shared with Android |
+| Programs | Notepad, Registry Editor, Task Manager, Character Map, 7-Zip, PuTTY, Notepad++ |
+| Command line | `cmd.exe` and many of the System32 console tools |
+| Services | The service control manager, `lsass`, local RPC and COM |
+| Network | Sockets, DNS, HTTPS and `ping` |
+| Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
+
+Not supported yet: x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
+printing. The [roadmap](docs/roadmap.md) says what comes next.
+
+## Requirements
+
+- **Device:** an arm64 phone or tablet with Android 12 or later, USB debugging, and about 4 GB
+  of free space (twice that while the app imports its files).
+- **Windows files:** a Windows 11 ARM64 install image from Microsoft (`.esd` or `.wim`) that you
+  are licensed to use. This repository contains no Windows files.
+- **Build tools:** a macOS or Linux computer with the Android NDK, CMake, Ninja,
+  [Zig](https://ziglang.org), Python 3 and `wimlib-imagex`. The app also needs the Android SDK
+  build tools and a JDK.
+
+## Build
+
+```bash
+git clone https://github.com/everettjf/PocketNT.git && cd PocketNT
+```
+
+Build the kernel, then the Direct3D driver:
+
+```bash
+./scripts/build_kernel.sh
+```
+
+```bash
+./scripts/build_driver.sh
+```
+
+Make the root filesystem, the C: drive, from the Windows image. The driver built above goes into
+it. Set `--lang` to the language of the image.
+
+```bash
+python3 scripts/make_rootfs.py --image win11_arm64.esd --lang en-US --out rootfs
+```
+
+This takes about 3 GB. With `--small` it takes about 600 MB and has console programs only.
+
+## Run it as an app
+
+```bash
+./scripts/build_apk.sh && adb install -r build-apk/PocketNT.apk
+```
+
+Push the root filesystem and let the app import it:
+
+```bash
+tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
+```
+
+```bash
+adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
+```
+
+The app opens Notepad. The side bar starts other programs, shows the keyboard and shows the
+kernel log.
+
+## Run it from a shell
+
+This is the quicker way to work on PocketNT itself.
+
+```bash
+adb shell mkdir -p /data/local/tmp/pnt && adb push build/android/pocketnt build/android/pntgpu rootfs /data/local/tmp/pnt/
+```
+
+```bash
+adb shell "cd /data/local/tmp/pnt && ./pocketnt --root rootfs cmd.exe /c ver"
+```
+
+[docs/development.md](docs/development.md) explains how to see and control programs with windows
+this way, and how to read the logs.
+
+## How it works
+
+```text
+  Windows program
+  Microsoft's DLLs      ntdll, kernel32, user32, d3d11, ...
+ ───────────────────    system calls (svc), caught with seccomp
+  PocketNT              NT kernel, window manager, GDI, graphics
+ ───────────────────
+  Android               Linux kernel, Vulkan driver
+```
+
+- **Loading.** PocketNT maps `ntdll.dll` and the program, sets up what Windows would, and lets
+  Microsoft's own loader do the rest.
+- **System calls.** Each `svc` instruction in Windows code raises a signal, and PocketNT serves the
+  call. It reads the call numbers from the DLLs at start, so it is not tied to one Windows build.
+- **Processes.** Every Windows process is an Android process. Windows, registry changes and shared
+  kernel objects live in memory that all of them map.
+- **Graphics.** Microsoft's Direct3D runtime loads PocketNT's display driver, which draws with the
+  phone's Vulkan driver. Without a GPU, Microsoft's software renderer (WARP) takes over.
+
+[docs/architecture.md](docs/architecture.md) goes through each part.
+
+## Tests
+
+With a device connected and the root filesystem in `/data/local/tmp/pnt`:
+
+```bash
+./scripts/test_device.sh
+```
+
+```bash
+./scripts/test_apps.sh
+```
+
+The first compares the output of scripts and graphics programs with what is expected. The second
+starts whole programs and looks for their windows.
+
+## Clean room
+
+PocketNT is original work, written from public documentation, public structure layouts, and
+observation of what Windows programs ask for at run time. It contains no Microsoft code.
+
+## License
+
+[GPL-3.0](LICENSE)

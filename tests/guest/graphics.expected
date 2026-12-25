@@ -1,0 +1,35 @@
+Direct3D, blt model: client area 320x240
+  feature level b000
+  pixel 90,60 is 0000ff
+  pixel 90,180 is ff0000
+  pixel 310,10 is 00ff00
+Direct3D, flip model: client area 320x240
+  feature level b000
+  pixel 90,60 is 0000ff
+  pixel 90,180 is ff0000
+  pixel 310,10 is 00ff00
+Direct2D: client area 320x240
+  pixel 160,150 is ff0000
+  pixel 85,105 is ffffff
+  the text has a plausible amount of ink
+DirectComposition: client area 320x240
+  five frames shown
+exit code 0
+Direct3D, blt model: client area 320x240
+  feature level b000
+  pixel 90,60 is 0000ff
+  pixel 90,180 is ff0000
+  pixel 310,10 is 00ff00
+Direct3D, flip model: client area 320x240
+  feature level b000
+  pixel 90,60 is 0000ff
+  pixel 90,180 is ff0000
+  pixel 310,10 is 00ff00
+Direct2D: client area 320x240
+  pixel 160,150 is ff0000
+  pixel 85,105 is ffffff
+  the text has a plausible amount of ink
+DirectComposition: client area 320x240
+  five frames shown
+exit code 0
+[exit 0]

@@ -1,0 +1,44 @@
+gradient: same
+point: same
+linear: same
+border: same
+srgb: same
+load: same
+gather: same
+mips: same
+BC1: same
+BC3: same
+BC5: same
+BC6H: same
+BC7: same
+depth: same
+stencil: same
+depth read: same
+alpha: same
+factor: same
+subtract: same
+mask: same
+dual source: same
+multisample: same
+instances: same
+raster: same
+strip: same
+geometry: same
+tessellation: same
+compute: same
+append: same
+indirect: same
+stream output: same
+queries: same
+dynamic: same
+copies: same
+cube: same
+volume: same
+layers: same
+targets: same
+buffers: same
+arithmetic: same
+deferred: same
+41 of 41 scenes are the same
+exit code 0
+[exit 0]

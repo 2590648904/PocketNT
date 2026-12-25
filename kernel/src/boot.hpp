@@ -1,0 +1,33 @@
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "image.hpp"
+#include "spawn.hpp"
+
+namespace pn {
+
+struct BootConfig {
+    std::u16string cwd = u"C:\\Users\\user";
+    u32 acp = 936, oemcp = 936;  // code pages of the installed Windows language
+    u32 lcid = 0x804;
+    u32 build = 26100;
+    u32 cpus = 1;
+    i32 screen_w = 1280, screen_h = 800;  // the display win32k draws on
+};
+extern BootConfig g_config;
+
+// Maps ntdll and the program, builds the PEB, TEB and parameters, and runs the first thread.
+[[noreturn]] void boot(const BootSpec& spec);
+// Joins arguments into a command line, quoting as the C runtime parses it.
+std::u16string command_line(const std::vector<std::u16string>& argv);
+
+// ACTIVATION_CONTEXT_DATA with the common controls (sxs.cpp).
+std::vector<u8> default_activation_context();
+
+std::shared_ptr<Section> open_image_section(const std::u16string& nt_path, NTSTATUS& status);
+u64 system_time_100ns();
+u64 interrupt_time_100ns();
+
+}  // namespace pn

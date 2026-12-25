@@ -1,0 +1,141 @@
+// Kernel objects that more than one process uses.
+//
+// An object is private to its process until it gets a name or is handed to another process.
+// Then its state moves to a cell in the session's shared memory, and the object in each
+// process that has a handle to it is a proxy of that cell. One lock guards all cells. A
+// change of state wakes the processes that hold the cell: each has a bridge thread that
+// passes the wake-up on to its own waiting threads.
+//
+// Each process also answers calls from the others (handles to duplicate, memory to
+// allocate) on an abstract socket of its own; descriptors travel with them.
+#pragma once
+#include <atomic>
+#include <string>
+#include <vector>
+
+#include "image.hpp"
+#include "object.hpp"
+#include "spawn.hpp"
+#include "win32k/session.hpp"
+
+namespace pn {
+struct Process;
+}
+
+namespace pn::ke {
+
+using win32k::sstring;
+
+constexpr int kMaxProcesses = 64;
+
+struct Port;  // nt/alpc.cpp
+
+struct Cell {
+    u32 magic = 0x4C4C4543;
+    ObjType type{};
+    bool manual = false, state = false, abandoned = false;
+    std::atomic<u32> in_flight{0};  // references on their way to a process
+    u64 holders = 0;                // process slots with a proxy
+    i32 count = 0, max = 0;
+    u64 owner = 0;  // the thread that has the mutant
+    u32 recursion = 0;
+    Cell *prev = nullptr, *next = nullptr;
+    sstring name;
+    // sections
+    u64 size = 0, mem = 0, block = 0;  // mem: where in the session's memory, for one with no file
+    u32 prot = 0, attrs = 0;
+    bool image = false;
+    sstring nt_path;
+    std::basic_string<char, std::char_traits<char>, win32k::ShmAlloc<char>> host_path;
+    // processes
+    u32 exit_status = st::PENDING;
+    u64 pid = 0, parent = 0, peb = 0, params = 0, main_tid = 0;
+    i32 host_pid = 0;
+    u64 token = 0;  // token_state() of what it runs with
+    SectionImageInformation info{};
+    sstring command_line;
+    // ports
+    Port* port = nullptr;
+};
+
+// The lock. Take wait_mutex() first if both are needed. Recursive.
+void lock();
+void unlock();
+struct Guard {
+    explicit Guard(bool on = true) : on(on) { if (on) lock(); }
+    ~Guard() { if (on) unlock(); }
+    Guard(const Guard&) = delete;
+    bool on;
+};
+
+// This process joins: it gets a slot, a cell of its own (process()'s), and, with start(), the
+// threads that listen for the others.
+void attach(u64 parent_pid);
+void start();
+// It ends: what it held goes. The host does the same for processes that died.
+void detach(u32 status);
+void reap_dead();
+void kill_all();  // ends every process of the session at once
+
+// Moves an object's state into a cell. False if its type cannot be shared this way.
+// Call with wait_mutex() held.
+bool share(const std::shared_ptr<Object>& o);
+// A manual-reset event of the kernel's own, which stays for as long as the session does.
+void permanent_event(const std::u16string& path);
+// A section with a name: a copy of one just made that all processes can map.
+std::shared_ptr<Object> share_section(const Section& s);
+// This process's object for a cell.
+std::shared_ptr<Object> proxy(Cell* c);
+Cell* new_port_cell();  // Guard held; the proxy comes next
+// This process's port objects. Guard held.
+std::vector<std::shared_ptr<Object>> local_ports();
+// A last reference in this process went (~Object).
+void release(Cell* c);
+// After a change of state: wakes the other processes that hold the cell. Guard held.
+void changed(Cell* c);
+void wake_holders(u64 slots);
+u64 my_slot_bit();
+// Mutants a thread that ended still had.
+void thread_ended(u64 tid);
+
+// Named objects, for all processes. Guard held.
+Cell* find_name(const std::u16string& path);
+void set_name(Cell* c, const std::u16string& path);
+void add_directory(const std::u16string& path);
+bool has_directory(const std::u16string& path);
+std::vector<std::pair<std::u16string, ObjType>> names_in(const std::u16string& directory);
+
+// Processes. By their Windows process id; null if there is none (any more).
+std::shared_ptr<Process> open_process(u64 pid);
+// System processes whose work the kernel does. They only have a name and an id.
+struct StandIn {
+    u64 pid, parent;
+    u32 session;
+    const char16_t* name;
+};
+inline constexpr StandIn stand_ins[] = {{4, 0, 0, u"System"},      {0x20, 4, 0, u"smss.exe"},   {0x28, 0x20, 0, u"csrss.exe"},
+                                        {0x30, 0x20, 0, u"wininit.exe"}, {0x38, 0x20, 1, u"csrss.exe"}, {0x40, 0x20, 1, u"winlogon.exe"}};
+// Makes a child's object the proxy of its process.
+void adopt_process(u64 pid, const std::shared_ptr<Process>& p);
+std::vector<Cell*> processes();  // Guard held
+u64 process_of_thread(u64 tid);
+
+// ---- objects on the way between processes ----
+
+// Describes an object for another process; descriptors are appended to fds (the caller closes
+// them). False if it cannot go.
+bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<int>& fds);
+// Makes it there. fds are what arrived; the ones used are taken over.
+std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds);
+
+struct Message {
+    RpcOp op{};
+    u32 status = 0;
+    u64 a[6] = {};
+    std::vector<SpecHandle> objects;
+    std::vector<int> fds;
+};
+// One call to another process's kernel. False if it is gone.
+bool call(i32 host_pid, Message& in, Message& out);
+
+}  // namespace pn::ke

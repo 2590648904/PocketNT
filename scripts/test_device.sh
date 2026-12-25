@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Runs the guest tests (tests/guest/*.cmd) on a connected Android device and compares what
+# each prints with tests/guest/<name>.expected.
+#
+#   scripts/test_device.sh            build, push, run all tests
+#   scripts/test_device.sh pipes      run one test
+#   scripts/test_device.sh --update   record the current output as expected (check it first!)
+#   NO_BUILD=1 REPEAT=5 scripts/test_device.sh
+#
+# The device needs the kernel's directory with a root filesystem (scripts/make_rootfs.py):
+# PNT_DIR (default /data/local/tmp/pnt) holding pocketnt and rootfs/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PNT_DIR=${PNT_DIR:-/data/local/tmp/pnt}
+REPEAT=${REPEAT:-1}
+update=0
+names=()
+for a in "$@"; do
+    case $a in
+        --update) update=1 ;;
+        *) names+=("$a") ;;
+    esac
+done
+if [ ${#names[@]} -eq 0 ]; then
+    for f in tests/guest/*.cmd; do
+        n=$(basename "$f" .cmd)
+        [[ $n == _* ]] && continue  # helpers that tests call
+        [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
+        names+=("$n")
+    done
+fi
+
+if [ "${NO_BUILD:-0}" != 1 ]; then
+    ./scripts/build_kernel.sh >/dev/null
+    adb push -q build/android/pocketnt build/android/pntgpu "$PNT_DIR/"
+fi
+adb shell "mkdir -p $PNT_DIR/rootfs/t"
+adb push -q tests/guest/*.cmd tests/guest/*.vbs "$PNT_DIR/rootfs/t/"
+# Programs in tests/guest/src are built with zig, which has the Windows headers and libraries.
+if command -v zig >/dev/null; then
+    [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
+    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pntd3d.dll "$PNT_DIR/rootfs/Windows/System32/"
+    guest() {  # name, libraries
+        local out=build/guest/$1.exe src=tests/guest/src/$1.cpp
+        shift
+        if [ "$src" -nt "$out" ]; then
+            zig c++ -target aarch64-windows-gnu -O1 -s -w -fno-exceptions -fno-rtti -o "$out" "$src" "$@"
+        fi
+        adb push -q "$out" "$PNT_DIR/rootfs/t/"
+    }
+    mkdir -p build/guest
+    guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
+    guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
+else
+    echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pass=0 fail=0
+for n in "${names[@]}"; do
+    for ((r = 1; r <= REPEAT; r++)); do
+        # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
+        adb shell "cd $PNT_DIR && timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
+            tr -d '\r' >"$tmp/$n.out"
+        if [ $update = 1 ]; then
+            cp "$tmp/$n.out" "tests/guest/$n.expected"
+            echo "recorded $n"
+            break
+        fi
+        if diff -u "tests/guest/$n.expected" "$tmp/$n.out" >"$tmp/$n.diff"; then
+            pass=$((pass + 1))
+            echo "ok   $n${REPEAT:+ #$r}"
+        else
+            fail=$((fail + 1))
+            echo "FAIL $n #$r"
+            cat "$tmp/$n.diff"
+        fi
+    done
+done
+[ $update = 1 ] && exit 0
+echo "$pass passed, $fail failed"
+[ $fail = 0 ]

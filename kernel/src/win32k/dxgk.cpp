@@ -1,0 +1,639 @@
+// The graphics kernel's calls (D3DKMT* in gdi32, as the Windows driver kit's d3dkmthk.h has them).
+// There is always the software adapter Windows calls the Microsoft Basic Render Driver: its
+// user-mode half, d3d10warp.dll, draws with the CPU, so what is left for the kernel is
+// bookkeeping of memory and synchronization. The phone's GPU is a second one (gpu.cpp).
+#include <unistd.h>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include "../fs.hpp"
+#include "../log.hpp"
+#include "../spawn.hpp"
+#include "../syscall.hpp"
+#include "../vm.hpp"
+#include "dcomp.hpp"
+#include "gpu.hpp"
+#include "draw.hpp"
+#include "internal.hpp"
+#include "win32k.hpp"
+#include "window.hpp"
+
+namespace pn::win32k {
+
+namespace {
+
+// What a context gets to write its commands to: bytes, allocations (8 bytes each), patches (24).
+constexpr u32 kCommands = 0x10000, kAllocations = 0x1000, kPatches = 0x1000;
+constexpr u32 kBuffers = kCommands + kAllocations * 8 + kPatches * 24;
+
+// The software adapter, and the phone's GPU, whose user-mode half is driver/umd (pntd3d.dll).
+constexpr u32 kAdapter = 0x40000040, kGpu = ::gpu::kGpuAdapter;
+constexpr u32 kLuidLow = 0x9A5E, kGpuLuidLow = 0x9A5F, kLuidHigh = 0;
+
+// D3DKMT_ADAPTERINFO {hAdapter, LUID, NumOfSources, bPrecisePresentRegionsPreferred}
+constexpr u32 kAdapterInfo[2][5] = {{kGpu, kGpuLuidLow, kLuidHigh, 1, 0}, {kAdapter, kLuidLow, kLuidHigh, 0, 0}};
+
+bool have_gpu() {
+    static const bool yes = [] {
+        const char* v = std::getenv("POCKETNT_GPU");  // 0: do without it
+        if ((v && *v == '0') || !gpu_available()) return false;
+        ResolvedPath rp;
+        return nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\pntd3d.dll", rp)) && rp.exists;  // and the driver
+    }();
+    return yes;
+}
+// The adapter the display is on.
+u32 display_luid() { return have_gpu() ? kGpuLuidLow : kLuidLow; }
+bool is_adapter(u32 h) { return h == kAdapter || (h == kGpu && have_gpu()); }
+bool is_luid(const u32* luid) { return luid[1] == kLuidHigh && (luid[0] == kLuidLow || (luid[0] == kGpuLuidLow && have_gpu())); }
+const char16_t* adapter_name(bool gpu) { return gpu ? u"PocketNT Graphics (Vulkan)" : u"Microsoft Basic Render Driver"; }
+// {vendor, device}
+constexpr u32 kIds[2][2] = {{0x1414, 0x8C}, {0x1010, 0x4E54}};
+
+void put(u64 at, std::u16string_view v) {
+    std::memcpy(gp<void>(at), v.data(), v.size() * 2);
+    *gp<u16>(at + v.size() * 2) = 0;
+}
+
+NTSTATUS list_adapters(u64 count_at, u64 list) {
+    u32& n = *gp<u32>(count_at);
+    u32 all = have_gpu() ? 2 : 1;
+    if (list) {
+        if (n < all) return st::BUFFER_TOO_SMALL;
+        std::memcpy(gp<void>(list), kAdapterInfo[2 - all], all * sizeof kAdapterInfo[0]);
+    }
+    n = all;
+    return st::SUCCESS;
+}
+
+// What D3DKMT handles name, in this process.
+struct Object {
+    enum Type { Device, Context, Resource, Allocation, Fence } type;
+    // An allocation. d3d10warp.dll describes what it wants to the driver in this form.
+    struct {
+        u32 kind, width, height, depth, format, pitch, size, mips;
+    } what = {};
+    u64 memory = 0, size = 0;
+    bool owned = false;
+    u32 pending = 0;  // of a context: work given to WARP's threads that is not done
+    std::vector<u32> parts;  // of a resource: its allocations
+    ~Object() {
+        u64 whole = 0;
+        if (owned) AddressSpace::get().free(memory, whole, MEM_RELEASE);
+    }
+};
+std::mutex g_mu;
+std::condition_variable g_work_done;
+std::unordered_map<u32, std::shared_ptr<Object>> g_objects;
+u32 g_next = 0x80000000;
+
+u32 add(std::shared_ptr<Object> o) {
+    std::lock_guard lk(g_mu);
+    g_next += 0x40;
+    g_objects[g_next] = std::move(o);
+    return g_next;
+}
+std::shared_ptr<Object> find(u32 h, Object::Type type) {
+    std::lock_guard lk(g_mu);
+    auto it = g_objects.find(h);
+    return it != g_objects.end() && it->second->type == type ? it->second : nullptr;
+}
+bool drop(u32 h) {
+    std::lock_guard lk(g_mu);
+    return g_objects.erase(h) != 0;
+}
+
+}  // namespace
+
+// D3DKMT_ENUMADAPTERS3 {Filter:64, NumAdapters:32, pAdapters}
+NTSYS(NtDxgkEnumAdapters3) {
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
+    return list_adapters(c.arg(0) + 8, *gp<u64>(c.arg(0) + 0x10));
+}
+// D3DKMT_ENUMADAPTERS2 {NumAdapters:32, pAdapters}
+NTSYS(NtGdiDdDDIEnumAdapters2) {
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
+    return list_adapters(c.arg(0), *gp<u64>(c.arg(0) + 8));
+}
+// D3DKMT_ENUMADAPTERS {NumAdapters:32, Adapters[16]}
+NTSYS(NtGdiDdDDIEnumAdapters) {
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
+    *gp<u32>(c.arg(0)) = 16;
+    return list_adapters(c.arg(0), c.arg(0) + 4);
+}
+// D3DKMT_OPENADAPTERFROMLUID {LUID, hAdapter out}
+NTSYS(NtGdiDdDDIOpenAdapterFromLuid) {
+    u64 p = c.arg(0);
+    if (!p || !is_luid(gp<u32>(p))) return st::INVALID_PARAMETER;
+    *gp<u32>(p + 8) = *gp<u32>(p) == kGpuLuidLow ? kGpu : kAdapter;
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDICloseAdapter) { return st::SUCCESS; }
+
+// D3DKMT_QUERYADAPTERINFO {hAdapter, type, data, size:32}
+NTSYS(NtGdiDdDDIQueryAdapterInfo) {
+    u64 p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
+    bool gpu = *gp<u32>(p) == kGpu;
+    u32 type = *gp<u32>(p + 4), size = *gp<u32>(p + 0x10);
+    u64 data = *gp<u64>(p + 8);
+    PN_TRACE("    adapter info %u, %u bytes", type, size);
+    if (!data) return st::INVALID_PARAMETER;
+    auto number = [&](u32 v) -> NTSTATUS {
+        if (size < 4) return st::BUFFER_TOO_SMALL;
+        std::memset(gp<void>(data), 0, size);
+        *gp<u32>(data) = v;
+        return st::SUCCESS;
+    };
+    switch (type) {
+    case 0:  // UMDRIVERPRIVATE: what d3d10warp.dll wants to know of its kernel half {?, driver model,
+             // flags}. Flags 8 and 0x10: it does without that half, and does not ask it
+             // for its limits, so few private requests come here.
+        if (size < 12) return st::BUFFER_TOO_SMALL;
+        gp<u32>(data)[0] = 0;
+        gp<u32>(data)[1] = 0x1300;
+        gp<u32>(data)[2] = 0x18;
+        return st::SUCCESS;
+    case 1:  // UMDRIVERNAME {version, name[260]}
+        if (size < 0x20C) return st::BUFFER_TOO_SMALL;
+        if (gpu && *gp<u32>(data) > 2) return 0xC000000F;  // for Direct3D 10 and 11 only. STATUS_NO_SUCH_FILE
+        put(data + 4, gpu ? u"C:\\Windows\\System32\\pntd3d.dll" : u"C:\\Windows\\System32\\d3d10warp.dll");
+        return st::SUCCESS;
+    case 3:  // GETSEGMENTSIZE {dedicated video, dedicated system, shared}
+        if (size < 0x18) return st::BUFFER_TOO_SMALL;
+        gp<u64>(data)[0] = gp<u64>(data)[1] = 0;
+        gp<u64>(data)[2] = u64(sysconf(_SC_PHYS_PAGES)) * 4096 / 2;
+        return st::SUCCESS;
+    case 8: case 54:  // ADAPTERREGISTRYINFO {adapter, bios, dac, chip: [260]}
+        if (size < 0x820) return st::BUFFER_TOO_SMALL;
+        std::memset(gp<void>(data), 0, 0x820);
+        put(data, adapter_name(gpu));
+        return st::SUCCESS;
+    case 11: case 55: return number(0);     // CHECKDRIVERUPDATESTATUS: no driver is being replaced
+    case 13: case 56: return number(gpu ? 1105 : 1300);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 1.3 with WARP's
+    case 15: case 57: return number(gpu ? 0x3 : 0x5);   // ADAPTERTYPE: renders, and shows or is software
+    case 17:  // WDDM_1_2_CAPS {preemption of graphics and of compute, flags: 0x20 software bitmaps}
+        if (size < 12) return st::BUFFER_TOO_SMALL;
+        gp<u32>(data)[0] = gp<u32>(data)[1] = 0;
+        gp<u32>(data)[2] = 0x20;
+        return st::SUCCESS;
+    case 18:  // UMD_DRIVER_VERSION: as a file version
+        if (size < 8) return st::BUFFER_TOO_SMALL;
+        *gp<u64>(data) = 10ull << 48 | 26100ull << 16 | 1;
+        return st::SUCCESS;
+    case 48:  // QUERYREGISTRY {.., status@0x21c}: 2 = no such value
+        if (size < 0x228) return st::BUFFER_TOO_SMALL;
+        *gp<u32>(data + 0x218) = 0;
+        *gp<u32>(data + 0x21C) = 2;
+        return st::SUCCESS;
+    case 60:  // ADAPTER_UNIQUE_GUID, as text
+        if (size < 0x50) return st::BUFFER_TOO_SMALL;
+        put(data, gpu ? u"{504E5400-0001-4000-8000-000000000002}" : u"{504E5400-0001-4000-8000-000000000001}");
+        return st::SUCCESS;
+    case 61: case 62:  // NODEPERFDATA, ADAPTERPERFDATA: no clocks or temperatures to tell
+        std::memset(gp<void>(data), 0, size);
+        return st::SUCCESS;
+    case 65: case 66:  // DRIVER_DESCRIPTION
+        if (size < 0x2000) return st::BUFFER_TOO_SMALL;
+        put(data, adapter_name(gpu));
+        return st::SUCCESS;
+    // What later driver models can do besides, overlays and flips: none of it.
+    case 19: case 20: case 22: case 23: case 24: case 25: case 27: case 28: case 38: case 39: case 40: case 43: case 44: case 46:
+    case 58: case 59: case 68: case 70: case 71: case 72: case 73: case 74: case 75: case 76: case 77: case 80: case 81:
+        std::memset(gp<void>(data), 0, size);
+        return st::SUCCESS;
+    case 30: return number(1);              // PHYSICALADAPTERCOUNT
+    case 31:                                // PHYSICALADAPTERDEVICEIDS {index, vendor, device, ...}
+        if (size < 0x1C) return st::BUFFER_TOO_SMALL;
+        std::memset(gp<void>(data + 4), 0, 0x18);
+        gp<u32>(data)[1] = kIds[gpu][0];
+        gp<u32>(data)[2] = kIds[gpu][1];
+        return st::SUCCESS;
+    }
+    PN_INFO("[dxgk] adapter info %u (%u bytes) is not known", type, size);
+    return st::INVALID_PARAMETER;
+}
+
+// --- the display configuration (wingdi.h, DISPLAYCONFIG_*): one path, from the adapter's source 0
+// to its target 0 ---
+
+// NtUserGetDisplayConfigBufferSizes(flags, paths*, modes*, ..)
+NTSYS(NtUserGetDisplayConfigBufferSizes) {
+    if (!c.arg(1) || !c.arg(2)) return st::INVALID_PARAMETER;
+    *gp<u32>(c.arg(1)) = 1;
+    *gp<u32>(c.arg(2)) = 2;
+    return st::SUCCESS;
+}
+
+// NtUserQueryDisplayConfig(flags, count of paths*, paths, topology*, ..): the kernel's paths are not
+// the public DISPLAYCONFIG_PATH_INFO but 0xd8 bytes each, which user32 takes apart. We do not know
+// what is in them; a wrong answer makes user32 write past the caller's arrays.
+NTSYS(NtUserQueryDisplayConfig) { return st::NOT_SUPPORTED; }
+
+// NtUserDisplayConfigGetDeviceInfo(header {type, size, LUID, id})
+NTSYS(NtUserDisplayConfigGetDeviceInfo) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    i32 type = *gp<i32>(p);
+    u32 size = *gp<u32>(p + 4);
+    if (size < 0x14) return st::INVALID_PARAMETER;
+    if (type != 1 && !is_luid(gp<u32>(p + 8))) return st::INVALID_PARAMETER;
+    bool gpu = *gp<u32>(p + 8) == kGpuLuidLow;
+    switch (type) {
+    case 1:  // GET_SOURCE_NAME
+        if (size < 0x54) return st::INVALID_PARAMETER;
+        put(p + 0x14, u"\\\\.\\DISPLAY1");
+        return st::SUCCESS;
+    case 2:  // GET_TARGET_NAME {flags, technology, ids, connector, name[64], path[128]}
+        if (size < 0x1A4) return st::INVALID_PARAMETER;
+        std::memset(gp<void>(p + 0x14), 0, 0x1A4 - 0x14);
+        *gp<u32>(p + 0x18) = 0x80000000;
+        put(p + 0x24, u"PocketNT Display");
+        return st::SUCCESS;
+    case 4:  // GET_ADAPTER_NAME
+        if (size < 0x114) return st::INVALID_PARAMETER;
+        put(p + 0x14, gpu ? u"\\\\?\\ROOT#PocketNT#0000" : u"\\\\?\\ROOT#BasicRender#0000");
+        return st::SUCCESS;
+    case -21:  // to DXGI: the adapter, first as the one that shows, then as the one that draws
+        if (size < 0x808) return st::INVALID_PARAMETER;
+        std::memset(gp<void>(p + 0x14), 0, size - 0x14);
+        for (u64 at : {p + 0x14, p + 0x340}) {  // {bus, vendor, device, subsystem x 2, revision, driver model, name}
+            gp<u32>(at)[1] = kIds[gpu][0];
+            gp<u32>(at)[2] = kIds[gpu][1];
+            gp<u32>(at)[6] = gpu ? 1105 : 1300;
+            put(at + 0x1C, adapter_name(gpu));
+        }
+        return st::SUCCESS;
+    }
+    PN_INFO("[dxgk] display info %d (%u bytes) is not known", type, size);
+    return st::INVALID_PARAMETER;
+}
+
+// D3DKMT_CREATEDEVICE {hAdapter, .., flags@8, hDevice@0xC out, ...}
+NTSYS(NtGdiDdDDICreateDevice) {
+    u64 p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
+    auto o = std::make_shared<Object>();
+    o->type = Object::Device;
+    *gp<u32>(p + 0xC) = add(o);
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDIDestroyDevice) { return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
+
+// D3DKMT_CREATECONTEXT {hDevice, node, engine, flags, data*, size, hint, hContext@0x20 out, ...}
+NTSYS(NtGdiDdDDICreateContext) {
+    u64 p = c.arg(0);
+    if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
+    auto o = std::make_shared<Object>();
+    o->type = Object::Context;
+    o->size = kBuffers;
+    o->owned = nt_success(AddressSpace::get().allocate(o->memory, o->size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!o->owned) return st::NO_MEMORY;
+    *gp<u32>(p + 0x20) = add(o);
+    *gp<u64>(p + 0x28) = o->memory;  // commands, allocations, patch locations
+    *gp<u32>(p + 0x30) = kCommands;
+    *gp<u64>(p + 0x38) = o->memory + kCommands;
+    *gp<u32>(p + 0x40) = kAllocations;
+    *gp<u64>(p + 0x48) = o->memory + kCommands + kAllocations * 8;
+    *gp<u32>(p + 0x50) = kPatches;
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDIDestroyContext) { return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
+
+// D3DKMT_CREATEALLOCATION {hDevice, hResource, hGlobalShare, runtime data*@0x10, size, driver data*@0x20,
+// size@0x28, count@0x2C, infos*@0x30, flags@0x38}; info {hAllocation, memory*@8, data*@0x10, size@0x18, ...}
+NTSYS(NtGdiDdDDICreateAllocation) {
+    u64 p = c.arg(0);
+    if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
+    u32 n = *gp<u32>(p + 0x2C), flags = *gp<u32>(p + 0x38);
+    u64 infos = *gp<u64>(p + 0x30);
+    if (flags & ~1u) PN_INFO("[dxgk] allocation flags %x", flags);
+    std::shared_ptr<Object> resource;
+    if (flags & 1) {  // CreateResource
+        resource = std::make_shared<Object>();
+        resource->type = Object::Resource;
+    } else if (u32 r = gp<u32>(p)[1]) {
+        resource = find(r, Object::Resource);
+        if (!resource) return st::INVALID_PARAMETER;
+    }
+    std::vector<u32> made;
+    for (u32 i = 0; i < n; ++i) {
+        u64 a = infos + u64(i) * 0x28, data = *gp<u64>(a + 0x10);
+        auto o = std::make_shared<Object>();
+        o->type = Object::Allocation;
+        if (data && *gp<u32>(a + 0x18) >= sizeof o->what) std::memcpy(&o->what, gp<void>(data), sizeof o->what);
+        o->size = o->what.size;
+        o->memory = *gp<u64>(a + 8);
+        PN_TRACE("    allocation kind %u %ux%u format %u pitch %u: %u bytes", o->what.kind, o->what.width, o->what.height, o->what.format,
+                 o->what.pitch, o->what.size);
+        if (!o->memory) {
+            u64 size = o->size ? o->size : 4096;
+            o->owned = nt_success(AddressSpace::get().allocate(o->memory, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+            if (!o->owned) {
+                for (u32 h : made) drop(h);
+                return st::NO_MEMORY;
+            }
+        }
+        made.push_back(*gp<u32>(a) = add(o));
+    }
+    if (resource) resource->parts.insert(resource->parts.end(), made.begin(), made.end());
+    if (flags & 1) gp<u32>(p)[1] = add(resource);
+    return st::SUCCESS;
+}
+
+namespace {
+// {hDevice, hResource, handles*, count}: the whole resource, or some allocations
+NTSTATUS destroy_allocations(u64 p) {
+    if (!p) return st::INVALID_PARAMETER;
+    u32 r = gp<u32>(p)[1], n = *gp<u32>(p + 0x10);
+    if (auto o = r ? find(r, Object::Resource) : nullptr) {
+        for (u32 h : o->parts) drop(h);
+        drop(r);
+        return st::SUCCESS;
+    }
+    for (u32 i = 0; i < n; ++i) drop(gp<u32>(*gp<u64>(p + 8))[i]);
+    return st::SUCCESS;
+}
+}  // namespace
+NTSYS(NtGdiDdDDIDestroyAllocation) { return destroy_allocations(c.arg(0)); }
+NTSYS(NtGdiDdDDIDestroyAllocation2) { return destroy_allocations(c.arg(0)); }
+
+// D3DKMT_LOCK {hDevice, hAllocation, .., pages*@0x10, memory@0x18 out, flags}
+NTSYS(NtGdiDdDDILock) {
+    u64 p = c.arg(0);
+    auto o = p ? find(gp<u32>(p)[1], Object::Allocation) : nullptr;
+    if (!o) return st::INVALID_PARAMETER;
+    *gp<u64>(p + 0x18) = o->memory;
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDIUnlock) { return st::SUCCESS; }
+// D3DKMT_LOCK2 {hDevice, hAllocation, flags, memory@0x10 out}
+NTSYS(NtGdiDdDDILock2) {
+    u64 p = c.arg(0);
+    auto o = p ? find(gp<u32>(p)[1], Object::Allocation) : nullptr;
+    if (!o) return st::INVALID_PARAMETER;
+    *gp<u64>(p + 0x10) = o->memory;
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDIUnlock2) { return st::SUCCESS; }
+
+// D3DKMT_QUERYVIDEOMEMORYINFO {hProcess, hAdapter, group, budget@0x10, usage, reserved, can be reserved}
+NTSYS(NtGdiDdDDIQueryVideoMemoryInfo) {
+    u64 p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p + 8))) return st::INVALID_PARAMETER;
+    u64 total = u64(sysconf(_SC_PHYS_PAGES)) * 4096 / 2, used = 0;
+    {
+        std::lock_guard lk(g_mu);
+        for (auto& [h, o] : g_objects)
+            if (o->type == Object::Allocation) used += o->size;
+    }
+    bool shared = *gp<u32>(p + 0xC) == 1;  // the adapter has no memory of its own
+    gp<u64>(p + 0x10)[0] = shared ? total : 0;
+    gp<u64>(p + 0x10)[1] = shared ? used : 0;
+    gp<u64>(p + 0x10)[2] = 0;
+    gp<u64>(p + 0x10)[3] = shared ? total / 2 : 0;
+    return st::SUCCESS;
+}
+
+// D3DKMT_CREATESYNCHRONIZATIONOBJECT2 {hDevice, info@8 {type, flags, 64 bytes by type, shared handle}, hSyncObject@0x58}
+NTSYS(NtGdiDdDDICreateSynchronizationObject) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    PN_TRACE("    synchronization object type %u flags %x", *gp<u32>(p + 8), *gp<u32>(p + 0xC));
+    auto o = std::make_shared<Object>();
+    o->type = Object::Fence;
+    *gp<u32>(p + 0x58) = add(o);
+    return st::SUCCESS;
+}
+// Work on this adapter is done in order, and a present is over when it returns.
+NTSYS(NtGdiDdDDIWaitForSynchronizationObjectFromGpu) { return st::SUCCESS; }
+NTSYS(NtGdiDdDDISignalSynchronizationObjectFromGpu) { return st::SUCCESS; }
+// D3DKMT_DESTROYSYNCHRONIZATIONOBJECT {hSyncObject}
+NTSYS(NtGdiDdDDIDestroySynchronizationObject) {
+    return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER;
+}
+// D3DKMT_CONFIGURESHAREDRESOURCE {hDevice, hResource, IsDxgi, hProcess, AllowAccess}
+NTSYS(NtGdiDdDDIConfigureSharedResource) { return st::SUCCESS; }
+
+namespace {
+using Entry = std::shared_ptr<Object>;
+struct Shared : pn::Object {
+    Shared() : pn::Object(pn::ObjType::Other) {}
+    std::vector<Entry> objects;
+};
+}  // namespace
+// NtGdiDdDDIShareObjects(count, D3DKMT_HANDLE*, OBJECT_ATTRIBUTES*, access, handle* out)
+NTSYS(NtGdiDdDDIShareObjects) {
+    auto o = std::make_shared<Shared>();
+    for (u32 i = 0; i < c.arg32(0); ++i) {
+        std::lock_guard lk(g_mu);
+        auto it = g_objects.find(gp<u32>(c.arg(1))[i]);
+        if (it == g_objects.end()) return st::INVALID_PARAMETER;
+        o->objects.push_back(it->second);
+    }
+    *gp<u64>(c.arg(4)) = handles().insert(o, c.arg32(3));
+    return st::SUCCESS;
+}
+
+// NtUserHwndQueryRedirectionInfo(hwnd, type, out, size): DXGI, about to show a frame, asks what DWM
+// keeps of the window, and then whether there is a DWM at all.
+NTSYS(NtUserHwndQueryRedirectionInfo) {
+    show_composition(false);
+    return 0;
+}
+
+// The frame of a flip model swap chain is used up: another one may come.
+static void frame_done(u64 p) {
+    NTSTATUS s;
+    if (u64 h = *gp<u64>(p + 0x160))
+        if (auto sem = ref_as<Semaphore>(h, pn::ObjType::Semaphore, s)) {
+            std::lock_guard lk(wait_mutex());
+            sem->add(1, nullptr);
+        }
+}
+
+// A present to DirectComposition. The token at 0x168 {model, ...} says how: 2 is a frame of a swap
+// chain {fence value@0x178, surface handle@0x180}, 7 the end of drawing on the surfaces' texture.
+static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>& src, bool rgba) {
+    u32 model = *gp<u32>(p + 0x168);
+    auto& a = src->what;
+    auto f = std::make_shared<Frame>();
+    f->width = static_cast<i32>(a.width);
+    f->height = static_cast<i32>(a.height);
+    if (model == 7) {
+        f->source = src;
+        f->live = gp<u8>(src->memory);
+        f->pitch = a.pitch;
+        show_texture(f);
+        return st::SUCCESS;
+    }
+    if (model != 2) {
+        PN_INFO("[dxgk] present flags %x with token model %u is not supported", flags, model);
+        return st::NOT_SUPPORTED;
+    }
+    f->pixels.resize(size_t(a.width) * a.height);
+    for (u32 y = 0; y < a.height; ++y) {
+        const u32* in = gp<u32>(src->memory + u64(y) * a.pitch);
+        u32* out = f->pixels.data() + size_t(y) * a.width;
+        if (!rgba) std::memcpy(out, in, size_t(a.width) * 4);
+        else
+            for (u32 x = 0; x < a.width; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+    }
+    f->opaque = a.format == 88;
+    if (!show_frame(*gp<u64>(p + 0x180), f)) return st::INVALID_HANDLE;
+    frame_done(p);
+    return st::SUCCESS;
+}
+
+// D3DKMT_PRESENT {hContext, hWindow@8, source@0x10, hSource@0x14, hDestination, colour@0x1C, destination rect@0x20,
+// source rect@0x30, sub rects@0x40, rects*@0x48, present count@0x50, interval@0x54, flags@0x58, ...}
+NTSYS(NtGdiDdDDIPresent) {
+    u64 p = c.arg(0);
+    auto ctx = p ? find(*gp<u32>(p), Object::Context) : nullptr;
+    auto src = p ? find(*gp<u32>(p + 0x14), Object::Allocation) : nullptr;
+    u32 flags = p ? *gp<u32>(p + 0x58) : 0;
+    PN_TRACE("    present to %llx, flags %x, interval %u, %u rects", p ? *gp<u64>(p + 8) : 0, flags, p ? *gp<u32>(p + 0x54) : 0, p ? *gp<u32>(p + 0x40) : 0);
+    if (!ctx || !src || !src->memory) return st::INVALID_PARAMETER;
+    auto& a = src->what;
+    // DXGI formats: B8G8R8A8, B8G8R8X8 and R8G8B8A8, each with their sRGB and typeless kin.
+    bool bgra = (a.format >= 87 && a.format <= 88) || (a.format >= 90 && a.format <= 93), rgba = a.format >= 27 && a.format <= 29;
+    if (!bgra && !rgba) {
+        PN_INFO("[dxgk] a frame of format %u is not supported", a.format);
+        return st::NOT_SUPPORTED;
+    }
+    Rect to = *gp<Rect>(p + 0x20), from = *gp<Rect>(p + 0x30);
+    PN_TRACE("    from %d,%d,%d,%d to %d,%d,%d,%d", from.left, from.top, from.right, from.bottom, to.left, to.top, to.right, to.bottom);
+    {
+        std::unique_lock lk(g_mu);  // the frame has to be drawn
+        if (!g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0; }))
+            PN_INFO("[dxgk] a frame is not ready after 500 ms");
+    }
+    if (!(flags & 1) && !*gp<u64>(p + 8)) return present_composed(p, flags, src, rgba);  // not Blt
+    UserGuard lock;
+    Window* w = window(*gp<u64>(p + 8));
+    if (!w) return st::INVALID_PARAMETER;
+    if (!(flags & 0x40)) to = Rect{0, 0, w->client().width(), w->client().height()};  // DstRectValid
+    if (!(flags & 0x80)) from = Rect{0, 0, static_cast<i32>(a.width), static_cast<i32>(a.height)};  // SrcRectValid
+    auto b = std::make_shared<Bitmap>();
+    b->width = static_cast<i32>(a.width);
+    b->height = static_cast<i32>(a.height);
+    b->dib_bits = src->memory;
+    b->dib_stride = a.pitch;
+    u64 h = window_dc(w, false);
+    if (auto d = dc_get(h)) put_frame(*d, to, *b, from, rgba);
+    release_dc(h);
+    if (!(flags & 1)) frame_done(p);
+    return st::SUCCESS;
+}
+
+// D3DKMT_CREATEDCFROMMEMORY {memory*, format, width, height, pitch, hdc, colours*, hDc@0x28 out, hBitmap out}
+NTSYS(NtGdiDdDDICreateDCFromMemory) {
+    u64 p = c.arg(0);
+    if (!p || !*gp<u64>(p)) return st::INVALID_PARAMETER;
+    u32 format = *gp<u32>(p + 8);
+    if (format != 21 && format != 22) {  // A8R8G8B8, X8R8G8B8
+        PN_INFO("[dxgk] a DC on format %u is not supported", format);
+        return st::INVALID_PARAMETER;
+    }
+    auto b = std::make_shared<Bitmap>();
+    b->width = gp<i32>(p + 0xC)[0];
+    b->height = gp<i32>(p + 0xC)[1];
+    b->dib_bits = *gp<u64>(p);
+    b->dib_stride = gp<u32>(p + 0xC)[2];
+    if (b->width <= 0 || b->height <= 0 || b->dib_stride < u32(b->width) * 4) return st::INVALID_PARAMETER;
+    *gp<u64>(p + 0x30) = gdi_insert(b);
+    *gp<u64>(p + 0x28) = new_dc(b, true)->handle;
+    return st::SUCCESS;
+}
+// {hDc, hBitmap}
+NTSYS(NtGdiDdDDIDestroyDCFromMemory) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    gdi_delete(gp<u64>(p)[0]);
+    gdi_delete(gp<u64>(p)[1]);
+    return st::SUCCESS;
+}
+
+// D3DKMT_RENDER {hContext, offset, length, allocations, patches, commands*@0x18 out, size, list*@0x28 out,
+// size, patches*@0x38 out, size, flags@0x44, ...}
+NTSYS(NtGdiDdDDIRender) {
+    u64 p = c.arg(0);
+    auto o = p ? find(*gp<u32>(p), Object::Context) : nullptr;
+    if (!o) return st::INVALID_PARAMETER;
+    // d3d10warp.dll draws by itself, on threads of its own. What it sends is SYNC {size, event,
+    // event}, the events nought when nobody has to wait, and it looks for SYAK in the same place.
+    u32* command = gp<u32>(o->memory + gp<u32>(p)[1]);
+    if (gp<u32>(p)[2] >= 0x18 && command[0] == 0x434E5953) {
+        if (*reinterpret_cast<u64*>(command + 2) || *reinterpret_cast<u64*>(command + 4)) PN_INFO("[dxgk] SYNC with events is not implemented");
+        command = gp<u32>(o->memory);
+        command[0] = 0x4B415953;
+        command[1] = 8;
+        std::lock_guard lk(g_mu);
+        ++o->pending;
+    } else {
+        PN_INFO("[dxgk] command %08x (%u bytes) is not known", command[0], gp<u32>(p)[2]);
+    }
+    *gp<u64>(p + 0x18) = o->memory;
+    *gp<u32>(p + 0x20) = kCommands;
+    *gp<u64>(p + 0x28) = o->memory + kCommands;
+    *gp<u32>(p + 0x30) = kAllocations;
+    *gp<u64>(p + 0x38) = o->memory + kCommands + kAllocations * 8;
+    *gp<u32>(p + 0x40) = kPatches;
+    return st::SUCCESS;
+}
+
+// D3DKMT_GETDEVICESTATE {hDevice, type, state}
+NTSYS(NtGdiDdDDIGetDeviceState) {
+    u64 p = c.arg(0);
+    if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
+    switch (gp<u32>(p)[1]) {
+    case 1: gp<u32>(p)[2] = 1; return st::SUCCESS;  // execution: active
+    case 3: gp<u32>(p)[2] = 0; return st::SUCCESS;  // reset: none happened
+    }
+    PN_INFO("[dxgk] device state %u is not known", gp<u32>(p)[1]);
+    return st::INVALID_PARAMETER;
+}
+
+// D3DKMT_ESCAPE {hAdapter, hDevice, type, flags, data*, size, hContext}: what d3d10warp.dll tells its
+// kernel half. 4 {context} is a context's start, 0xC {fence} the end of the work of one Render.
+NTSYS(NtGdiDdDDIEscape) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    u64 data = *gp<u64>(p + 0x10);
+    u32 size = *gp<u32>(p + 0x18), code = gp<u32>(p)[2] == 0 && data && size >= 4 ? *gp<u32>(data) : ~0u;
+    if (code == 0xC) {
+        if (auto o = find(*gp<u32>(p + 0x1C), Object::Context)) {
+            std::lock_guard lk(g_mu);
+            if (o->pending) --o->pending;
+        }
+        g_work_done.notify_all();
+        return st::SUCCESS;
+    }
+    if (code == 4) return st::SUCCESS;
+    if (*gp<u32>(p) == kGpu && have_gpu() && code == ::gpu::Escape::kMagic && size >= sizeof(::gpu::Escape))
+        return gpu_escape(*gp<::gpu::Escape>(data));
+    PN_INFO("[dxgk] escape type %u code %x, %u bytes, is not known", gp<u32>(p)[2], code, size);
+    return st::NOT_SUPPORTED;
+}
+
+// D3DKMT_ISFEATUREENABLED {hAdapter, FeatureId, Result {Version:16, flags:16}}
+NTSYS(NtDxgkIsFeatureEnabled) {
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
+    *gp<u32>(c.arg(0) + 8) = 0;
+    return st::SUCCESS;
+}
+
+// D3DKMT_GETPROPERTIES / SETPROPERTIES: what the video memory manager is told of processes
+NTSYS(NtDxgkGetProperties) { return st::NOT_SUPPORTED; }
+NTSYS(NtDxgkSetProperties) { return st::NOT_SUPPORTED; }
+
+NTSYS(NtGdiDdDDISetProcessDeviceRemovalSupport) { return st::SUCCESS; }
+
+}  // namespace pn::win32k

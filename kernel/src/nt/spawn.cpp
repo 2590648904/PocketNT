@@ -1,0 +1,333 @@
+// NtCreateUserProcess: a new Windows process is a new host process (see spawn.hpp).
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <fcntl.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+#include <thread>
+
+#include "../boot.hpp"
+#include "../console.hpp"
+#include "../file.hpp"
+#include "../ke.hpp"
+#include "../log.hpp"
+#include "../spawn.hpp"
+#include "../syscall.hpp"
+#include "token.hpp"
+
+namespace pn {
+
+namespace {
+
+// RTL_USER_PROCESS_PARAMETERS offsets.
+constexpr u32 kFlags = 0x8, kConsoleHandle = 0x10, kStdIn = 0x20, kStdOut = 0x28, kStdErr = 0x30, kCurDir = 0x38,
+              kDllPath = 0x50, kImagePath = 0x60, kCmdLine = 0x70, kEnvironment = 0x80, kStartingX = 0x88,
+              kShowWindow = 0xA8, kTitle = 0xB0, kDesktop = 0xC0, kShellInfo = 0xD0, kRuntimeData = 0xE0,
+              kEnvironmentSize = 0x3F0;
+
+constexpr u32 PROCESS_CREATE_FLAGS_INHERIT_HANDLES = 0x4;
+constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
+constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
+
+// PS_ATTRIBUTE numbers (the low 16 bits of the attribute value).
+constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6;
+
+// PS_CREATE_INFO
+constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
+
+// A UNICODE_STRING in parameters that are normalized (absolute pointers) or not (offsets).
+std::string ustr_bytes(u64 pp, u32 off, bool normalized) {
+    auto* us = gp<UnicodeString>(pp + off);
+    if (!us->Length || !us->Buffer) return {};
+    u64 b = normalized ? us->Buffer : pp + us->Buffer;
+    return std::string(gp<char>(b), us->Length);
+}
+
+std::u16string ustr(u64 pp, u32 off, bool normalized) {
+    std::string b = ustr_bytes(pp, off, normalized);
+    return std::u16string(reinterpret_cast<const char16_t*>(b.data()), b.size() / 2);
+}
+
+void set_create_state(u64 ci, u32 state) {
+    if (ci) *gp<u32>(ci + 8) = state;
+}
+
+// Waits for the child's exit report and makes the process and its thread signaled.
+void reap(std::shared_ptr<Process> proc, std::shared_ptr<Thread> th) {
+    sigset_t all;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, nullptr);  // Ctrl+C belongs to the Windows threads
+    ExitMsg m{};
+    size_t got = 0;
+    while (got < sizeof(m)) {
+        ssize_t n = ::read(proc->ctl, reinterpret_cast<char*>(&m) + got, sizeof(m) - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        got += static_cast<size_t>(n);
+    }
+    bool reported = got == sizeof(m) && m.magic == ExitMsg().magic;
+    if (reported && console_enabled()) console_set_cursor(m.cursor_x, m.cursor_y);
+    std::lock_guard lk(wait_mutex());
+    u32 status = proc->exit_status;
+    if (status == st::PENDING) status = reported ? m.status : 0xC0000005;  // it died without a word
+    proc->exit_status = status;
+    th->exit_status = status;
+    th->exited = true;
+    ::close(proc->ctl);
+    proc->ctl = -1;
+    PN_INFO("[process] child %d exited with 0x%x", proc->host_pid, status);
+    wake_waiters();
+}
+
+}  // namespace
+
+std::shared_ptr<Thread> remote_thread(const std::shared_ptr<Process>& p, u64 tid) {
+    auto t = std::make_shared<Thread>();
+    t->tid = tid;
+    t->remote = p;
+    t->remote_started = true;
+    return t;
+}
+
+std::shared_ptr<Thread> open_thread(u64 pid, u64 tid) {
+    if (auto t = find_thread(tid)) return t;
+    u64 of = ke::process_of_thread(tid);
+    if (!of || (pid && of != pid)) return nullptr;
+    auto p = ke::open_process(of);
+    return p && p->remote ? remote_thread(p, tid) : nullptr;
+}
+
+std::shared_ptr<Process> remote_process(u64 handle) {
+    if (handle == kCurrentProcess) return nullptr;
+    auto o = handles().get(handle);
+    if (!o || o->type != ObjType::Process) return nullptr;
+    auto p = std::static_pointer_cast<Process>(o);
+    return p->remote ? p : nullptr;
+}
+
+// (ProcessHandle, ThreadHandle, ProcessDesiredAccess, ThreadDesiredAccess, ProcessObjectAttributes,
+//  ThreadObjectAttributes, ProcessFlags, ThreadFlags, ProcessParameters, CreateInfo, AttributeList)
+NTSYS(NtCreateUserProcess) {
+    u32 paccess = c.arg32(2), taccess = c.arg32(3);
+    u32 pflags = c.arg32(6), tflags = c.arg32(7);
+    u64 pp = c.arg(8), ci = c.arg(9), al = c.arg(10);
+    if (!pp) return st::INVALID_PARAMETER;
+
+    // The attribute list: the image name in, the client id and image information out.
+    std::u16string image_nt;
+    u64 client_id = 0, image_info = 0, teb_out = 0;
+    std::shared_ptr<Object> token;
+    if (al) {
+        u64 total = *gp<u64>(al);
+        for (u64 a = al + 8; a + 32 <= al + total; a += 32) {
+            u64 attr = *gp<u64>(a), size = *gp<u64>(a + 8), val = *gp<u64>(a + 16);
+            switch (attr & 0xFFFF) {
+                case PsAttributeImageName:
+                    image_nt.assign(gp<char16_t>(val), size / 2);
+                    break;
+                case PsAttributeToken:
+                    token = handles().get(val);
+                    if (token && token->type != ObjType::Token) token = nullptr;
+                    break;
+                case PsAttributeClientId:
+                    if (size >= 16) client_id = val;
+                    break;
+                case PsAttributeImageInfo:
+                    if (size >= sizeof(SectionImageInformation)) image_info = val;
+                    break;
+                case PsAttributeTebAddress:
+                    if (size >= 8) teb_out = val;
+                    break;
+                default:
+                    PN_TRACE("    process attribute %llx size %llx value %llx", (unsigned long long)attr,
+                             (unsigned long long)size, (unsigned long long)val);
+                    break;
+            }
+        }
+    }
+    while (!image_nt.empty() && image_nt.back() == 0) image_nt.pop_back();
+    if (image_nt.empty()) return st::INVALID_PARAMETER;
+
+    // The image must be one we can run.
+    NTSTATUS s;
+    auto sec = open_image_section(image_nt, s);
+    if (!sec) {
+        set_create_state(ci, s == 0xC000012F || s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
+                                                                               : PsCreateFailOnFileOpen);
+        if (ci && s != 0xC000012F && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
+        PN_INFO("[process] cannot start %s: 0x%x", narrow(image_nt).c_str(), s);
+        return s;
+    }
+    if (sec->img.machine != IMAGE_FILE_MACHINE_ARM64) {
+        set_create_state(ci, PsCreateFailExeFormat);
+        PN_INFO("[process] %s is not an ARM64 program (machine %x)", narrow(image_nt).c_str(), sec->img.machine);
+        return st::INVALID_IMAGE_FORMAT;
+    }
+
+    // What the child is told.
+    bool normalized = *gp<u32>(pp + kFlags) & 1;
+    BootSpec spec;
+    spec.child = true;
+    spec.parent_pid = process().pid;
+    spec.token = token_state(token ? token.get() : process_token().get());
+    spec.image = image_nt.rfind(u"\\??\\", 0) == 0 ? image_nt.substr(4) : image_nt;
+    spec.cmdline = ustr(pp, kCmdLine, normalized);
+    spec.cwd = ustr(pp, kCurDir, normalized);
+    spec.dll_path = ustr(pp, kDllPath, normalized);
+    spec.title = ustr(pp, kTitle, normalized);
+    spec.desktop = ustr(pp, kDesktop, normalized);
+    spec.shell_info = ustr(pp, kShellInfo, normalized);
+    spec.runtime_data = ustr_bytes(pp, kRuntimeData, normalized);
+    spec.window.assign(gp<char>(pp + kStartingX), kShowWindow + 4 - kStartingX);
+    spec.process_flags = pflags;
+    if (u64 env = *gp<u64>(pp + kEnvironment)) {
+        if (!normalized) env += pp;
+        u64 bytes = *gp<u64>(pp + kEnvironmentSize);
+        if (!bytes) {  // find the double NUL
+            u64 e = env;
+            while (*gp<char16_t>(e) || *gp<char16_t>(e + 2)) e += 2;
+            bytes = e - env + 4;
+        }
+        spec.environment.assign(gp<char16_t>(env), bytes / 2);
+    }
+    spec.std_in = *gp<u64>(pp + kStdIn);
+    spec.std_out = *gp<u64>(pp + kStdOut);
+    spec.std_err = *gp<u64>(pp + kStdErr);
+    spec.console = *gp<u64>(pp + kConsoleHandle);
+    if (console_enabled()) {
+        ConsoleState cs = console_state();
+        spec.cursor_x = cs.cx;
+        spec.cursor_y = cs.cy;
+        spec.attr = cs.attr;
+        spec.in_cp = cs.in_cp;
+        spec.out_cp = cs.out_cp;
+        spec.in_mode = cs.in_mode;
+        spec.out_mode = cs.out_mode;
+        spec.con_title = cs.title;
+    }
+
+    // Handles that go along: inheritable ones when asked, the std handles and the console always.
+    std::vector<int> fds = {0, 1, 2, -1};
+    std::vector<int> owned;  // descriptors we dup'ed for the child
+    std::vector<u64> seen;
+    auto pass = [&](u64 value) {
+        if (!value || value >= 0xFFFFFFFFull || std::find(seen.begin(), seen.end(), value) != seen.end()) return;
+        seen.push_back(value);
+        HandleEntry e;
+        if (!handles().entry(value, e)) return;
+        SpecHandle h;
+        h.value = value;
+        h.access = e.access;
+        h.attributes = e.attributes;
+        std::vector<int> own;
+        if (!ke::encode_object(e.obj, h, own)) {
+            PN_TRACE("    handle %llx (%s) is not passed on", (unsigned long long)value, type_name(e.obj->type));
+            return;
+        }
+        for (int d : own) {
+            h.fd = static_cast<int>(fds.size()) - kChildFirstInheritedFd;
+            owned.push_back(d);
+            fds.push_back(d);
+        }
+        spec.handles.push_back(std::move(h));
+    };
+    if (pflags & PROCESS_CREATE_FLAGS_INHERIT_HANDLES)
+        for (auto& [value, e] : handles().snapshot())
+            if (e.attributes & kObjInherit) pass(value);
+    pass(spec.std_in);
+    pass(spec.std_out);
+    pass(spec.std_err);
+    pass(spec.console);
+
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) return st::INSUFFICIENT_RESOURCES;
+    fds[kChildCtlFd] = sv[1];
+    int pid = spawn_child(fds);
+    ::close(sv[1]);
+    for (int d : owned) ::close(d);
+    if (pid <= 0) {
+        ::close(sv[0]);
+        return st::INSUFFICIENT_RESOURCES;
+    }
+    int ctl = sv[0];
+    std::string data = encode_spec(spec);
+    u32 len = static_cast<u32>(data.size());
+    data.insert(0, reinterpret_cast<const char*>(&len), sizeof(len));
+    ReadyMsg ready{};
+    bool ok = ::send(ctl, data.data(), data.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(data.size());
+    size_t got = 0;
+    while (ok && got < sizeof(ready)) {
+        pollfd p{ctl, POLLIN, 0};
+        int r = poll(&p, 1, 30000);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) {
+            ok = false;
+            break;
+        }
+        ssize_t n = ::read(ctl, reinterpret_cast<char*>(&ready) + got, sizeof(ready) - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            ok = false;
+            break;
+        }
+        got += static_cast<size_t>(n);
+    }
+    if (!ok || ready.magic != ReadyMsg().magic) {
+        ::kill(pid, SIGKILL);
+        ::close(ctl);
+        PN_INFO("[process] child %d for %s did not start", pid, narrow(image_nt).c_str());
+        return 0xC0000142;  // STATUS_DLL_INIT_FAILED
+    }
+
+    auto proc = std::make_shared<Process>();
+    proc->remote = true;
+    proc->host_pid = pid;
+    proc->pid = static_cast<u64>(pid) * 8;
+    proc->peb = ready.peb;
+    proc->params = ready.params;
+    proc->main_tid = ready.tid;
+    proc->image_path = image_nt;
+    proc->command_line = spec.cmdline;
+    proc->ctl = ctl;
+    proc->image = image_information(sec->img);
+    proc->image.TransferAddress = sec->img.image_base + sec->img.entry_rva;
+    ke::adopt_process(proc->pid, proc);
+    auto th = std::make_shared<Thread>();
+    th->tid = ready.tid;
+    th->remote = proc;
+
+    *gp<u64>(c.arg(0)) = handles().insert(proc, paccess ? paccess : 0x1FFFFF);
+    *gp<u64>(c.arg(1)) = handles().insert(th, taccess ? taccess : 0x1FFFFF);
+    if (client_id) {
+        *gp<u64>(client_id) = proc->pid;
+        *gp<u64>(client_id + 8) = th->tid;
+    }
+    if (image_info) std::memcpy(gp<void>(image_info), &proc->image, sizeof(proc->image));
+    if (teb_out) *gp<u64>(teb_out) = 0;
+    if (ci) {
+        set_create_state(ci, PsCreateSuccess);
+        std::memset(gp<void>(ci + 0x10), 0, 0x48);
+        *gp<u64>(ci + 0x28) = ready.params;  // UserProcessParametersNative
+        *gp<u32>(ci + 0x34) = 1;             // CurrentParameterFlags: normalized
+        *gp<u64>(ci + 0x38) = ready.peb;     // PebAddressNative
+    }
+    std::thread(reap, proc, th).detach();
+    if (!(tflags & THREAD_CREATE_FLAGS_CREATE_SUSPENDED)) resume_remote(*th);
+    PN_INFO("[process] started %s as child %d: %s", narrow(spec.image).c_str(), pid, narrow(spec.cmdline).c_str());
+    return st::SUCCESS;
+}
+
+void resume_remote(Thread& th) {
+    std::lock_guard lk(wait_mutex());
+    if (th.remote_started || !th.remote || th.remote->ctl < 0) return;
+    th.remote_started = true;
+    char go = 1;
+    ::send(th.remote->ctl, &go, 1, MSG_NOSIGNAL);
+}
+
+}  // namespace pn

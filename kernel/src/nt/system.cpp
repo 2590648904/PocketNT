@@ -1,0 +1,766 @@
+// System information, time, locale, the object directory and miscellaneous services.
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "../boot.hpp"
+#include "../fs.hpp"
+#include "../hostinfo.hpp"
+#include "../ke.hpp"
+#include "../log.hpp"
+#include "../syscall.hpp"
+#include "../vm.hpp"
+
+namespace pn {
+
+template <typename T>
+static NTSTATUS put_fixed(u64 buf, u32 len, u32* ret, const T& v) {
+    if (ret) *ret = sizeof(T);
+    if (len < sizeof(T)) return st::INFO_LENGTH_MISMATCH;
+    std::memcpy(gp<void>(buf), &v, sizeof(T));
+    return st::SUCCESS;
+}
+
+struct SystemBasicInformation {
+    u32 Reserved, TimerResolution, PageSize, NumberOfPhysicalPages, LowestPhysicalPageNumber,
+        HighestPhysicalPageNumber, AllocationGranularity, pad;
+    u64 MinimumUserModeAddress, MaximumUserModeAddress, ActiveProcessorsAffinityMask;
+    u8 NumberOfProcessors;
+    u8 pad2[7];
+};
+static_assert(sizeof(SystemBasicInformation) == 0x40);
+
+static SystemBasicInformation basic_info() {
+    SystemBasicInformation b{};
+    b.TimerResolution = 156250;
+    b.PageSize = 4096;
+    u64 pages = static_cast<u64>(sysconf(_SC_PHYS_PAGES)) * (sysconf(_SC_PAGESIZE) / 4096);
+    b.NumberOfPhysicalPages = static_cast<u32>(pages);
+    b.LowestPhysicalPageNumber = 1;
+    b.HighestPhysicalPageNumber = static_cast<u32>(pages);
+    b.AllocationGranularity = 0x10000;
+    b.MinimumUserModeAddress = 0x10000;
+    b.MaximumUserModeAddress = AddressSpace::get().highest_user_address();
+    b.ActiveProcessorsAffinityMask = (1ull << g_config.cpus) - 1;
+    b.NumberOfProcessors = static_cast<u8>(g_config.cpus);
+    return b;
+}
+
+// SystemProcessInformation (5) and, with more of each thread, SystemExtendedProcessInformation (0x39):
+// the session's processes, after the idle process and System.
+static NTSTATUS process_list(u64 buf, u32 len, u32* ret, bool extended) {
+    struct Entry {
+        std::u16string name;
+        u64 pid, parent;
+        HostProcess host;
+        u32 session = 0;
+    };
+    std::vector<Entry> all;
+    Entry idle{u"", 0, 0, {}};
+    u32 cpus = 0;
+    for (const CpuTimes& t : cpu_times()) {
+        idle.host.kernel += t.idle;
+        idle.host.threads.push_back({cpus++ * 8ull, 0, t.idle, 0, true});
+    }
+    all.push_back(std::move(idle));
+    for (const ke::StandIn& s : ke::stand_ins) {
+        Entry e{s.name, s.pid, s.parent, {}};
+        e.session = s.session;
+        e.host.created = system_time_100ns() - interrupt_time_100ns();
+        e.host.threads.push_back({s.pid + 4, 0, 0, e.host.created, false});
+        all.push_back(std::move(e));
+    }
+    const size_t first = all.size();
+    std::vector<int> host;
+    {
+        ke::Guard g;
+        for (ke::Cell* c : ke::processes()) {
+            std::u16string path(c->nt_path.begin(), c->nt_path.end());
+            all.push_back({path.substr(path.rfind(u'\\') + 1), c->pid, c->parent, {}, 1});
+            host.push_back(c->host_pid);
+        }
+    }
+    for (size_t i = 0; i < host.size(); ++i) host_process(host[i], all[i + first].host, true);
+    std::erase_if(all, [](const Entry& e) { return e.pid && e.host.threads.empty(); });
+
+    const u32 per_thread = extended ? 0x88 : 0x50;
+    auto size_of = [&](const Entry& e) {
+        return static_cast<u32>((0x100 + e.host.threads.size() * per_thread + (e.name.size() + 1) * 2 + 7) & ~7ull);
+    };
+    u32 need = 0;
+    for (const Entry& e : all) need += size_of(e);
+    if (ret) *ret = need;
+    if (len < need) return st::INFO_LENGTH_MISMATCH;
+    std::memset(gp<void>(buf), 0, need);
+    u64 p = buf;
+    for (size_t i = 0; i < all.size(); ++i) {
+        const Entry& e = all[i];
+        const HostProcess& h = e.host;
+        u32 size = size_of(e);
+        *gp<u32>(p) = i + 1 < all.size() ? size : 0;
+        *gp<u32>(p + 4) = *gp<u32>(p + 0x14) = static_cast<u32>(h.threads.size());
+        *gp<u64>(p + 8) = h.private_size;                    // WorkingSetPrivateSize
+        *gp<u64>(p + 0x18) = (h.user + h.kernel) * 200;      // CycleTime, at 2 GHz
+        *gp<u64>(p + 0x20) = h.created;
+        *gp<u64>(p + 0x28) = h.user;
+        *gp<u64>(p + 0x30) = h.kernel;
+        if (!e.name.empty()) {
+            u64 text = p + 0x100 + h.threads.size() * per_thread;
+            std::memcpy(gp<void>(text), e.name.c_str(), (e.name.size() + 1) * 2);
+            auto* us = gp<UnicodeString>(p + 0x38);
+            us->Length = static_cast<u16>(e.name.size() * 2);
+            us->MaximumLength = static_cast<u16>(us->Length + 2);
+            us->Buffer = text;
+        }
+        *gp<u32>(p + 0x48) = e.pid ? 8 : 0;  // BasePriority
+        *gp<u64>(p + 0x50) = e.pid;
+        *gp<u64>(p + 0x58) = e.parent;
+        *gp<u32>(p + 0x60) = h.handles;
+        *gp<u32>(p + 0x64) = e.session;  // SessionId
+        *gp<u64>(p + 0x70) = *gp<u64>(p + 0x78) = h.virtual_size;
+        *gp<u32>(p + 0x80) = h.faults;
+        *gp<u64>(p + 0x88) = *gp<u64>(p + 0x90) = h.working_set;
+        *gp<u64>(p + 0xB8) = *gp<u64>(p + 0xC0) = *gp<u64>(p + 0xC8) = h.private_size;
+        *gp<u64>(p + 0xD0) = h.read_ops;
+        *gp<u64>(p + 0xD8) = h.write_ops;
+        *gp<u64>(p + 0xE8) = h.read_bytes;
+        *gp<u64>(p + 0xF0) = h.write_bytes;
+        u64 t = p + 0x100;
+        for (const HostThread& th : h.threads) {
+            *gp<u64>(t) = th.kernel;
+            *gp<u64>(t + 8) = th.user;
+            *gp<u64>(t + 0x10) = th.created;
+            *gp<u64>(t + 0x28) = e.pid;
+            *gp<u64>(t + 0x30) = th.tid;
+            *gp<u32>(t + 0x38) = *gp<u32>(t + 0x3C) = e.pid ? 8 : 0;
+            *gp<u32>(t + 0x44) = th.running ? 2 : 5;  // running, waiting
+            *gp<u32>(t + 0x48) = th.running ? 0 : 6;  // for a user request
+            t += per_thread;
+        }
+        p += size;
+    }
+    return st::SUCCESS;
+}
+
+static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
+    switch (cls) {
+        case 0x00:    // SystemBasicInformation
+        case 0x3E:    // SystemEmulationBasicInformation
+            return put_fixed(buf, len, ret, basic_info());
+        case 0x01:    // SystemProcessorInformation
+        case 0x3F: {  // SystemEmulationProcessorInformation
+            struct {
+                u16 Architecture, Level, Revision, MaximumProcessors;
+                u32 FeatureBits;
+            } p{12, 0x0D, 0x0001, static_cast<u16>(g_config.cpus), 0};
+            return put_fixed(buf, len, ret, p);
+        }
+        case 0x02: {  // SystemPerformanceInformation: zeros with plausible memory counts
+            constexpr u32 n = 0x158;
+            if (ret) *ret = n;
+            if (len < n) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, n);
+            u64 pages = available_memory() / 4096;
+            for (const CpuTimes& t : cpu_times()) *gp<u64>(buf) += t.idle;
+            u64 total = static_cast<u64>(sysconf(_SC_PHYS_PAGES)) * (sysconf(_SC_PAGESIZE) / 4096);
+            *gp<u32>(buf + 0x2C) = static_cast<u32>(pages);  // AvailablePages
+            *gp<u32>(buf + 0x30) = static_cast<u32>(total - pages);  // CommittedPages
+            *gp<u32>(buf + 0x34) = static_cast<u32>(total * 2);      // CommitLimit
+            return st::SUCCESS;
+        }
+        case 0x03: {  // SystemTimeOfDayInformation
+            struct {
+                u64 BootTime, CurrentTime, TimeZoneBias;
+                u32 TimeZoneId, Reserved;
+                u64 BootTimeBias, SleepTimeBias;
+            } t{};
+            t.CurrentTime = system_time_100ns();
+            t.BootTime = t.CurrentTime - interrupt_time_100ns();
+            return put_fixed(buf, len, ret, t);
+        }
+        case 0x05: return process_list(buf, len, ret, false);
+        case 0x39: return process_list(buf, len, ret, true);
+        case 0x08: {  // SystemProcessorPerformanceInformation
+            auto cpus = cpu_times();
+            u32 n = static_cast<u32>(cpus.size()) * 0x30;
+            if (ret) *ret = std::min(n, len / 0x30 * 0x30);
+            if (len < 0x30) return st::INFO_LENGTH_MISMATCH;
+            for (u32 i = 0; i < cpus.size() && (i + 1) * 0x30 <= len; ++i) {
+                u64 v[6] = {cpus[i].idle, cpus[i].kernel + cpus[i].idle, cpus[i].user, 0, 0, 0};
+                std::memcpy(gp<void>(buf + i * 0x30), v, sizeof v);
+            }
+            return st::SUCCESS;
+        }
+        case 0x53: {  // SystemProcessorIdleCycleTimeInformation
+            auto cpus = cpu_times();
+            u32 n = static_cast<u32>(cpus.size()) * 8;
+            if (ret) *ret = n;
+            if (len < n) return st::BUFFER_TOO_SMALL;
+            for (u32 i = 0; i < cpus.size(); ++i) gp<u64>(buf)[i] = cpus[i].idle * 200;
+            return st::SUCCESS;
+        }
+        case 0x67: {  // SystemCodeIntegrityInformation {Length, CodeIntegrityOptions}
+            u32 v[2] = {8, 0};
+            return put_fixed(buf, len, ret, v);
+        }
+        case 0x69: {  // SystemProcessorBrandString
+            const char brand[] = "ARMv9 Processor (PocketNT)";
+            if (ret) *ret = sizeof(brand);
+            if (len < sizeof(brand)) return st::INFO_LENGTH_MISMATCH;
+            std::memcpy(gp<void>(buf), brand, sizeof(brand));
+            return st::SUCCESS;
+        }
+        case 0x24: {  // SystemExceptionInformation
+            u32 v[4] = {};
+            return put_fixed(buf, len, ret, v);
+        }
+        case 0x2C:  // SystemCurrentTimeZoneInformation
+        case 0x66: {  // SystemDynamicTimeZoneInformation
+            u32 n = cls == 0x2C ? 0xAC : 0x1B0;
+            if (ret) *ret = n;
+            if (len < n) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, n);
+            const char16_t* name = u"Coordinated Universal Time";
+            std::memcpy(gp<void>(buf + 4), name, 2 * std::char_traits<char16_t>::length(name));
+            std::memcpy(gp<void>(buf + 0x58), name, 2 * std::char_traits<char16_t>::length(name));
+            if (cls == 0x66) std::memcpy(gp<void>(buf + 0xAC), u"UTC", 6);
+            return st::SUCCESS;
+        }
+        case 0x37:    // SystemNumaProcessorMap
+        case 0x3C: {  // SystemNumaAvailableMemory
+            constexpr u32 n = 0x408;
+            if (ret) *ret = n;
+            if (len < n) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, n);
+            *gp<u32>(buf) = 0;  // HighestNodeNumber: one node
+            if (cls == 0x37) {
+                *gp<u64>(buf + 8) = (1ull << g_config.cpus) - 1;  // GROUP_AFFINITY {Mask, Group 0}
+            } else {
+                *gp<u64>(buf + 8) = available_memory();
+            }
+            return st::SUCCESS;
+        }
+        case 0x3A:   // SystemRecommendedSharedDataAlignment
+            return put_fixed<u32>(buf, len, ret, 64);
+        case 0x23:   // SystemKernelDebuggerInformation {Enabled, NotPresent}
+            return put_fixed<u16>(buf, len, ret, 0x0100);
+        case 0x5A: {  // SystemBootEnvironmentInformation {BootIdentifier, FirmwareType, BootFlags}
+            struct {
+                u8 id[16];
+                u32 firmware, pad;
+                u64 flags;
+            } b{{0x50, 0x4E, 0x54}, 2, 0, 0};  // UEFI
+            return put_fixed(buf, len, ret, b);
+        }
+        case 0xB6: {  // SystemMemoryUsageInformation
+            u64 total = static_cast<u64>(sysconf(_SC_PHYS_PAGES)) * sysconf(_SC_PAGESIZE);
+            u64 free = available_memory();
+            struct {
+                u64 TotalPhysical, Available, ResidentAvailable, Committed, SharedCommitted, CommitLimit, PeakCommitment;
+            } m{total, free, free, total - free, 0, total * 2, total - free};
+            return put_fixed(buf, len, ret, m);
+        }
+        case 0xA4:   // SystemCodeIntegrityPolicyInformation: none
+            if (len < 0x20) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, 0x20);
+            if (ret) *ret = 0x20;
+            return st::SUCCESS;
+        case 0x32:   // SystemRangeStartInformation
+            return put_fixed<u64>(buf, len, ret, 0xFFFF080000000000ull);
+        case 0x6A:   // SystemManufacturingInformation-ish probes
+        case 0x7E:
+        case 0x8C:
+        case 0xA6:   // SystemFlags2 and friends
+            return st::INVALID_INFO_CLASS;
+    }
+    PN_INFO("[system] NtQuerySystemInformation class 0x%x not supported", cls);
+    return st::INVALID_INFO_CLASS;
+}
+
+NTSYS(NtQuerySystemInformation) { return system_info(c.arg32(0), c.arg(1), c.arg32(2), out_ptr<u32>(c.arg(3))); }
+
+NTSYS(NtQuerySystemInformationEx) {
+    u32 cls = c.arg32(0);
+    u64 buf = c.arg(3);
+    u32 len = c.arg32(4);
+    u32* ret = out_ptr<u32>(c.arg(5));
+    if (cls == 0xB5 || cls == 0xE6) {  // SystemSupportedProcessorArchitectures(2), for the process whose handle comes in
+        // {Machine:16, KernelMode:1, UserMode:1, Native:1, Process:1, ...}, up to an empty entry: ARM64 only.
+        if (ret) *ret = 8;
+        if (len < 8) return st::BUFFER_TOO_SMALL;
+        std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
+        *gp<u32>(buf) = 0xFAA64;
+        return st::SUCCESS;
+    }
+    if (cls == 0x6B) {  // SystemLogicalProcessorAndGroupInformation
+        // SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX entries: a core per CPU, one package, one NUMA
+        // node and one group. Relations: 0 core, 1 NUMA node, 3 package, 4 group, 6 NUMA node (Ex),
+        // 0xFFFF all of them. Others (caches, dies, modules) have no entries.
+        u32 rel = *gp<u32>(c.arg(1));
+        PN_TRACE("    logical processor relation %u, buffer %u", rel, len);
+        u32 n = g_config.cpus;
+        u64 all_cpus = n >= 64 ? ~0ull : (1ull << n) - 1;
+        constexpr u32 kCore = 0x30, kNode = 0x30, kGroup = 0x50;
+        bool all = rel == 0xFFFF;
+        bool cores = all || rel == 0, package = all || rel == 3, node = all || rel == 1 || rel == 6,
+             group = all || rel == 4;
+        u32 need = (cores ? kCore * n : 0) + (package ? kCore : 0) + (node ? kNode : 0) + (group ? kGroup : 0);
+        if (ret) *ret = need;
+        if (len < need) return st::INFO_LENGTH_MISMATCH;
+        std::memset(gp<void>(buf), 0, need);
+        u64 at = buf;
+        // PROCESSOR_RELATIONSHIP {Flags, EfficiencyClass, Reserved[20], GroupCount, GroupMask[]}
+        auto processor = [&](u32 relation, u64 mask) {
+            *gp<u32>(at) = relation;
+            *gp<u32>(at + 4) = kCore;
+            *gp<u16>(at + 0x1E) = 1;
+            *gp<u64>(at + 0x20) = mask;
+            at += kCore;
+        };
+        if (cores)
+            for (u32 i = 0; i < n; ++i) processor(0, 1ull << i);
+        if (package) processor(3, all_cpus);
+        if (node) {
+            // NUMA_NODE_RELATIONSHIP {NodeNumber, Reserved[18], GroupCount, GroupMask[]}
+            *gp<u32>(at) = rel == 6 ? 6 : 1;
+            *gp<u32>(at + 4) = kNode;
+            *gp<u32>(at + 8) = 0;
+            *gp<u16>(at + 0x1E) = 1;
+            *gp<u64>(at + 0x20) = all_cpus;
+            at += kNode;
+        }
+        if (group) {
+            // GROUP_RELATIONSHIP {MaximumGroupCount, ActiveGroupCount, Reserved[20], GroupInfo[]}
+            *gp<u32>(at) = 4;
+            *gp<u32>(at + 4) = kGroup;
+            *gp<u16>(at + 8) = 1;
+            *gp<u16>(at + 10) = 1;
+            gp<u8>(at + 0x20)[0] = static_cast<u8>(n);  // GroupInfo[0].MaximumProcessorCount
+            gp<u8>(at + 0x20)[1] = static_cast<u8>(n);  // ActiveProcessorCount
+            *gp<u64>(at + 0x48) = all_cpus;             // ActiveProcessorMask
+        }
+        return st::SUCCESS;
+    }
+    return system_info(cls, buf, len, ret);
+}
+
+NTSYS(NtSetSystemInformation) { return st::SUCCESS; }
+
+// ---- time ---------------------------------------------------------------------------------
+
+NTSYS(NtQuerySystemTime) {
+    *gp<u64>(c.arg(0)) = system_time_100ns();
+    return st::SUCCESS;
+}
+
+NTSYS(NtQueryPerformanceCounter) {
+    *gp<u64>(c.arg(0)) = interrupt_time_100ns();
+    if (c.arg(1)) *gp<u64>(c.arg(1)) = 10000000;
+    return st::SUCCESS;
+}
+
+NTSYS(NtQueryTimerResolution) {
+    *gp<u32>(c.arg(0)) = 156250;
+    *gp<u32>(c.arg(1)) = 5000;
+    *gp<u32>(c.arg(2)) = 156250;
+    return st::SUCCESS;
+}
+
+NTSYS(NtSetTimerResolution) {
+    if (c.arg(2)) *gp<u32>(c.arg(2)) = c.arg32(0);
+    return st::SUCCESS;
+}
+
+// ---- locale -------------------------------------------------------------------------------
+
+NTSYS(NtQueryDefaultLocale) {
+    *gp<u32>(c.arg(1)) = g_config.lcid;
+    return st::SUCCESS;
+}
+NTSYS(NtSetDefaultLocale) { return st::SUCCESS; }
+NTSYS(NtQueryDefaultUILanguage) {
+    *gp<u16>(c.arg(0)) = static_cast<u16>(g_config.lcid);
+    return st::SUCCESS;
+}
+NTSYS(NtQueryInstallUILanguage) {
+    *gp<u16>(c.arg(0)) = static_cast<u16>(g_config.lcid);
+    return st::SUCCESS;
+}
+NTSYS(NtSetDefaultUILanguage) { return st::SUCCESS; }
+
+static u64 map_system32_file(const std::string& name, u64* size_out) {
+    ResolvedPath rp;
+    if (!nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\" + widen(name), rp)) || !rp.exists) return 0;
+    int fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    struct stat sb;
+    fstat(fd, &sb);
+    u64 base = 0;
+    NTSTATUS s = AddressSpace::get().map_view(base, sb.st_size, MEM_MAPPED, PAGE_READONLY, fd, 0, false, nullptr);
+    ::close(fd);
+    if (!nt_success(s)) return 0;
+    if (size_out) *size_out = sb.st_size;
+    return base;
+}
+
+NTSYS(NtInitializeNlsFiles) {
+    u64 size = 0;
+    u64 base = map_system32_file("locale.nls", &size);
+    if (!base) return st::OBJECT_NAME_NOT_FOUND;
+    *gp<u64>(c.arg(0)) = base;
+    if (c.arg(1)) *gp<u32>(c.arg(1)) = g_config.lcid;
+    if (c.arg(2)) *gp<u64>(c.arg(2)) = 0;
+    return st::SUCCESS;
+}
+
+NTSYS(NtGetNlsSectionPtr) {
+    u32 type = c.arg32(0), id = c.arg32(1);
+    std::string name;
+    if (type == 11) {
+        name = "C_" + std::to_string(id) + ".NLS";
+    } else if (type == 9) {
+        name = "SortDefault.nls";
+    } else if (type == 12) {
+        name = "normnfc.nls";
+        if (id == 2) name = "normnfd.nls";
+        if (id == 5) name = "normnfkc.nls";
+        if (id == 6) name = "normnfkd.nls";
+        if (id == 13) name = "normidna.nls";
+    } else {
+        PN_INFO("[nls] section type %u id %u not supported", type, id);
+        return st::OBJECT_NAME_NOT_FOUND;
+    }
+    u64 size = 0;
+    u64 base = map_system32_file(name, &size);
+    if (!base) {
+        PN_INFO("[nls] %s not found", name.c_str());
+        return st::OBJECT_NAME_NOT_FOUND;
+    }
+    *gp<u64>(c.arg(3)) = base;
+    if (c.arg(4)) *gp<u64>(c.arg(4)) = size;
+    return st::SUCCESS;
+}
+
+NTSYS(NtGetMUIRegistryInfo) { return st::OBJECT_NAME_NOT_FOUND; }
+
+// ---- the object directory -------------------------------------------------------------------
+
+static std::shared_ptr<Object> directory(const std::u16string& path) {
+    auto o = Namespace::get().lookup(path);
+    if (o) return o;
+    auto d = std::make_shared<Generic>(ObjType::Directory);
+    d->name = path;
+    std::shared_ptr<Object> existing;
+    Namespace::get().insert(path, d, existing);
+    return Namespace::get().lookup(path);
+}
+
+void ensure_namespace() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\1",
+                              u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
+                              u"\\GLOBAL??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
+                              u"\\Sessions\\BNOLINKS", u"\\KnownDlls",
+                              u"\\Security", u"\\DriverStore", u"\\DriverStore\\Nodes"})
+        directory(d);
+    std::shared_ptr<Object> ex;
+    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Global",
+                            std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Local",
+                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
+    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Session",
+                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
+    Namespace::get().insert(u"\\BaseNamedObjects\\Global", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    Namespace::get().insert(u"\\BaseNamedObjects\\Local", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    // The loader reads the directory of known DLLs from here; their sections are optional.
+    // The memory manager's conditions: memory is never low and never plentiful to the limit.
+    static std::vector<std::shared_ptr<Object>> conditions;
+    for (const char16_t* n : {u"LowMemoryCondition", u"HighMemoryCondition", u"LowPagedPoolCondition", u"HighPagedPoolCondition",
+                              u"LowNonPagedPoolCondition", u"HighNonPagedPoolCondition", u"LowCommitCondition",
+                              u"HighCommitCondition", u"MaximumCommitCondition", u"MemoryErrors"}) {
+        auto e = std::make_shared<Event>(true, n[0] == u'H' && n[4] != u'C');
+        conditions.push_back(e);
+        Namespace::get().insert(std::u16string(u"\\KernelObjects\\") + n, e, ex);
+    }
+    // lsass tells the security reference monitor through it that it is there.
+    ke::permanent_event(u"\\SECURITY\\LSA_AUTHENTICATION_INITIALIZED");
+    // The local session manager's, for who wants to ask it something.
+    ResolvedPath lsm;
+    if (nt_success(resolve_nt_path(u"\\SystemRoot\\System32\\lsm.dll", lsm)) && lsm.exists) ke::permanent_event(u"\\BaseNamedObjects\\TermSrvReadyEvent");
+    Namespace::get().insert(u"\\KnownDlls\\KnownDllPath", std::make_shared<SymbolicLink>(u"C:\\Windows\\System32"), ex);
+}
+
+NTSYS(NtOpenDirectoryObject) {
+    ensure_namespace();
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(2), path);
+    if (!nt_success(s)) return s;
+    auto o = Namespace::get().lookup(path);
+    if (!o && ke::has_directory(path)) o = directory(path);
+    if (!o) {
+        PN_INFO("[object] directory %s not found", narrow(path).c_str());
+        return st::OBJECT_NAME_NOT_FOUND;
+    }
+    if (o->type == ObjType::SymbolicLink) o = Namespace::get().lookup(static_cast<SymbolicLink*>(o.get())->target);
+    if (!o || o->type != ObjType::Directory) return st::OBJECT_TYPE_MISMATCH;
+    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    return st::SUCCESS;
+}
+
+NTSYS(NtCreateDirectoryObject) {
+    ensure_namespace();
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(2), path);
+    if (!nt_success(s)) return s;
+    if (path.empty()) {
+        *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Generic>(ObjType::Directory), c.arg32(1));
+        return st::SUCCESS;
+    }
+    bool there = Namespace::get().lookup(path) != nullptr || ke::has_directory(path);
+    if (there && !(gp<ObjectAttributes>(c.arg(2))->Attributes & OBJ_OPENIF)) return st::OBJECT_NAME_COLLISION;
+    ke::add_directory(path);
+    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    if (there) return st::OBJECT_NAME_EXISTS;
+    return st::SUCCESS;
+}
+
+NTSYS(NtCreateDirectoryObjectEx) { return sys_NtCreateDirectoryObject(c); }
+
+NTSYS(NtOpenSymbolicLinkObject) {
+    ensure_namespace();
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(2), path);
+    if (!nt_success(s)) return s;
+    auto o = Namespace::get().lookup(path);
+    if (!o) {
+        // Drive letters are links to volumes.
+        std::u16string up = upcase(path);
+        if (up.size() == 6 && up.rfind(u"\\??\\", 0) == 0 && up[5] == u':') {
+            o = std::make_shared<SymbolicLink>(up[4] == u'C' ? u"\\Device\\HarddiskVolume3" : u"\\Device\\HarddiskVolume9");
+        } else {
+            return st::OBJECT_NAME_NOT_FOUND;
+        }
+    }
+    if (o->type != ObjType::SymbolicLink) return st::OBJECT_TYPE_MISMATCH;
+    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    return st::SUCCESS;
+}
+
+NTSYS(NtQuerySymbolicLinkObject) {
+    NTSTATUS s;
+    auto l = ref_as<SymbolicLink>(c.arg(0), ObjType::SymbolicLink, s);
+    if (!l) return s;
+    auto* us = gp<UnicodeString>(c.arg(1));
+    u32 need = static_cast<u32>(l->target.size() * 2);
+    if (c.arg(2)) *gp<u32>(c.arg(2)) = need + 2;
+    if (us->MaximumLength < need) return st::BUFFER_TOO_SMALL;
+    std::memcpy(gp<void>(us->Buffer), l->target.data(), need);
+    us->Length = static_cast<u16>(need);
+    if (us->MaximumLength >= need + 2) *gp<char16_t>(us->Buffer + need) = 0;
+    return st::SUCCESS;
+}
+
+NTSYS(NtCreateSymbolicLinkObject) {
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(2), path);
+    if (!nt_success(s)) return s;
+    auto l = std::make_shared<SymbolicLink>(read_ustr(c.arg(3)));
+    std::shared_ptr<Object> ex;
+    if (!path.empty() && !Namespace::get().insert(path, l, ex)) return st::OBJECT_NAME_COLLISION;
+    *gp<u64>(c.arg(0)) = handles().insert(l, c.arg32(1));
+    return st::SUCCESS;
+}
+
+// NtQueryDirectoryObject(DirectoryHandle, Buffer, Length, ReturnSingleEntry, RestartScan, Context, ReturnLength)
+// The buffer gets OBJECT_DIRECTORY_INFORMATION {Name, TypeName} entries, an empty one, then the strings.
+NTSYS(NtQueryDirectoryObject) {
+    NTSTATUS s;
+    auto dir = ref_as<Generic>(c.arg(0), ObjType::Directory, s);
+    if (!dir) return s;
+    u64 buf = c.arg(1);
+    u32 len = c.arg32(2);
+    u32* context = gp<u32>(c.arg(5));
+    u32* ret = out_ptr<u32>(c.arg(6));
+    std::map<std::u16string, ObjType> all;
+    for (auto& [n, o] : Namespace::get().list(dir->name)) all[n] = o->type;
+    for (auto& [n, t] : ke::names_in(dir->name)) all[n] = t;
+    std::vector<std::pair<std::u16string, std::u16string>> pick;
+    u32 at = c.flag(4) ? 0 : *context, need = sizeof(UnicodeString) * 2;
+    if (at >= all.size()) {
+        // The buffer still gets its closing empty entry, by which callers find the end.
+        if (len >= need) std::memset(gp<void>(buf), 0, need);
+        return st::NO_MORE_ENTRIES;
+    }
+    bool more = false;
+    for (auto it = std::next(all.begin(), at); it != all.end(); ++it) {
+        std::u16string type = widen(type_name(it->second));
+        u32 n = static_cast<u32>(sizeof(UnicodeString) * 2 + it->first.size() * 2 + type.size() * 2 + 4);
+        if (need + n > len) {
+            more = true;
+            need += pick.empty() ? n : 0;
+            break;
+        }
+        need += n;
+        pick.emplace_back(it->first, type);
+        if (c.flag(3)) break;
+    }
+    if (ret) *ret = need;
+    if (pick.empty()) return st::BUFFER_TOO_SMALL;
+    u64 entry = buf, text = buf + (pick.size() + 1) * sizeof(UnicodeString) * 2;
+    auto put = [&](const std::u16string& v) {
+        auto* us = gp<UnicodeString>(entry);
+        us->Length = static_cast<u16>(v.size() * 2);
+        us->MaximumLength = static_cast<u16>(us->Length + 2);
+        us->Buffer = text;
+        std::memcpy(gp<void>(text), v.c_str(), v.size() * 2 + 2);
+        text += v.size() * 2 + 2;
+        entry += sizeof(UnicodeString);
+    };
+    for (auto& [n, t] : pick) put(n), put(t);
+    std::memset(gp<void>(entry), 0, sizeof(UnicodeString) * 2);
+    *context = at + static_cast<u32>(pick.size());
+    return more ? st::MORE_ENTRIES : st::SUCCESS;
+}
+
+// ---- tracing, telemetry, licensing, WNF -------------------------------------------------------
+
+// NtTraceControl(Code, In, InLength, Out, OutLength, ReturnLength). Nobody ever listens to a trace,
+// but services do not start when they cannot register to write one.
+NTSYS(NtTraceControl) {
+    switch (c.arg32(0)) {
+        case 0x0F: {  // register a provider: its handle, and that it is not enabled
+            u64 out = c.arg(3);
+            if (!out || c.arg32(4) < 0xA0) return st::BUFFER_TOO_SMALL;
+            *gp<u64>(out + 0x18) = handles().insert(std::make_shared<Event>(true, false), 0x1F0003);
+            if (c.arg(5)) *gp<u32>(c.arg(5)) = 0xA0;
+            return st::SUCCESS;
+        }
+        case 0x18:  // lsass: the security log's provider
+        case 0x1B:  // the event to signal when a trace wants something from this process
+        case 0x1E:  // provider traits
+            return st::SUCCESS;
+    }
+    return st::NOT_SUPPORTED;
+}
+NTSYS(NtTraceEvent) { return st::SUCCESS; }
+NTSYS(NtQueryLicenseValue) { return st::OBJECT_NAME_NOT_FOUND; }
+NTSYS(NtQueryWnfStateData) {
+    if (c.arg(5)) *gp<u32>(c.arg(5)) = 0;  // no data
+    if (c.arg(3)) *gp<u32>(c.arg(3)) = 0;  // ChangeStamp
+    return st::SUCCESS;
+}
+// NtQueryWnfStateNameInformation(name, class, scope, buffer, size): does the state exist, has it subscribers
+NTSYS(NtQueryWnfStateNameInformation) {
+    if (c.arg32(4) < 4 || !c.arg(3)) return st::BUFFER_TOO_SMALL;
+    *gp<u32>(c.arg(3)) = 0;
+    return st::SUCCESS;
+}
+NTSYS(NtUpdateWnfStateData) { return st::SUCCESS; }
+NTSYS(NtDeleteWnfStateData) { return st::SUCCESS; }
+NTSYS(NtDeleteWnfStateName) { return st::SUCCESS; }
+NTSYS(NtUnsubscribeWnfStateChange) { return st::SUCCESS; }
+NTSYS(NtGetCompleteWnfStateSubscription) { return 0x8000001A; }  // STATUS_NO_MORE_ENTRIES
+NTSYS(NtCreateWnfStateName) {
+    static std::atomic<u32> next{1};
+    *gp<u64>(c.arg(0)) = 0x41C64E6DA3BC0074ull ^ (static_cast<u64>(getpid()) << 32 | next++ << 11 | 0x31);
+    return st::SUCCESS;
+}
+NTSYS(NtSubscribeWnfStateChange) { return st::SUCCESS; }
+NTSYS(NtQueryDebugFilterState) { return 0; }  // FALSE
+NTSYS(NtManageHotPatch) { return st::NOT_SUPPORTED; }
+// NtPowerInformation(Level, In, InLength, Out, OutLength): Android looks after power. A request to
+// keep the machine or a process awake gets a handle that does nothing, other questions get zeros
+// (no battery, no sleep states), and orders are obeyed by doing nothing.
+NTSYS(NtPowerInformation) {
+    u32 level = c.arg32(0), len = c.arg(3) ? c.arg32(4) : 0;
+    PN_TRACE("    power level 0x%x, %u bytes in, %u out", level, c.arg32(2), len);
+    if (len) std::memset(gp<void>(c.arg(3)), 0, len);
+    if ((level == 0x3A || level == 0x2B) && len >= 8)
+        *gp<u64>(c.arg(3)) = handles().insert(std::make_shared<Event>(true, false), 0x1F0003);
+    return st::SUCCESS;
+}
+NTSYS(NtQuerySystemEnvironmentValueEx) { return 0xC0000100; }  // STATUS_VARIABLE_NOT_FOUND
+
+NTSYS(NtAllocateUuids) {
+    static std::atomic<u64> seq{0};
+    u64 t = system_time_100ns();
+    *gp<u64>(c.arg(0)) = t;
+    *gp<u32>(c.arg(1)) = 1;
+    *gp<u32>(c.arg(2)) = static_cast<u32>(seq++);
+    if (c.arg(3)) std::memcpy(gp<void>(c.arg(3)), "POCKET", 6);
+    return st::SUCCESS;
+}
+
+NTSYS(NtDisplayString) {
+    std::string s = narrow(read_ustr(c.arg(0)));
+    logf("[display] %s", s.c_str());
+    return st::SUCCESS;
+}
+
+NTSYS(NtRaiseHardError) {
+    // (ErrorStatus, NumberOfParameters, UnicodeStringParameterMask, Parameters, ResponseOption, Response)
+    std::string params;
+    u32 n = std::min<u32>(c.arg32(1), 4);
+    for (u32 i = 0; i < n && c.arg(3); ++i) {
+        char b[24];
+        std::snprintf(b, sizeof(b), " %llx", (unsigned long long)gp<u64>(c.arg(3))[i]);
+        params += b;
+    }
+    logf("[hard error] status 0x%x%s%s", c.arg32(0), params.empty() ? "" : ", parameters", params.c_str());
+    if (g_verbose >= 1) {
+        dump_state(c.uc, 0);
+        // What was called before is still below the stack pointer: signed return addresses show where the error came from.
+        std::string old;
+        u64 sp = c.uc->uc_mcontext.sp;
+        for (u64 at = sp - 0x1800; at < sp; at += 8) {
+            u64 v = *gp<u64>(at), plain = v & 0x7FFFFFFFFFull;
+            if (v >> 39 == 0 || v >> 55 == 0x1FF || plain < 0x10000 || (plain & 3)) continue;
+            char b[24];
+            std::snprintf(b, sizeof b, " %llx", (unsigned long long)plain);
+            old += b;
+        }
+        logf("  returned from:%s", old.c_str());
+        log_recent_syscalls(400);
+    }
+    if (c.arg(5)) *gp<u32>(c.arg(5)) = 1;  // OptionOk... ResponseReturnToCaller
+    return st::SUCCESS;
+}
+
+// The process's WNF notification event: we deliver no notifications, so remembering nothing is enough.
+NTSYS(NtSetWnfProcessNotificationEvent) { return st::SUCCESS; }
+
+// The UI language is the boot language and never changes.
+NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }
+
+// The application compatibility cache is empty.
+NTSYS(NtApphelpCacheControl) { return 0xC0000225; }  // STATUS_NOT_FOUND
+
+// ---- what only services ask for ---------------------------------------------------------------
+
+NTSYS(NtInitializeRegistry) { return st::SUCCESS; }
+NTSYS(NtSetUuidSeed) { return st::SUCCESS; }
+NTSYS(NtLoadDriver) {
+    PN_INFO("[system] no driver %s", narrow(read_ustr(c.arg(0))).c_str());
+    return st::OBJECT_NAME_NOT_FOUND;
+}
+NTSYS(NtUnloadDriver) { return st::OBJECT_NAME_NOT_FOUND; }
+NTSYS(NtSetSystemEnvironmentValue) { return st::NOT_SUPPORTED; }
+NTSYS(NtSetSystemEnvironmentValueEx) { return st::NOT_SUPPORTED; }
+
+// Transactions. What is done in one takes effect at once, and cannot be taken back.
+NTSYS(NtCreateTransaction) {
+    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Event>(true, false), c.arg32(1));
+    return st::SUCCESS;
+}
+NTSYS(NtCreateRegistryTransaction) {
+    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Event>(true, false), c.arg32(1));
+    return st::SUCCESS;
+}
+NTSYS(NtCommitRegistryTransaction) { return st::SUCCESS; }
+NTSYS(NtRollbackRegistryTransaction) { return st::NOT_SUPPORTED; }
+NTSYS(NtCommitTransaction) { return st::SUCCESS; }
+NTSYS(NtRollbackTransaction) { return st::NOT_SUPPORTED; }
+
+}  // namespace pn

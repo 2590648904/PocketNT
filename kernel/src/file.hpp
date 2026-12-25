@@ -1,0 +1,86 @@
+// File objects.
+#pragma once
+#include <unistd.h>
+
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "object.hpp"
+
+namespace pn {
+
+constexpr u32 FILE_SYNCHRONOUS_IO_ALERT = 0x10;
+constexpr u32 FILE_SYNCHRONOUS_IO_NONALERT = 0x20;
+constexpr u32 FILE_DIRECTORY_FILE = 0x1;
+constexpr u32 FILE_NON_DIRECTORY_FILE = 0x40;
+constexpr u32 FILE_DELETE_ON_CLOSE = 0x1000;
+constexpr u32 FILE_OPEN_FOR_BACKUP_INTENT = 0x4000;
+
+enum class Device : u8 { Disk, Null, Pipe, Console, Random, Ksec, Afd, Nsi, Mount, CmNotify, Pcw };
+
+struct Call;
+struct PipeInstance;
+struct Endpoint;
+
+struct File : Object {
+    File() : Object(ObjType::File) {}
+    ~File() override;
+    int fd = -1;
+    bool owns_fd = true;
+    Device dev = Device::Disk;
+    u8 con = 0;  // ConKind, for console driver objects
+    std::string host_path;
+    std::u16string nt_path;
+    bool directory = false;
+    u32 access = 0;
+    u32 options = 0;
+    bool delete_on_close = false;
+    bool pipe_dir = false;               // \Device\NamedPipe\ itself
+    std::shared_ptr<PipeInstance> pipe;  // the server end of a named pipe instance
+    bool messages = false;               // a pipe that keeps messages apart
+    bool read_messages = false;          // ... and shows it to who reads from this end
+    std::string rest;                    // of a message that did not fit
+
+    std::shared_ptr<Endpoint> sock;      // nt/afd.cpp
+    std::shared_ptr<void> state;         // what a driver keeps for a handle (nt/pcw.cpp)
+
+    // Overlapped requests (under wait_mutex()): the completion port their packets go to, and whether
+    // the last one is finished, which is what a wait on the file itself waits for.
+    std::shared_ptr<Object> port;
+    u64 port_key = 0;
+    u8 port_flags = 0;  // 1: no packet for a request that succeeds at once
+    bool io_done = true;
+    bool waitable() const override { return dev == Device::Afd || dev == Device::Pipe; }
+    bool signaled(Thread*) const override { return io_done; }
+
+    std::mutex mu;
+    // The current offset is the host descriptor's, which duplicates share, in other processes too.
+    u64 pos() const { off_t p = ::lseek(fd, 0, SEEK_CUR); return p < 0 ? 0 : static_cast<u64>(p); }
+    void set_pos(u64 p) { ::lseek(fd, static_cast<off_t>(p), SEEK_SET); }
+
+    // Byte ranges locked through this handle (nt/lock.cpp).
+    struct Locked { u64 at, len; bool exclusive; };
+    std::vector<Locked> locks;
+
+    // Directory enumeration state.
+    bool listed = false;
+    std::vector<std::string> entries;
+    size_t next_entry = 0;
+    std::u16string mask;
+
+    bool synchronous() const { return options & (FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT); }
+};
+
+NTSTATUS errno_status(int e);
+// Ends a request that finished within its call: IOSB, event, APC or completion packet.
+void complete_io(Call& c, u64 event, u64 iosb, NTSTATUS s, u64 info);
+std::shared_ptr<File> make_fd_file(int fd, bool owns, Device dev);
+
+// Named pipes (nt/pipe.cpp). `name` is what follows \Device\NamedPipe\.
+NTSTATUS pipe_open(const std::u16string& name, u32 access, u32 options, std::shared_ptr<File>& out);
+bool pipe_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written, NTSTATUS& s);
+std::string pipe_encode(const File& f);  // for a child that inherits it
+void pipe_decode(File& f, const std::string& s);
+
+}  // namespace pn

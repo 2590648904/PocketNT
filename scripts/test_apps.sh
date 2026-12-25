@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Smoke tests of whole programs on a connected Android device: starts each, waits for its
+# windows, and looks for them in the kernel's list of windows (input line "d 0").
+#
+#   scripts/test_apps.sh [name...]
+#
+# Programs that are not in the device's root filesystem are skipped. Third-party ones are
+# looked for in C:\Program Files; they are not part of this repository.
+set -uo pipefail
+PNT_DIR=${PNT_DIR:-/data/local/tmp/pnt}
+R=$PNT_DIR/rootfs
+
+# name | seconds | Windows path [arguments] | what the list of windows has to match, ;; between
+apps=(
+    "notepad|25|C:\\Windows\\System32\\notepad.exe|Notepad ';;Edit '"
+    "regedit|25|C:\\Windows\\regedit.exe|RegEdit_RegEdit ';;SysTreeView32 '';;SysListView32 ''"
+    "charmap|40|C:\\Windows\\System32\\charmap.exe|#32770 ';;CharGridWClass '"
+    "taskmgr|50|C:\\Windows\\System32\\Taskmgr.exe -d|TaskManagerWindow ';;SysTabControl32 '"
+    "7zip|25|C:\\Program Files\\7-Zip\\7zFM.exe|7-Zip::FM ';;ToolbarWindow32 ';;SysListView32 '"
+    "putty|25|C:\\Program Files\\PuTTY\\putty.exe|PuTTYConfigBox 'PuTTY Configuration';;Button '&Open';;Static 'Host &Name"
+    "notepad++|35|C:\\Program Files\\Notepad++\\notepad++.exe|Notepad\+\+ 'new 1 - Notepad\+\+;;Scintilla '"
+)
+
+pass=0 fail=0 skip=0
+for line in "${apps[@]}"; do
+    IFS='|' read -r name secs cmd want <<<"$line"
+    [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
+    exe=${cmd%%.exe*}.exe
+    args=${cmd#"$exe"}
+    host=${exe#C:\\}
+    host=$R/${host//\\//}
+    if ! adb shell "[ -f '$host' ]"; then
+        echo "skip $name (not installed)"
+        skip=$((skip + 1))
+        continue
+    fi
+    # Ask for the windows every two seconds until all are there or the time is up.
+    adb shell "cd $PNT_DIR; rm -f app.log app.in; touch app.in
+        POCKETNT_INPUT=app.in timeout $secs ./pocketnt --root rootfs --log app.log -v '$exe'$args >/dev/null 2>&1 </dev/null &
+        i=0; while [ \$i -lt $((secs / 2)) ]; do sleep 2; echo 'd 0' >> app.in; i=\$((i+1)); done; wait" &
+    waiter=$!
+    missing=$want
+    for ((t = 0; t < secs; t += 3)); do
+        sleep 3
+        tree=$(adb shell "grep -a '\[tree\]' $PNT_DIR/app.log" 2>/dev/null)
+        missing=
+        rest=$want
+        while [ -n "$rest" ]; do
+            one=${rest%%;;*}
+            [ "$one" = "$rest" ] && rest= || rest=${rest#*;;}
+            grep -qE -- "$one" <<<"$tree" || missing+="  no window: $one"$'\n'
+        done
+        [ -z "$missing" ] && break
+    done
+    crash=$(adb shell "grep -a 'exception\]' $PNT_DIR/app.log | grep -av '^<' | head -3" 2>/dev/null)
+    # Only the kernel started above is stopped, by its log's name.
+    adb shell "pkill -9 -f '[l]og app.log'" >/dev/null 2>&1
+    wait $waiter 2>/dev/null
+    if [ -z "$missing" ] && [ -z "$crash" ]; then
+        echo "ok   $name"
+        pass=$((pass + 1))
+    else
+        echo "FAIL $name"
+        printf '%s%s\n' "$missing" "$crash"
+        fail=$((fail + 1))
+    fi
+done
+echo "$pass passed, $fail failed, $skip skipped"
+[ $fail = 0 ]
