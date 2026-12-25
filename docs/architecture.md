@@ -13,8 +13,8 @@ allocation base, state, protection and type, and those are applied to the host m
 Child processes come from the session's zygote (`spawn.hpp`): a copy of the kernel forked at the very
 start, before the seccomp filter and any thread exist. On request it forks and runs a fresh
 kernel. There is one for all processes, because Android lets the apps of a phone have few
-child processes. The parent describes the new process in a `BootSpec` and sends it over a control socket with the file descriptors behind inherited handles. The socket then carries the
-child's "ready" report, the parent's "resume" and, at the end, the exit status.
+child processes. The parent describes the new process in a `BootSpec` and sends it over a control
+socket with the file descriptors behind inherited handles. The socket then carries the child's "ready" report, the parent's "resume" and, at the end, the exit status.
 
 What processes have in common is in the *session*: shared memory mapped at the same address in
 each of them, with a heap (`win32k/session.cpp`). Windows, GDI objects, the registry's changes,

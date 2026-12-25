@@ -28,6 +28,8 @@ The [releases](https://github.com/everettjf/PocketNT/releases) have the details.
 
 Goal: what works on the one phone and the one image of development works for other people.
 
+- **The Windows that Microsoft offers today**, 26H2, passes all tests. It is what a new user downloads, and
+  PocketNT has only been tested with 24H2.
 - **An English image** passes all tests, and becomes the one that development and the pictures in the README use.
   The Chinese one keeps passing them. The tests' scripts must not depend on the language.
 - **Microsoft's own ISO file** goes through setup on the phone, in both languages.
@@ -45,7 +47,7 @@ Goal: enough programs, well enough tested, to rely on.
 - Compatibility list of 30+ native ARM64 programs, each with a smoke test on the device. Among them what 0.7 left
   open: an Electron program, current .NET for ARM64, installers other than MSI.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
-- A newer Windows build than the one developed on passes the tests.
+- Each new version of Windows 11 passes the tests soon after Microsoft offers it.
 - **Done when** the list is published and all of its tests pass three times in a row.
 
 ## Later

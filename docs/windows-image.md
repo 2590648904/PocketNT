@@ -10,8 +10,10 @@ terms apply to it.
 [microsoft.com/software-download/windows11arm64](https://www.microsoft.com/software-download/windows11arm64). Choose
 the language, then download the file of about 5 GB, on the phone or on any computer. The app's setup screen has a button for this page.
 
-Two things to look out for:
+Three things to look out for:
 
+- The page offers the current version of Windows only: 26H2 in December 2026. PocketNT has been tested with 24H2, so this
+  one may or may not work.
 - It has to be the one for **Arm64**. The usual Windows 11 ISO is for Intel and AMD processors, and PocketNT refuses it.
 - Copying it to the phone needs a file system that takes files over 4 GB; a USB cable or the phone's own browser does.
 

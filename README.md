@@ -22,7 +22,8 @@ the Windows image you use.
 PocketNT is young, and many programs will not start yet. Version 0.8 is the first that needs only a phone.
 
 It has been tested on one device, a Pixel 10 Pro, with one image, Windows 11 Pro 24H2 (build 26100.4349) in Chinese.
-Other phones and other languages, English among them, should work but have not been tried; that is what
+Other phones, other languages (English among them) and newer versions of Windows have not been tried. Microsoft's
+download page now offers a newer one, 26H2, so a fresh download may not work yet. That is what
 [the next version](docs/roadmap.md) is about.
 
 | Area | Works today |
