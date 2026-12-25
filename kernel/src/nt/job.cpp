@@ -42,7 +42,7 @@ void tell(ke::Job* job, std::shared_ptr<Object> port, u64 key, u32 seen) {
         u32 now = job->posted.load();
         for (; seen != now; ++seen) {
             auto m = job->ring[seen % ke::Job::kRing];
-            iocp_post(port.get(), key, m.pid, m.message, 0);
+            iocp_post(port.get(), key, m.pid, st::SUCCESS, m.message);
         }
         {
             ke::Guard g;

@@ -972,6 +972,18 @@ void alpc_announce() {
     }
 }
 
+void alpc_closed(const std::shared_ptr<Object>& o) {
+    for (auto& [h, e] : handles().snapshot())
+        if (e.obj == o) return;
+    auto* p = static_cast<PortObject*>(o.get());
+    std::shared_ptr<Object> completion;  // released outside the lock
+    std::lock_guard lk(wait_mutex());
+    Guard g;
+    if (!p->completion) return;
+    iocp_forget(p->completion.get(), p->key);
+    completion = std::move(p->completion);
+}
+
 void alpc_deferred(u64 work) {
     if (!work || !(*gp<u32>(work + 0x14) & 1)) return;
     NTSTATUS s;

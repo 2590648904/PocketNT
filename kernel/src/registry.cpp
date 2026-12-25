@@ -832,6 +832,13 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     for (const char16_t* k : {u"SOFTWARE", u"Policies", u"Microsoft", u"Windows", u"AppCompat"}) policy = &ensure(*policy, k, false);
     set_dword(*policy, u"DisablePCA", 1);
 
+    // Edge puts its pages into app containers, whose making ends in the firewall's service, which does not
+    // run here. What Chromium's sandbox does otherwise stays on.
+    RegNode* edge = &machine;
+    for (const char16_t* k : {u"SOFTWARE", u"Policies", u"Microsoft", u"Edge"}) edge = &ensure(*edge, k, false);
+    set_dword(*edge, u"RendererAppContainerEnabled", 0);
+    set_sz(ensure(ensure(*edge, u"WebView2", false), u"AdditionalBrowserArguments", false), u"*", u"--disable-features=RendererAppContainer");
+
     // The name server that answers with Android's resolver (nt/dns.cpp).
     RegNode* tcp = system.get();
     for (const std::u16string& k : {widen(set), std::u16string(u"Services"), std::u16string(u"Tcpip"), std::u16string(u"Parameters")})

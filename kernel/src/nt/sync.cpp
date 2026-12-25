@@ -10,6 +10,7 @@
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "alpc.hpp"
 #include "token.hpp"
 #include "../win32k/session.hpp"
 #include "accounts.hpp"
@@ -156,7 +157,9 @@ NTSYS(NtClose) {
     if (h == kCurrentProcess || h == kCurrentThread) return st::SUCCESS;
     HandleEntry e;
     if (handles().entry(h, e) && e.attributes & OBJ_PROTECT_CLOSE) return st::HANDLE_NOT_CLOSABLE;
-    return handles().close(h);
+    NTSTATUS s = handles().close(h);
+    if (e.obj && e.obj->type == ObjType::Port) alpc_closed(e.obj);
+    return s;
 }
 
 // ---- jobs (the rest is in job.cpp) -----------------------------------------------------------
@@ -612,7 +615,10 @@ NTSYS(NtDuplicateObject) {
 }
 
 NTSYS(NtCompareObjects) {
-    auto a = handles().get(c.arg(0)), b = handles().get(c.arg(1));
+    auto object = [&](u64 h) {
+        return h == kCurrentProcess ? process_ref() : h == kCurrentThread ? std::shared_ptr<Object>(find_thread(c.th->tid)) : handles().get(h);
+    };
+    auto a = object(c.arg(0)), b = object(c.arg(1));
     if (!a || !b) return st::INVALID_HANDLE;
     return a == b ? st::SUCCESS : 0xC00001AC;  // STATUS_NOT_SAME_OBJECT
 }

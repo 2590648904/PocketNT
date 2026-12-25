@@ -330,6 +330,35 @@ NTSYS(NtQueryInformationToken) {
             return st::SUCCESS;
         }
         case 12: return put32(1);  // TokenSessionId: there is one session
+        case 13: {  // TokenGroupsAndPrivileges
+            auto g = groups_of(*t);
+            u32 n = static_cast<u32>(g.size()), privileges = kLastPrivilege - kFirstPrivilege + 1, sids = 16 * n;
+            for (auto& x : g) sids += 8 + 4u * x.count;
+            if (!need(0x38 + sids + 12 * privileges)) return st::BUFFER_TOO_SMALL;
+            std::memset(gp<void>(buf), 0, 0x38);
+            u64 list = buf + 0x38, at = list + 16 * n;
+            gp<u32>(buf)[0] = n;
+            gp<u32>(buf)[1] = sids;
+            *gp<u64>(buf + 0x08) = list;
+            for (u32 i = 0; i < n; ++i) {
+                gp<u64>(list)[2 * i] = at;
+                gp<u64>(list)[2 * i + 1] = g[i].attributes;
+                at += sid_of(at, g[i]);
+            }
+            at = list + sids;
+            gp<u32>(buf)[8] = privileges;
+            gp<u32>(buf)[9] = 12 * privileges;
+            *gp<u64>(buf + 0x28) = at;
+            for (u32 i = 0; i < privileges; ++i) {
+                u32 luid = kFirstPrivilege + i;
+                gp<u32>(at)[3 * i] = luid;
+                gp<u32>(at)[3 * i + 1] = 0;
+                gp<u32>(at)[3 * i + 2] = (t->enabled >> luid & 1 ? 2u : 0u) | (kDefaultEnabled >> luid & 1 ? 1u : 0u);
+            }
+            *gp<u64>(buf + 0x30) = logon_id(*t);
+            return st::SUCCESS;
+        }
+        case 19: return 0xC000005F;  // TokenLinkedToken: STATUS_NO_SUCH_LOGON_SESSION, there is no other half
         case 15: return put32(0);  // TokenSandBoxInert
         case 17: {  // TokenOrigin
             if (!need(8)) return st::BUFFER_TOO_SMALL;

@@ -377,6 +377,10 @@ void iocp_post(Object* port, u64 key, u64 apc, u64 status, u64 information) {
     post(*static_cast<IoCompletion*>(port), {key, apc, status, information});
 }
 
+void iocp_forget(Object* port, u64 key) {
+    std::erase_if(static_cast<IoCompletion*>(port)->queue, [&](const Packet& p) { return p.key == key && !p.tag; });
+}
+
 // ---- I/O completion ports ------------------------------------------------------------------
 
 NTSYS(NtCreateIoCompletion) {

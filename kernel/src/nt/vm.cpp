@@ -163,7 +163,7 @@ NTSYS(NtFlushVirtualMemory) {
 
 NTSYS(NtQueryVirtualMemory) {
     if (auto rp = remote_process(c.arg(0))) {
-        if (c.arg32(2) != 0) return st::INVALID_INFO_CLASS;  // only MemoryBasicInformation of a child
+        if (c.arg32(2) != 0 && c.arg32(2) != 8) return st::INVALID_INFO_CLASS;  // only MemoryBasicInformation of a child
         if (c.arg(4) < sizeof(MemInfo)) return st::INFO_LENGTH_MISMATCH;
         ke::Message a;
         NTSTATUS r = remote_vm(*rp, RpcOp::Query, {c.arg(1)}, a);
@@ -180,7 +180,7 @@ NTSYS(NtQueryVirtualMemory) {
     u64* ret = out_ptr<u64>(c.arg(5));
     auto& as = AddressSpace::get();
     switch (cls) {
-        case 0: {  // MemoryBasicInformation
+        case 0: case 8: {  // MemoryBasicInformation, and the same by someone privileged
             if (len < sizeof(MemInfo)) return st::INFO_LENGTH_MISMATCH;
             MemInfo mi;
             if (!as.query(addr, mi)) return st::INVALID_PARAMETER;

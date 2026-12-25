@@ -157,7 +157,34 @@ NTSYS(NtQueryInformationProcess) {
             return put_fixed(buf, len, ret, dm);
         }
         case 0x0C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessDefaultHardErrorMode
-        case 0x14: return put_fixed<u32>(buf, len, ret, 32);        // ProcessHandleCount
+        case 0x14: return put_fixed<u32>(buf, len, ret, static_cast<u32>(handles().snapshot().size()));  // ProcessHandleCount
+        case 0x33: {  // ProcessHandleInformation
+            auto all = handles().snapshot();
+            u64 need = 16 + 40 * all.size();
+            if (ret) *ret = static_cast<u32>(need);
+            if (len < need) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, need);
+            *gp<u64>(buf) = all.size();
+            u64 at = buf + 16;
+            for (auto& [h, e] : all) {
+                gp<u64>(at)[0] = h;
+                gp<u64>(at)[1] = 1;
+                gp<u64>(at)[2] = static_cast<u64>(e.obj.use_count());
+                gp<u32>(at)[6] = e.access;
+                gp<u32>(at)[7] = static_cast<u32>(e.obj->type) + 2;  // the index of its type
+                gp<u32>(at)[8] = e.attributes;
+                at += 40;
+            }
+            return st::SUCCESS;
+        }
+        case 0x3A: {  // ProcessHandleTable: their values
+            auto all = handles().snapshot();
+            u32 need = static_cast<u32>(4 * all.size());
+            if (ret) *ret = need;
+            if (len < need) return st::INFO_LENGTH_MISMATCH;
+            for (size_t i = 0; i < all.size(); ++i) gp<u32>(buf)[i] = static_cast<u32>(all[i].first);
+            return st::SUCCESS;
+        }
         case 0x15: return put_fixed<u64>(buf, len, ret, (1ull << g_config.cpus) - 1);  // ProcessAffinityMask
         case 0x18: return put_fixed<u32>(buf, len, ret, 1);         // ProcessSessionInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, 0);         // ProcessWow64Information
@@ -286,7 +313,9 @@ NTSYS(NtQueryInformationThread) {
         case 0x10: return put_fixed<u32>(buf, len, ret, 0);  // ThreadIsIoPending
         case 0x11: return put_fixed<u8>(buf, len, ret, 0);   // ThreadHideFromDebugger
         case 0x14: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
+        case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
+        case 0x19: return put_fixed<u32>(buf, len, ret, 8);  // ThreadActualBasePriority
         case 0x26: {  // ThreadNameInformation
             return put_ustring_info(buf, len, ret, u"");
         }
