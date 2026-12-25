@@ -138,6 +138,8 @@ struct ObjectAttributes {
     u64 SecurityQualityOfService;
 };
 static_assert(sizeof(ObjectAttributes) == 0x30);
+// OBJ_INHERIT and the like, for the handle that is made.
+inline u32 handle_attributes(u64 attrs) { return attrs ? reinterpret_cast<const ObjectAttributes*>(attrs)->Attributes : 0; }
 constexpr u32 OBJ_PROTECT_CLOSE = 0x1;
 constexpr u32 OBJ_INHERIT = 0x2;
 constexpr u32 OBJ_CASE_INSENSITIVE = 0x40;
@@ -202,6 +204,9 @@ constexpr u32 PAGE_NOACCESS = 0x01, PAGE_READONLY = 0x02, PAGE_READWRITE = 0x04,
 constexpr u32 MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000, MEM_DECOMMIT = 0x4000, MEM_RELEASE = 0x8000,
               MEM_FREE = 0x10000, MEM_PRIVATE = 0x20000, MEM_MAPPED = 0x40000, MEM_RESET = 0x80000,
               MEM_TOP_DOWN = 0x100000, MEM_IMAGE = 0x1000000;
+// Placeholders: the first two are kinds of allocation, the others of freeing.
+constexpr u32 MEM_RESERVE_PLACEHOLDER = 0x40000, MEM_REPLACE_PLACEHOLDER = 0x4000, MEM_COALESCE_PLACEHOLDERS = 1,
+              MEM_PRESERVE_PLACEHOLDER = 2;
 constexpr u32 SEC_IMAGE = 0x1000000, SEC_COMMIT = 0x8000000, SEC_RESERVE = 0x4000000;
 
 // Fixed addresses.

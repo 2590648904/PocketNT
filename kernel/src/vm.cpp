@@ -178,6 +178,59 @@ static void* host_reserve(u64 base, u64 size) {
                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
 }
 
+// The placeholder that is exactly there.
+AddressSpace::Alloc* AddressSpace::placeholder_at(u64 base, u64 size) {
+    auto a = allocs_.find(base);
+    return a != allocs_.end() && a->second.placeholder && a->second.size == size ? &a->second : nullptr;
+}
+
+// Whatever is there becomes one, without the address space ever being free.
+void AddressSpace::to_placeholder(u64 start, u64 size) {
+    mmap(reinterpret_cast<void*>(start), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+    regions_.erase(regions_.lower_bound(start), regions_.lower_bound(start + size));
+    regions_[start] = Region{start + size, start, PAGE_NOACCESS, MEM_RESERVE, 0, MEM_PRIVATE};
+    allocs_[start] = Alloc{size, MEM_PRIVATE, nullptr, 0, true};
+}
+
+// [start, start + size) of an allocation becomes a placeholder; what is before and after it stays what it was.
+NTSTATUS AddressSpace::cut_placeholder(u64 start, u64 size) {
+    auto it = allocs_.upper_bound(start);
+    if (it == allocs_.begin()) return st::MEMORY_NOT_ALLOCATED;
+    --it;
+    u64 ab = it->first, end = ab + it->second.size;
+    if (start >= end) return st::MEMORY_NOT_ALLOCATED;
+    if (!size && start == ab) size = end - ab;
+    if (it->second.type != MEM_PRIVATE || !size || ((start | size) & (kPage - 1)) || start + size > end)
+        return st::UNABLE_TO_FREE_VM;
+    if (it->second.placeholder && start == ab && size == end - ab) return st::CONFLICTING_ADDRESSES;  // nothing to do
+    split_at(start);
+    split_at(start + size);
+    if (start + size < end) {
+        Alloc rest = it->second;
+        rest.size = end - start - size;
+        allocs_[start + size] = rest;
+        for (auto r = regions_.lower_bound(start + size); r != regions_.end() && r->first < end; ++r)
+            r->second.alloc_base = start + size;
+    }
+    if (start > ab) it->second.size = start - ab;
+    to_placeholder(start, size);
+    return st::SUCCESS;
+}
+
+NTSTATUS AddressSpace::join_placeholders(u64 start, u64 size) {
+    u64 end = start + size;
+    int n = 0;
+    for (u64 at = start; at < end; ++n) {
+        auto a = allocs_.find(at);
+        if (a == allocs_.end() || !a->second.placeholder || at + a->second.size > end) return st::CONFLICTING_ADDRESSES;
+        at += a->second.size;
+    }
+    if (n < 2) return st::CONFLICTING_ADDRESSES;
+    allocs_.erase(allocs_.lower_bound(start), allocs_.lower_bound(end));
+    to_placeholder(start, size);
+    return st::SUCCESS;
+}
+
 NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const VmPlacement& where) {
     if (!size) return invalid_param(4);
     if (!(type & (MEM_COMMIT | MEM_RESERVE | MEM_RESET))) return invalid_param(5);
@@ -186,6 +239,19 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
     std::lock_guard lk(mu_);
     // Committing with no address picks one, as if MEM_RESERVE were given too.
     if ((type & MEM_COMMIT) && !base) type |= MEM_RESERVE;
+
+    if (type & MEM_REPLACE_PLACEHOLDER) {
+        Alloc* there = placeholder_at(base, align_up(size, kPage));
+        if (!(type & MEM_RESERVE) || !there) return st::CONFLICTING_ADDRESSES;
+        size = there->size;
+        if (type & MEM_COMMIT && mprotect(reinterpret_cast<void*>(base), size, host_prot(prot)) != 0) return st::NO_MEMORY;
+        there->placeholder = false;
+        bool commit = type & MEM_COMMIT;
+        regions_[base] = Region{base + size, base, prot, commit ? MEM_COMMIT : MEM_RESERVE, commit ? prot : 0, MEM_PRIVATE};
+        return st::SUCCESS;
+    }
+    if (type & MEM_RESERVE_PLACEHOLDER && (type & MEM_COMMIT || !(type & MEM_RESERVE) || prot != PAGE_NOACCESS))
+        return invalid_param(5);
 
     if (type & MEM_RESERVE) {
         u64 start, len;
@@ -208,7 +274,7 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
             }
         }
         regions_[start] = Region{start + len, start, prot, MEM_RESERVE, 0, MEM_PRIVATE};
-        allocs_[start] = Alloc{len, MEM_PRIVATE, nullptr};
+        allocs_[start] = Alloc{len, MEM_PRIVATE, nullptr, 0, (type & MEM_RESERVE_PLACEHOLDER) != 0};
         if (type & MEM_COMMIT) {
             if (mprotect(reinterpret_cast<void*>(start), len, host_prot(prot)) != 0) return st::NO_MEMORY;
             regions_[start].state = MEM_COMMIT;
@@ -235,6 +301,7 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
                 return st::CONFLICTING_ADDRESSES;
         }
     }
+    if (allocs_.at(ab).placeholder) return st::CONFLICTING_ADDRESSES;
     if (auto& view = allocs_.at(ab); view.section && !view.section->host_path.empty() && !view.section->image) {
         struct stat sb;
         u64 file_end = view.offset + (end - ab);
@@ -252,6 +319,8 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
 
 NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
     std::lock_guard lk(mu_);
+    if (type == (MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER)) return cut_placeholder(base, size);
+    if (type == (MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) return join_placeholders(base, size);
     auto it = regions_.upper_bound(base);
     if (it == regions_.begin()) return st::MEMORY_NOT_ALLOCATED;
     --it;
@@ -331,8 +400,17 @@ bool AddressSpace::query(u64 addr, MemInfo& out) {
         out.RegionSize = end - page;
         return true;
     }
-    if (page >= limit_) return false;
-    u64 next = it == regions_.end() ? limit_ - kAllocationGranularity : it->first;
+    if (page > kHighestUserAddress) return false;
+    u64 last = limit_ - kAllocationGranularity;
+    if (page >= last) {  // not free, or programs would try to have it
+        out.AllocationBase = last;
+        out.AllocationProtect = PAGE_NOACCESS;
+        out.State = MEM_RESERVE;
+        out.Type = MEM_PRIVATE;
+        out.RegionSize = kHighestUserAddress + 1 - page;
+        return true;
+    }
+    u64 next = it == regions_.end() ? last : it->first;
     out.State = MEM_FREE;
     out.Protect = PAGE_NOACCESS;
     out.RegionSize = next > page ? next - page : kPage;
@@ -345,7 +423,13 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
     u64 len = align_up(size, kPage);
     int flags = (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED_NOREPLACE | (fd < 0 ? MAP_ANONYMOUS : 0);
     u64 start = base;
-    if (start) {
+    if (type & MEM_REPLACE_PLACEHOLDER) {
+        type &= ~MEM_REPLACE_PLACEHOLDER;
+        if (!placeholder_at(start, len)) return st::CONFLICTING_ADDRESSES;
+        flags = (flags & ~MAP_FIXED_NOREPLACE) | MAP_FIXED;
+        if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags, fd, offset) == MAP_FAILED)
+            return to_placeholder(start, len), st::NO_MEMORY;
+    } else if (start) {
         if (start & (kAllocationGranularity - 1)) return st::MAPPED_ALIGNMENT;
         if (!range_free(start, len)) return st::CONFLICTING_ADDRESSES;
         if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags, fd, offset) == MAP_FAILED)
@@ -370,7 +454,7 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
     return st::SUCCESS;
 }
 
-NTSTATUS AddressSpace::unmap_view(u64 base) {
+NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
     std::lock_guard lk(mu_);
     auto it = regions_.upper_bound(base);
     if (it == regions_.begin()) return st::NOT_MAPPED_VIEW;
@@ -379,6 +463,7 @@ NTSTATUS AddressSpace::unmap_view(u64 base) {
     u64 ab = it->second.alloc_base;
     auto a = allocs_.find(ab);
     if (a == allocs_.end() || a->second.type == MEM_PRIVATE) return st::NOT_MAPPED_VIEW;
+    if (leave_placeholder) return to_placeholder(ab, a->second.size), st::SUCCESS;
     munmap(reinterpret_cast<void*>(ab), a->second.size);
     regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + a->second.size));
     allocs_.erase(a);

@@ -71,6 +71,9 @@ struct SectionImageInformation {
 };
 static_assert(sizeof(SectionImageInformation) == 0x40);
 
+// SECTION_MAP_READ and the like: what the generic rights are for sections.
+inline constexpr u32 kSectionRights[4] = {0x20005, 0x20002, 0x20008, 0xF001F};
+
 struct Section : Object {
     Section() : Object(ObjType::Section) {}
     ~Section() override;

@@ -366,7 +366,13 @@ NTSTATUS pipe_write(Call& c, const std::shared_ptr<File>& f, u64 buf, u32 len) {
 std::string pipe_encode(const File& f) {
     if (!f.sock) return "";
     char head[3] = {'p', static_cast<char>('0' + f.messages), static_cast<char>('0' + f.read_messages)};
-    return std::string(head, 3) + f.rest;
+    // A server's end: which instance it is, and whether a client is there.
+    std::string server = "-";
+    if (f.pipe) {
+        std::lock_guard lk(f.pipe->mu);
+        server = std::string(1, static_cast<char>('0' + static_cast<int>(f.pipe->state))) + f.pipe->address;
+    }
+    return std::string(head, 3) + server + '\n' + f.rest;
 }
 
 void pipe_decode(File& f, const std::string& s) {
@@ -374,7 +380,16 @@ void pipe_decode(File& f, const std::string& s) {
     attach_endpoint(f, f.fd);
     f.messages = s[1] == '1';
     f.read_messages = s[2] == '1';
-    f.rest = s.substr(3);
+    size_t end = s.find('\n', 3);
+    if (end == std::string::npos) return;
+    if (s[3] != '-') {
+        f.pipe = std::make_shared<PipeInstance>();
+        f.pipe->state = static_cast<PipeState>(s[3] - '0');
+        f.pipe->address = s.substr(4, end - 4);
+        f.pipe->messages = f.messages;
+        // Whoever made it keeps the name taken for as long as they have it. After that, "+" does while it listens.
+    }
+    f.rest = s.substr(end + 1);
 }
 
 bool pipe_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written, NTSTATUS& s) {

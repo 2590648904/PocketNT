@@ -29,6 +29,11 @@ std::shared_ptr<Token> process_token();  // the one this process runs with
 void set_process_token(u64 state);
 std::shared_ptr<Token> effective_token();  // the thread's, else the process's
 
+// What a security descriptor allows a token. generic: what the generic rights to read, write, execute and
+// everything mean for the type of the object.
+u32 generic_rights(u32 mask, const u32* generic);
+u32 allowed_access(u64 sd, const Token& who, const u32* generic);
+
 u32 write_sid(u64 at, u8 authority, std::initializer_list<u32> subs);
 u32 write_account_sid(u64 at, Account a);
 

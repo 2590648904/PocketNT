@@ -42,7 +42,10 @@ public:
 
     void init();
     u64 limit() const { return limit_; }                  // first address user mode cannot use
-    u64 highest_user_address() const { return limit_ - kAllocationGranularity - 1; }
+    // What programs are told: Windows' own number. Phones often have 39 bits of address space, which some
+    // programs take for a mistake; that nothing can be had above limit() looks like memory in use.
+    static constexpr u64 kHighestUserAddress = 0x7FFFFFFEFFFF;
+    u64 highest_user_address() const { return kHighestUserAddress; }
 
     // NtAllocateVirtualMemory semantics. base/size are in-out.
     using Placement = VmPlacement;
@@ -57,7 +60,7 @@ public:
     // them later makes the section's file longer.
     NTSTATUS map_view(u64& base, u64 size, u32 type, u32 prot, int fd, u64 offset, bool shared,
                       std::shared_ptr<Section> section, u64 zero_bits = 0, u64 committed = 0);
-    NTSTATUS unmap_view(u64 base);
+    NTSTATUS unmap_view(u64 base, bool leave_placeholder = false);
     std::shared_ptr<Section> section_at(u64 addr);
     std::vector<std::shared_ptr<Section>> sections();  // of all views
 
@@ -82,7 +85,14 @@ private:
         u32 type;
         std::shared_ptr<Section> section;
         u64 offset = 0;  // of the view in the section's file
+        // Address space held for something to be put there. Programs cut placeholders up and join them again.
+        bool placeholder = false;
     };
+
+    Alloc* placeholder_at(u64 base, u64 size);
+    void to_placeholder(u64 start, u64 size);
+    NTSTATUS cut_placeholder(u64 start, u64 size);
+    NTSTATUS join_placeholders(u64 start, u64 size);
 
     u64 find_free(u64 size, u64 lowest, u64 limit, u64 align, bool top_down);
     bool range_free(u64 base, u64 size) const;

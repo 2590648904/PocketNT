@@ -33,6 +33,7 @@
 #include "nsi.hpp"
 #include "pcw.hpp"
 #include "mmcss.hpp"
+#include "token.hpp"
 #include "sound.hpp"
 
 namespace pn {
@@ -168,7 +169,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         s = console_enabled() || !g_config.console_windows ? console_open(path, access, options, f)
                                                            : condrv_open(path, attrs, access, options, ea, ea_len, f);
         if (!nt_success(s)) return s;
-        *gp<u64>(handle_out) = handles().insert(f, access);
+        *gp<u64>(handle_out) = handles().insert(f, access, handle_attributes(attrs));
         put_iosb(iosb, st::SUCCESS, FILE_OPENED);
         return st::SUCCESS;
     }
@@ -224,7 +225,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         }
         f->nt_path = path;
         f->options = options;
-        *gp<u64>(handle_out) = handles().insert(f, access);
+        *gp<u64>(handle_out) = handles().insert(f, access, handle_attributes(attrs));
         put_iosb(iosb, st::SUCCESS, opened);
         return st::SUCCESS;
     }
@@ -1220,7 +1221,9 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
             if (path.find(u"\\Windows\\Theme") != std::u16string::npos) ++obj->cell->in_flight;
         }
     }
-    *gp<u64>(handle_out) = handles().insert(obj, access);
+    if (u64 sd = attrs ? gp<ObjectAttributes>(attrs)->SecurityDescriptor : 0; sd && nt_success(result))
+        obj->grantable = allowed_access(sd, *effective_token(), kSectionRights);
+    *gp<u64>(handle_out) = handles().insert(obj, access, handle_attributes(attrs));
     (void)c;
     return result;
 }
@@ -1246,7 +1249,7 @@ NTSYS(NtOpenSection) {
     }
     if (!o) return st::OBJECT_NAME_NOT_FOUND;
     if (o->type != ObjType::Section) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1), handle_attributes(c.arg(2)));
     return st::SUCCESS;
 }
 
@@ -1275,7 +1278,9 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
     }
     u64 offset = offset_ptr ? *gp<u64>(offset_ptr) : 0;
     u64 size = size_ptr ? *gp<u64>(size_ptr) : 0;
-    u64 aligned_off = align_down(offset, kAllocationGranularity);
+    bool replace = type & MEM_REPLACE_PLACEHOLDER;  // which only have to be aligned to pages
+    if (replace && offset & (kPage - 1)) return st::MAPPED_ALIGNMENT;
+    u64 aligned_off = replace ? offset : align_down(offset, kAllocationGranularity);
     if (!size) size = sec->size - offset;
     size += offset - aligned_off;
     bool shared = !(prot & (PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY));
@@ -1285,7 +1290,7 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
         if (!(type & MEM_RESERVE) || sec->host_path.empty() || aligned_off >= there) return st::INVALID_VIEW_SIZE;
         committed = there - aligned_off;
     }
-    s = AddressSpace::get().map_view(base, size, MEM_MAPPED, prot, sec->fd, sec->fd_base + aligned_off, shared, sec, zero_bits, committed);
+    s = AddressSpace::get().map_view(base, size, MEM_MAPPED | (type & MEM_REPLACE_PLACEHOLDER), prot, sec->fd, sec->fd_base + aligned_off, shared, sec, zero_bits, committed);
     if (!nt_success(s)) return s;
     *gp<u64>(base_ptr) = base;
     if (size_ptr) *gp<u64>(size_ptr) = align_up(size, kPage);
@@ -1317,7 +1322,7 @@ NTSYS(NtExtendSection) {  // handle, size (in and out)
 }
 
 NTSYS(NtUnmapViewOfSection) { return AddressSpace::get().unmap_view(c.arg(1)); }
-NTSYS(NtUnmapViewOfSectionEx) { return AddressSpace::get().unmap_view(c.arg(1)); }
+NTSYS(NtUnmapViewOfSectionEx) { return AddressSpace::get().unmap_view(c.arg(1), c.arg32(2) & MEM_PRESERVE_PLACEHOLDER); }
 
 NTSYS(NtQuerySection) {
     NTSTATUS s;

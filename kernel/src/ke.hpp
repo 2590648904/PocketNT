@@ -29,6 +29,25 @@ using win32k::sstring;
 constexpr int kMaxProcesses = 64;
 
 struct Port;  // nt/alpc.cpp
+struct Cell;
+
+// A job object (nt/job.cpp). Its processes and who tells its port may outlive the object.
+struct Job {
+    static constexpr u32 kRing = 128;
+    u32 refs = 1;
+    Cell* cell = nullptr;   // the object, while there is a handle to it
+    Job* parent = nullptr;  // the job its processes were in before
+    alignas(8) u8 limits[144] = {};  // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    u32 ui = 0, total = 0, active = 0, terminated = 0;
+    bool port = false;
+    std::atomic<u32> posted{0};  // messages ever; the last ones are in the ring
+    struct {
+        u32 message;
+        u64 pid;
+    } ring[kRing] = {};
+    u32 flags() const { return *reinterpret_cast<const u32*>(limits + 16); }
+    u32 active_limit() const { return *reinterpret_cast<const u32*>(limits + 40); }
+};
 
 struct Cell {
     u32 magic = 0x4C4C4543;
@@ -57,6 +76,8 @@ struct Cell {
     Cell* wnf_event = nullptr;  // set when a state it subscribed to changed (nt/wnf.cpp)
     // ports
     Port* port = nullptr;
+    // jobs, and processes that are in one
+    Job* job = nullptr;
 };
 
 // The lock. Take wait_mutex() first if both are needed. Recursive.
@@ -113,6 +134,14 @@ void add_directory(const std::u16string& path);
 void remove_directory(const std::u16string& path);
 bool has_directory(const std::u16string& path);
 std::vector<std::pair<std::u16string, ObjType>> names_in(const std::u16string& directory);
+
+// Jobs. All with the Guard held.
+constexpr u32 JOB_MSG_ACTIVE_PROCESS_ZERO = 4, JOB_MSG_NEW_PROCESS = 6, JOB_MSG_EXIT_PROCESS = 7;
+bool in_job(const Cell* process, const Job* job);
+void join(Cell* process, Job* job);
+void post(Job* job, u32 message, u64 pid);
+void end_members(Job* job, u32 status, i32 but);  // all but the process with this host id
+void unref(Job* job);
 
 // Processes. By their Windows process id; null if there is none (any more).
 std::shared_ptr<Process> open_process(u64 pid);

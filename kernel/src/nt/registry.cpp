@@ -27,10 +27,10 @@ std::shared_ptr<Key> key_of(u64 h, NTSTATUS& s) {
     return k;
 }
 
-u64 open_handle(std::shared_ptr<RegNode> n, u32 access) {
+u64 open_handle(std::shared_ptr<RegNode> n, u32 access, u32 attributes) {
     auto k = std::make_shared<Key>(n);
     k->name = reg_path(*n);
-    return handles().insert(k, access);
+    return handles().insert(k, access, attributes);
 }
 
 }  // namespace
@@ -243,7 +243,7 @@ NTSTATUS open_key(Call& c, u64 handle_out, u32 access, u64 oa, u32 options) {
     s = reg_open(path, open_link, n);
     PN_TRACE("    key %s -> %08x", narrow(path).c_str(), s);
     if (!nt_success(s)) return s;
-    *gp<u64>(handle_out) = open_handle(n, access);
+    *gp<u64>(handle_out) = open_handle(n, access, attributes_of(oa));
     (void)c;
     return st::SUCCESS;
 }
@@ -268,7 +268,7 @@ NTSYS(NtCreateKey) {
     s = reg_create(path, options, cls, n, created);
     PN_TRACE("    key %s -> %08x%s", narrow(path).c_str(), s, created ? " (created)" : "");
     if (!nt_success(s)) return s;
-    *gp<u64>(c.arg(0)) = open_handle(n, c.arg32(1));
+    *gp<u64>(c.arg(0)) = open_handle(n, c.arg32(1), attributes_of(c.arg(2)));
     if (c.arg(6)) *gp<u32>(c.arg(6)) = created ? 1 : 2;  // REG_CREATED_NEW_KEY / REG_OPENED_EXISTING_KEY
     return st::SUCCESS;
 }
@@ -282,7 +282,7 @@ NTSYS(NtCreateKeyTransacted) {
     bool created = false;
     s = reg_create(path, c.arg32(5), c.arg(4) ? read_ustr(c.arg(4)) : std::u16string(), n, created);
     if (!nt_success(s)) return s;
-    *gp<u64>(c.arg(0)) = open_handle(n, c.arg32(1));
+    *gp<u64>(c.arg(0)) = open_handle(n, c.arg32(1), attributes_of(c.arg(2)));
     if (c.arg(7)) *gp<u32>(c.arg(7)) = created ? 1 : 2;
     return st::SUCCESS;
 }

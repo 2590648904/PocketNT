@@ -471,7 +471,7 @@ static void install_inherited(const BootSpec& spec) {
     }
     *gp<u64>(p + peb::ApiSetMap) = am;
 
-    auto actctx = default_activation_context();
+    auto actctx = default_activation_context(exe->nt_path, eb);
     u64 ac = alloc_guest(actctx.size());
     std::memcpy(gp<void>(ac), actctx.data(), actctx.size());
     *gp<u64>(p + peb::ActivationContextData) = ac;

@@ -100,6 +100,7 @@ std::string encode_handle(const SpecHandle& h) {
     w.num(h.size);
     w.num(h.prot);
     w.num(h.sec);
+    w.num(h.grantable);
     w.str(h.nt_path);
     w.bytes(h.host_path);
     return w.out;
@@ -121,6 +122,7 @@ bool decode_handle(const std::string& data, size_t& at, SpecHandle& h) {
     h.size = r.num<u64>();
     h.prot = r.num<u32>();
     h.sec = r.num<u32>();
+    h.grantable = r.num<u32>();
     h.nt_path = r.str();
     h.host_path = r.bytes();
     at = r.at;

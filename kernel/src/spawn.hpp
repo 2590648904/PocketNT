@@ -30,7 +30,7 @@ struct SpecHandle {
     u32 options = 0;
     u64 cell = 0;           // kind 2; 6: its process's
     u64 size = 0;           // of a section; 6: the thread id
-    u32 prot = 0, sec = 0;  // of a section
+    u32 prot = 0, sec = 0, grantable = ~0u;  // of a section
     std::u16string nt_path;
     std::string host_path;
 };

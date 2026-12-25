@@ -370,6 +370,54 @@ NTSYS(NtQueryInformationToken) {
     return st::INVALID_INFO_CLASS;
 }
 
+u32 generic_rights(u32 m, const u32* gm) {
+    u32 r = m & 0x0FFFFFFF;
+    if (m & 0x80000000) r |= gm[0];
+    if (m & 0x40000000) r |= gm[1];
+    if (m & 0x20000000) r |= gm[2];
+    if (m & 0x10000000) r |= gm[3];
+    return r;
+}
+
+// ~0 is anything.
+u32 allowed_access(u64 sd, const Token& who, const u32* gm) {
+    auto mine = groups_of(who);
+    u8 user[28];
+    write_account_sid(reinterpret_cast<u64>(user), who.account);
+    auto is_mine = [&](u64 sid) {
+        if (!sid) return false;
+        if (user[1] == *gp<u8>(sid + 1) && std::memcmp(user, gp<void>(sid), 8 + 4 * user[1]) == 0) return true;
+        for (auto& g : mine)
+            if (g.attributes & 4 && g.authority == *gp<u8>(sid + 7) && g.count == *gp<u8>(sid + 1) &&
+                std::memcmp(g.subs, gp<void>(sid + 8), 4u * g.count) == 0)
+                return true;
+        return false;
+    };
+    u16 control = *gp<u16>(sd + 2);
+    bool relative = control & 0x8000;
+    u64 owner = relative ? (*gp<u32>(sd + 4) ? sd + *gp<u32>(sd + 4) : 0) : *gp<u64>(sd + 8);
+    u64 dacl = relative ? (*gp<u32>(sd + 16) ? sd + *gp<u32>(sd + 16) : 0) : *gp<u64>(sd + 0x20);
+    u32 allowed = 0, denied = 0;
+    if (!(control & 4) || !dacl) allowed = ~0u;  // no DACL: anyone, anything
+    if (is_mine(owner)) allowed |= 0x60000;      // READ_CONTROL | WRITE_DAC
+    if (allowed != ~0u) {
+        u64 ace = dacl + 8;
+        for (u32 n = *gp<u16>(dacl + 4); n--; ace += *gp<u16>(ace + 2)) {
+            u8 type = *gp<u8>(ace), flags = *gp<u8>(ace + 1);
+            if (g_verbose >= 3) {
+                std::string sid = "S-1-" + std::to_string(*gp<u8>(ace + 15));
+                for (u32 k = 0; type < 2 && k < *gp<u8>(ace + 9); ++k) sid += "-" + std::to_string(*gp<u32>(ace + 16 + 4 * k));
+                logf("    ace type %u mask %x %s%s", type, *gp<u32>(ace + 4), sid.c_str(), is_mine(ace + 8) ? " (held)" : "");
+            }
+            if ((flags & 8) || !is_mine(ace + 8)) continue;  // INHERIT_ONLY_ACE
+            u32 mask = generic_rights(*gp<u32>(ace + 4), gm);
+            if (type == 0) allowed |= mask & ~denied;
+            else if (type == 1) denied |= mask & ~allowed;
+        }
+    }
+    return allowed;
+}
+
 // NtAccessCheck(SecurityDescriptor, Token, DesiredAccess, GenericMapping, PrivilegeSet,
 //               PrivilegeSetLength, GrantedAccess, AccessStatus)
 // Programs use it to ask what a token may do, and whether it is in a group (CheckTokenMembership).
@@ -384,50 +432,9 @@ static NTSTATUS access_check(Call& c, u64 sd, u64 token, u32 desired, u64 map, u
         who = effective_token();
     }
     const u32* gm = gp<u32>(map);  // GenericRead, Write, Execute, All
-    auto generic = [&](u32 m) {
-        u32 r = m & 0x0FFFFFFF;
-        if (m & 0x80000000) r |= gm[0];
-        if (m & 0x40000000) r |= gm[1];
-        if (m & 0x20000000) r |= gm[2];
-        if (m & 0x10000000) r |= gm[3];
-        return r;
-    };
-    auto mine = groups_of(*who);
-    u8 user[28];
-    write_account_sid(reinterpret_cast<u64>(user), who->account);
-    auto is_mine = [&](u64 sid) {
-        if (!sid) return false;
-        if (user[1] == *gp<u8>(sid + 1) && std::memcmp(user, gp<void>(sid), 8 + 4 * user[1]) == 0) return true;
-        for (auto& g : mine)
-            if (g.attributes & 4 && g.authority == *gp<u8>(sid + 7) && g.count == *gp<u8>(sid + 1) &&
-                std::memcmp(g.subs, gp<void>(sid + 8), 4u * g.count) == 0)
-                return true;
-        return false;
-    };
-    u16 control = *gp<u16>(sd + 2);
-    bool relative = control & 0x8000;
-    u64 owner = relative ? (*gp<u32>(sd + 4) ? sd + *gp<u32>(sd + 4) : 0) : *gp<u64>(sd + 8);
-    u64 dacl = relative ? (*gp<u32>(sd + 16) ? sd + *gp<u32>(sd + 16) : 0) : *gp<u64>(sd + 0x20);
-    u32 asked = generic(desired), allowed = 0, denied = 0;
+    u32 asked = generic_rights(desired, gm), allowed = allowed_access(sd, *who, gm);
     bool maximum = asked & 0x02000000;
     asked &= ~0x02000000u;
-    if (!(control & 4) || !dacl) allowed = ~0u;  // no DACL: anyone, anything
-    if (is_mine(owner)) allowed |= 0x60000;      // READ_CONTROL | WRITE_DAC
-    if (allowed != ~0u) {
-        u64 ace = dacl + 8;
-        for (u32 n = *gp<u16>(dacl + 4); n--; ace += *gp<u16>(ace + 2)) {
-            u8 type = *gp<u8>(ace), flags = *gp<u8>(ace + 1);
-            if (g_verbose >= 3) {
-                std::string sid = "S-1-" + std::to_string(*gp<u8>(ace + 15));
-                for (u32 k = 0; type < 2 && k < *gp<u8>(ace + 9); ++k) sid += "-" + std::to_string(*gp<u32>(ace + 16 + 4 * k));
-                logf("    ace type %u mask %x %s%s", type, *gp<u32>(ace + 4), sid.c_str(), is_mine(ace + 8) ? " (held)" : "");
-            }
-            if ((flags & 8) || !is_mine(ace + 8)) continue;  // INHERIT_ONLY_ACE
-            u32 mask = generic(*gp<u32>(ace + 4));
-            if (type == 0) allowed |= mask & ~denied;
-            else if (type == 1) denied |= mask & ~allowed;
-        }
-    }
     u32 got = maximum ? (allowed == ~0u ? gm[3] | asked : allowed) : asked;
     bool ok = (asked & ~allowed) == 0 && got != 0;
     *gp<u32>(granted) = ok ? got : 0;
@@ -597,7 +604,7 @@ NTSYS(NtDuplicateToken) {
     n->impersonation = c.arg32(4) == 2;
     // The level comes with OBJECT_ATTRIBUTES.SecurityQualityOfService.
     if (u64 qos = c.arg(2) ? *gp<u64>(c.arg(2) + 0x28) : 0) n->level = *gp<u32>(qos + 4) & 3;
-    *gp<u64>(c.arg(5)) = handles().insert(n, c.arg32(1));
+    *gp<u64>(c.arg(5)) = handles().insert(n, c.arg32(1), handle_attributes(c.arg(2)));
     return st::SUCCESS;
 }
 

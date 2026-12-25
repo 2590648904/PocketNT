@@ -62,19 +62,21 @@ Name read_name(u64 p) {
 static u64 module_or_program(u64 hinst) { return hinst || !t_self ? hinst : *gp<u64>(*gp<u64>(t_self->teb + 0x60) + 0x10); }
 
 WndClass* find_class(const Name& name, u64 hinst) {
+    bool any_module = !hinst;  // the program's own come first, then those of any of its modules
     hinst = module_or_program(hinst);
     u16 atom = name.atom;
     if (!atom && !name.text.empty() && !nt_success(atom_find(user_atoms(), name.text, atom))) return nullptr;
     UserGuard g;
-    WndClass *global = nullptr, *system = nullptr;
+    WndClass *global = nullptr, *system = nullptr, *other = nullptr;
     u32 pid = current_pid();
     for (WndClass* k : classes().all) {
         if (k->pid != pid || k->atom != atom) continue;
         if (!k->global && !k->system && k->hinst == hinst) return k;
         if (k->global && !global) global = k;
         if (k->system && !system) system = k;
+        if (any_module && !k->global && !k->system && !other) other = k;
     }
-    return global ? global : system;
+    return other ? other : global ? global : system;
 }
 
 namespace {

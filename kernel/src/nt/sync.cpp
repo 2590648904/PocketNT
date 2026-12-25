@@ -10,6 +10,7 @@
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "token.hpp"
 #include "../win32k/session.hpp"
 #include "accounts.hpp"
 
@@ -156,6 +157,20 @@ NTSYS(NtClose) {
     HandleEntry e;
     if (handles().entry(h, e) && e.attributes & OBJ_PROTECT_CLOSE) return st::HANDLE_NOT_CLOSABLE;
     return handles().close(h);
+}
+
+// ---- jobs (the rest is in job.cpp) -----------------------------------------------------------
+
+NTSYS(NtCreateJobObject) {
+    return create_named<Generic>(c, c.arg(0), c.arg32(1), c.arg(2), ObjType::Job, [] {
+        auto job = std::make_shared<Generic>(ObjType::Job);
+        ke::share(job);
+        return job;
+    });
+}
+
+NTSYS(NtOpenJobObject) {
+    return create_named<Generic>(c, c.arg(0), c.arg32(1), c.arg(2), ObjType::Job, [] { return std::shared_ptr<Generic>(); }, true);
 }
 
 // ---- events, mutants, semaphores -----------------------------------------------------------
@@ -567,6 +582,12 @@ NTSYS(NtDuplicateObject) {
         return st::INVALID_HANDLE;
     }
     u32 access = (options & DUPLICATE_SAME_ACCESS) ? e.access : c.arg32(4);
+    // A handle may get more rights than the one it comes from had if the object's security allows them.
+    // Programs that share memory for reading only rely on that it does not.
+    if (obj->type == ObjType::Section) {
+        access = generic_rights(access, kSectionRights);
+        if (access & ~generic_rights(e.access, kSectionRights) & ~obj->grantable & 0xFFFF) return st::ACCESS_DENIED;
+    }
     NTSTATUS result = st::SUCCESS;
     if (dst_proc) {
         ke::Message q, a;

@@ -28,6 +28,7 @@ struct Object : std::enable_shared_from_this<Object> {
     ObjType type;
     ke::Cell* cell = nullptr;  // where its state is, once other processes use it too (ke.hpp)
     std::u16string name;  // full NT path for named objects
+    u32 grantable = ~0u;   // what its security descriptor lets a handle to it have, where that is looked at
     bool watched = false;  // a wait packet has or had it as its target (nt/iocp.cpp)
     const char* kind = nullptr;  // tells objects of the type Other apart: a constant of who made it
 

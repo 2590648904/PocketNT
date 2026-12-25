@@ -75,10 +75,29 @@ Cell* new_cell(ObjType t) {
     return c;
 }
 
+// The process has ended: its jobs hear of it.
+void leave_jobs(Cell* process) {
+    Job* first = process->job;
+    process->job = nullptr;
+    for (Job* j = first; j; j = j->parent) {
+        if (j->active) --j->active;
+        post(j, JOB_MSG_EXIT_PROCESS, process->pid);
+        if (!j->active) post(j, JOB_MSG_ACTIVE_PROCESS_ZERO, 0);
+    }
+    if (first) unref(first);
+}
+
 void drop(Cell* c, u64 bits) {
     c->holders &= ~bits;
     if (c->holders || c->in_flight.load()) return;
     State& s = state();
+    if (c->type == ObjType::Job) {
+        Job* j = c->job;
+        j->cell = nullptr;
+        if (j->flags() & 0x2000 /*KILL_ON_JOB_CLOSE*/) end_members(j, 0, 0);
+        post(j, 0, 0);  // whoever tells its port looks
+        unref(j);
+    }
     if (!c->name.empty()) s.names.erase(sstr(upcase(str(c->name))));
     if (c->prev) c->prev->next = c->next;
     else s.cells = c->next;
@@ -103,6 +122,58 @@ void block_signals() {
 }
 
 }  // namespace
+
+bool in_job(const Cell* process, const Job* job) {
+    for (const Job* j = process->job; j; j = j->parent)
+        if (j == job) return true;
+    return false;
+}
+
+void unref(Job* job) {
+    while (job && --job->refs == 0) {
+        Job* parent = job->parent;
+        shm_delete(job);
+        job = parent;
+    }
+}
+
+void post(Job* job, u32 message, u64 pid) {
+    if (message && !job->port) return;
+    u32 n = job->posted.load();
+    if (message) {
+        job->ring[n % Job::kRing] = {message, pid};
+        job->posted.store(n + 1);
+    }
+    futex(&job->posted, FUTEX_WAKE, 0x7FFFFFFF);
+}
+
+void join(Cell* process, Job* job) {
+    if (process->job && !job->parent && process->job != job) {  // a job inside the one it was in
+        job->parent = process->job;
+        ++job->parent->refs;
+    }
+    Job* before = process->job;
+    process->job = job;
+    ++job->refs;
+    for (Job* j = job; j; j = j->parent) {
+        bool was = false;
+        for (Job* b = before; b; b = b->parent) was |= b == j;
+        if (was) break;
+        ++j->total;
+        ++j->active;
+        post(j, JOB_MSG_NEW_PROCESS, process->pid);
+    }
+    if (before) unref(before);
+}
+
+void end_members(Job* job, u32 status, i32 but) {
+    for (Cell* p : processes()) {
+        if (!in_job(p, job) || p->host_pid == but) continue;
+        if (p->exit_status == st::PENDING) p->exit_status = status;
+        ++job->terminated;
+        kill(p->host_pid, SIGKILL);
+    }
+}
 
 void lock() { state().lock.lock(); }
 void unlock() { state().lock.unlock(); }
@@ -184,6 +255,12 @@ bool share(const std::shared_ptr<Object>& o) {
             c->recursion = m->recursion;
             break;
         }
+        case ObjType::Job: {
+            c = new_cell(o->type);
+            c->job = shm_new<Job>();
+            c->job->cell = c;
+            break;
+        }
         default: return false;
     }
     adopt(c, o);
@@ -250,6 +327,7 @@ std::shared_ptr<Object> proxy(Cell* c) {
             break;
         }
         case ObjType::Port: o = alpc_port_object(c); break;
+        case ObjType::Job: o = std::make_shared<Generic>(ObjType::Job); break;
         default: fatal("ke: no proxy for a %s", type_name(c->type));
     }
     adopt(c, o);
@@ -368,6 +446,7 @@ void detach(u32 status) {
     Slot& me = s.slots[g_slot];
     u64 bit = my_slot_bit(), pid = static_cast<u64>(getpid()) * 8, wake = 0;
     me.process->exit_status = status;
+    leave_jobs(me.process);
     // Threads that are still running may use a cell once more; the memory is not theirs any longer,
     // so nothing of this process may touch the state after this.
     for (Cell *c = s.cells, *next; c; c = next) {
@@ -413,6 +492,7 @@ void reap_dead() {
         if (s.host_pid != pid) continue;
         u64 bit = 1ull << i, wake = 0;
         if (s.process && s.process->exit_status == st::PENDING) s.process->exit_status = 0xC0000005;
+        if (s.process) leave_jobs(s.process);
         for (Cell *c = state().cells, *next; c; c = next) {
             next = c->next;
             if (!(c->holders & bit)) continue;
@@ -530,6 +610,7 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
                 h.size = s->size;
                 h.prot = s->prot;
                 h.sec = s->attrs;
+                h.grantable = s->grantable;
                 h.directory = s->image;
                 h.nt_path = s->nt_path;
                 h.host_path = s->host_path;
@@ -589,6 +670,7 @@ std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds
             s->size = h.size;
             s->prot = h.prot;
             s->attrs = h.sec;
+            s->grantable = h.grantable;
             s->image = h.directory;
             s->nt_path = h.nt_path;
             s->host_path = h.host_path;
