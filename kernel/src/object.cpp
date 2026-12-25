@@ -86,6 +86,20 @@ void wake_waiters() {
     wait_cv().notify_all();
     async_cv().notify_all();
     bump_wakeups();
+    ke::mail_self();
+}
+
+void wake_shared() {
+    for (Waiter* w = g_waiters; w; w = w->next) {
+        if (w->woken || (!w->objects && (w->port || w->alert))) continue;  // packets and alerts come from here
+        bool shared = !w->objects;
+        if (w->objects)
+            for (auto& x : *w->objects) shared |= x->shared();
+        if (shared) wake(*w);
+    }
+    wait_cv().notify_all();
+    if (async_shared()) async_cv().notify_all();
+    bump_wakeups();
 }
 
 void wake_object(Object& o) {

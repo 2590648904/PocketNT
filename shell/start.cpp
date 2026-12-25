@@ -66,7 +66,7 @@ static void layout() {
     g_pinned_title = g_apps_title = -1;
     if (!g_typed.empty()) {
         for (size_t i = 0; i < g_all.size(); i++)
-            if (matches(g_all[i].name)) {
+            if (matches(g_all[i].name) || matches(g_all[i].also)) {
                 g_items.push_back({{px(8), y, width - px(8), y + px(44)}, static_cast<int>(i), false});
                 y += px(44);
             }

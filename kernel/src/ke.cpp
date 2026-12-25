@@ -36,7 +36,9 @@ using namespace win32k;
 namespace {
 
 struct Slot {
-    std::atomic<u32> seq;  // changed when something this process may wait for did
+    std::atomic<u32> seq;    // changed when something this process may wait for did
+    std::atomic<u32> mail;   // the same for messages of ports, whose readers look for themselves
+    std::atomic<u32> readers;
     i32 host_pid;
     Cell* process;
 };
@@ -117,6 +119,34 @@ void wake_holders(u64 slots) {
 }
 
 void changed(Cell* c) { wake_holders(c->holders); }
+
+static void ring(Slot& s) {
+    s.mail.fetch_add(1);
+    if (s.readers.load()) futex(&s.mail, FUTEX_WAKE, 0x7FFFFFFF);
+}
+
+void mail(Cell* c) {
+    for (u64 slots = c->holders; slots; slots &= slots - 1) ring(state().slots[__builtin_ctzll(slots)]);
+}
+
+void mail_self() {
+    if (g_slot >= 0) ring(state().slots[g_slot]);
+}
+
+u32 mail_seen() { return state().slots[g_slot].mail.load(); }
+
+void wait_mail(u32 seen, const std::chrono::steady_clock::time_point* deadline) {
+    Slot& s = state().slots[g_slot];
+    timespec left{}, *timeout = nullptr;
+    if (deadline) {
+        i64 ns = std::max<i64>(0, std::chrono::nanoseconds(*deadline - std::chrono::steady_clock::now()).count());
+        left = {static_cast<time_t>(ns / 1000000000), static_cast<long>(ns % 1000000000)};
+        timeout = &left;
+    }
+    s.readers.fetch_add(1);
+    syscall(SYS_futex, reinterpret_cast<u32*>(&s.mail), FUTEX_WAIT, seen, timeout, nullptr, 0);
+    s.readers.fetch_sub(1);
+}
 
 // ---- proxies ------------------------------------------------------------------------------
 
@@ -744,7 +774,7 @@ void bridge_loop(std::atomic<u32>* seq) {
         {
             std::lock_guard lk(wait_mutex());
             alpc_announce();
-            wake_waiters();
+            wake_shared();
         }
         while (seq->load() == seen) futex(seq, FUTEX_WAIT, seen);
     }

@@ -96,6 +96,12 @@ void release(Cell* c);
 // After a change of state: wakes the other processes that hold the cell. Guard held.
 void changed(Cell* c);
 void wake_holders(u64 slots);
+// Waits for messages of ports. Who sends one wakes the reader in the other process itself: no thread
+// there has to pass it on. Look for the message after mail_seen() and before wait_mail().
+void mail(Cell* c);  // to all that hold the port. Guard held.
+void mail_self();
+u32 mail_seen();
+void wait_mail(u32 seen, const std::chrono::steady_clock::time_point* deadline);  // no lock held
 u64 my_slot_bit();
 // Mutants a thread that ended still had.
 void thread_ended(u64 tid);

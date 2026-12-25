@@ -13,7 +13,10 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         printf("replied: %d, now %u\n", ok, static_cast<unsigned>(InSendMessageEx(nullptr)));
         return 12;
     }
-    if (msg == WM_USER + 4) Sleep(9000);
+    if (msg == WM_USER + 4) {
+        SetEvent(reinterpret_cast<HANDLE>(wp));
+        Sleep(9000);
+    }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -73,7 +76,9 @@ int main() {
     DWORD_PTR result = 0;
     Sleep(5500);
     printf("idle: %s\n", IsHungAppWindow(g_other) ? "hung" : "not hung");
-    PostMessageW(g_other, WM_USER + 4, 0, 0);
+    // Messages that are sent go before posted ones: wait until it is at work.
+    PostMessageW(g_other, WM_USER + 4, reinterpret_cast<WPARAM>(go), 0);
+    WaitForSingleObject(go, 5000);
     const ULONGLONG start = GetTickCount64();
     const LRESULT sent = SendMessageTimeoutW(g_other, WM_USER, 1, 1, SMTO_ABORTIFHUNG, 60000, &result);
     const DWORD error = sent ? 0 : GetLastError();

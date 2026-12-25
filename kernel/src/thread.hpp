@@ -75,6 +75,7 @@ struct Thread : Object {
     u64 host_scs[512] = {};  // x18 target for host code (shadow call stack, if used)
     bool waitable() const override { return true; }
     bool signaled(Thread*) const override { return exited || (remote && remote->signaled(nullptr)); }
+    bool shared() const override { return remote != nullptr; }
     // User-mode callbacks in progress (KeUserModeCallback), innermost last, and a signal
     // stack for each depth: the handler of a system call made by the callback must not
     // land on the stack of the handler that is waiting for it.

@@ -149,7 +149,13 @@ void destroy(AlpcMessage* m) {
 Port* queue_port(AlpcMessage* m) { return m->to_server ? m->client->connection : m->client; }
 
 void wake(Port* p) {
-    if (p && p->cell) ke::changed(p->cell);
+    if (!p || !p->cell) return;
+    ke::changed(p->cell);
+    ke::mail(p->cell);
+}
+// The same when only a thread that waits for this very answer can care.
+void wake_reader(Port* p) {
+    if (p && p->cell) ke::mail(p->cell);
 }
 
 void stand_in_receive(AlpcMessage* m);
@@ -160,8 +166,8 @@ void deliver(AlpcMessage* m) {
     if (m->waited[m->to_server]) {
         m->arrived = true;
         Port* p = m->to_server ? m->client->peer : m->client;
-        wake(p);
-        wake(m->to_server ? m->client->connection : nullptr);
+        wake_reader(p);
+        wake_reader(m->to_server ? m->client->connection : nullptr);
         return;
     }
     Port* p = queue_port(m);
@@ -335,7 +341,7 @@ std::shared_ptr<PortObject> port_of(u64 h, NTSTATUS& s) { return ref_as<PortObje
 // After a change under the lock: this process's own threads.
 void wake_self() {
     alpc_announce();
-    wake_waiters();
+    wake_shared();
 }
 
 std::shared_ptr<Object> make_port(Port* p) {
@@ -605,6 +611,7 @@ NTSTATUS wait_until(Call& c, u64 timeout_ptr, bool alertable, F ready) {
     bool timed = deadline_of(timeout_ptr, deadline);
     std::unique_lock lk(wait_mutex());
     for (;;) {
+        u32 seen = ke::mail_seen();
         {
             Guard g;
             if (ready()) return st::SUCCESS;
@@ -614,12 +621,10 @@ NTSTATUS wait_until(Call& c, u64 timeout_ptr, bool alertable, F ready) {
             if (deliver_apc(c.uc, st::USER_APC)) c.replaced = true;
             return st::USER_APC;
         }
-        if (timed) {
-            if (Clock::now() >= deadline) return st::TIMEOUT;
-            wait_cv().wait_until(lk, deadline);
-        } else {
-            wait_cv().wait(lk);
-        }
+        if (timed && Clock::now() >= deadline) return st::TIMEOUT;
+        lk.unlock();
+        ke::wait_mail(seen, timed ? &deadline : nullptr);
+        lk.lock();
     }
 }
 

@@ -83,7 +83,12 @@ static HICON icon_of(const std::wstring &path) {
     return list ? ImageList_GetIcon(list, info.iIcon, ILD_NORMAL) : nullptr;
 }
 
-static void add(std::vector<Program> &all, const std::wstring &path, std::wstring name) {
+static std::wstring stem(const std::wstring &path) {
+    std::wstring name = PathFindFileNameW(path.c_str());
+    return name.substr(0, name.rfind(L'.'));
+}
+
+static void add(std::vector<Program> &all, const std::wstring &path, std::wstring name, const std::wstring &target) {
     if (name.empty()) {
         SHFILEINFOW info{};
         SHGetFileInfoW(path.c_str(), 0, &info, sizeof info, SHGFI_DISPLAYNAME);
@@ -91,7 +96,7 @@ static void add(std::vector<Program> &all, const std::wstring &path, std::wstrin
     }
     for (const Program &p : all)
         if (same(p.name, name)) return;
-    all.push_back({name, path, icon_of(path)});
+    all.push_back({name, path, icon_of(path), stem(path) + L" " + stem(target)});
 }
 
 static void look_in(std::vector<Program> &all, std::vector<std::wstring> &targets, const std::wstring &dir, int depth) {
@@ -103,7 +108,7 @@ static void look_in(std::vector<Program> &all, std::vector<std::wstring> &target
         if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             if (name[0] != L'.' && depth < 4 && !same(name, L"Startup")) look_in(all, targets, path, depth + 1);
         } else if (name.size() > 4 && same(name.substr(name.size() - 4), L".lnk") && leads_somewhere(path, target)) {
-            add(all, path, translated(dir, f.cFileName));
+            add(all, path, translated(dir, f.cFileName), target);
             targets.push_back(target);
         }
     } while (FindNextFileW(h, &f));
@@ -121,7 +126,7 @@ std::vector<Program> *find() {
         std::wstring path = system_file(name);
         bool have = GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES;
         for (const std::wstring &t : targets) have |= same(t, path);
-        if (!have) add(*all, path, description(path));
+        if (!have) add(*all, path, description(path), path);
     }
     std::sort(all->begin(), all->end(), [](const Program &a, const Program &b) {
         return CompareStringEx(LOCALE_NAME_USER_DEFAULT, NORM_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr,

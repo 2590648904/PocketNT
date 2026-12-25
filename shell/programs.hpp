@@ -10,6 +10,7 @@ namespace programs {
 struct Program {
     std::wstring name, path;
     HICON icon;
+    std::wstring also;  // what else a search finds it by: the names of its shortcut and its program
 };
 
 // Everyone's shortcuts, the user's own, and a few programs of Windows that have none. Needs COM, and
