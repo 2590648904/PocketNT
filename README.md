@@ -9,7 +9,8 @@ system calls they make. There is no virtual machine, no instruction translation 
 ## Status
 
 PocketNT is young, and many programs will not start yet. Development and testing happen on a
-Pixel 10 Pro; other phones have not been tried.
+Pixel 10 Pro with Windows 11 Pro 24H2 (build 26100.4349); other phones and Windows builds have not
+been tried.
 
 | Area | Works today |
 | --- | --- |
@@ -20,7 +21,7 @@ Pixel 10 Pro; other phones have not been tried.
 | Network | Sockets, DNS, HTTPS and `ping` |
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition |
 
-Not supported yet: x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
+Not supported yet: the Windows desktop shell (Explorer, taskbar, Start menu), x86 and x64 programs, .NET, MSI installers, Direct3D 9 and 12, sound and
 printing. The [roadmap](docs/roadmap.md) says what comes next.
 
 ## Requirements
