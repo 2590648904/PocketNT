@@ -90,6 +90,30 @@ std::u16string user32_string(u32 id) {
     return s;
 }
 
+std::vector<u32> user32_icon(u32 id, i32& size) {
+    Resources r;
+    if (!r.load(u"C:\\Windows\\System32\\user32.dll")) return {};
+    // GRPICONDIR: a count, then {width, height, colours, 0, planes, bits, bytes, id} of each picture.
+    const u32 group = r.find(14, id);
+    if (!group) return {};
+    u32 best = 0;
+    i32 found = 0;
+    for (u32 i = 0; i < r.rd<u16>(group + 4); ++i) {
+        const u32 e = group + 6 + 14 * i;
+        const i32 w = r.rd<u8>(e);
+        if (r.rd<u16>(e + 6) != 32 || !w) continue;
+        if (!best || std::abs(w - size) < std::abs(found - size)) best = r.rd<u16>(e + 12), found = w;
+    }
+    const u32 at = best ? r.find(3, best) : 0;  // a BITMAPINFOHEADER and rows from the bottom up
+    if (!at) return {};
+    size = found;
+    std::vector<u32> out(size_t(size) * size);
+    for (i32 y = 0; y < size; ++y)
+        for (i32 x = 0; x < size; ++x)
+            out[size_t(y) * size + x] = r.rd<u32>(at + 40 + 4 * static_cast<u32>((size - 1 - y) * size + x));
+    return out;
+}
+
 std::vector<std::pair<u32, std::u16string>> user32_menu(u32 id) {
     const Resources& r = user32();
     std::vector<std::pair<u32, std::u16string>> out;

@@ -116,6 +116,12 @@ void process_gone(u32 pid) {
     accels_gone(pid);
 }
 
+// Programs read the foreground window from shared memory.
+static void publish_foreground() {
+    Queue* q = find_queue(input_state().foreground);
+    *gp<u64>(server_info() + srv::ForegroundWindow) = q ? q->active : 0;
+}
+
 void queue_gone(u32 tid) {
     Queue* q = find_queue(tid);
     if (!q) return;
@@ -135,10 +141,12 @@ void queue_gone(u32 tid) {
         for (Sent* s : o->handling) if (s->from == tid) s->orphan = true;
     }
     Input& in = input_state();
-    if (in.foreground == tid) in.foreground = 0;
+    const bool front = in.foreground == tid;
+    if (front) in.foreground = 0;
     if (q->cti) heap_free(q->cti);
     queues().by_tid.erase(tid);
     shm_delete(q);
+    if (front) publish_foreground();
 }
 
 void Queue::notify(u32 bits) {
@@ -954,6 +962,7 @@ void deactivate(Call& c, Queue& q, u64 by) {
     }
     if (foreground_thread() == q.tid) return;  // came back meanwhile
     if (q.active == old) q.active = 0;
+    publish_foreground();
     set_focus(c, nullptr);
     sync_cti(c, q);
 }
@@ -975,6 +984,7 @@ void activate(Call* c, Window* w, bool mouse) {
         return;
     }
     in.foreground = q.tid;
+    publish_foreground();
     window_event(EVENT_FOREGROUND, w->hwnd);
     shell_event(kShellActivated, w);
     u32 other_pid = 0;
@@ -989,6 +999,7 @@ void activate(Call* c, Window* w, bool mouse) {
         if (w->dead) return;
     }
     q.active = h;
+    publish_foreground();
     raise_window(w);
     sync_cti(*c, q);
     if (before != q.tid && other_pid != q.pid) send_message(*c, w, 0x1C /*WM_ACTIVATEAPP*/, 1, before);
@@ -1028,10 +1039,7 @@ NTSYS(NtUserSetActiveWindow) {
     return old;
 }
 
-NTSYS(NtUserGetForegroundWindow) {
-    Queue* q = find_queue(foreground_thread());
-    return q ? q->active : 0;
-}
+NTSYS(NtUserGetForegroundWindow) { return *gp<u64>(server_info() + srv::ForegroundWindow); }
 
 NTSYS(NtUserSetForegroundWindow) {
     Window* w = window(c.arg(0));

@@ -76,7 +76,14 @@ void fill_server_metrics(u64 psi) {
     for (int i = 0; i < 31; ++i) *gp<u32>(psi + srv::argbSystem + 4u * i) = kColors[i];
     *gp<u16>(psi + srv::dpiSystem) = 96;
     *gp<u16>(psi + srv::dpiSystem2) = 96;
-    *gp<i32>(psi + srv::iBorder) = 1;
+    for (u64 e : {psi + srv::dpiInfo, psi + srv::dpiInfo + srv::dpiInfoSize}) {
+        *gp<i32>(e + srv::dpiInfo_iBorder) = 1;
+        // The system font: 16 high (13 above the baseline, 3 below), 7 wide on average, 14 at most, bold.
+        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[0] = 8;
+        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[1] = 16;
+        static const i32 metrics[11] = {16, 13, 3, 3, 0, 7, 14, 700, 0, 96, 96};
+        std::memcpy(gp<void>(e + srv::dpiInfo_tmSysFont), metrics, sizeof metrics);
+    }
     fill_message_box_strings(psi);
 }
 

@@ -1,4 +1,7 @@
 // Small services: DPI, desktops, accelerators, cursors, and GDI queries user32 makes in passing.
+#include <unistd.h>
+
+#include <atomic>
 #include <cstring>
 
 #include "../log.hpp"
@@ -557,7 +560,14 @@ NTSYS(NtUserUnhookWindowsHookEx) { return 1; }
 NTSYS(NtUserCallNextHookEx) { return 0; }
 NTSYS(NtUserCallMsgFilter) { return 0; }
 NTSYS(NtUserMessageBeep) { return 1; }
-NTSYS(NtUserFlashWindowEx) { return 1; }
+// NtUserFlashWindowEx(FLASHWINFO*): the shell shows it, on the window's button
+NTSYS(NtUserFlashWindowEx) {
+    if (!c.arg(0)) return 0;
+    Window* w = window(*gp<u64>(c.arg(0) + 8));
+    if (!w) return 0;
+    shell_event(*gp<u32>(c.arg(0) + 16) & 2 /*FLASHW_TRAY*/ ? kShellFlash : kShellRedraw, w);
+    return 1;
+}
 
 // NtUserGetControlBrush(hwnd, hdc, type message)
 NTSYS(NtUserGetControlBrush) {
@@ -758,5 +768,16 @@ NTSYS(NtUserGetTopLevelWindow) {
     while (w && (w->style() & 0x40000000)) w = w->parent();
     return w ? w->hwnd : 0;
 }
+
+// NtUserCreateActivationObject(hwnd, id*, id*, flags): what a XAML program's core window asks for. It keeps
+// the two numbers, which only have to be unlike any others.
+NTSYS(NtUserCreateActivationObject) {
+    static std::atomic<u64> next{0x100};
+    const u64 process = static_cast<u64>(::getpid()) << 32;
+    if (c.arg(1)) *gp<u64>(c.arg(1)) = process | next++;
+    if (c.arg(2)) *gp<u64>(c.arg(2)) = process | next++;
+    return 1;
+}
+NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
 
 }  // namespace pn::win32k

@@ -1,0 +1,21 @@
+dialog units: 8 x 16
+overlapped: -8,-31,8,8 as created
+caption: -8,-31,8,8 as created
+dialog: -8,-31,8,8 as created
+tool window: -8,-31,8,8 as created
+dialog frame: -3,-3,3,3 as created
+sizing only: -7,-7,7,7 as created
+border: -1,-1,1,1 as created
+client edge: -2,-2,2,2 as created
+static edge: -1,-1,1,1 as created
+icon 32512: drawn, its copy too
+icon 32513: drawn, its copy too
+icon 32514: drawn, its copy too
+icon 32515: drawn, its copy too
+icon 32516: drawn, its copy too
+icon 32518: drawn, its copy too
+arrow: there
+colour on colour: even, one of the pixels
+halftone: even, the average
+appended: one two three
+[exit 0]

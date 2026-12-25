@@ -166,17 +166,17 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags) {
 }
 
 // NtUserFindExistingCursorIcon(UNICODE_STRING* module, UNICODE_STRING* resource,
-//                              FINDEXISTINGCURICONPARAM* {bIcon, cx, cy})
+//                              u32* {?, ?, type: RT_CURSOR 1 or RT_ICON 3, cx, cy})
 NTSYS(NtUserFindExistingCursorIcon) {
     sstring mod = module_name(c.arg(0)), name;
     u32 id;
     read_res(c.arg(1), id, name);
     u64 want = c.arg(2);
-    bool icon = want && *gp<u32>(want) == 1;
-    i32 cx = want ? *gp<i32>(want + 4) : 0;
+    bool icon = want && *gp<u32>(want + 8) == 3;
+    i32 cx = want ? *gp<i32>(want + 12) : 0;
     if (!id && name.empty()) return 0;
     for (auto& [h, ci] : cursors().all)
-        if (ci.shared && ci.icon == icon && ci.module == mod && ci.res_id == id && ci.res_name == name &&
+        if (ci.shared && (!ci.pid || ci.pid == current_pid()) && ci.icon == icon && ci.module == mod && ci.res_id == id && ci.res_name == name &&
             (!cx || !ci.frame.cx || ci.frame.cx == cx))
             return h;
     if (!icon && id >= 32512 && id <= 32672 && (mod.empty() || mod == u"USER32")) {
@@ -185,6 +185,25 @@ NTSYS(NtUserFindExistingCursorIcon) {
         ci.module = mod;
         ci.res_id = id;
         ci.shared = true;
+        return ci.h;
+    }
+    // IDI_APPLICATION, _ERROR, _QUESTION, _WARNING, _INFORMATION, _WINLOGO, _SHIELD: Windows loads them when
+    // the session starts, here they are when the first program asks.
+    if (icon && id >= 32512 && id <= 32518 && mod == u"USER32") {
+        static const u32 kGroups[] = {100, 103, 102, 101, 104, 105, 106};
+        i32 size = cx ? cx : 32;
+        std::vector<u32> pixels = user32_icon(kGroups[id - 32512], size);
+        if (pixels.empty()) return 0;
+        CurIcon& ci = new_curicon(0, true);
+        ci.module = mod;
+        ci.res_id = id;
+        ci.shared = true;
+        Frame& f = ci.frame;
+        f.cx = f.cy = size;
+        f.has_color = f.has_alpha = true;
+        f.color.assign(pixels.begin(), pixels.end());
+        f.mask.assign(pixels.size(), 0);
+        for (size_t i = 0; i < pixels.size(); ++i) f.mask[i] = pixels[i] >> 24 ? 0 : 1;
         return ci.h;
     }
     return 0;

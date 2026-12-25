@@ -20,7 +20,8 @@ namespace {
 constexpr u32 kServerMsgs[] = {
     0x0002, 0x0006, 0x000b, 0x000c, 0x000f, 0x0010, 0x0011, 0x0013, 0x0014, 0x0018, 0x0020, 0x0021,
     0x0024, 0x007f, 0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0088, 0x00a1, 0x00a2,
-    0x00a3, 0x00a5, 0x0100, 0x0104, 0x0105, 0x0106, 0x0112, 0x001f, 0x007b, 0x0205, 0x020a, 0x020e, 0x0317,
+    0x00a3, 0x00a5, 0x0100, 0x0104, 0x0105, 0x0106, 0x0112, 0x001f, 0x007b, 0x0205, 0x020a, 0x020e, 0x0313,
+    0x0317,
 };
 
 i32 lo16(u64 v) { return static_cast<i16>(v & 0xFFFF); }
@@ -31,7 +32,7 @@ i32 hi16(u64 v) { return static_cast<i16>((v >> 16) & 0xFFFF); }
 static i32 frame_size(Window* w) {
     u32 s = w->style();
     if (s & WS_MINIMIZE) return 1;
-    return (s & WS_THICKFRAME) ? 8 : ((s & WS_DLGFRAME) || (w->exstyle() & WS_EX_DLGMODALFRAME)) ? 3 : 1;
+    return std::max(frame_width(w), 1);
 }
 
 // Where a caption button is, as draw_frame places them; empty if the window has none.
@@ -52,7 +53,7 @@ u64 hit_test(Window* w, i32 x, i32 y) {
     if (x >= cl.left && y >= cl.top && x < cl.right && y < cl.bottom) return 1;  // HTCLIENT
     u32 s = w->style();
     if (s & WS_THICKFRAME) {
-        i32 b = 8;
+        i32 b = frame_width(w);
         bool l = x < r.left + b, rt = x >= r.right - b, t = y < r.top + b, bt = y >= r.bottom - b;
         if (t && l) return 13;
         if (t && rt) return 14;
@@ -244,6 +245,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         if (lp) s = ansi ? cp_to_utf16(g_config.acp, std::string(gp<char>(lp))) : std::u16string(gp<char16_t>(lp));
         set_window_text(w, s);
         redraw_title(w);
+        if (w->visible()) shell_event(kShellRedraw, w);
         return 1;
     }
     case 0x14: {  // WM_ERASEBKGND
@@ -300,6 +302,12 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         else if (wp != 2) return def_window_proc(c, w, 0xa1, wp, lp, ansi);
         return 0;
     }
+    case 0x313:  // the taskbar asks for the window's menu, at a point on the screen
+        if (enabled(w) && (w->style() & WS_SYSMENU)) {
+            activate(&c, w);
+            if (!w->dead) track_popup(c, system_menu(c, w), 0, lo16(lp), hi16(lp), w, nullptr);
+        }
+        return 0;
     case 0x112: {  // WM_SYSCOMMAND
         u32 low = static_cast<u32>(wp & 0xF);
         if (!enabled(w)) return 0;
@@ -317,6 +325,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         case 0xF090: track_menu_bar(c, w, true, lo16(lp), hi16(lp), low == 3 ? ' ' : 0); break;
         case 0xF100: track_menu_bar(c, w, false, 0, 0, static_cast<u32>(lp)); break;      // SC_KEYMENU
         case 0xF120: show_window(c, w, 9); break;                                         // SC_RESTORE
+        case 0xF130: shell_task_list(); break;                                            // SC_TASKLIST
         }
         return 0;
     }

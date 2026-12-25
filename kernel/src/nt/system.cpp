@@ -10,6 +10,7 @@
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "../win32k/host.hpp"
 
 namespace pn {
 
@@ -753,6 +754,13 @@ NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }
 
 // The application compatibility cache is empty.
 NTSYS(NtApphelpCacheControl) { return 0xC0000225; }  // STATUS_NOT_FOUND
+
+// NtShutdownSystem(action): halt 0, reboot 1, power off 2. Whoever calls has asked the programs before.
+NTSYS(NtShutdownSystem) {
+    PN_INFO("[system] shutting down (%u)", c.arg32(0));
+    win32k::end_session(c.arg32(0) == 1);
+    return st::SUCCESS;
+}
 
 // ---- what only services ask for ---------------------------------------------------------------
 

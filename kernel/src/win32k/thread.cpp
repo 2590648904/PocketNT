@@ -29,6 +29,9 @@ void thread_attach(Call& c) {
     u64 cinfo = th->teb + ci::Teb;
     *gp<u64>(cinfo + ci::pDeskInfo) = desktop_info();
     *gp<u64>(cinfo + ci::ulClientDelta) = 0;
+    const u32 version = program_version();
+    *gp<u32>(cinfo + ci::dwExpWinVer) = version;
+    if (version < 0x600) *gp<u32>(cinfo + ci::dwCompatFlags2) |= 1u << 29;
     PN_INFO("[win32k] thread %u is a GUI thread", t->tid);
     queue_of(t->tid);
     // user32 finishes its side of the conversion (ClientThreadSetup).

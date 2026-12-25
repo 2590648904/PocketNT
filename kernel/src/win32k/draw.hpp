@@ -22,6 +22,7 @@ constexpr u64 crForeground = 0xbc;
 constexpr u64 crBrush = 0xc0;  // DC_BRUSH colour
 constexpr u64 crPen = 0xc8;    // DC_PEN colour
 constexpr u64 jROP2 = 0xd4;    // u8
+constexpr u64 jStretchBltMode = 0xd7;  // u8
 constexpr u64 ptlCurrent = 0xd8;
 constexpr u64 lBkMode = 0xe0;
 constexpr u64 lTextAlign = 0x114;

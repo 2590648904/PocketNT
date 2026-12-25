@@ -55,6 +55,8 @@ if command -v zig >/dev/null; then
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest sharing
+    guest hotkeys -luser32
+    guest look -lgdi32 -luser32
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"

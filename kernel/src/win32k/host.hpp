@@ -16,4 +16,7 @@ void display_init(int w, int h);
 [[noreturn]] void host_main(int liveness, int liveness_write, int w, int h, const std::string& socket,
                             const std::vector<std::string>& kernel_args);
 
+// Ends every program and the session; the display learns whether to start it again.
+void end_session(bool restart);
+
 }  // namespace pn::win32k

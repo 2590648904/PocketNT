@@ -46,7 +46,13 @@ constexpr u64 dwAsyncKeyCache = 0x1b4c;  // u32: the same for GetAsyncKeyState
 constexpr u64 cCaptures = 0x1b50;     // u32: GetCapture asks only if there are any
 constexpr u64 dpiSystem = 0x1b56;     // u16
 constexpr u64 dpiSystem2 = 0x1b66;    // u16
-constexpr u64 iBorder = 0x1454;  // i32: the width of a sizing border at 96 DPI
+// What scales with the DPI, an entry for each step: the first is the system's, the second 96 DPI's.
+constexpr u64 dpiInfo = 0x13e8;
+constexpr u64 dpiInfoSize = 0x68;
+constexpr u64 dpiInfo_iBorder = 0x04;      // i32: the width of a sizing border
+constexpr u64 dpiInfo_cxSysFontChar = 0x20;  // i32, and cySysFontChar: GetDialogBaseUnits
+constexpr u64 dpiInfo_tmSysFont = 0x28;    // TEXTMETRICW of the system font
+constexpr u64 ForegroundWindow = 0x1de0;  // HWND: GetForegroundWindow
 constexpr u64 Size = 0x4000;
 }  // namespace srv
 
@@ -71,6 +77,8 @@ enum ObjType : u8 {
 namespace ci {
 constexpr u64 Teb = 0x800;
 constexpr u64 CI_flags = 0x00;
+constexpr u64 dwExpWinVer = 0x10;     // the version of Windows the program was made for
+constexpr u64 dwCompatFlags2 = 0x18;  // 1 << 29: frames have no padding
 constexpr u64 dwTIFlags = 0x1c;
 constexpr u64 pDeskInfo = 0x20;
 constexpr u64 ulClientDelta = 0x28;
@@ -174,6 +182,8 @@ void fill_default_message_maps(u64 shared_info);
 // user32's own resources, in the installed language (resource.cpp). A menu is {id, text}, id 0 a separator.
 std::u16string user32_string(u32 id);
 std::vector<std::pair<u32, std::u16string>> user32_menu(u32 id);
+// An icon of user32.dll, BGRA, of the size that is nearest to the one asked for.
+std::vector<u32> user32_icon(u32 id, i32& size);
 void fill_message_box_strings(u64 psi);
 void fill_server_brushes(u64 psi, const std::function<u64(u32)>& make_brush);
 

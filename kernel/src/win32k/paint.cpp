@@ -223,8 +223,8 @@ void draw_frame(Window* w) {
     } else if ((style & (WS_THICKFRAME | WS_DLGFRAME | WS_BORDER)) || (ex & WS_EX_DLGMODALFRAME)) {
         // A one-pixel outline in the accent colour or grey, the rest of the frame face colour.
         frame(1, to_pixel(top ? (active ? sys_color(13) : 0xAAAAAA) : sys_color(6)));
-        i32 rest = (style & WS_THICKFRAME) ? 7 : ((style & WS_DLGFRAME) || (ex & WS_EX_DLGMODALFRAME)) ? 2 : 0;
-        if (rest) frame(rest, face);
+        i32 rest = frame_width(w) - 1;
+        if (rest > 0) frame(rest, face);
     }
     if ((style & WS_CAPTION) == WS_CAPTION) {
         Rect cap{x0, y0, x1, (style & WS_MINIMIZE) ? y1 : y0 + 23};

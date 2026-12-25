@@ -687,7 +687,7 @@ void track_menu_bar(Call& c, Window* w, bool mouse, i32 x, i32 y, u32 key) {
     if (key == ' ' || !m || m->items.empty()) {  // the system menu
         if (!(w->style() & WS_SYSMENU) || (mouse && !key) || (key && key != ' ')) return;
         Rect r = w->rect();
-        i32 b = (w->style() & WS_THICKFRAME) ? 8 : 3;
+        i32 b = frame_width(w);
         track_popup(c, system_menu(c, w), 0, std::max(r.left + b, 0), r.top + b + 22, w, nullptr);
         return;
     }

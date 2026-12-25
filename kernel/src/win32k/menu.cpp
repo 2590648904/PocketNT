@@ -179,21 +179,16 @@ static i32 lay_out(Menu* m, i32 left, i32 top, i32 right) {
 
 void menu_bar_layout(Window*, Menu* m, i32 left, i32 top, i32 right) { lay_out(m, left, top, right); }
 
-static i32 frame_of(Window* w) {
-    u32 s = w->style();
-    return (s & WS_THICKFRAME) ? 8 : ((s & WS_DLGFRAME) || (w->exstyle() & WS_EX_DLGMODALFRAME)) ? 3 : (s & WS_BORDER) ? 1 : 0;
-}
-
 i32 menu_bar_height(Window* w) {
     if (!w || w->child()) return 0;
     Menu* m = menu_of(w->menu);
     if (!m || m->items.empty()) return 0;
-    i32 b = frame_of(w);
+    i32 b = frame_width(w);
     return lay_out(m, 0, 0, w->rect().width() - 2 * b);
 }
 
 Rect menu_bar_rect(Window* w) {
-    i32 b = frame_of(w), h = menu_bar_height(w);
+    i32 b = frame_width(w), h = menu_bar_height(w);
     Rect r = w->rect();
     i32 top = r.top + b + ((w->style() & WS_CAPTION) == WS_CAPTION ? 23 : 0);
     return Rect{r.left + b, top, r.right - b, top + h};

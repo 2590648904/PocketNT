@@ -13,7 +13,10 @@ namespace pn::win32k {
 
 Input& input_state() { return shared_state<Input>(SLOT_INPUT); }
 
-u32 key_modifiers() { return key_modifiers(input_state().keys); }
+u32 key_modifiers() {
+    const u8* k = input_state().keys;
+    return key_modifiers(k) | (((k[0x5B] | k[0x5C]) & 0x80) ? 8 : 0);
+}
 u32 key_modifiers(const u8* k) {
     return ((k[0x10] & 0x80) ? 1 : 0) | ((k[0x11] & 0x80) ? 2 : 0) | ((k[0x12] & 0x80) ? 4 : 0);
 }
@@ -182,6 +185,24 @@ void key(u8 vk, bool down) {
     set_key(in.keys, vk, down);
     u32 mods = key_modifiers();
     bool alt = mods & 4, ctrl = mods & 2, is_alt = vk == 0x12 || vk == 0xA4 || vk == 0xA5;
+    bool is_win = vk == 0x5B || vk == 0x5C;
+    if (is_win && down) in.win_alone = !(mods & 7);
+    else if (!is_win) in.win_alone = false;
+    // A hot key goes to the program that asked for it, the others to the window in front.
+    if (down && hot_key(vk, mods)) {
+        in.eaten = vk;
+        in.alt_alone = false;
+        return;
+    }
+    if (!down && vk == in.eaten) {
+        in.eaten = 0;
+        return;
+    }
+    if ((is_win && !down && in.win_alone) || (vk == 0x1B && down && (mods & 15) == 2)) shell_task_list();
+    if (vk == 0x1B && down && (mods & 15) == 2) {
+        in.eaten = vk;
+        return;
+    }
     if (is_alt && down) in.alt_alone = !ctrl;
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
@@ -341,6 +362,45 @@ void input_line(const std::string& line) {
         break;
     }
     }
+}
+
+// NtUserSendInput(count, INPUT*, size of one) -> how many were taken
+NTSYS(NtUserSendInput) {
+    u32 n = c.arg32(0);
+    if (!c.arg(1) || c.arg32(2) != 40) {
+        set_last_error(c, 87);
+        return 0;
+    }
+    for (u32 i = 0; i < n; ++i) {
+        u64 at = c.arg(1) + u64(i) * 40, in = at + 8;
+        u32 type = *gp<u32>(at);
+        if (type == 1) {  // the keyboard
+            u16 vk = *gp<u16>(in), scan = *gp<u16>(in + 2);
+            u32 flags = *gp<u32>(in + 4);
+            bool up = flags & 2 /*KEYEVENTF_KEYUP*/;
+            if (flags & 4 /*KEYEVENTF_UNICODE*/) {
+                if (!up) post_input(keyboard_target(), 0x102, scan, 1);
+            } else {
+                key(static_cast<u8>(flags & 8 /*KEYEVENTF_SCANCODE*/ ? scan : vk), !up);
+            }
+        } else if (type == 0) {  // the mouse
+            i32 dx = *gp<i32>(in), dy = *gp<i32>(in + 4), data = *gp<i32>(in + 8);
+            u32 flags = *gp<u32>(in + 12), buttons = input_state().buttons;
+            i32 x = input_state().x, y = input_state().y;
+            if (flags & 1) {  // MOUSEEVENTF_MOVE
+                bool absolute = flags & 0x8000;
+                x = absolute ? static_cast<i32>(i64(dx) * g_config.screen_w / 65536) : x + dx;
+                y = absolute ? static_cast<i32>(i64(dy) * g_config.screen_h / 65536) : y + dy;
+            }
+            for (u32 b = 0; b < 3; ++b) {
+                if (flags & (2u << (2 * b))) buttons |= 1u << b;
+                if (flags & (4u << (2 * b))) buttons &= ~(1u << b);
+            }
+            if ((flags & 1) || buttons != input_state().buttons) pointer(x, y, buttons);
+            if (flags & 0x800) wheel(data);
+        }
+    }
+    return n;
 }
 
 // ---- translation --------------------------------------------------------------------------

@@ -21,6 +21,8 @@ struct WinState {
     i32 cascade = 0;
     Window* shell = nullptr;  // the desktop's icons: behind every other window
     svector<u64> shell_hooks;  // windows that hear of others
+    struct HotKey { u64 hwnd; u32 tid; u32 id; u32 mods; u32 vk; };
+    svector<HotKey> hot_keys;
     sdeque<Window*> graveyard;  // destroyed; kept a while for whoever still holds a pointer
 };
 WinState& state() { return shared_state<WinState>(SLOT_WINDOWS); }
@@ -81,11 +83,32 @@ void offset_tree(Window* w, i32 dx, i32 dy) {
     for (Window* k = w->first_child(); k; k = k->next()) offset_window(k, dx, dy);
 }
 
+}  // namespace
+
+u32 program_version() {
+    static const u32 version = [] {
+        const u64 peb = *gp<u64>(t_self->teb + 0x60);  // ImageSubsystemMajorVersion and MinorVersion
+        return *gp<u32>(peb + 0x12c) << 8 | (*gp<u32>(peb + 0x130) & 0xFF);
+    }();
+    return version;
+}
+
+i32 frame_width(const Window* w) {
+    const u32 s = w->style();
+    const bool edge = s & WS_DLGFRAME, modal = w->exstyle() & WS_EX_DLGMODALFRAME;
+    if (s & WS_THICKFRAME) return (s & WS_CAPTION) || modal ? 8 : 7;
+    if ((s & WS_CAPTION) == WS_CAPTION) return w->thin ? 3 : 8;
+    return edge || modal ? 3 : (s & WS_BORDER) ? 1 : 0;
+}
+
+namespace {
+
 Window* new_window(WndClass* k, u32 tid) {
     auto* w = shm_new<Window>();
     w->cls = k;
     w->tid = tid;
     w->pid = tid ? current_pid() : 0;
+    w->thin = tid && program_version() < 0x600;
     w->pwnd = heap_alloc(wnd::Size);
     w->f<u16>(wnd::dpi) = w->f<u16>(wnd::dpi + 2) = 96;
     w->f<u32>(wnd::dpiContext) = process_dpi_context();
@@ -162,6 +185,7 @@ void forget_shell_window(Window* w) {
     for (bool composited : {false, true})
         if (u64& h = *gp<u64>(desktop_info(composited) + di::hwndShellChangeNotify); h == w->hwnd) h = 0;
     std::erase(s.shell_hooks, w->hwnd);
+    std::erase_if(s.hot_keys, [&](auto& k) { return k.hwnd == w->hwnd; });
 }
 
 // The last of a window: out of the tree, its handle and memory given back.
@@ -305,10 +329,7 @@ Rect default_client_rect(Window* w, const Rect& r) {
     Rect c = r;
     u32 s = w->style(), x = w->exstyle();
     if (s & WS_MINIMIZE) return Rect{r.left, r.top, r.left, r.top};
-    i32 b = 0;
-    if (s & WS_THICKFRAME) b = 8;  // resizing border plus padding, as on Windows 10+
-    else if ((s & WS_DLGFRAME) || (x & WS_EX_DLGMODALFRAME)) b = 3;
-    else if (s & WS_BORDER) b = 1;
+    i32 b = frame_width(w);
     if (x & WS_EX_CLIENTEDGE) b += 2;
     if (x & WS_EX_STATICEDGE) b += 1;
     c.left += b; c.right -= b; c.bottom -= b; c.top += b;
@@ -380,7 +401,7 @@ static void calc_client(Call& c, Window* w, bool params = false) {
 
 MinMaxInfo min_max_info(Call& c, Window* w) {
     MinMaxInfo mm{};
-    i32 b = (w->style() & WS_THICKFRAME) ? 8 : 0;  // a maximized window's frame is off the screen
+    i32 b = (w->style() & WS_THICKFRAME) ? frame_width(w) : 0;  // a maximized window's frame is off the screen
     // A window without a caption covers the taskbar when it is maximized.
     Rect full{0, 0, g_config.screen_w, g_config.screen_h};
     const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION ? work_area() : full;
@@ -560,11 +581,14 @@ NTSYS(NtUserCreateWindowEx) {
     if (!w->child()) {
         if (x == CW_USEDEFAULT) {
             if (y != CW_USEDEFAULT && y) show_cmd = static_cast<u32>(y);
-            x = y = 26 + (state().cascade++ % 8) * 26;
+            // Each a little further down, as long as a window of the default size ends above the taskbar.
+            i32 steps = std::max(1, work_area().height() / 4 / 26);
+            x = work_area().left + 26 * (1 + state().cascade++ % steps) - 26 * (steps > 1);
+            y = work_area().top + x - work_area().left;
         }
         if (cx == CW_USEDEFAULT) {
-            cx = g_config.screen_w * 3 / 4;
-            cy = g_config.screen_h * 3 / 4;
+            cx = work_area().width() * 3 / 4;
+            cy = work_area().height() * 3 / 4;
         }
     } else {
         if (x == CW_USEDEFAULT) x = y = 0;
@@ -661,6 +685,58 @@ void shell_event(u32 code, Window* w) {
     if (!nt_success(atom_add(user_atoms(), u"SHELLHOOK", msg))) return;
     for (u64 h : s.shell_hooks)
         if (Window* to = window(h); to && to != w) post_message(to, msg, code, w->hwnd);
+}
+
+void shell_task_list() {
+    u16 msg = 0;
+    if (state().shell_hooks.empty() || !nt_success(atom_add(user_atoms(), u"SHELLHOOK", msg))) return;
+    for (u64 h : state().shell_hooks)
+        if (Window* to = window(h)) post_message(to, msg, kShellTaskList, 0);
+}
+
+// ---- hot keys -----------------------------------------------------------------------------
+
+constexpr u32 MOD_NOREPEAT = 0x4000;
+
+// NtUserRegisterHotKey(hwnd, id, modifiers, vk): MOD_ALT 1, MOD_CONTROL 2, MOD_SHIFT 4, MOD_WIN 8
+NTSYS(NtUserRegisterHotKey) {
+    Window* w = window(c.arg(0));
+    u32 id = c.arg32(1), mods = c.arg32(2), vk = c.arg32(3) & 0xFF, me = w32(c).tid;
+    if (c.arg(0) && (!w || w->tid != me)) {
+        set_last_error(c, w ? 1408 : 1400);  // ERROR_WINDOW_OF_OTHER_THREAD, ERROR_INVALID_WINDOW_HANDLE
+        return 0;
+    }
+    auto& all = state().hot_keys;
+    for (auto& k : all)
+        if (k.vk == vk && (k.mods & 15) == (mods & 15) && !(k.hwnd == c.arg(0) && k.tid == me && k.id == id)) {
+            set_last_error(c, 1409);  // ERROR_HOTKEY_ALREADY_REGISTERED
+            return 0;
+        }
+    std::erase_if(all, [&](auto& k) { return k.hwnd == c.arg(0) && k.tid == me && k.id == id; });
+    queue_of(me);  // for the message
+    all.push_back({c.arg(0), me, id, mods, vk});
+    return 1;
+}
+
+NTSYS(NtUserUnregisterHotKey) {
+    u32 id = c.arg32(1), me = w32(c).tid;
+    if (std::erase_if(state().hot_keys, [&](auto& k) { return k.hwnd == c.arg(0) && k.tid == me && k.id == id; })) return 1;
+    set_last_error(c, 1419);  // ERROR_HOTKEY_NOT_REGISTERED
+    return 0;
+}
+
+bool hot_key(u8 vk, u32 mods) {
+    // The order of the bits is another one here.
+    u32 want = (mods & 4 ? 1 : 0) | (mods & 2) | (mods & 1 ? 4 : 0) | (mods & 8);
+    for (auto& k : state().hot_keys) {
+        if (k.vk != vk || (k.mods & 15) != want) continue;
+        if ((k.mods & MOD_NOREPEAT) && input_state().eaten == vk) return true;
+        u64 lp = want | (u64(vk) << 16);
+        if (k.hwnd) post_message(window(k.hwnd), 0x312 /*WM_HOTKEY*/, k.id, lp);
+        else post_thread_message(k.tid, 0x312, k.id, lp);
+        return true;
+    }
+    return false;
 }
 
 // NtUserSetShellWindowEx(window, its list view)
@@ -769,6 +845,7 @@ void thread_gone(u32 tid) {
     for (u64 p : handle_objects(TYPE_WINDOW))
         if (Window* w = at(p); w && w->tid == tid) mine.push_back(w);
     for (Window* w : mine) reap(w);
+    std::erase_if(state().hot_keys, [&](auto& k) { return k.tid == tid; });
     queue_gone(tid);
     hooks_gone(tid);
     // The keyboard goes to whoever is in front now.
@@ -1177,6 +1254,7 @@ NTSYS(NtUserDefSetText) {
     if (!w) return 0;
     Name n = read_name(c.arg(1));
     set_window_text(w, n.text);
+    if (w->visible()) shell_event(kShellRedraw, w);
     if (!w->child() && really_visible(w)) {
         draw_frame(w);
     }

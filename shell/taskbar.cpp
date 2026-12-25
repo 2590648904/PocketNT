@@ -1,51 +1,97 @@
-// The taskbar: a start button, a button for each window, and the clock.
+// The taskbar: Start, the task switcher, a button for each window, the notification area, and the
+// clock. It also has the shell's keys.
 #include "taskbar.hpp"
+
+#include "start.hpp"
+#include "switcher.hpp"
+#include "tray.hpp"
 #include "wallpaper.hpp"
 
 #include <objbase.h>
 
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windowsx.h>
+
+#include <algorithm>
+#include <vector>
+
+using ui::px;
 
 namespace taskbar {
 
-constexpr COLORREF kBack = RGB(32, 32, 32), kHover = RGB(56, 56, 56), kActive = RGB(74, 74, 74),
-                   kText = RGB(240, 240, 240), kAccent = RGB(76, 194, 255);
-constexpr int kMaxWindows = 64;
-constexpr UINT kTimer = 1;
+static constexpr UINT_PTR kClock = 1;
 
-enum Command : UINT { kExplorer = 1, kNotepad, kTaskManager, kCommandPrompt, kRegistry, kRun };
-
-static HWND g_window, g_desktop, g_active;
-static HWND g_windows[kMaxWindows];
-static int g_count, g_hover = -1, g_dpi = 96;
-static HFONT g_font;
+struct Button {
+    HWND window;
+    bool alert;  // it wants to be looked at
+};
+static HWND g_window, g_desktop, g_active, g_tip;
+static std::vector<Button> g_buttons;
+static std::vector<HWND> g_put_away;  // by Show desktop, to come back
 static HANDLE g_ready;
 static UINT g_shell_hook;
 
-static int px(int v) { return MulDiv(v, g_dpi, 96); }
+// What is where, from the left; the last ones from the right.
+enum class Part { None, Start, Tasks, Window, Tray, Clock, Desktop };
+struct Place {
+    Part part = Part::None;
+    int index = 0;
+    bool operator==(const Place &o) const { return part == o.part && index == o.index; }
+};
+static Place g_hover;
 
-// Item 0 is the start button, the others are windows.
-static RECT item_rect(int item) {
-    RECT client;
-    GetClientRect(g_window, &client);
-    int start = px(48), clock = px(84);
-    if (item == 0) return {0, 0, start, client.bottom};
-    int room = client.right - start - clock, each = g_count ? room / g_count : room;
-    if (each > px(168)) each = px(168);
-    int left = start + (item - 1) * each;
-    return {left, 0, left + each, client.bottom};
+static RECT bar() {
+    RECT r;
+    GetClientRect(g_window, &r);
+    return r;
 }
 
-static int item_at(int x) {
-    for (int i = 0; i <= g_count; i++) {
-        RECT r = item_rect(i);
-        if (x >= r.left && x < r.right) return i;
+static RECT rect_of(Place p) {
+    RECT all = bar();
+    int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::count() * icon;
+    int right = all.right - end - clock - tray - px(4);
+    switch (p.part) {
+        case Part::Start: return {0, 0, button, all.bottom};
+        case Part::Tasks: return {button, 0, 2 * button, all.bottom};
+        case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
+        case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
+        case Part::Tray: {
+            int x = all.right - end - clock - tray + p.index * icon;
+            return {x, 0, x + icon, all.bottom};
+        }
+        case Part::Window: {
+            int n = static_cast<int>(g_buttons.size()), left = 2 * button + px(4), room = right - left;
+            int each = std::min(px(172), n ? room / n : room);
+            return {left + p.index * each, 0, left + (p.index + 1) * each, all.bottom};
+        }
+        default: return {};
     }
-    return -1;
 }
 
-static bool on_taskbar(HWND w) {
+static Place place_at(int x) {
+    auto in = [&](Place p) {
+        RECT r = rect_of(p);
+        return x >= r.left && x < r.right;
+    };
+    for (Part p : {Part::Start, Part::Tasks, Part::Desktop, Part::Clock})
+        if (in({p})) return {p};
+    for (int i = 0; i < tray::count(); i++)
+        if (in({Part::Tray, i})) return {Part::Tray, i};
+    for (int i = 0; i < static_cast<int>(g_buttons.size()); i++)
+        if (in({Part::Window, i})) return {Part::Window, i};
+    return {};
+}
+
+RECT tray_rect(int i) {
+    RECT r = rect_of({Part::Tray, i});
+    MapWindowPoints(g_window, nullptr, reinterpret_cast<POINT *>(&r), 2);
+    return r;
+}
+
+void changed() { InvalidateRect(g_window, nullptr, FALSE); }
+
+bool on_taskbar(HWND w) {
     if (!IsWindowVisible(w) || w == g_window || w == g_desktop) return false;
     LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
     if (ex & WS_EX_APPWINDOW) return true;
@@ -54,167 +100,311 @@ static bool on_taskbar(HWND w) {
 
 // Brings the list up to date; windows keep their places and new ones go last.
 static void refresh() {
-    HWND now[kMaxWindows];
-    struct Found { HWND *list; int count; } found{now, 0};
+    std::vector<HWND> now;
     EnumWindows([](HWND w, LPARAM p) -> BOOL {
-        auto &f = *reinterpret_cast<Found *>(p);
-        if (on_taskbar(w)) f.list[f.count++] = w;
-        return f.count < kMaxWindows;
-    }, reinterpret_cast<LPARAM>(&found));
-    int kept = 0;
-    for (int i = 0; i < g_count; i++)
-        for (int k = 0; k < found.count; k++)
-            if (now[k] == g_windows[i]) {
-                g_windows[kept++] = g_windows[i];
-                now[k] = nullptr;
-                break;
-            }
-    for (int k = found.count; k-- > 0 && kept < kMaxWindows;)
-        if (now[k]) g_windows[kept++] = now[k];
-    g_count = kept;
+        if (on_taskbar(w)) reinterpret_cast<std::vector<HWND> *>(p)->push_back(w);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&now));
+    std::erase_if(g_buttons, [&](const Button &b) { return std::find(now.begin(), now.end(), b.window) == now.end(); });
+    for (size_t i = now.size(); i-- > 0;)
+        if (std::none_of(g_buttons.begin(), g_buttons.end(), [&](const Button &b) { return b.window == now[i]; }))
+            g_buttons.push_back({now[i], false});
     HWND front = GetForegroundWindow();
-    if (front && front != g_window) g_active = GetAncestor(front, GA_ROOTOWNER);
-    InvalidateRect(g_window, nullptr, FALSE);
+    // The window in front stays marked under the shell's own popups.
+    DWORD process = 0;
+    GetWindowThreadProcessId(front, &process);
+    if (HWND top = front ? GetAncestor(front, GA_ROOTOWNER) : nullptr; top && on_taskbar(top)) g_active = top;
+    else if (process != GetCurrentProcessId() || front == g_desktop) g_active = nullptr;
+    for (Button &b : g_buttons)
+        if (b.window == g_active) b.alert = false;
+    changed();
 }
 
-static HICON icon_of(HWND w) {
+HICON icon_of(HWND w) {
     DWORD_PTR icon = 0;
     static const WPARAM kinds[] = {ICON_SMALL2, ICON_SMALL, ICON_BIG};
     for (WPARAM kind : kinds)
         if (SendMessageTimeoutW(w, WM_GETICON, kind, 0, SMTO_ABORTIFHUNG, 50, &icon) && icon)
             return reinterpret_cast<HICON>(icon);
     if (ULONG_PTR c = GetClassLongPtrW(w, GCLP_HICONSM)) return reinterpret_cast<HICON>(c);
-    return reinterpret_cast<HICON>(GetClassLongPtrW(w, GCLP_HICON));
+    if (ULONG_PTR c = GetClassLongPtrW(w, GCLP_HICON)) return reinterpret_cast<HICON>(c);
+    return LoadIconW(nullptr, IDI_APPLICATION);
 }
 
-static void fill(HDC dc, const RECT &r, COLORREF color) {
-    SetDCBrushColor(dc, color);
-    FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+static void title_of(HWND w, wchar_t (&title)[128]) {
+    title[0] = 0;
+    InternalGetWindowText(w, title, 128);
 }
 
-static void paint(HDC dc, const RECT &client) {
-    fill(dc, client, kBack);
-    SelectObject(dc, g_font);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, kText);
+// ---- drawing ------------------------------------------------------------------------------------
 
-    RECT start = item_rect(0);
-    if (g_hover == 0) fill(dc, start, kHover);
-    int pane = px(8), gap = px(1), cx = (start.left + start.right) / 2, cy = client.bottom / 2;
+static void draw(HDC to) {
+    RECT all = bar();
+    if (all.right <= 0) return;
+    Canvas c(all.right, all.bottom);
+    c.fill(all, ui::kBar);
+    c.fill({0, 0, all.right, 1}, ui::kBorder);
+    auto back = [&](const RECT &r, COLORREF color) {
+        c.round({r.left + px(2), r.top + px(3), r.right - px(2), r.bottom - px(3)}, px(4), color);
+    };
+    if (g_hover.part != Part::None && g_hover.part != Part::Desktop && g_hover.part != Part::Window) back(rect_of(g_hover), ui::kHover);
+
+    RECT start = rect_of({Part::Start});
+    if (start::shown()) back(start, ui::kActive);
+    int pane = px(9), gap = px(1), cx = (start.left + start.right) / 2, cy = all.bottom / 2;
     for (int row = 0; row < 2; row++)
         for (int col = 0; col < 2; col++) {
             int x = col ? cx + gap : cx - gap - pane, y = row ? cy + gap : cy - gap - pane;
-            fill(dc, {x, y, x + pane, y + pane}, kAccent);
+            c.round({x, y, x + pane, y + pane}, px(1), ui::kAccent);
         }
+    c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
 
-    for (int i = 0; i < g_count; i++) {
-        RECT r = item_rect(i + 1);
-        bool active = g_windows[i] == g_active && !IsIconic(g_windows[i]);
-        if (active || g_hover == i + 1) fill(dc, r, active ? kActive : kHover);
-        if (active) fill(dc, {r.left, r.bottom - px(3), r.right, r.bottom}, kAccent);
-        int side = px(16), x = r.left + px(8);
-        if (HICON icon = icon_of(g_windows[i]))
-            DrawIconEx(dc, x, (r.bottom - side) / 2, icon, side, side, 0, nullptr, DI_NORMAL);
+    for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
+        const Button &b = g_buttons[i];
+        RECT r = rect_of({Part::Window, i});
+        bool active = b.window == g_active && !IsIconic(b.window), hover = g_hover == Place{Part::Window, i};
+        if (active || hover || b.alert) back(r, b.alert ? ui::kAlert : active ? ui::kActive : ui::kHover);
+        int side = px(16), x = r.left + px(10);
+        c.icon(icon_of(b.window), x, (r.bottom - side) / 2, side);
         wchar_t title[128];
-        InternalGetWindowText(g_windows[i], title, 128);
-        RECT text{x + side + px(6), r.top, r.right - px(6), r.bottom};
-        DrawTextW(dc, title, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+        title_of(b.window, title);
+        c.text(title, {x + side + px(8), r.top, r.right - px(8), r.bottom - px(1)}, ui::kText, ui::font(12));
+        int len = active ? px(18) : px(6), mid = (r.left + r.right) / 2;
+        c.round({mid - len / 2, r.bottom - px(6), mid + len / 2, r.bottom - px(3)}, px(1), active ? ui::kAccent : ui::kFaint);
     }
 
-    wchar_t line[80], date[40];
-    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, line, 40);
+    for (int i = 0; i < tray::count(); i++) {
+        RECT r = rect_of({Part::Tray, i});
+        int side = px(16);
+        c.icon(tray::icon(i), (r.left + r.right - side) / 2, (r.bottom - side) / 2, side);
+    }
+
+    wchar_t time[40], date[40];
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
     GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
-    RECT top{client.right - px(84), px(4), client.right - px(8), client.bottom / 2};
-    RECT bottom{top.left, client.bottom / 2, top.right, client.bottom - px(4)};
-    DrawTextW(dc, line, -1, &top, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
-    DrawTextW(dc, date, -1, &bottom, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
+    RECT clock = rect_of({Part::Clock});
+    c.text(time, {clock.left, px(4), clock.right - px(10), all.bottom / 2}, ui::kText, ui::font(12), DT_RIGHT);
+    c.text(date, {clock.left, all.bottom / 2, clock.right - px(10), all.bottom - px(4)}, ui::kText, ui::font(12), DT_RIGHT);
+    if (tray::unread()) c.round({clock.right - px(8), px(8), clock.right - px(2), px(14)}, px(3), ui::kAccent);
+    RECT edge = rect_of({Part::Desktop});
+    c.fill({edge.left, px(10), edge.left + 1, all.bottom - px(10)}, g_hover.part == Part::Desktop ? ui::kText : ui::kBorder);
+    BitBlt(to, 0, 0, all.right, all.bottom, c.dc, 0, 0, SRCCOPY);
 }
+
+// ---- tips ---------------------------------------------------------------------------------------
+
+static void show_tip() {
+    wchar_t text[128] = L"";
+    switch (g_hover.part) {
+        case Part::Start: lstrcpynW(text, ui::word(ui::Word::Start), 128); break;
+        case Part::Tasks: lstrcpynW(text, ui::word(ui::Word::TaskView), 128); break;
+        case Part::Desktop: lstrcpynW(text, ui::word(ui::Word::ShowDesktop), 128); break;
+        case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
+        case Part::Tray: lstrcpynW(text, tray::tip(g_hover.index), 128); break;
+        case Part::Clock: GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, nullptr, nullptr, text, 128, nullptr); break;
+        default: break;
+    }
+    if (!text[0]) return;
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, ui::font(12));
+    RECT size{0, 0, px(360), 0};
+    DrawTextW(dc, text, -1, &size, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    int w = size.right + px(20), h = size.bottom + px(12);
+    Canvas c(w, h);
+    c.fill({0, 0, w, h}, ui::kPanel);
+    c.text(text, {px(10), px(6), w - px(10) + 1, h}, ui::kText, ui::font(12), DT_WORDBREAK);
+    c.panel(px(4), ui::kBorder);
+    RECT at = rect_of(g_hover), all;
+    GetWindowRect(g_window, &all);
+    int x = std::clamp<int>(all.left + (at.left + at.right - w) / 2, all.left + px(4), all.right - w - px(4));
+    c.show(g_tip, x, all.top - h - px(6));
+    ShowWindow(g_tip, SW_SHOWNOACTIVATE);
+}
+
+static void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
+
+// ---- windows ------------------------------------------------------------------------------------
 
 // Along the bottom of the screen; maximized windows stay above it.
 static void place() {
-    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(40);
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(44);
     RECT work{0, 0, w, h - tall};
     SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, SPIF_SENDCHANGE);
     SetWindowPos(g_window, HWND_TOPMOST, 0, h - tall, w, tall, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
-static void open(const wchar_t *file, const wchar_t *args = nullptr) {
-    ShellExecuteW(nullptr, nullptr, file, args, nullptr, SW_SHOWNORMAL);
+void bring(HWND w) {
+    if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
+    SetForegroundWindow(GetLastActivePopup(w));
+    g_active = w;
+    for (Button &b : g_buttons)
+        if (b.window == w) b.alert = false;
+    changed();
 }
 
-static void start_menu() {
-    HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kExplorer, L"File Explorer");
-    AppendMenuW(menu, MF_STRING, kNotepad, L"Notepad");
-    AppendMenuW(menu, MF_STRING, kCommandPrompt, L"Command Prompt");
-    AppendMenuW(menu, MF_STRING, kTaskManager, L"Task Manager");
-    AppendMenuW(menu, MF_STRING, kRegistry, L"Registry Editor");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kRun, L"Run...");
-    RECT bar;
-    GetWindowRect(g_window, &bar);
+static void show_desktop() {
+    std::vector<HWND> open;
+    for (const Button &b : g_buttons)
+        if (!IsIconic(b.window)) open.push_back(b.window);
+    if (!open.empty()) {
+        for (HWND w : open) ShowWindowAsync(w, SW_MINIMIZE);
+        g_put_away = open;
+        g_active = nullptr;
+        if (g_desktop) SetForegroundWindow(g_desktop);
+    } else {
+        for (HWND w : g_put_away)
+            if (IsWindow(w) && IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
+        g_put_away.clear();
+    }
+    changed();
+}
+
+// The window in front, to a half of the screen or all of it.
+static void snap(int key) {
+    HWND w = GetForegroundWindow();
+    w = w ? GetAncestor(w, GA_ROOTOWNER) : nullptr;
+    if (!w || !on_taskbar(w)) return;
+    LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
+    if (key == VK_DOWN) ShowWindowAsync(w, IsZoomed(w) ? SW_RESTORE : SW_MINIMIZE);
+    if (key == VK_UP && (style & WS_MAXIMIZEBOX)) ShowWindowAsync(w, SW_MAXIMIZE);
+    if ((key == VK_LEFT || key == VK_RIGHT) && (style & WS_THICKFRAME)) {
+        if (IsZoomed(w)) ShowWindow(w, SW_RESTORE);
+        RECT r = ui::work_area();
+        int half = (r.right - r.left) / 2, edge = 7;  // the frame's part that cannot be seen
+        SetWindowPos(w, nullptr, (key == VK_LEFT ? r.left : r.left + half) - edge, r.top, half + 2 * edge, r.bottom - r.top + edge,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
+
+// ---- commands -----------------------------------------------------------------------------------
+
+static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
+
+static void menu(POINT at) {
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kOff, kRestart };
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
+    AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
+    AppendMenuW(m, MF_STRING, kRun, ui::word(ui::Word::Run));
+    AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, kOff, ui::word(ui::Word::ShutDown));
+    AppendMenuW(m, MF_STRING, kRestart, ui::word(ui::Word::Restart));
     SetForegroundWindow(g_window);
-    UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_LEFTALIGN, bar.left, bar.top, 0,
-                                  g_window, nullptr);
-    DestroyMenu(menu);
+    UINT command = TrackPopupMenu(m, TPM_RETURNCMD | TPM_BOTTOMALIGN, at.x, at.y, 0, g_window, nullptr);
+    DestroyMenu(m);
     switch (command) {
-        case kExplorer: open(L"explorer.exe", L"C:\\"); break;
-        case kNotepad: open(L"notepad.exe"); break;
-        case kCommandPrompt: open(L"cmd.exe"); break;
-        case kTaskManager: open(L"taskmgr.exe"); break;
-        case kRegistry: open(L"regedit.exe"); break;
-        case kRun: {
-            // shell32's own dialog, which it exports without a name.
-            using RunDialog = void(WINAPI *)(HWND, HICON, PCWSTR, PCWSTR, PCWSTR, UINT);
-            FARPROC run = GetProcAddress(GetModuleHandleW(L"shell32.dll"), MAKEINTRESOURCEA(61));
-            if (run) reinterpret_cast<RunDialog>(reinterpret_cast<void *>(run))(g_window, nullptr, nullptr, nullptr, nullptr, 0);
+        case kExplorer: explorer(); break;
+        case kTasks: ui::open(L"taskmgr.exe"); break;
+        case kRun: ui::run_dialog(g_window); break;
+        case kDesktop: show_desktop(); break;
+        case kOff: ui::end_session(false); break;
+        case kRestart: ui::end_session(true); break;
+    }
+}
+
+struct Key { UINT modifiers, vk; };
+static const Key kKeys[] = {
+    {MOD_ALT, VK_TAB}, {MOD_ALT | MOD_SHIFT, VK_TAB}, {MOD_WIN, VK_TAB}, {MOD_WIN, 'E'}, {MOD_WIN, 'R'}, {MOD_WIN, 'D'},
+    {MOD_WIN, 'M'}, {MOD_WIN, 'S'}, {MOD_WIN, 'N'}, {MOD_WIN, VK_LEFT}, {MOD_WIN, VK_RIGHT}, {MOD_WIN, VK_UP},
+    {MOD_WIN, VK_DOWN}, {MOD_CONTROL | MOD_SHIFT, VK_ESCAPE},
+};
+
+static void key(const Key &k) {
+    if (k.vk == VK_TAB) return k.modifiers & MOD_WIN ? switcher::toggle() : switcher::step(k.modifiers & MOD_SHIFT);
+    switch (k.vk) {
+        case 'E': explorer(); break;
+        case 'R': ui::run_dialog(g_window); break;
+        case 'D':
+        case 'M': show_desktop(); break;
+        case 'S': start::toggle(); break;
+        case 'N': tray::toggle_list(); break;
+        case VK_ESCAPE: ui::open(L"taskmgr.exe"); break;
+        default: snap(k.vk);
+    }
+}
+
+static void click(Place p, POINT at) {
+    switch (p.part) {
+        case Part::Start: start::toggle(); break;
+        case Part::Tasks: switcher::toggle(); break;
+        case Part::Desktop: show_desktop(); break;
+        case Part::Clock: tray::toggle_list(); break;
+        case Part::Tray: tray::mouse(p.index, WM_LBUTTONUP, at); break;
+        case Part::Window: {
+            // The active window's button minimizes it.
+            HWND w = g_buttons[p.index].window;
+            if (w == g_active && !IsIconic(w)) {
+                ShowWindowAsync(w, SW_MINIMIZE);
+                g_active = nullptr;
+            } else {
+                bring(w);
+            }
             break;
         }
+        default: break;
     }
+    changed();
 }
 
-// A click on the active window's button minimizes it; any other brings the window to the front.
-static void click(int item) {
-    if (item == 0) return start_menu();
-    if (item < 1 || item > g_count) return;
-    HWND w = g_windows[item - 1];
-    if (w == g_active && !IsIconic(w)) {
-        ShowWindowAsync(w, SW_MINIMIZE);
-        g_active = nullptr;
-    } else {
-        if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
-        SetForegroundWindow(GetLastActivePopup(w));
-        g_active = w;
-    }
-    InvalidateRect(g_window, nullptr, FALSE);
+// ---- messages -----------------------------------------------------------------------------------
+
+// SHAppBarMessage: where the taskbar is. Docking other bars is not possible.
+static LRESULT app_bar(const COPYDATASTRUCT &data) {
+    struct Request {
+        DWORD size, window;
+        UINT callback, edge;
+        RECT rect;
+        LONGLONG param;
+        ULONGLONG message;
+        HANDLE shared;
+        ULONGLONG process;
+    };
+    if (data.cbData < sizeof(Request)) return FALSE;
+    const auto &q = *static_cast<const Request *>(data.lpData);
+    if (q.message != ABM_GETTASKBARPOS || !q.shared) return FALSE;
+    // shlwapi exports these two without names.
+    using Lock = void *(WINAPI *)(HANDLE, DWORD);
+    using Unlock = BOOL(WINAPI *)(void *);
+    HMODULE m = GetModuleHandleW(L"shlwapi.dll");
+    auto lock = m ? reinterpret_cast<Lock>(reinterpret_cast<void *>(GetProcAddress(m, MAKEINTRESOURCEA(8)))) : nullptr;
+    auto unlock = m ? reinterpret_cast<Unlock>(reinterpret_cast<void *>(GetProcAddress(m, MAKEINTRESOURCEA(9)))) : nullptr;
+    if (!lock || !unlock) return FALSE;
+    auto *out = static_cast<Request *>(lock(q.shared, static_cast<DWORD>(q.process)));
+    if (!out) return FALSE;
+    GetWindowRect(g_window, &out->rect);
+    out->edge = ABE_BOTTOM;
+    unlock(out);
+    return TRUE;
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == g_shell_hook && msg) {
+        if (wp == HSHELL_TASKMAN) {
+            start::toggle();
+        } else if (wp == HSHELL_FLASH) {
+            for (Button &b : g_buttons)
+                if (b.window == reinterpret_cast<HWND>(lp) && b.window != g_active) b.alert = true;
+        }
         refresh();
         return 0;
     }
+    POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
     switch (msg) {
         case WM_PAINT: {
             PAINTSTRUCT ps;
-            HDC dc = BeginPaint(w, &ps);
-            RECT client;
-            GetClientRect(w, &client);
-            HDC mem = CreateCompatibleDC(dc);
-            HBITMAP bits = CreateCompatibleBitmap(dc, client.right, client.bottom);
-            HGDIOBJ old = SelectObject(mem, bits), font = GetCurrentObject(mem, OBJ_FONT);
-            paint(mem, client);
-            BitBlt(dc, 0, 0, client.right, client.bottom, mem, 0, 0, SRCCOPY);
-            SelectObject(mem, font);
-            SelectObject(mem, old);
-            DeleteObject(bits);
-            DeleteDC(mem);
+            draw(BeginPaint(w, &ps));
             EndPaint(w, &ps);
             return 0;
         }
         case WM_ERASEBKGND: return 1;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-        case WM_TIMER: refresh(); return 0;
+        case WM_TIMER:
+            tray::tidy();
+            refresh();
+            return 0;
         case WM_DISPLAYCHANGE:
             place();
             wallpaper::paint();
@@ -222,20 +412,57 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SETTINGCHANGE:
             if (wp == SPI_SETDESKWALLPAPER) wallpaper::paint();
             return 0;
-        case WM_LBUTTONUP: click(item_at(GET_X_LPARAM(lp))); return 0;
+        case WM_HOTKEY:
+            if (wp < ARRAYSIZE(kKeys)) key(kKeys[wp]);
+            return 0;
+        case WM_COPYDATA: {
+            const auto &data = *reinterpret_cast<COPYDATASTRUCT *>(lp);
+            return data.dwData == 0 ? app_bar(data) : tray::message(data);
+        }
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+        case WM_RBUTTONDOWN: {
+            hide_tip();
+            Place at = place_at(p.x);
+            ClientToScreen(w, &p);
+            if (at.part == Part::Tray) tray::mouse(at.index, msg, p);
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            Place at = place_at(p.x);
+            ClientToScreen(w, &p);
+            click(at, p);
+            return 0;
+        }
+        case WM_RBUTTONUP: {
+            Place at = place_at(p.x);
+            ClientToScreen(w, &p);
+            if (at.part == Part::Tray) tray::mouse(at.index, msg, p);
+            else if (at.part == Part::Window) PostMessageW(g_buttons[at.index].window, 0x313, 0, MAKELPARAM(p.x, p.y));  // its own menu
+            else menu(p);
+            return 0;
+        }
         case WM_MOUSEMOVE: {
-            int item = item_at(GET_X_LPARAM(lp));
-            if (item != g_hover) {
-                g_hover = item;
-                InvalidateRect(w, nullptr, FALSE);
-                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, w, 0};
+            Place at = place_at(p.x);
+            if (at.part == Part::Tray) {
+                POINT s = p;
+                ClientToScreen(w, &s);
+                tray::mouse(at.index, msg, s);
+            }
+            if (!(at == g_hover)) {
+                g_hover = at;
+                hide_tip();
+                changed();
+                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE | TME_HOVER, w, 500};
                 TrackMouseEvent(&t);
             }
             return 0;
         }
+        case WM_MOUSEHOVER: show_tip(); return 0;
         case WM_MOUSELEAVE:
-            g_hover = -1;
-            InvalidateRect(w, nullptr, FALSE);
+            g_hover = {};
+            hide_tip();
+            changed();
             return 0;
         case WM_CLOSE: return 0;
     }
@@ -244,11 +471,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
 static DWORD WINAPI run(void *) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    g_dpi = static_cast<int>(GetDpiForSystem());
-    NONCLIENTMETRICSW metrics{};
-    metrics.cbSize = sizeof metrics;
-    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0);
-    g_font = CreateFontIndirectW(&metrics.lfMessageFont);
+    ui::init();
 
     // Programs look for the taskbar by this class name.
     WNDCLASSEXW cls{};
@@ -262,10 +485,18 @@ static DWORD WINAPI run(void *) {
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.lpszClassName, L"", WS_POPUP | WS_CLIPCHILDREN, 0,
                                0, 0, 0, nullptr, nullptr, cls.hInstance, nullptr);
     if (g_window) {
+        g_tip = ui::popup(L"PntTip", DefWindowProcW, WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
         place();
+        tray::init();
+        switcher::init();
+        start::init();
         g_shell_hook = RegisterWindowMessageW(L"SHELLHOOK");
         RegisterShellHookWindow(g_window);
-        SetTimer(g_window, kTimer, 1000, nullptr);
+        for (int i = 0; i < static_cast<int>(ARRAYSIZE(kKeys)); i++)
+            RegisterHotKey(g_window, i, kKeys[i].modifiers | (kKeys[i].vk == VK_TAB ? 0 : MOD_NOREPEAT), kKeys[i].vk);
+        SetTimer(g_window, kClock, 1000, nullptr);
+        // Programs that run already put their icons here now.
+        SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
     }
     SetEvent(g_ready);
     MSG msg;

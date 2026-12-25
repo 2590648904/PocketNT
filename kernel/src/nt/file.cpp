@@ -360,7 +360,8 @@ NTSYS(NtWriteFile) {
         std::lock_guard lk(f->mu);
         int64_t off = off_ptr ? *gp<int64_t>(off_ptr) : -2;
         u64 at;
-        if (off == -1) {  // FILE_WRITE_TO_END_OF_FILE
+        // FILE_WRITE_TO_END_OF_FILE, or a file opened to append (FILE_APPEND_DATA without FILE_WRITE_DATA).
+        if (off == -1 || ((f->access & 6) == 4 && !(f->access & 0x52000000))) {
             struct stat sb;
             fstat(f->fd, &sb);
             at = sb.st_size;

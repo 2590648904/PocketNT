@@ -1,0 +1,23 @@
+#pragma once
+#include "ui.hpp"
+
+#include <string>
+#include <vector>
+
+// The programs of the Start menu.
+namespace programs {
+
+struct Program {
+    std::wstring name, path;
+    HICON icon;
+};
+
+// Everyone's shortcuts, the user's own, and a few programs of Windows that have none. Needs COM, and
+// takes a while.
+std::vector<Program> *find();
+
+// The paths of the pinned ones, in order; kept in the registry.
+std::vector<std::wstring> pins();
+void set_pins(const std::vector<std::wstring> &paths);
+
+}

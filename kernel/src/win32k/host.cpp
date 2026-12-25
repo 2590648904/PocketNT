@@ -9,6 +9,7 @@
 //                     i <x> <y> <width> <height>             where the caret is; zeros: none
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
+//                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
 //                     r<TAB>program<TAB>argument...          starts a program
 //
@@ -322,6 +323,12 @@ pid_t run_program(const std::string& line, bool service = false);
             unwritten = true;
         }
         for (auto& l : lines) say(l);
+        if (u32 how = display().ending) {
+            say(numbers('x', {how == 2}));
+            if (path) write_bmp(path);
+            ke::kill_all();
+            _exit(0);
+        }
         u64 t = now_ms();
         if (path && unwritten && t - written >= 200) {
             write_bmp(path);
@@ -508,6 +515,11 @@ bool want_services() {
     u32 none = 0;
     if (display().services.compare_exchange_strong(none, 1)) display().ev.notify_all();
     return true;
+}
+
+void end_session(bool restart) {
+    display().ending = restart ? 2 : 1;
+    display().ev.notify_all();
 }
 
 bool theme_loader() { return std::getenv("POCKETNT_THEME_LOADER") != nullptr; }

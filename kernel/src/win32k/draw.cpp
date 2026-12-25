@@ -309,6 +309,58 @@ NTSYS(NtGdiPolyPatBlt) {
     return 1;
 }
 
+// A part of a bitmap made smaller, each pixel the average of those it stands for (HALFTONE).
+static std::shared_ptr<Bitmap> shrink(Bitmap& from, const Rect& part, i32 cx, i32 cy) {
+    struct Span { i32 first, last; u32 head, tail; };  // the ends count only in part, in 256ths
+    auto spans = [](i32 n, i32 of) {
+        std::vector<Span> v(n);
+        for (i32 i = 0; i < n; ++i) {
+            i64 a = i64(i) * of * 256 / n, b = std::max(i64(i + 1) * of * 256 / n, a + 1);
+            v[i] = {static_cast<i32>(a >> 8), static_cast<i32>((b - 1) >> 8), 256 - static_cast<u32>(a & 255),
+                    static_cast<u32>((b - 1) & 255) + 1};
+        }
+        return v;
+    };
+    auto columns = spans(cx, part.width()), rows = spans(cy, part.height());
+    auto weight = [](const Span& s, i32 i) -> u32 {
+        if (s.first == s.last) return s.head + s.tail - 256;
+        return i == s.first ? s.head : i == s.last ? s.tail : 256;
+    };
+    auto out = std::make_shared<Bitmap>();
+    out->width = cx;
+    out->height = cy;
+    out->bpp = 32;
+    out->pixels.resize(size_t(cx) * cy);
+    std::vector<u64> sum(size_t(cx) * 4);
+    for (i32 y = 0; y < cy; ++y) {
+        std::fill(sum.begin(), sum.end(), 0);
+        u64 tall = 0;
+        for (i32 j = rows[y].first; j <= rows[y].last; ++j) {
+            const u32* in = from.row(part.top + j) + part.left;
+            const u32 wy = weight(rows[y], j);
+            tall += wy;
+            for (i32 x = 0; x < cx; ++x)
+                for (i32 i = columns[x].first; i <= columns[x].last; ++i) {
+                    const u32 w = weight(columns[x], i) * wy, p = in[i];
+                    u64* s = &sum[size_t(x) * 4];
+                    s[0] += u64(p & 0xFF) * w;
+                    s[1] += u64(p >> 8 & 0xFF) * w;
+                    s[2] += u64(p >> 16 & 0xFF) * w;
+                    s[3] += u64(p >> 24) * w;
+                }
+        }
+        for (i32 x = 0; x < cx; ++x) {
+            u64 wide = 0;
+            for (i32 i = columns[x].first; i <= columns[x].last; ++i) wide += weight(columns[x], i);
+            const u64 all = wide * tall;
+            const u64* s = &sum[size_t(x) * 4];
+            out->pixels[size_t(y) * cx + x] = static_cast<u32>((s[0] + all / 2) / all | (s[1] + all / 2) / all << 8 |
+                                                             (s[2] + all / 2) / all << 16 | (s[3] + all / 2) / all << 24);
+        }
+    }
+    return out;
+}
+
 void blit(Dc& dst, i32 x, i32 y, i32 cx, i32 cy, Dc* src, i32 xs, i32 ys, i32 cxs, i32 cys, u32 rop,
           const PixelOp* op) {
     if (!dst.surface || !cx || !cy) return;
@@ -331,6 +383,15 @@ void blit(Dc& dst, i32 x, i32 y, i32 cx, i32 cy, Dc* src, i32 xs, i32 ys, i32 cx
     bool mono = sb && sb->bpp == 1 && db.bpp != 1;
     bool to_mono = sb && sb->bpp != 1 && db.bpp == 1;  // the source's background becomes 1, the rest 0
     u32 src_bg = to_mono && src->user ? to_pixel(*gp<u32>(src->user + dca::crBackground) & 0xFFFFFF) : 0;
+    if (sb && code == 0xCC && !mono && !to_mono && !op && !mx && !my && *gp<u8>(dst.user + dca::jStretchBltMode) == 4 &&
+        cxs >= cx && cys >= cy && (cxs > cx || cys > cy)) {
+        const Rect part{src->org_x + xs, src->org_y + ys, src->org_x + xs + cxs, src->org_y + ys + cys};
+        if (part.left >= 0 && part.top >= 0 && part.right <= sb->width && part.bottom <= sb->height) {
+            Dc small;
+            small.surface = shrink(*sb, part, cx, cy);
+            return blit(dst, x, y, cx, cy, &small, 0, 0, cx, cy, rop);
+        }
+    }
     // A copy within one bitmap may overlap: read from a copy of the source.
     std::vector<u32> copy;
     i32 sx0 = sb ? src->org_x + xs : 0, sy0 = sb ? src->org_y + ys : 0;

@@ -73,6 +73,7 @@ struct Window {
     bool erase = false, ncpaint = false;
     bool destroying = false, dead = false;
     bool tell_size = false;  // WM_SIZE and WM_MOVE are due when it is first shown
+    bool thin = false;         // of a program older than Windows Vista: fixed frames have no padding
     bool server_proc = false;  // messages are handled by the kernel (menus)
     bool nc_active = false;    // the caption shows the window as active
     u8 pressed = 0;            // the caption button that is held down, as a hit test code
@@ -141,6 +142,10 @@ Window* popup_window(Call& c, Window* owner);  // a menu's, hidden
 void show_popup(Window* w, const Rect& r);
 // The client rectangle a window of this style and rectangle has (the default WM_NCCALCSIZE).
 Rect default_client_rect(Window* w, const Rect& r);
+// The width of a window's frame, without the caption and the edges of the client area.
+i32 frame_width(const Window* w);
+// The version of Windows this process's program says it is made for, as 0x0A00.
+u32 program_version();
 void offset_window(Window* w, i32 dx, i32 dy);  // with its children
 // Puts a top-level window above the others of its kind, its owned windows with it.
 void raise_window(Window* w);
@@ -344,10 +349,12 @@ struct Input {
     u64 last_input = 0;  // ms
     u64 over = 0;        // the window the pointer was last on
     bool alt_alone = false;  // Alt went down and nothing else since
+    bool win_alone = false;  // the same for the Windows key
+    u8 eaten = 0;            // a hot key that is still down
     bool menu_ended = false; // EndMenu
 };
 Input& input_state();
-// Shift 1, Ctrl 2, Alt 4.
+// Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
 u32 key_modifiers();                // as it is now
 u32 key_modifiers(const u8* keys);  // as a thread sees it
 void set_key(u8* keys, u8 vk, bool down);
@@ -362,8 +369,11 @@ void input_line(const std::string& line);
 constexpr u32 EVENT_FOREGROUND = 3, EVENT_CREATE = 0x8000, EVENT_DESTROY = 0x8001, EVENT_SHOW = 0x8002, EVENT_HIDE = 0x8003,
               EVENT_FOCUS = 0x8005, EVENT_LOCATION = 0x800B;
 constexpr i32 OBJID_WINDOW = 0, OBJID_CARET = -8;
-constexpr u32 kShellCreated = 1, kShellDestroyed = 2, kShellActivated = 4, kShellRedraw = 6;
+constexpr u32 kShellCreated = 1, kShellDestroyed = 2, kShellActivated = 4, kShellRedraw = 6, kShellTaskList = 7,
+              kShellFlash = 0x8006;
 void shell_event(u32 code, Window* w);
+void shell_task_list();  // the user asks for the Start menu
+bool hot_key(u8 vk, u32 mods);  // a key went down: whether a program had asked for it
 void window_event(u32 event, u64 hwnd, i32 object = OBJID_WINDOW, i32 child = 0);
 void deliver_events(Call& c, Queue& q);
 void hooks_gone(u32 tid);
@@ -376,6 +386,7 @@ struct Display {
     u64 background = 0;  // the desktop's own pixels
     std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 when started
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
+    std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.

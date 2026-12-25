@@ -1,0 +1,166 @@
+#include "ui.hpp"
+
+#include <objbase.h>
+
+#include <shellapi.h>
+
+#include <string>
+
+namespace ui {
+
+static int g_dpi = 96;
+static LOGFONTW g_base;
+
+void init() {
+    g_dpi = static_cast<int>(GetDpiForSystem());
+    NONCLIENTMETRICSW metrics{};
+    metrics.cbSize = sizeof metrics;
+    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0);
+    g_base = metrics.lfMessageFont;
+}
+
+int px(int v) { return MulDiv(v, g_dpi, 96); }
+
+static HFONT cached(int size, bool bold, bool symbol) {
+    struct Entry { int size; bool bold, symbol; HFONT font; };
+    static Entry all[16];
+    static int count;
+    for (int i = 0; i < count; i++)
+        if (all[i].size == size && all[i].bold == bold && all[i].symbol == symbol) return all[i].font;
+    LOGFONTW f = g_base;
+    f.lfHeight = -px(size);
+    f.lfWeight = bold ? FW_BOLD : FW_NORMAL;
+    if (symbol) {
+        f.lfCharSet = DEFAULT_CHARSET;
+        lstrcpyW(f.lfFaceName, L"Segoe Fluent Icons");
+    }
+    HFONT made = CreateFontIndirectW(&f);
+    if (count < 16) all[count++] = {size, bold, symbol, made};
+    return made;
+}
+
+HFONT font(int size, bool bold) { return cached(size, bold, false); }
+HFONT symbols(int size) { return cached(size, false, true); }
+
+const wchar_t *word(Word w) {
+    // Where Windows has the string, and what to say if it does not.
+    static const struct { const wchar_t *file; UINT id; const wchar_t *fallback; } kFrom[] = {
+        {L"Taskbar.dll", 578, L"Start"},
+        {L"Taskbar.dll", 907, L"Type here to search"},
+        {L"Taskbar.dll", 722, L"Run"},
+        {L"Taskbar.dll", 6020, L"File Explorer"},
+        {L"Taskbar.dll", 22001, L"Task Manager"},
+        {L"Taskbar.dll", 857, L"Show desktop"},
+        {L"Taskbar.dll", 868, L"Notification Center"},
+        {L"Taskbar.dll", 20000, L"No new notifications"},
+        {L"twinui.dll", 4602, L"Pinned"},
+        {L"twinui.dll", 10207, L"Apps"},
+        {L"shell32.dll", 51606, L"&Pin to Start"},
+        {L"shell32.dll", 51609, L"U&npin from Start"},
+        {L"shell32.dll", 13333, L"No items match your search."},
+        {L"ShutdownUX.dll", 3013, L"Shut down"},
+        {L"ShutdownUX.dll", 3016, L"Restart"},
+        {L"Taskbar.dll", 602, L"Power"},
+        {L"Taskbar.dll", 11100, L"Task Switching"},
+    };
+    static std::wstring have[static_cast<int>(Word::Count)];
+    std::wstring &s = have[static_cast<int>(w)];
+    if (s.empty()) {
+        const auto &from = kFrom[static_cast<int>(w)];
+        wchar_t text[200];
+        HMODULE m = LoadLibraryExW(from.file, nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+        int n = m ? LoadStringW(m, from.id, text, 200) : 0;
+        s = n > 0 ? text : from.fallback;
+        if (m) FreeLibrary(m);
+    }
+    return s.c_str();
+}
+
+HWND popup(const wchar_t *name, WNDPROC proc, DWORD more_ex) {
+    WNDCLASSEXW cls{};
+    cls.cbSize = sizeof cls;
+    cls.lpfnWndProc = proc;
+    cls.hInstance = GetModuleHandleW(nullptr);
+    cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    cls.lpszClassName = name;
+    RegisterClassExW(&cls);
+    return CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | more_ex, name, L"", WS_POPUP, 0, 0, 0, 0,
+                           nullptr, nullptr, cls.hInstance, nullptr);
+}
+
+RECT work_area() {
+    RECT r{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
+    return r;
+}
+
+struct Command {
+    std::wstring file, args;
+};
+
+void open(const wchar_t *file, const wchar_t *args) {
+    auto *c = new Command{file, args ? args : L""};
+    HANDLE t = CreateThread(nullptr, 0, [](void *p) -> DWORD {
+        auto *c = static_cast<Command *>(p);
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        SHELLEXECUTEINFOW info{};
+        info.cbSize = sizeof info;
+        info.fMask = SEE_MASK_NOASYNC;
+        info.lpFile = c->file.c_str();
+        info.lpParameters = c->args.empty() ? nullptr : c->args.c_str();
+        info.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&info);
+        CoUninitialize();
+        delete c;
+        return 0;
+    }, c, 0, nullptr);
+    if (t) CloseHandle(t);
+    else delete c;
+}
+
+void run_dialog(HWND owner) {
+    // shell32's own dialog, which it exports without a name.
+    using RunDialog = void(WINAPI *)(HWND, HICON, PCWSTR, PCWSTR, PCWSTR, UINT);
+    FARPROC run = GetProcAddress(GetModuleHandleW(L"shell32.dll"), MAKEINTRESOURCEA(61));
+    if (!run) return;
+    HANDLE t = CreateThread(nullptr, 0, [](void *p) -> DWORD {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        reinterpret_cast<RunDialog>(p)(nullptr, nullptr, nullptr, nullptr, nullptr, 0);
+        CoUninitialize();
+        return 0;
+    }, reinterpret_cast<void *>(run), 0, nullptr);
+    if (t) CloseHandle(t);
+}
+
+void end_session(bool restart) {
+    HANDLE t = CreateThread(nullptr, 0, [](void *restart) -> DWORD {
+        // A program that has something to save says no, and asks its user.
+        HWND no = nullptr;
+        EnumWindows([](HWND w, LPARAM p) -> BOOL {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(w, &pid);
+            if (pid == GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
+            DWORD_PTR yes = 1;
+            if (!SendMessageTimeoutW(w, WM_QUERYENDSESSION, 0, 0, SMTO_ABORTIFHUNG, 5000, &yes) || yes) return TRUE;
+            *reinterpret_cast<HWND *>(p) = w;
+            return FALSE;
+        }, reinterpret_cast<LPARAM>(&no));
+        if (no) SetForegroundWindow(no);
+        EnumWindows([](HWND w, LPARAM go) -> BOOL {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(w, &pid);
+            DWORD_PTR done;
+            if (pid != GetCurrentProcessId() && IsWindowVisible(w))
+                SendMessageTimeoutW(w, WM_ENDSESSION, go, 0, SMTO_ABORTIFHUNG, 3000, &done);
+            return TRUE;
+        }, no == nullptr);
+        if (no) return 0;
+        using Shutdown = LONG(NTAPI *)(int);
+        FARPROC end = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtShutdownSystem");
+        if (end) reinterpret_cast<Shutdown>(reinterpret_cast<void *>(end))(restart ? 1 : 2);
+        return 0;
+    }, reinterpret_cast<void *>(static_cast<INT_PTR>(restart)), 0, nullptr);
+    if (t) CloseHandle(t);
+}
+
+}
