@@ -14,7 +14,7 @@ namespace pn {
 const char* type_name(ObjType t) {
     static const char* names[] = {"File", "Directory", "SymbolicLink", "Event", "Mutant", "Semaphore", "Timer",
                                   "Section", "Key", "Process", "Thread", "Token", "IoCompletion", "KeyedEvent",
-                                  "TpWorkerFactory", "Job", "ALPC Port", "WaitCompletionPacket", "Other"};
+                                  "TpWorkerFactory", "Job", "ALPC Port", "WaitCompletionPacket", "DxgkSharedResource", "Other"};
     return names[static_cast<int>(t)];
 }
 

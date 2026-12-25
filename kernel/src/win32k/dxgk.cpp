@@ -19,6 +19,7 @@
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "dcomp.hpp"
+#include "dxgk.hpp"
 #include "gpu.hpp"
 #include "draw.hpp"
 #include "internal.hpp"
@@ -73,26 +74,17 @@ NTSTATUS list_adapters(u64 count_at, u64 list) {
     return st::SUCCESS;
 }
 
-// What D3DKMT handles name, in this process.
-struct Object {
-    enum Type { Device, Context, Resource, Allocation, Fence } type;
-    // An allocation. d3d10warp.dll describes what it wants to the driver in this form.
-    struct {
-        u32 kind, width, height, depth, format, pitch, size, mips;
-    } what = {};
-    u64 memory = 0, size = 0;
-    bool owned = false;
-    u32 pending = 0;  // of a context: work given to WARP's threads that is not done
-    std::vector<u32> parts;  // of a resource: its allocations
-    ~Object() {
-        u64 whole = 0;
-        if (owned) AddressSpace::get().free(memory, whole, MEM_RELEASE);
-    }
-};
+}  // namespace
+
+namespace dxgk {
+Object::~Object() {
+    u64 whole = 0;
+    if (owned) AddressSpace::get().free(memory, whole, MEM_RELEASE);
+}
 std::mutex g_mu;
 std::condition_variable g_work_done;
-std::unordered_map<u32, std::shared_ptr<Object>> g_objects;
-u32 g_next = 0x80000000;
+static std::unordered_map<u32, std::shared_ptr<Object>> g_objects;
+static u32 g_next = 0x80000000;
 
 u32 add(std::shared_ptr<Object> o) {
     std::lock_guard lk(g_mu);
@@ -110,7 +102,8 @@ bool drop(u32 h) {
     return g_objects.erase(h) != 0;
 }
 
-}  // namespace
+}  // namespace dxgk
+using namespace dxgk;
 
 // D3DKMT_ENUMADAPTERS3 {Filter:64, NumAdapters:32, pAdapters}
 NTSYS(NtDxgkEnumAdapters3) {
@@ -133,6 +126,17 @@ NTSYS(NtGdiDdDDIOpenAdapterFromLuid) {
     u64 p = c.arg(0);
     if (!p || !is_luid(gp<u32>(p))) return st::INVALID_PARAMETER;
     *gp<u32>(p + 8) = *gp<u32>(p) == kGpuLuidLow ? kGpu : kAdapter;
+    return st::SUCCESS;
+}
+// D3DKMT_OPENADAPTERFROMHDC {hDc, hAdapter@8 out, LUID@0xC out, source@0x14 out}. Direct3D 9 finds its adapter
+// this way. It gets WARP, which has Direct3D 9's driver interface too: the GPU's driver is for 10 and 11.
+NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    *gp<u32>(p + 8) = kAdapter;
+    gp<u32>(p + 0xC)[0] = kLuidLow;
+    gp<u32>(p + 0xC)[1] = 0;
+    *gp<u32>(p + 0x14) = 0;
     return st::SUCCESS;
 }
 NTSYS(NtGdiDdDDICloseAdapter) { return st::SUCCESS; }
@@ -158,8 +162,8 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
              // for its limits, so few private requests come here.
         if (size < 12) return st::BUFFER_TOO_SMALL;
         gp<u32>(data)[0] = 0;
-        gp<u32>(data)[1] = 0x1300;
-        gp<u32>(data)[2] = 0x18;
+        gp<u32>(data)[1] = 0x2000;
+        gp<u32>(data)[2] = 0x1C;
         return st::SUCCESS;
     case 1:  // UMDRIVERNAME {version, name[260]}
         if (size < 0x20C) return st::BUFFER_TOO_SMALL;
@@ -171,13 +175,19 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         gp<u64>(data)[0] = gp<u64>(data)[1] = 0;
         gp<u64>(data)[2] = u64(sysconf(_SC_PHYS_PAGES)) * 4096 / 2;
         return st::SUCCESS;
+    case 5:  // FLIPQUEUEINFO {frames in the hardware, in software, flags}
+        if (size < 12) return st::BUFFER_TOO_SMALL;
+        gp<u32>(data)[0] = 1;
+        gp<u32>(data)[1] = 3;
+        gp<u32>(data)[2] = 0;
+        return st::SUCCESS;
     case 8: case 54:  // ADAPTERREGISTRYINFO {adapter, bios, dac, chip: [260]}
         if (size < 0x820) return st::BUFFER_TOO_SMALL;
         std::memset(gp<void>(data), 0, 0x820);
         put(data, adapter_name(gpu));
         return st::SUCCESS;
     case 11: case 55: return number(0);     // CHECKDRIVERUPDATESTATUS: no driver is being replaced
-    case 13: case 56: return number(gpu ? 1105 : 1300);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 1.3 with WARP's
+    case 13: case 56: return number(gpu ? 1105 : 2000);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 2.0 with WARP's
     case 15: case 57: return number(gpu ? 0x3 : 0x5);   // ADAPTERTYPE: renders, and shows or is software
     case 17:  // WDDM_1_2_CAPS {preemption of graphics and of compute, flags: 0x20 software bitmaps}
         if (size < 12) return st::BUFFER_TOO_SMALL;
@@ -205,10 +215,11 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         put(data, adapter_name(gpu));
         return st::SUCCESS;
     // What later driver models can do besides, overlays and flips: none of it.
-    case 19: case 20: case 22: case 23: case 24: case 25: case 27: case 28: case 38: case 39: case 40: case 43: case 44: case 46:
+    case 19: case 20: case 22: case 23: case 25: case 27: case 28: case 38: case 39: case 40: case 43: case 44: case 45: case 46:
     case 58: case 59: case 68: case 70: case 71: case 72: case 73: case 74: case 75: case 76: case 77: case 80: case 81:
         std::memset(gp<void>(data), 0, size);
         return st::SUCCESS;
+    case 24: return number(4);              // how the GPU addresses memory: each process has its own addresses
     case 30: return number(1);              // PHYSICALADAPTERCOUNT
     case 31:                                // PHYSICALADAPTERDEVICEIDS {index, vendor, device, ...}
         if (size < 0x1C) return st::BUFFER_TOO_SMALL;
@@ -267,7 +278,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         for (u64 at : {p + 0x14, p + 0x340}) {  // {bus, vendor, device, subsystem x 2, revision, driver model, name}
             gp<u32>(at)[1] = kIds[gpu][0];
             gp<u32>(at)[2] = kIds[gpu][1];
-            gp<u32>(at)[6] = gpu ? 1105 : 1300;
+            gp<u32>(at)[6] = gpu ? 1105 : 2000;
             put(at + 0x1C, adapter_name(gpu));
         }
         return st::SUCCESS;
@@ -402,48 +413,13 @@ NTSYS(NtGdiDdDDIQueryVideoMemoryInfo) {
     return st::SUCCESS;
 }
 
-// D3DKMT_CREATESYNCHRONIZATIONOBJECT2 {hDevice, info@8 {type, flags, 64 bytes by type, shared handle}, hSyncObject@0x58}
-NTSYS(NtGdiDdDDICreateSynchronizationObject) {
-    u64 p = c.arg(0);
-    if (!p) return st::INVALID_PARAMETER;
-    PN_TRACE("    synchronization object type %u flags %x", *gp<u32>(p + 8), *gp<u32>(p + 0xC));
-    auto o = std::make_shared<Object>();
-    o->type = Object::Fence;
-    *gp<u32>(p + 0x58) = add(o);
-    return st::SUCCESS;
-}
-// Work on this adapter is done in order, and a present is over when it returns.
-NTSYS(NtGdiDdDDIWaitForSynchronizationObjectFromGpu) { return st::SUCCESS; }
-NTSYS(NtGdiDdDDISignalSynchronizationObjectFromGpu) { return st::SUCCESS; }
-// D3DKMT_SIGNALSYNCHRONIZATIONOBJECTFROMGPU2 {count, objects*, flags@0x10, context count, contexts*@0x18,
-// event or fence values*@0x20}. With flag 2 an event is set when the contexts' work so far is done.
-NTSYS(NtGdiDdDDISignalSynchronizationObjectFromGpu2) {
-    u64 p = c.arg(0);
-    if (!p) return st::INVALID_PARAMETER;
-    if (!(*gp<u32>(p + 0x10) & 2)) return st::SUCCESS;
-    NTSTATUS s;
-    auto e = ref_as<Event>(*gp<u64>(p + 0x20), pn::ObjType::Event, s);
-    if (!e) return s;
-    for (u32 i = 0; i < *gp<u32>(p + 0x14); ++i)
-        if (auto ctx = find(gp<u32>(*gp<u64>(p + 0x18))[i], Object::Context)) {
-            std::unique_lock lk(g_mu);
-            g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0; });
-        }
-    std::lock_guard lk(wait_mutex());
-    e->set(true);
-    return st::SUCCESS;
-}
-// D3DKMT_DESTROYSYNCHRONIZATIONOBJECT {hSyncObject}
-NTSYS(NtGdiDdDDIDestroySynchronizationObject) {
-    return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER;
-}
 // D3DKMT_CONFIGURESHAREDRESOURCE {hDevice, hResource, IsDxgi, hProcess, AllowAccess}
 NTSYS(NtGdiDdDDIConfigureSharedResource) { return st::SUCCESS; }
 
 namespace {
 using Entry = std::shared_ptr<Object>;
 struct Shared : pn::Object {
-    Shared() : pn::Object(pn::ObjType::Other) {}
+    Shared() : pn::Object(pn::ObjType::Graphics) {}
     std::vector<Entry> objects;
 };
 }  // namespace
@@ -467,9 +443,14 @@ NTSYS(NtUserHwndQueryRedirectionInfo) {
     return 0;
 }
 
-// The frame of a flip model swap chain is used up: another one may come.
+// The frame of a flip model swap chain is used up: another one may come, and the program may draw on this
+// one's texture again. Direct3D 12 waits for that by a shared fence {value@0x1E0, handle@0x1F8}.
 static void frame_done(u64 p) {
     NTSTATUS s;
+    if (u64 h = *gp<u64>(p + 0x1F8))
+        if (auto o = ref_as<Shared>(h, pn::ObjType::Graphics, s))
+            for (auto& f : o->objects)
+                if (f->type == Object::Fence) signal(f, *gp<u64>(p + 0x1E0));
     if (u64 h = *gp<u64>(p + 0x160))
         if (auto sem = ref_as<Semaphore>(h, pn::ObjType::Semaphore, s)) {
             std::lock_guard lk(wait_mutex());
@@ -541,7 +522,7 @@ NTSYS(NtGdiDdDDIPresent) {
     PN_TRACE("    from %d,%d,%d,%d to %d,%d,%d,%d", from.left, from.top, from.right, from.bottom, to.left, to.top, to.right, to.bottom);
     {
         std::unique_lock lk(g_mu);  // the frame has to be drawn
-        if (!g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0; }))
+        if (!g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0 && ctx->work.empty(); }))
             PN_INFO("[dxgk] a frame is not ready after 500 ms");
     }
     if (!(flags & 1) && !*gp<u64>(p + 8)) return present_composed(p, flags, src, rgba);  // not Blt
@@ -559,6 +540,21 @@ NTSYS(NtGdiDdDDIPresent) {
     if (auto d = dc_get(h)) put_frame(*d, to, *b, from, rgba);
     release_dc(h);
     if (!(flags & 1)) frame_done(p);
+    return st::SUCCESS;
+}
+
+// D3DKMT_GETSCANLINE {hAdapter, source, in the vertical blank:8 @8 out, line@0xC out}: Direct3D 9 asks until
+// the picture is where it wants to present. There is no such beam: a clock tells, at 60 pictures a second.
+NTSYS(NtGdiDdDDIGetScanLine) {
+    u64 p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    constexpr u64 kPicture = 1'000'000'000 / 60;
+    u64 height = static_cast<u64>(screen()->height), blank = height / 24 + 1;
+    u64 line = (u64(t.tv_sec) * 1'000'000'000 + u64(t.tv_nsec)) % kPicture * (height + blank) / kPicture;
+    *gp<u8>(p + 8) = line >= height;
+    *gp<u32>(p + 0xC) = static_cast<u32>(line >= height ? 0 : line);
     return st::SUCCESS;
 }
 
@@ -639,6 +635,7 @@ NTSYS(NtGdiDdDDIEscape) {
     u32 size = *gp<u32>(p + 0x18), code = gp<u32>(p)[2] == 0 && data && size >= 4 ? *gp<u32>(data) : ~0u;
     if (code == 0xC) {
         if (auto o = find(*gp<u32>(p + 0x1C), Object::Context)) {
+            commands_done(o);
             std::lock_guard lk(g_mu);
             if (o->pending) --o->pending;
         }

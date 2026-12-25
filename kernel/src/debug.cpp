@@ -69,6 +69,11 @@ void debug_image_mapped(const std::string& path, u64 base) {
     if (!results && !breaks) return;
     std::string name = path.substr(path.find_last_of("\\/") + 1);
     for (char& ch : name) ch = static_cast<char>(std::tolower(ch));
+    {   // What was here before is gone.
+        u64 end = base + *gp<u32>(base + *gp<u32>(base + 0x3C) + 0x50);
+        std::lock_guard lk(g_mu);
+        std::erase_if(g_sites, [&](auto& s) { return s.first >= base && s.first < end; });
+    }
     for (const char* p = breaks; p && *p;) {
         const char* end = std::strchr(p, ',');
         std::string one = end ? std::string(p, end) : std::string(p);
