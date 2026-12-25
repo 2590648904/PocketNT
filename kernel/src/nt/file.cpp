@@ -150,7 +150,7 @@ static bool wants_write(u32 access) {
 }
 
 static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
-                          u32 options, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
+                          u32 options, u32 share, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
     if (!nt_success(s)) return s;
@@ -248,7 +248,15 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         if (fd < 0) fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
     }
     if (fd < 0) return errno_status(errno);
-    if (exists && !dir && (disposition == FILE_SUPERSEDE || disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF)) {
+    bool replaces = exists && !dir &&
+                    (disposition == FILE_SUPERSEDE || disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF);
+    s = share_open(fd, access | (replaces ? 0x2u : 0u), share);
+    if (!nt_success(s)) {
+        PN_TRACE("    open %s: in use (access %x, share %x)", narrow(path).c_str(), access, share);
+        ::close(fd);
+        return s;
+    }
+    if (replaces) {
         if (ftruncate(fd, 0) != 0) {
             ::close(fd);
             return errno_status(errno);
@@ -270,11 +278,11 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
 }
 
 NTSYS(NtCreateFile) {
-    return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg(9),
+    return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg32(6), c.arg(9),
                      c.arg32(10), c.arg32(5));
 }
 
-NTSYS(NtOpenFile) { return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5)); }
+NTSYS(NtOpenFile) { return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5), c.arg32(4)); }
 
 static std::shared_ptr<File> file_of(u64 h, NTSTATUS& s) { return ref_as<File>(h, ObjType::File, s); }
 
@@ -565,7 +573,8 @@ NTSYS(NtSetInformationFile) {
             struct stat sb;
             if ((fl & 0x11) == 1 && !f->directory && !f->host_path.empty() && stat(f->host_path.c_str(), &sb) == 0 &&
                 (attributes_of(sb, f->host_path) & FILE_ATTRIBUTE_READONLY))
-                return 0xC0000121;  // STATUS_CANNOT_DELETE
+                return st::CANNOT_DELETE;
+            if ((fl & 1) && !f->directory && f->fd >= 0 && file_has_section(f->fd)) return st::CANNOT_DELETE;
             f->delete_on_close = (fl & 1) != 0;
             break;
         }
@@ -618,6 +627,7 @@ NTSYS(NtSetInformationFile) {
             s = resolve_nt_path(name, rp);
             if (!nt_success(s)) return s;
             if (rp.exists && !replace) return st::OBJECT_NAME_COLLISION;
+            if (rp.exists && rp.host != f->host_path && !file_can_be_replaced(rp.host)) return st::ACCESS_DENIED;
             if (rename(f->host_path.c_str(), rp.host.c_str()) != 0) return errno_status(errno);
             f->host_path = rp.host;
             f->nt_path = name;
@@ -1060,7 +1070,7 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         if (!f) return s;
         sec = std::make_shared<Section>();
         sec->image = true;
-        sec->fd = dup(f->fd);
+        sec->use_file(reopen_file(f->fd));
         sec->host_path = f->host_path;
         sec->nt_path = f->nt_path;
         sec->attrs = alloc_attrs;
@@ -1086,7 +1096,7 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
             if (!size) size = sb.st_size;
             if (!size) return 0xC0000156;  // STATUS_MAPPED_FILE_SIZE_ZERO
             if (size > static_cast<u64>(sb.st_size) && wants_write(f->access)) ftruncate(f->fd, size);
-            sec->fd = dup(f->fd);
+            sec->use_file(reopen_file(f->fd));
             sec->host_path = f->host_path;
             sec->nt_path = f->nt_path;
         } else {

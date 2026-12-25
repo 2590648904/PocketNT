@@ -174,7 +174,7 @@ std::shared_ptr<Section> open_image_section(const std::u16string& nt_path, NTSTA
     }
     auto sec = std::make_shared<Section>();
     sec->image = true;
-    sec->fd = fd;
+    sec->use_file(fd);
     sec->host_path = rp.host;
     sec->nt_path = nt_path;
     sec->attrs = SEC_IMAGE;

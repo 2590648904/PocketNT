@@ -836,6 +836,7 @@ void exit_process(u32 status) {
     }
     PN_INFO("[process] exit status 0x%x", status);
     win32k::process_gone(static_cast<u32>(getpid()) * 8);
+    release_files();
     ke::detach(status);
     console_shutdown();
     child_report_exit(status);

@@ -381,6 +381,14 @@ std::shared_ptr<Section> AddressSpace::section_at(u64 addr) {
     return a == allocs_.end() ? nullptr : a->second.section;
 }
 
+std::vector<std::shared_ptr<Section>> AddressSpace::sections() {
+    std::lock_guard lk(mu_);
+    std::vector<std::shared_ptr<Section>> out;
+    for (auto& [base, a] : allocs_)
+        if (a.section) out.push_back(a.section);
+    return out;
+}
+
 static bool access_ok(u32 prot, bool write) {
     if (prot & PAGE_GUARD) return false;
     switch (prot & 0xFF) {

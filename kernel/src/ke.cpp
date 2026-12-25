@@ -197,8 +197,8 @@ std::shared_ptr<Object> proxy(Cell* c) {
                 s->fd = fcntl(kSessionFd, F_DUPFD_CLOEXEC, 200);
                 s->fd_base = c->mem - kSessionBase;
             } else {
-                s->fd = ::open(s->host_path.c_str(), O_RDWR | O_CLOEXEC);
-                if (s->fd < 0) s->fd = ::open(s->host_path.c_str(), O_RDONLY | O_CLOEXEC);
+                int file = ::open(s->host_path.c_str(), O_RDWR | O_CLOEXEC);
+                s->use_file(file >= 0 ? file : ::open(s->host_path.c_str(), O_RDONLY | O_CLOEXEC));
                 if (s->image) read_image_info(s->fd, s->img);
             }
             o = s;

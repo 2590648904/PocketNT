@@ -5,8 +5,10 @@
 #include <time.h>
 
 #include "../file.hpp"
+#include "../image.hpp"
 #include "../ke.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 
 namespace pn {
 
@@ -14,9 +16,34 @@ namespace {
 
 constexpr NTSTATUS kNotGranted = 0xC0000055, kNotLocked = 0xC000007E, kInvalidRange = 0xC00001A1;
 
+// Share modes. What a handle was opened for, and what it denies to others, is a shared lock on one of
+// these bytes, past those that programs can lock. The locks belong to the open file: they go with the
+// handle to other processes and end with its last copy, however that comes about.
+constexpr u64 kMarks = 0x7FFFFFFFFFFFFF00ull;
+enum Mark : u32 { Uses = 0, Denies = 3, HasSection = 6, HasImage = 7 };  // Uses, Denies: + 0 read, 1 write, 2 delete
+
+bool set_mark(int fd, u32 mark) {
+    struct flock l = {};
+    l.l_type = F_RDLCK;
+    l.l_whence = SEEK_SET;
+    l.l_start = static_cast<off_t>(kMarks + mark);
+    l.l_len = 1;
+    return fcntl(fd, F_OFD_SETLK, &l) == 0;
+}
+
+// Whether another open file has the mark.
+bool marked(int fd, u32 mark) {
+    struct flock l = {};
+    l.l_type = F_WRLCK;
+    l.l_whence = SEEK_SET;
+    l.l_start = static_cast<off_t>(kMarks + mark);
+    l.l_len = 1;
+    return fcntl(fd, F_OFD_GETLK, &l) == 0 && l.l_type != F_UNLCK;
+}
+
 // Host offsets are signed: programs do lock ranges near 2^64, which all end up at the last bytes.
 bool host_range(u64 at, u64 len, struct flock& l) {
-    constexpr u64 kMax = 0x7FFFFFFFFFFFFFFEull;
+    constexpr u64 kMax = kMarks - 1;
     if (len && at + (len - 1) < at) return false;
     l.l_whence = SEEK_SET;
     l.l_start = static_cast<off_t>(std::min(at, kMax));
@@ -35,6 +62,57 @@ int set_lock(int fd, struct flock l) {
 }
 
 }  // namespace
+
+NTSTATUS share_open(int fd, u32 access, u32 share) {
+    constexpr u32 kAll = 0x10000000, kMaximum = 0x02000000;
+    u32 uses = 0;  // FILE_SHARE_READ 1, WRITE 2, DELETE 4
+    if (access & (0x80000000 | 0x20000000 | kAll | kMaximum | 0x1 | 0x20)) uses |= 1;  // READ_DATA, EXECUTE
+    if (access & (0x40000000 | kAll | 0x2 | 0x4)) uses |= 2;                           // WRITE_DATA, APPEND_DATA
+    if (access & (0x00010000 | kAll)) uses |= 4;                                       // DELETE
+    if (!uses) return st::SUCCESS;  // one that only looks at attributes neither denies nor minds
+    ke::Guard g;
+    for (u32 k = 0; k < 3; ++k) {
+        if ((uses >> k & 1) && marked(fd, Denies + k)) return st::SHARING_VIOLATION;
+        if (!(share >> k & 1) && marked(fd, Uses + k)) return st::SHARING_VIOLATION;
+    }
+    if ((uses & 2) && marked(fd, HasImage)) return st::SHARING_VIOLATION;  // it is running
+    for (u32 k = 0; k < 3; ++k) {
+        if (uses >> k & 1) set_mark(fd, Uses + k);
+        if (!(share >> k & 1)) set_mark(fd, Denies + k);
+    }
+    return st::SUCCESS;
+}
+
+void section_open(int fd, bool image) {
+    set_mark(fd, HasSection);
+    if (image) set_mark(fd, HasImage);
+}
+
+void section_closed(int fd) {
+    struct flock l = {};
+    l.l_type = F_UNLCK;
+    l.l_whence = SEEK_SET;
+    l.l_start = static_cast<off_t>(kMarks);
+    l.l_len = 8;
+    fcntl(fd, F_OFD_SETLK, &l);
+}
+
+void release_files() {
+    for (auto& [h, e] : handles().snapshot())
+        if (e.obj->type == ObjType::File && static_cast<File*>(e.obj.get())->dev == Device::Disk) handles().close(h);
+    for (auto& s : AddressSpace::get().sections())  // the view keeps the host's file open until the very end
+        if (s->fd >= 0 && !s->host_path.empty()) section_closed(s->fd);
+}
+
+bool file_has_section(int fd) { return marked(fd, HasSection); }
+
+bool file_can_be_replaced(const std::string& host_path) {
+    int fd = ::open(host_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return true;
+    bool held = marked(fd, HasSection) || marked(fd, Denies + 2);
+    ::close(fd);
+    return !held;
+}
 
 // NtLockFile(file, event, apc, context, IOSB*, offset*, length*, key, failImmediately, exclusive)
 NTSYS(NtLockFile) {

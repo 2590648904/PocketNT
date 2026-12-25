@@ -727,6 +727,11 @@ NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one, 96
 NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
+NTSYS(NtUserSetGestureConfig) { return 1; }
+// (hwnd, POINT*): everything is at 96 DPI
+NTSYS(NtUserPhysicalToLogicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
+NTSYS(NtUserLogicalToPhysicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
+NTSYS(NtUserCompositionInputSinkLuidFromPoint) { return 0; }  // there are none
 NTSYS(NtUserSetWindowCompositionAttribute) { return 1; }
 // NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u64 size@0x10}): 1 is whether
 // the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; the

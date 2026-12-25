@@ -72,7 +72,9 @@ struct Section : Object {
     ImageInfo img;
     std::string host_path;
     std::u16string nt_path;  // for images: \??\C:\... of the file
+    void use_file(int file);  // takes it for its own; `image` is set already
 };
+int reopen_file(int fd);  // an open file of its own for fd's file: what it is marked with ends with it
 
 NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Maps an image section. base is in-out (0 = preferred base, then anywhere).

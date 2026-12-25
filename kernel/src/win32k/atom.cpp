@@ -213,4 +213,15 @@ NTSYS(NtUserGetAtomName) {
     return n;
 }
 
+// NtUserGetClipboardFormatName(format, WCHAR*, chars) -> characters copied; the standard formats have none
+NTSYS(NtUserGetClipboardFormatName) {
+    std::u16string name;
+    u32 id = c.arg32(0), max = c.arg32(2);
+    if (id < 0xC000 || id > 0xFFFF || !c.arg(1) || !max || !atom_name(user_atoms(), static_cast<u16>(id), name)) return 0;
+    u32 n = std::min<u32>(static_cast<u32>(name.size()), max - 1);
+    std::memcpy(gp<void>(c.arg(1)), name.data(), n * 2);
+    gp<char16_t>(c.arg(1))[n] = 0;
+    return n;
+}
+
 }  // namespace pn::win32k

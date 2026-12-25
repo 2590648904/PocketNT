@@ -4,6 +4,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cstdio>
+
+#include "file.hpp"
 #include "log.hpp"
 #include "vm.hpp"
 
@@ -11,6 +14,19 @@ namespace pn {
 
 Section::~Section() {
     if (fd >= 0) ::close(fd);
+}
+
+int reopen_file(int fd) {
+    char path[32];
+    std::snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+    int mode = fcntl(fd, F_GETFL);
+    int own = mode < 0 ? -1 : ::open(path, (mode & O_ACCMODE) | O_CLOEXEC);
+    return own >= 0 ? own : dup(fd);
+}
+
+void Section::use_file(int file) {
+    fd = file;
+    if (fd >= 0) section_open(fd, image);
 }
 
 template <typename T>

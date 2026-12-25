@@ -703,6 +703,8 @@ NTSYS(NtUserGetMessage) {
         wait_for_message(q);
     }
     q.last = m;
+    PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
+             (unsigned long long)m.hwnd);
     write_msg(c.arg(0), m);
     sync_cti(c, q);
     return m.message == WM_QUIT ? 0 : 1;
@@ -718,6 +720,8 @@ NTSYS(NtUserPeekMessage) {
         return 0;
     }
     if (flags & 1) q.last = m;
+    PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
+             (unsigned long long)m.hwnd);
     write_msg(c.arg(0), m);
     sync_cti(c, q);
     return 1;

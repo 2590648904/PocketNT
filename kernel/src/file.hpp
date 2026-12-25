@@ -87,6 +87,15 @@ bool notify_cancel(File& f, u64 iosb, Thread* th, bool closing);
 void complete_io(Call& c, u64 event, u64 iosb, NTSTATUS s, u64 info);
 std::shared_ptr<File> make_fd_file(int fd, bool owns, Device dev);
 
+// Share modes and sections of files, across processes (nt/lock.cpp). share_open() asks whether a file may
+// be opened like this next to those who have it open, and if so takes note of it on fd.
+NTSTATUS share_open(int fd, u32 access, u32 share);
+void section_open(int fd, bool image);   // fd is a section's own open file
+void section_closed(int fd);
+void release_files();                    // the process ends: before anyone hears of it
+bool file_has_section(int fd);           // a file that has one cannot be deleted
+bool file_can_be_replaced(const std::string& host_path);
+
 // Named pipes (nt/pipe.cpp). `name` is what follows \Device\NamedPipe\.
 NTSTATUS pipe_open(const std::u16string& name, u32 access, u32 options, std::shared_ptr<File>& out);
 bool pipe_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written, NTSTATUS& s);

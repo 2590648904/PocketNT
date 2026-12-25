@@ -52,6 +52,8 @@ struct Shared {
         std::memcpy(gp<void>(desk_plain), gp<void>(desk), di::Size);
         *gp<u32>(desk_plain + di::flags) = 0;
         *gp<u64>(server_info + srv::cHandleEntries) = 1;
+        // No thread's copies are ever filled, so these make user32 ask every time.
+        for (u64 at : {srv::dwKeyCache, srv::dwAsyncKeyCache, srv::cCaptures}) *gp<u32>(server_info + at) = 1;
         fill_code_page_tables(server_info);
         fill_server_metrics(server_info);
     }

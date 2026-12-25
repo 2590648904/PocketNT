@@ -1118,6 +1118,7 @@ static u64 set_window_long(Call& c, Window* w, i32 index, u64 v, bool ptr, bool 
         send_struct(c, w, 0x7D, u64(-20), ss);
         break;
     }
+    case -2: break;  // the common controls set it with every message; nothing here depends on it
     case -21: old = w->f<u64>(wnd::dwUserData); w->f<u64>(wnd::dwUserData) = v; break;
     default:
         if (index >= 0 && index + (ptr ? 8 : 4) <= w->cls->cbwnd) {

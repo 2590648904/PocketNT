@@ -1,4 +1,5 @@
 // Virtual memory services.
+#include <sys/mman.h>
 #include <sys/uio.h>
 #include <cerrno>
 #include <cstring>
@@ -139,6 +140,25 @@ NTSYS(NtProtectVirtualMemory) {
         *old = o;
     }
     return r;
+}
+
+// NtFlushVirtualMemory(process, PVOID* base, SIZE_T* size, IO_STATUS_BLOCK*): what a view of a file
+// changed goes to the disk; without a size, to the end of the region.
+NTSYS(NtFlushVirtualMemory) {
+    if (!is_self(c.arg(0))) return st::NOT_SUPPORTED;
+    u64* base = out_ptr<u64>(c.arg(1));
+    u64* size = out_ptr<u64>(c.arg(2));
+    if (!base || !size) return st::ACCESS_VIOLATION;
+    u64 b = align_down(*base, 0x1000), e = align_up(*base + *size, 0x1000);
+    MemInfo mi;
+    if (!AddressSpace::get().query(b, mi) || mi.Type != MEM_MAPPED || mi.State != MEM_COMMIT) return st::NOT_MAPPED_VIEW;
+    u64 end = mi.BaseAddress + mi.RegionSize;
+    if (!*size || e > end) e = end;
+    if (msync(gp<void>(b), e - b, MS_SYNC) != 0 && errno == EIO) return st::IO_DEVICE_ERROR;
+    *base = b;
+    *size = e - b;
+    put_iosb(c.arg(3), st::SUCCESS, 0);
+    return st::SUCCESS;
 }
 
 NTSYS(NtQueryVirtualMemory) {

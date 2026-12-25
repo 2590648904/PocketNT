@@ -58,6 +58,7 @@ public:
                       std::shared_ptr<Section> section, u64 zero_bits = 0);
     NTSTATUS unmap_view(u64 base);
     std::shared_ptr<Section> section_at(u64 addr);
+    std::vector<std::shared_ptr<Section>> sections();  // of all views
 
     // True when [addr, addr+len) is committed and accessible for the access.
     bool readable(u64 addr, u64 len);
