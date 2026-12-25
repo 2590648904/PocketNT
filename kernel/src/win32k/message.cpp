@@ -120,7 +120,7 @@ void queue_gone(u32 tid) {
     Queue* q = find_queue(tid);
     if (!q) return;
     auto answer = [](Sent* s) {
-        if (s->orphan) {
+        if (s->orphan || s->kind != Sent::Send) {
             shm_delete(s);
             return;
         }
@@ -235,12 +235,23 @@ void receive_sent(Call& c, Queue& q) {
     while (!q.sent.empty()) {
         Sent* s = q.sent.front();
         q.sent.pop_front();
+        size_t depth = q.handling.size();
         q.handling.push_back(s);
         Window* w = window(s->hwnd);
+        u32 flags = q.cti ? *gp<u32>(q.cti) : 0;
+        if (q.cti && s->kind <= Sent::Callback) *gp<u32>(q.cti) = flags | 2;  // InSendMessage looks at this
         switch (s->kind) {
         case Sent::Send:
         case Sent::Notify:
-            if (w) s->result = call_proc(c, w, s->msg, s->wp, s->lp);
+        case Sent::Callback:
+            if (w) {
+                u64 r = call_proc(c, w, s->msg, s->wp, s->lp);
+                s = q.handling[depth];  // ReplyMessage puts another one here
+                s->result = r;
+            }
+            break;
+        case Sent::Reply:
+            if (w) call_client_proc(c, w, s->callback, false, s->msg, s->data, s->result);
             break;
         case Sent::Activate:
             if (w) activate(&c, w);
@@ -249,7 +260,16 @@ void receive_sent(Call& c, Queue& q) {
             deactivate(c, q, s->wp);
             break;
         }
-        std::erase(q.handling, s);
+        q.handling.resize(depth);
+        if (q.cti) *gp<u32>(q.cti) = (*gp<u32>(q.cti) & ~2u) | (flags & 2);
+        if (s->kind == Sent::Callback) {
+            if (Queue* f = find_queue(s->from)) {
+                s->kind = Sent::Reply;
+                f->sent.push_back(s);
+                f->notify(QS_SENDMESSAGE);
+                continue;
+            }
+        }
         if (s->kind != Sent::Send || s->orphan) {
             shm_delete(s);
         } else {
@@ -389,6 +409,46 @@ static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp) {
     if (w && w->tid)
         if (Queue* q = find_queue(w->tid)) push_sent(*q, Sent::Notify, w->hwnd, msg, wp, lp);
+}
+
+// The sender goes on now; the message is still being worked on, with nobody waiting.
+bool reply_message(Call& c, u64 result) {
+    Queue& q = queue_of(self(c));
+    if (q.handling.empty()) return false;
+    Sent* s = q.handling.back();
+    if (s->kind != Sent::Send || s->replied) return false;
+    auto* rest = shm_new<Sent>(*s);
+    rest->replied = rest->orphan = true;
+    q.handling.back() = rest;
+    if (s->orphan) {
+        shm_delete(s);
+        return true;
+    }
+    s->result = result;
+    s->done = true;
+    if (Queue* f = find_queue(s->from)) f->ev.notify_all();
+    return true;
+}
+
+void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data) {
+    if (w->tid == self(c)) {
+        u64 hwnd = w->hwnd, r = send_message(c, w, msg, wp, lp);
+        if (Window* still = window(hwnd)) call_client_proc(c, still, callback, false, msg, data, r);
+        return;
+    }
+    Queue* q = find_queue(w->tid);
+    if (!q) return;
+    auto* s = shm_new<Sent>();
+    s->kind = Sent::Callback;
+    s->hwnd = w->hwnd;
+    s->msg = msg;
+    s->wp = wp;
+    s->lp = lp;
+    s->callback = callback;
+    s->data = data;
+    s->from = self(c);
+    q->sent.push_back(s);
+    q->notify(QS_SENDMESSAGE);
 }
 
 static void post(Queue& q, Msg m) {
@@ -646,6 +706,8 @@ NTSYS(NtUserPeekMessage) {
 }
 
 // NtUserWaitMessage()
+NTSYS(NtUserReplyMessage) { return reply_message(c, c.arg(0)); }
+
 NTSYS(NtUserWaitMessage) {
     Queue& q = queue_of(w32(c).tid);
     Msg m;
@@ -812,8 +874,11 @@ u64 thread_state(Call& c, u32 what) {
     case 5: return !q.input.empty(); // GetInputState
     case 7: return 0;                // GetMessageExtraInfo
     case 8:                          // InSendMessageEx
-        for (Sent* s : q.handling)
-            if (s->kind == Sent::Send) return 1;
+        for (auto it = q.handling.rbegin(); it != q.handling.rend(); ++it) {
+            if ((*it)->kind == Sent::Send) return (*it)->replied ? 9 : 1;  // ISMEX_SEND, ISMEX_REPLIED
+            if ((*it)->kind == Sent::Notify) return 2;    // ISMEX_NOTIFY
+            if ((*it)->kind == Sent::Callback) return 4;  // ISMEX_CALLBACK
+        }
         return 0;
     case 9: return q.last.time;      // GetMessageTime
     case 14: return t.tid;           // THREADINFO

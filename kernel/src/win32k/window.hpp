@@ -171,12 +171,14 @@ struct Timer {
 
 // A message sent to a window of another thread, or something that thread is to do.
 struct Sent {
-    enum Kind : u8 { Send, Notify, Activate, Deactivate } kind = Send;
+    // Callback asks for a Reply, which calls the sender's function with the result.
+    enum Kind : u8 { Send, Notify, Callback, Reply, Activate, Deactivate } kind = Send;
     u64 hwnd = 0;
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
+    u64 callback = 0, data = 0;
     u32 from = 0;  // sender's thread
-    bool done = false, orphan = false;
+    bool done = false, orphan = false, replied = false;
 };
 
 struct Queue {
@@ -211,6 +213,7 @@ Queue* find_queue(u32 tid);  // null when the thread has none
 // thread it waits for that thread, answering messages sent here meanwhile.
 u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms = 0, bool* ok = nullptr);
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp);  // does not wait
+void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data);  // SendMessageCallback
 void post_message(Window* w, u32 msg, u64 wp, u64 lp);
 void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp);
 // Answers the messages other threads sent to this one.

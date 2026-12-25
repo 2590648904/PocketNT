@@ -1,0 +1,13 @@
+send: 5
+sent by another thread: 1
+answered early: 11
+replied: 1, now 9
+and then: 2
+callback: own window, message 0, data 1, result 9
+own window: 1 calls
+before looking for messages: 1 calls
+callback: other window, message 0, data 2, result 13
+callback: other window, message 1, data 3, result 4
+after: 3 calls
+thread ended: yes
+[exit 0]

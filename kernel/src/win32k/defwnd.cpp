@@ -514,7 +514,8 @@ NTSYS(NtUserMessageCall) {
         for (u64 h : all) {
             Window* k = window(h);
             if (!k) continue;
-            if (type == 0x2B7 || type == 0x2B8) send_notify(k, msg, wp, lp);
+            if (type == 0x2B8 && result_info) send_callback(c, k, msg, wp, lp, *gp<u64>(result_info), *gp<u64>(result_info + 8));
+            else if (type == 0x2B7 || type == 0x2B8) send_notify(k, msg, wp, lp);
             else send_message(c, k, msg, wp, lp, timeout ? timeout : 5000);
         }
         if (type == 0x2B3 && result_info) *gp<u64>(result_info + 8) = 1;
@@ -550,7 +551,13 @@ NTSYS(NtUserMessageCall) {
         if (!ok) set_last_error(c, 1460);  // ERROR_TIMEOUT
         return ok;
     }
-    case 0x2B7: case 0x2B8:  // FNID_SENDNOTIFYMESSAGE, FNID_SENDMESSAGECALLBACK
+    case 0x2B8:  // FNID_SENDMESSAGECALLBACK: {function, its data}
+        if (result_info && *gp<u64>(result_info)) {
+            send_callback(c, w, msg, wp, lp, *gp<u64>(result_info), *gp<u64>(result_info + 8));
+            return 1;
+        }
+        [[fallthrough]];
+    case 0x2B7:  // FNID_SENDNOTIFYMESSAGE
         if (w->tid == w32(c).tid) send_message(c, w, msg, wp, lp);
         else send_notify(w, msg, wp, lp);
         return 1;
