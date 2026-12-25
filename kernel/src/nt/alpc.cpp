@@ -79,6 +79,7 @@ constexpr u16 LPC_REQUEST = 1, LPC_REPLY = 2, LPC_DATAGRAM = 3, LPC_PORT_CLOSED 
 
 constexpr u32 ALPC_MSGFLG_RELEASE_MESSAGE = 0x10000, ALPC_MSGFLG_SYNC_REQUEST = 0x20000,
               ALPC_MSGFLG_WAIT_ALERTABLE = 0x200000;
+constexpr u32 PORT_INDIRECT_HANDLES = 0x2000000;  // in ALPC_PORT_ATTRIBUTES.Flags
 constexpr u32 ALPC_SYNC_CONNECTION = 0x20000;
 
 // ALPC_MESSAGE_ATTRIBUTES {Allocated, Valid}, then those allocated from the highest bit down.
@@ -103,9 +104,12 @@ struct AlpcMessage {
     u64 pid = 0, tid = 0;
     u64 token = 0;  // the client's
     u64 view = 0, view_size = 0;
-    svector<u8> handle;      // an object that goes along: encode_handle()
-    i32 handle_from = 0;     // the process it has to be fetched from, or 0
-    u32 handle_type = 0;
+    struct Attached {        // an object that goes along
+        svector<u8> handle;  // encode_handle()
+        i32 from = 0;        // the process it has to be fetched from, or 0
+        u32 type = 0;
+    };
+    svector<Attached> attached;
 };
 
 }  // namespace ke
@@ -355,15 +359,58 @@ u64 attribute(u64 attrs, u32 which) {  // like AlpcGetMessageAttribute
     return 0;
 }
 
+struct Attached {  // as AlpcMessage::Attached, outside shared memory
+    std::string handle;
+    i32 from = 0;
+    u32 type = 0;
+};
+
+// Security contexts: as whom a client sends, taken when it makes one. Messages name them.
+std::mutex g_contexts_mutex;
+std::map<u64, u64> g_contexts;  // handle -> token_state()
+
+u64 new_security_context() {
+    static u64 next = 0x10;
+    u64 token = token_state(effective_token().get());
+    std::lock_guard lk(g_contexts_mutex);
+    g_contexts[next] = token;
+    return next++;
+}
+
 struct Outgoing {  // gathered before the lock is taken
     std::vector<u8> data;
     u64 view = 0, view_size = 0;
     u64 context = 0;
     bool has_context = false;
-    std::string handle;
-    i32 handle_from = 0;
-    u32 handle_type = 0;
+    u64 token = 0;
+    bool has_token = false;
+    std::vector<Attached> attached;
 };
+
+NTSTATUS attach(Outgoing& o, u32 flags, u64 h, u32 type, u32 access) {
+    HandleEntry e;
+    if (h == kCurrentProcess) e = {process_ref(), 0x1FFFFF, 0};
+    else if (h == kCurrentThread) e = {find_thread(t_self->tid), 0x1FFFFF, 0};
+    else if (!handles().entry(h, e)) return st::INVALID_HANDLE;
+    if (!(flags & 0x10000)) e.access = access;
+    SpecHandle d;
+    d.access = e.access;
+    std::vector<int> fds;
+    if (!ke::encode_object(e.obj, d, fds)) return st::NOT_SUPPORTED;
+    Attached a;
+    a.type = type;
+    if (!fds.empty()) {
+        // Descriptors do not go into shared memory. A handle of our own keeps the object
+        // until the receiver fetches it.
+        for (int fd : fds) ::close(fd);
+        d = {};
+        d.value = handles().insert(e.obj, e.access);
+        a.from = getpid();
+    }
+    a.handle = encode_handle(d);
+    o.attached.push_back(std::move(a));
+    return st::SUCCESS;
+}
 
 NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o) {
     u16 total = *gp<u16>(msg + pm::TotalLength), len = *gp<u16>(msg + pm::DataLength);
@@ -371,6 +418,17 @@ NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o) {
     o.data.assign(gp<u8>(msg), gp<u8>(msg) + total);
     if (!attrs) return st::SUCCESS;
     u32 valid = *gp<u32>(attrs + 4);
+    if (valid & ATTR_SECURITY)
+        if (u64 a = attribute(attrs, ATTR_SECURITY)) {  // {Flags, QoS, ContextHandle}
+            if (*gp<u32>(a) & 0x20000) *gp<u64>(a + 0x10) = new_security_context();
+            std::lock_guard lk(g_contexts_mutex);
+            if (auto it = g_contexts.find(*gp<u64>(a + 0x10)); it != g_contexts.end()) {
+                o.token = it->second;
+                o.has_token = true;
+            }
+            PN_TRACE("    security context %llx flags %x token %llx", static_cast<unsigned long long>(*gp<u64>(a + 0x10)),
+                     *gp<u32>(a), static_cast<unsigned long long>(o.token));
+        }
     if (valid & ATTR_VIEW)
         if (u64 a = attribute(attrs, ATTR_VIEW)) {
             o.view = *gp<u64>(a + 0x10);
@@ -383,34 +441,17 @@ NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o) {
         }
     if (valid & ATTR_HANDLE)
         if (u64 a = attribute(attrs, ATTR_HANDLE)) {
-            // {Flags, Handle, ObjectType, DesiredAccess}; flags: 1 same access, 2 same attributes,
-            // 4 indirect (an array), 0x10 inherit
-            u32 flags = *gp<u32>(a);
+            // {Flags, Handle, ObjectType, DesiredAccess}; flags: 0x10000 same access,
+            // 0x20000 same attributes, 0x40000 indirect (an array), 0x80000 inherit
+            u32 flags = *gp<u32>(a), type = *gp<u32>(a + 0x10);
             u64 h = *gp<u64>(a + 8);
-            o.handle_type = *gp<u32>(a + 0x10);
-            u32 access = *gp<u32>(a + 0x14);
-            if (flags & 4) {
-                PN_INFO("[alpc] several handles in a message are not supported");
-                return st::NOT_SUPPORTED;
+            if (!(flags & 0x40000)) return attach(o, flags, h, type, *gp<u32>(a + 0x14));
+            if (type > 64) return st::INVALID_PARAMETER;  // how many there are
+            for (u32 i = 0; i < type; ++i) {              // {Flags, Handle, ObjectType, DesiredAccess}
+                u32* one = gp<u32>(h + i * 0x10);
+                NTSTATUS s = attach(o, one[0], static_cast<u64>(static_cast<i64>(static_cast<i32>(one[1]))), one[2], one[3]);
+                if (!nt_success(s)) return s;
             }
-            HandleEntry e;
-            if (h == kCurrentProcess) e = {process_ref(), 0x1FFFFF, 0};
-            else if (h == kCurrentThread) e = {find_thread(t_self->tid), 0x1FFFFF, 0};
-            else if (!handles().entry(h, e)) return st::INVALID_HANDLE;
-            if (!(flags & 1)) e.access = access;
-            SpecHandle d;
-            d.access = e.access;
-            std::vector<int> fds;
-            if (!ke::encode_object(e.obj, d, fds)) return st::NOT_SUPPORTED;
-            if (!fds.empty()) {
-                // Descriptors do not go into shared memory. A handle of our own keeps the object
-                // until the receiver fetches it.
-                for (int fd : fds) ::close(fd);
-                d = {};
-                d.value = handles().insert(e.obj, e.access);
-                o.handle_from = getpid();
-            }
-            o.handle = encode_handle(d);
         }
     return st::SUCCESS;
 }
@@ -422,21 +463,33 @@ void put(AlpcMessage* m, const Outgoing& o, bool from_server) {
     if (o.view)
         if (auto it = alpc().views.find(o.view); it != alpc().views.end()) it->second.refs++;
     if (o.has_context) m->context[from_server] = o.context;
-    m->handle.assign(o.handle.begin(), o.handle.end());
-    m->handle_from = o.handle_from;
-    m->handle_type = o.handle_type;
+    m->attached.clear();
+    for (const Attached& a : o.attached) {
+        auto& to = m->attached.emplace_back();
+        to.handle.assign(a.handle.begin(), a.handle.end());
+        to.from = a.from;
+        to.type = a.type;
+    }
     m->pid = process().pid;
     m->tid = t_self ? t_self->tid : 0;
-    if (!from_server && m->client->dynamic) m->token = token_state(effective_token().get());
+    if (!from_server && o.has_token) m->token = o.token;
+    else if (!from_server && m->client->dynamic) m->token = token_state(effective_token().get());
 }
+
+// The handles that came to ports with PORT_INDIRECT_HANDLES. The program asks for them by message, and
+// then sends the message once more to say that it has them.
+struct Received {
+    u64 handle = 0;
+    u32 type = 0, access = 0;
+};
+std::mutex g_received_mutex;
+std::map<u32, std::vector<Received>> g_received;  // by message id
 
 struct Incoming {  // taken out under the lock, written to the program after it
     std::vector<u8> data;
     u32 id = 0;
     u64 port_context = 0, context = 0, pid = 0, tid = 0, view = 0, view_size = 0, token = 0;
-    std::string handle;
-    i32 handle_from = 0;
-    u32 handle_type = 0;
+    std::vector<Attached> attached;
 };
 
 // Takes what a message brings. It stays known if an answer is due.
@@ -450,10 +503,8 @@ void take(AlpcMessage* m, Incoming& in) {
     in.view = m->view;
     in.view_size = m->view_size;
     in.token = m->token;
-    in.handle.assign(m->handle.begin(), m->handle.end());
-    in.handle_from = m->handle_from;
-    in.handle_type = m->handle_type;
-    m->handle.clear();
+    for (auto& a : m->attached) in.attached.push_back({std::string(a.handle.begin(), a.handle.end()), a.from, a.type});
+    m->attached.clear();
     m->view = 0;
     u16 type = m->type;
     if (!m->final) type |= LPC_CONTINUATION_REQUIRED;
@@ -467,7 +518,36 @@ void take(AlpcMessage* m, Incoming& in) {
     if (m->final) destroy(m);
 }
 
-void give(Incoming& in, u64 msg, u64 attrs) {
+// Makes a handle here for an object that came with a message. Null if it could not be had.
+Received receive(const Attached& from) {
+    SpecHandle d;
+    size_t at = 0;
+    decode_handle(from.handle, at, d);
+    std::shared_ptr<Object> o;
+    u32 access = d.access;
+    if (from.from == getpid()) {
+        HandleEntry e;
+        if (handles().entry(d.value, e)) o = e.obj, access = e.access;
+        handles().close(d.value);
+    } else if (from.from) {
+        ke::Message q, r;
+        q.op = RpcOp::TakeHandle;
+        q.a[0] = d.value;
+        q.a[1] = 1;  // and close it there
+        if (ke::call(from.from, q, r) && !r.objects.empty()) {
+            o = ke::decode_object(r.objects[0], r.fds);
+            access = r.objects[0].access;
+        }
+        for (int fd : r.fds)
+            if (fd >= 0) ::close(fd);
+    } else {
+        std::vector<int> none;
+        o = ke::decode_object(d, none);
+    }
+    return {o ? handles().insert(o, access) : 0, from.type, access};
+}
+
+void give(Port* p, Incoming& in, u64 msg, u64 attrs) {
     std::memcpy(gp<void>(msg), in.data.data(), in.data.size());
     if (!attrs) return;
     u32 valid = 0;
@@ -487,36 +567,24 @@ void give(Incoming& in, u64 msg, u64 attrs) {
         valid |= ATTR_VIEW;
     }
     // ATTR_TOKEN is never valid. rpcrt4 asks for it with a buffer that has no room for it.
-    if (u64 a = attribute(attrs, ATTR_HANDLE); a && !in.handle.empty()) {
-        SpecHandle d;
-        size_t at = 0;
-        decode_handle(in.handle, at, d);
-        std::shared_ptr<Object> o;
-        u32 access = d.access;
-        if (in.handle_from == getpid()) {
-            HandleEntry e;
-            if (handles().entry(d.value, e)) o = e.obj, access = e.access;
-            handles().close(d.value);
-        } else if (in.handle_from) {
-            ke::Message q, r;
-            q.op = RpcOp::TakeHandle;
-            q.a[0] = d.value;
-            q.a[1] = 1;  // and close it there
-            if (ke::call(in.handle_from, q, r) && !r.objects.empty()) {
-                o = ke::decode_object(r.objects[0], r.fds);
-                access = r.objects[0].access;
-            }
-            for (int fd : r.fds)
-                if (fd >= 0) ::close(fd);
+    if (u64 a = attribute(attrs, ATTR_HANDLE); a && !in.attached.empty()) {
+        std::vector<Received> got;
+        for (const Attached& one : in.attached) got.push_back(receive(one));
+        valid |= ATTR_HANDLE;
+        if (p->flags & PORT_INDIRECT_HANDLES) {
+            *gp<u32>(a) = 0x40000;
+            *gp<u64>(a + 8) = 0;
+            *gp<u32>(a + 0x10) = static_cast<u32>(got.size());
+            *gp<u32>(a + 0x14) = 0;
+            std::lock_guard lk(g_received_mutex);
+            if (g_received.size() >= 256) g_received.erase(g_received.begin());  // never asked for
+            g_received[in.id] = std::move(got);
         } else {
-            std::vector<int> none;
-            o = ke::decode_object(d, none);
+            *gp<u32>(a) = 0;
+            *gp<u64>(a + 8) = got[0].handle;
+            *gp<u32>(a + 0x10) = got[0].type;
+            *gp<u32>(a + 0x14) = got[0].access;
         }
-        *gp<u32>(a) = 0;
-        *gp<u64>(a + 8) = o ? handles().insert(o, access) : 0;
-        *gp<u32>(a + 0x10) = in.handle_type;
-        *gp<u32>(a + 0x14) = access;
-        if (o) valid |= ATTR_HANDLE;
     }
     *gp<u32>(attrs + 4) = valid;
 }
@@ -574,6 +642,10 @@ NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
     if (id) {
         auto it = alpc().messages.find(id);
         if (it == alpc().messages.end() || (p->kind == Port::Client && it->second->client != p)) {
+            {
+                std::lock_guard received(g_received_mutex);
+                if (g_received.erase(id)) return st::SUCCESS;  // the receiver has its handles
+            }
             PN_INFO("[alpc] an answer to message %x, which nobody waits for", id);
             return side ? st2::PORT_DISCONNECTED : st2::LPC_REPLY_MISMATCH;  // the client is gone
         }
@@ -779,6 +851,8 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
             p->flags = *gp<u32>(port_attrs);
             p->dynamic = *gp<u8>(port_attrs + 0xC);  // SecurityQos.ContextTrackingMode
             p->max_message = *gp<u64>(port_attrs + 0x10);
+            PN_TRACE("    port flags %x, level %u, tracking %u, effective only %u", p->flags, *gp<u32>(port_attrs + 8),
+                     *gp<u8>(port_attrs + 0xC), *gp<u8>(port_attrs + 0xD));
         }
         obj = make_port(p);
         AlpcMessage* m = new_message(p, true);
@@ -817,7 +891,7 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
     }
     if (!ok) return st2::PORT_CONNECTION_REFUSED;
     if (msg && in.data.size() >= pm::Size) {
-        if (!len_ptr || *gp<u64>(len_ptr) >= in.data.size()) give(in, msg, in_attrs);
+        if (!len_ptr || *gp<u64>(len_ptr) >= in.data.size()) give(p, in, msg, in_attrs);
         if (len_ptr) *gp<u64>(len_ptr) = in.data.size();
     }
     *gp<u64>(out) = handles().insert(obj, 0x1F0001);
@@ -1039,7 +1113,7 @@ NTSYS(NtAlpcSendWaitReceivePort) {
         return s;
     }
     if (result != st::SUCCESS) return result;
-    give(in, recv, c.arg(6));
+    give(p, in, recv, c.arg(6));
     return st::SUCCESS;
 }
 
@@ -1160,6 +1234,19 @@ NTSYS(NtAlpcQueryInformationMessage) {
             if (len < 8) return st::BUFFER_TOO_SMALL;
             *gp<u64>(info) = 0x1000 + token;
             return st::SUCCESS;
+        case 3: {  // AlpcMessageHandleInformation {Index, Flags, Handle, ObjectType, GrantedAccess}
+            if (ret) *ret = 0x14;
+            if (len < 0x14) return st::INFO_LENGTH_MISMATCH;
+            std::lock_guard lk(g_received_mutex);
+            auto it = g_received.find(*gp<u32>(c.arg(1) + pm::MessageId));
+            if (it == g_received.end() || gp<u32>(info)[0] >= it->second.size()) return st::INVALID_PARAMETER;
+            const Received& one = it->second[gp<u32>(info)[0]];
+            gp<u32>(info)[1] = 0;
+            gp<u32>(info)[2] = static_cast<u32>(one.handle);
+            gp<u32>(info)[3] = one.type;
+            gp<u32>(info)[4] = one.access;
+            return st::SUCCESS;
+        }
     }
     PN_INFO("[alpc] NtAlpcQueryInformationMessage class %u not supported", cls);
     return st::INVALID_INFO_CLASS;
@@ -1175,7 +1262,7 @@ static NTSTATUS impersonate(Call& c) {
     {
         Guard g;
         auto it = c.arg(1) ? alpc().messages.find(*gp<u32>(c.arg(1) + pm::MessageId)) : alpc().messages.end();
-        if (it != alpc().messages.end()) token = it->second->client->token;
+        if (it != alpc().messages.end()) token = it->second->token;
         else if (po->port->peer) token = po->port->peer->token;
         else return st::INVALID_PARAMETER;
     }
@@ -1209,11 +1296,14 @@ NTSYS(NtAlpcOpenSenderThread) {
 
 // NtAlpcCreateSecurityContext(PortHandle, Flags, ALPC_SECURITY_ATTR {Flags, QoS, ContextHandle})
 NTSYS(NtAlpcCreateSecurityContext) {
-    static std::atomic<u64> next{0x10};
-    *gp<u64>(c.arg(2) + 0x10) = next++;
+    *gp<u64>(c.arg(2) + 0x10) = new_security_context();
     return st::SUCCESS;
 }
-NTSYS(NtAlpcDeleteSecurityContext) { return st::SUCCESS; }
+NTSYS(NtAlpcDeleteSecurityContext) {  // (PortHandle, Flags, ContextHandle)
+    std::lock_guard lk(g_contexts_mutex);
+    g_contexts.erase(c.arg(2));
+    return st::SUCCESS;
+}
 NTSYS(NtAlpcRevokeSecurityContext) { return st::SUCCESS; }
 
 // ---- data views and reserves --------------------------------------------------------------

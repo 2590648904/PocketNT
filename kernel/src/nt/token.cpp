@@ -302,6 +302,8 @@ NTSYS(NtQueryInformationToken) {
     };
     switch (cls) {
         case 1:    // TokenUser: SID_AND_ATTRIBUTES then the SID
+            PN_TRACE("    user of token %llx: account %d", static_cast<unsigned long long>(token_state(t.get())), static_cast<int>(t->account));
+            [[fallthrough]];
         case 4:    // TokenOwner: PSID then the SID
         case 5: {  // TokenPrimaryGroup
             u8 sid[32];

@@ -76,6 +76,7 @@ void start();
 void detach(u32 status);
 void reap_dead();
 void kill_all();  // ends every process of the session at once
+std::vector<u32> user_programs();  // the ids of the processes that run as the user
 
 // Moves an object's state into a cell. False if its type cannot be shared this way.
 // Call with wait_mutex() held.

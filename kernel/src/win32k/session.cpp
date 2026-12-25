@@ -8,6 +8,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -257,6 +258,25 @@ u64 now_ms() {
 
 // ---- start --------------------------------------------------------------------------------
 
+// Splits off the first program. This process only waits, so that it ends with the session: a program
+// may end before others that it had started for it, and whoever started us takes our end for theirs.
+static void launch(pid_t host, int liveness_write) {
+    pid_t me = getpid(), program = fork();
+    if (program < 0) fatal("fork: %s", strerror(errno));
+    if (program == 0) {
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != me) _exit(1);
+        return;
+    }
+    ::close(liveness_write);
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
+    int status = 0;
+    while (waitpid(program, &status, 0) < 0 && errno == EINTR) {}
+    while (waitpid(host, nullptr, 0) < 0 && errno == EINTR) {}
+    _exit(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
+}
+
 static void map_session() {
     void* p = mmap(reinterpret_cast<void*>(kSessionBase), kSessionSize, PROT_READ | PROT_WRITE,
                    MAP_SHARED | MAP_FIXED_NOREPLACE, kSessionFd, 0);
@@ -301,6 +321,7 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
         if (pid < 0) fatal("fork: %s", strerror(errno));
         if (pid > 0) {
             ::close(pfd[0]);
+            launch(pid, pfd[1]);
             keep_as(pfd[1], kLivenessFd);
             return;
         }

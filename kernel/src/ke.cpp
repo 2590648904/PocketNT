@@ -356,6 +356,17 @@ void kill_all() {
     for (auto& s : state().slots)
         if (i32 pid = s.host_pid; pid > 0) kill(pid, SIGKILL);
 }
+
+std::vector<u32> user_programs() {
+    std::vector<u32> out;
+    if (!session_has(SLOT_KE)) return out;
+    Guard g;
+    for (auto& s : state().slots)
+        if (s.host_pid > 0 && s.process && (s.process->token & 0xF) == 0 && process_alive(static_cast<u32>(s.host_pid) * 8))
+            out.push_back(static_cast<u32>(s.host_pid) * 8);
+    return out;
+}
+
 void reap_dead() {
     if (!session_has(SLOT_KE)) return;
     for (int i = 0; i < kMaxProcesses; ++i) {

@@ -531,9 +531,18 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
         compose_loop(false);
     }
     if (const char* in = std::getenv("POCKETNT_INPUT")) std::thread(follow_input_file, std::string(in)).detach();
-    std::thread([liveness] {
+    std::thread([liveness, launcher = getppid()] {
         char b;
         while (::read(liveness, &b, 1) < 0 && errno == EINTR) {}
+        // The first program and all it started are gone. What the services started for the user
+        // stays as long as it shows a window, and has a while to come up with one.
+        for (u64 until = now_ms() + 10000; now_ms() < until; ::usleep(100000)) {
+            std::vector<u32> left = ke::user_programs();
+            if (left.empty() || getppid() != launcher) break;
+            UserGuard g;
+            for (Window* w = desktop()->first_child(); w; w = w->next())
+                if (w->visible() && std::find(left.begin(), left.end(), w->pid) != left.end()) until = now_ms() + 10000;
+        }
         ke::kill_all();  // the services
         _exit(0);
     }).detach();

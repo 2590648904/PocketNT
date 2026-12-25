@@ -152,6 +152,8 @@ static NTSTATUS create_named(Call& c, u64 handle_out, u32 access, u64 attrs, Obj
 NTSYS(NtClose) {
     u64 h = c.arg(0);
     if (h == kCurrentProcess || h == kCurrentThread) return st::SUCCESS;
+    HandleEntry e;
+    if (handles().entry(h, e) && e.attributes & OBJ_PROTECT_CLOSE) return st::HANDLE_NOT_CLOSABLE;
     return handles().close(h);
 }
 
@@ -640,7 +642,7 @@ NTSYS(NtQueryObject) {
         case 4: {  // ObjectHandleFlagInformation
             if (len < 2) return st::INFO_LENGTH_MISMATCH;
             gp<u8>(buf)[0] = (e.attributes & OBJ_INHERIT) != 0;
-            gp<u8>(buf)[1] = 0;
+            gp<u8>(buf)[1] = (e.attributes & OBJ_PROTECT_CLOSE) != 0;
             if (ret) *ret = 2;
             return st::SUCCESS;
         }
@@ -649,6 +651,20 @@ NTSYS(NtQueryObject) {
     return st::INVALID_INFO_CLASS;
 }
 
-NTSYS(NtSetInformationObject) { return st::SUCCESS; }  // handle flags: inherit/protect
+// NtSetInformationObject(Handle, Class, Information, Length)
+NTSYS(NtSetInformationObject) {
+    if (c.arg32(1) != 4) {  // ObjectHandleFlagInformation {Inherit, ProtectFromClose}
+        PN_INFO("[object] NtSetInformationObject class %u not supported", c.arg32(1));
+        return st::INVALID_INFO_CLASS;
+    }
+    if (c.arg32(3) < 2) return st::INFO_LENGTH_MISMATCH;
+    HandleEntry e;
+    if (!handles().entry(c.arg(0), e)) return st::INVALID_HANDLE;
+    const u8* flags = gp<u8>(c.arg(2));
+    u32 a = e.attributes & ~(OBJ_INHERIT | OBJ_PROTECT_CLOSE);
+    if (flags[0]) a |= OBJ_INHERIT;
+    if (flags[1]) a |= OBJ_PROTECT_CLOSE;
+    return handles().set_attributes(c.arg(0), a) ? st::SUCCESS : st::INVALID_HANDLE;
+}
 
 }  // namespace pn

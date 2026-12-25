@@ -45,6 +45,7 @@ constexpr NTSTATUS INVALID_INFO_CLASS = 0xC0000003;
 constexpr NTSTATUS INFO_LENGTH_MISMATCH = 0xC0000004;
 constexpr NTSTATUS ACCESS_VIOLATION = 0xC0000005;
 constexpr NTSTATUS INVALID_HANDLE = 0xC0000008;
+constexpr NTSTATUS HANDLE_NOT_CLOSABLE = 0xC0000235;
 constexpr NTSTATUS INVALID_CID = 0xC000000B;
 constexpr NTSTATUS INVALID_PARAMETER = 0xC000000D;
 constexpr NTSTATUS NO_SUCH_FILE = 0xC000000F;
@@ -134,6 +135,7 @@ struct ObjectAttributes {
     u64 SecurityQualityOfService;
 };
 static_assert(sizeof(ObjectAttributes) == 0x30);
+constexpr u32 OBJ_PROTECT_CLOSE = 0x1;
 constexpr u32 OBJ_INHERIT = 0x2;
 constexpr u32 OBJ_CASE_INSENSITIVE = 0x40;
 constexpr u32 OBJ_OPENIF = 0x80;

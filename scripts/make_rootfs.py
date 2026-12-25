@@ -47,7 +47,7 @@ HIVES = ["SYSTEM", "SOFTWARE", "DEFAULT", "SAM", "SECURITY"]
 # What a whole root is made of: files of System32 by type (no drivers, no installers' data), and
 # other parts of the Windows directory.
 TYPES = "dll exe com drv nls ocx cpl tlb acm ax msc tsp scr rs uce mof json xsl xslt vbs js cmd bat dat gif png ico rll ime tbl wsf ini rsp".split()
-PARTS = """Fonts Globalization Registration Branding SystemResources Resources resources en-US {lang}
+PARTS = """Fonts Globalization Registration Branding SystemResources resources en-US {lang}
 explorer.exe notepad.exe regedit.exe WindowsShell.Manifest System32/en-US System32/{lang} System32/drivers/etc""".split()
 
 DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "guest", "pntd3d.dll")
