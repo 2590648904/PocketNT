@@ -23,16 +23,19 @@ and the state of kernel objects that more than one process uses (`ke.hpp`) are t
 ## Start
 
 `boot.cpp` maps `ntdll.dll` and the program, then builds the PEB, the TEB of the first
-thread, KUSER_SHARED_DATA (kept current by a host thread), the process parameters, the
+thread, KUSER_SHARED_DATA, the process parameters, the
 API set schema and the NLS tables. The thread enters `LdrInitializeThunk`, and the
 Windows loader in `ntdll` takes over: it loads DLLs, runs their initializers and calls the
 program's entry point. PocketNT only answers its system calls.
+
+The page with the time that programs read (KUSER_SHARED_DATA) is one for the session. The host keeps it: 250 times a
+second while something is drawn, 64 times when nothing happens.
 
 **Shared images.** Sections in Windows' files are not aligned to pages, so the files cannot be mapped as they
 are. For everything in `C:\Windows` and `C:\Program Files`, `image.cpp` keeps a copy next to the root
 (`rootfs.images`) that can be: laid out as in memory, and relocated to an address of its own, the same in every
 process. The pages of a DLL are then in memory once, and the phone can drop them and read them again. On the
-Pixel the desktop's 13 processes take 253 MB this way and 623 MB without. A copy is made when an image is first
+Pixel the desktop's 13 processes take about 255 MB this way and 620 MB without. A copy is made when an image is first
 used, and again when its file has changed. Android does not let an app run pages of a file that were written to,
 so code that a program patches becomes memory of its own (`vm.cpp`).
 
@@ -99,6 +102,9 @@ and drops them when a process dies, however it ends.
 **Suspending threads.** A thread is stopped by a signal and reports the registers of its Windows
 code, also from within a system call. This is what debuggers, garbage collectors and crash
 handlers build on.
+
+**The registry's journal.** Every process reads it at its start. The first one of a session writes it anew when it has
+doubled, without what later records replace.
 
 **Address space.** Windows gives programs 47 bits of addresses, the phone's kernel 39. Programs are told
 the Windows limits, since some check them, and what they reserve at an address of their own choosing

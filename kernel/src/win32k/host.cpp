@@ -540,6 +540,8 @@ struct SoundProcess {
     }
 };
 
+std::atomic<bool> g_busy{true};  // something was drawn within the last two seconds
+
 bool signalled(const char16_t* event) {
     std::lock_guard lk(wait_mutex());
     ke::Guard g;
@@ -550,7 +552,7 @@ bool signalled(const char16_t* event) {
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
-    u64 written = 0, last_reap = 0;
+    u64 written = 0, last_reap = 0, last_drawn = 0;
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
@@ -639,6 +641,8 @@ bool signalled(const char16_t* event) {
             written = now_ms();
             unwritten = false;
         }
+        if (!dirty.empty()) last_drawn = t;
+        g_busy = t - last_drawn < 2000;
         if (t - last_reap >= 500) {
             last_reap = t;
             ke::reap_dead();
@@ -943,6 +947,7 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
     fh->width = static_cast<u32>(w);
     fh->height = static_cast<u32>(h);
     fh->stride = static_cast<u32>(w * 4);
+    std::thread([] { keep_time(g_busy); }).detach();
     if (!socket.empty()) {
         // Programs inherit the write end of the liveness pipe; this host stays for the display.
         if (liveness_write != kLivenessFd) {

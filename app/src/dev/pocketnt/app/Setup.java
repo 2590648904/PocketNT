@@ -124,6 +124,7 @@ final class Setup {
 
     private void busy(String message) {
         working = true;
+        current = this;
         cancelled = false;
         activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         status.setText(message);
@@ -151,6 +152,13 @@ final class Setup {
         } catch (ActivityNotFoundException e) {
             status.setText("This phone has no app to choose files with.");
         }
+    }
+
+    private static Setup current;
+
+    /** The user closed the app. */
+    static void abandon() {
+        if (current != null) current.cancel();
     }
 
     void cancel() {
@@ -212,6 +220,7 @@ final class Setup {
 
     private void install(Uri file, String edition, boolean edge) {
         busy("Unpacking Windows…");
+        SessionService.startSetup(activity);
         inBackground(() -> {
             File tmp = fresh();
             long[] total = {0};
@@ -279,6 +288,7 @@ final class Setup {
 
     void importTar() {
         busy("Importing rootfs.tar…");
+        SessionService.startSetup(activity);
         inBackground(() -> {
             File tar = kernel.importTar(), tmp = fresh();
             Process p = process = new ProcessBuilder("/system/bin/tar", "-xf", tar.getAbsolutePath(), "-C",
@@ -315,7 +325,8 @@ final class Setup {
         kernel.updatePrograms();
         main.post(() -> {
             idle("");
-            if (!activity.isDestroyed()) done.run();
+            if (activity.isDestroyed()) SessionService.stop(activity);
+            else done.run();
         });
     }
 
@@ -338,7 +349,10 @@ final class Setup {
             process = null;
             Kernel.deleteTree(kernel.newRoot());
             String m = message;
-            main.post(() -> idle(m));
+            main.post(() -> {
+                SessionService.stop(activity);
+                idle(m);
+            });
         }, "pocketnt-setup").start();
     }
 

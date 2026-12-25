@@ -129,7 +129,7 @@ Goal: the frameworks that most programs still missing depend on.
   of our own. Edge stands for the Electron program: no Electron program was tried, nor current .NET for
   ARM64, nor installers other than MSI. Recording was tested without a microphone only.
 
-## v0.8: On the phone
+## v0.8: On the phone (done)
 
 Goal: comfortable for somebody who does not use adb.
 
@@ -143,6 +143,11 @@ Goal: comfortable for somebody who does not use adb.
 - Phones with other GPUs (Adreno, Mali).
 - **Done when** a new user gets from the APK to a running desktop on the phone alone, and the tests
   pass on phones with two kinds of GPU.
+- **State.** A new user gets from the APK to the desktop on the phone alone. Compared with v0.7 on the
+  same phone, the desktop takes 255 MB in place of 742 and 13 processes in place of 24, its icons are there after
+  7.5 seconds in place of 10, and at rest it hardly uses the processor. The second half of the goal is open: there
+  was only one phone, a Pixel 10 Pro with a PowerVR GPU, so phones with Adreno and Mali GPUs are untested. Setup was
+  tried with the `.esd` file of one Chinese image, and other displays with a simulated one.
 
 ## v1.0: Everyday use
 

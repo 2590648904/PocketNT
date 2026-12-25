@@ -81,14 +81,29 @@ static void update_timezone() {
     *reinterpret_cast<u32*>(g_kusd_rw + kusd::TimeZoneId) = id;
 }
 
+// One page for the whole session, so that only one thread has to keep the time in it.
+static void map_kusd() {
+    void* p = mmap(nullptr, kPage, PROT_READ | PROT_WRITE, MAP_SHARED, win32k::kTimeFd, 0);
+    if (p == MAP_FAILED) fatal("cannot map the time: %s", strerror(errno));
+    g_kusd_rw = static_cast<u8*>(p);
+}
+
+void keep_time(const std::atomic<bool>& busy) {
+    map_kusd();
+    for (;;) {
+        update_kusd();
+        // As often as Windows does (64 times a second) while nothing happens: each time wakes the phone's processor.
+        usleep(busy ? 4000 : 15625);
+    }
+}
+
+// Every process writes the same here, but for the cookie.
 static void setup_kusd() {
-    int fd = static_cast<int>(syscall(SYS_memfd_create, "KUSER_SHARED_DATA", MFD_CLOEXEC));
-    if (fd < 0 || ftruncate(fd, kPage) != 0) fatal("memfd for KUSER_SHARED_DATA failed");
-    g_kusd_rw = static_cast<u8*>(mmap(nullptr, kPage, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
+    const int fd = win32k::kTimeFd;
+    map_kusd();
     u64 at = kUserSharedData;
     if (!nt_success(AddressSpace::get().map_view(at, kPage, MEM_PRIVATE, PAGE_READONLY, fd, 0, true, nullptr)))
         fatal("cannot map KUSER_SHARED_DATA at 0x7FFE0000");
-    close(fd);
 
     u8* k = g_kusd_rw;
     *reinterpret_cast<u32*>(k + kusd::TickCountMultiplier) = 0x0FA00000;
@@ -111,16 +126,15 @@ static void setup_kusd() {
     *reinterpret_cast<u32*>(k + kusd::NumberOfPhysicalPages) =
         static_cast<u32>(sysconf(_SC_PHYS_PAGES) * (sysconf(_SC_PAGESIZE) / 4096));
     *reinterpret_cast<u64*>(k + kusd::QpcFrequency) = 10000000;
-    *reinterpret_cast<u32*>(k + kusd::Cookie) = static_cast<u32>(now_100ns(CLOCK_MONOTONIC) * 2654435761u);
+    u32 none = 0;
+    __atomic_compare_exchange_n(reinterpret_cast<u32*>(k + kusd::Cookie), &none,
+                                static_cast<u32>(now_100ns(CLOCK_MONOTONIC) * 2654435761u) | 1, false, __ATOMIC_SEQ_CST,
+                                __ATOMIC_SEQ_CST);
     *reinterpret_cast<u32*>(k + kusd::ActiveProcessorCount) = g_config.cpus;
     k[kusd::ActiveGroupCount] = 1;
     update_kusd();
     std::thread([] {
-        for (u32 n = 1;; ++n) {
-            update_kusd();
-            if (n % 2500 == 0) update_timezone();  // daylight saving time may begin or end
-            usleep(4000);
-        }
+        for (;; sleep(60)) update_timezone();  // daylight saving time may begin or end
     }).detach();
 }
 

@@ -14,6 +14,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 using ui::px;
@@ -117,7 +118,6 @@ static void refresh() {
     else if (process != GetCurrentProcessId() || front == g_desktop) g_active = nullptr;
     for (Button &b : g_buttons)
         if (b.window == g_active) b.alert = false;
-    changed();
 }
 
 HICON icon_of(HWND w) {
@@ -134,6 +134,37 @@ HICON icon_of(HWND w) {
 static void title_of(HWND w, wchar_t (&title)[128]) {
     title[0] = 0;
     InternalGetWindowText(w, title, 128);
+}
+
+// Once a second: draws again only if something looks different. Nothing else would let the phone rest.
+static void look_again() {
+    static std::wstring last;
+    static int count;
+    static std::vector<HICON> icons;
+    refresh();
+    wchar_t text[128];
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, text, 128);
+    std::wstring now = text;
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, text, 128, nullptr);
+    now += text;
+    if (count++ % 5 == 0) {  // asks the programs
+        icons.clear();
+        for (const Button &b : g_buttons) icons.push_back(icon_of(b.window));
+    }
+    for (const Button &b : g_buttons) {
+        title_of(b.window, text);
+        now += L'\n';
+        now += text;
+        wsprintfW(text, L"\t%p %d %d %d", b.window, b.alert, b.window == g_active, IsIconic(b.window));
+        now += text;
+    }
+    for (HICON i : icons) {
+        wsprintfW(text, L" %p", i);
+        now += text;
+    }
+    if (now == last) return;
+    last = now;
+    changed();
 }
 
 // ---- drawing ------------------------------------------------------------------------------------
@@ -393,6 +424,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (b.window == reinterpret_cast<HWND>(lp) && b.window != g_active) b.alert = true;
         }
         refresh();
+        changed();
         return 0;
     }
     POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -407,7 +439,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
             tray::tidy();
-            refresh();
+            look_again();
             return 0;
         case WM_DISPLAYCHANGE:
             place();

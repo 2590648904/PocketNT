@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <set>
 
 #include "boot.hpp"
 #include "log.hpp"
@@ -243,7 +244,8 @@ std::vector<std::u16string> split(const std::u16string& path) {
 //
 // Records: u32 op, u32 type, u32 path bytes, path, u32 name bytes, name, u32 data bytes, data.
 
-enum JournalOp : u32 { kCreateKey = 1, kDeleteKey = 2, kSetValue = 3, kDeleteValue = 4, kRenameKey = 5 };
+enum JournalOp : u32 { kCreateKey = 1, kDeleteKey = 2, kSetValue = 3, kDeleteValue = 4, kRenameKey = 5,
+                       kCompacted = 6 };  // the first record of a journal that compact_journal wrote
 
 // All processes of the session have the registry in their own memory and learn of each other's
 // changes from the journal: before anything is read, records others have added are applied.
@@ -350,6 +352,105 @@ void replay() {
     }
     g_replaying = false;
     if (applied > 1000) PN_INFO("[registry] replayed %zu journal records", applied);
+}
+
+// Leaves out what later records make pointless: values that are set again, what is below keys that are deleted
+// later, and volatile keys of earlier sessions. Every process reads the journal when it starts. Only for the first
+// process of a session, before there are others.
+void compact_journal(const std::string& path) {
+    struct stat sb;
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    std::vector<u8> in;
+    if (fstat(fd, &sb) == 0) in.resize(static_cast<size_t>(sb.st_size));
+    size_t got = 0;
+    for (ssize_t r; got < in.size() && (r = pread(fd, &in[got], in.size() - got, static_cast<off_t>(got))) > 0;) got += static_cast<size_t>(r);
+    ::close(fd);
+    if (got != in.size() || got < 24) return;
+    auto num = [&](size_t at) { return rd<u32>(in.data(), static_cast<u32>(at)); };
+    // Again when it has doubled, and then some.
+    if (num(0) == kCompacted && got < 2ull * num(4) + (1u << 20)) return;
+    if (num(0) != kCompacted && got < (1u << 20)) return;
+
+    struct Record {
+        size_t at, size;
+        u32 op;
+        std::u16string key, name;
+        bool keep = true;
+    };
+    std::vector<Record> all;
+    for (size_t at = 0; at + 20 <= in.size();) {
+        Record r;
+        r.at = at;
+        r.op = num(at);
+        size_t p = at + 8;
+        bool whole = true;
+        for (std::u16string* s : {&r.key, &r.name}) {
+            const u32 n = p + 4 <= in.size() ? num(p) : ~0u;
+            if (p + 4 + u64{n} > in.size()) {
+                whole = false;
+                break;
+            }
+            s->resize(n / 2);
+            std::memcpy(s->data(), &in[p + 4], n / 2 * 2);
+            p += 4 + n;
+        }
+        if (!whole || p + 4 > in.size() || p + 4 + u64{num(p)} > in.size()) break;
+        at = p + 4 + num(p);
+        r.size = at - r.at;
+        r.key = upcase(r.key);
+        if (r.op != kRenameKey && r.op != kCreateKey) r.name = upcase(r.name);
+        r.keep = !(r.op & kVolatile) && r.op != kCompacted;
+        all.push_back(std::move(r));
+    }
+    // From the end: what is set or deleted again later.
+    std::set<std::u16string> values, gone;  // "KEY\0VALUE"; keys that are deleted later
+    auto below_gone = [&](const std::u16string& key, bool itself) {
+        for (size_t n = key.size(); n != std::u16string::npos && n; n = key.rfind(u'\\', n - 1)) {
+            if ((n < key.size() || itself) && gone.count(key.substr(0, n))) return true;
+        }
+        return false;
+    };
+    for (size_t i = all.size(); i-- > 0;) {
+        Record& r = all[i];
+        if (!r.keep) continue;
+        if (r.op == kSetValue || r.op == kDeleteValue) {
+            std::u16string v = r.key + u'\0' + r.name;
+            r.keep = !below_gone(r.key, true) && values.insert(v).second;
+        } else if (r.op == kCreateKey) {
+            r.keep = !below_gone(r.key, true);
+        } else if (r.op == kDeleteKey) {
+            // Also below others that go: a key with keys in it, maybe from the hive, cannot be deleted.
+            r.keep = !gone.count(r.key);
+            const std::u16string from = r.key + u'\0', to = r.key + u'\1';
+            values.erase(values.lower_bound(from), values.lower_bound(to));
+            gone.insert(r.key);
+        } else {
+            values.clear();
+            gone.clear();
+        }
+    }
+    // From the start: keys that are there already.
+    std::set<std::u16string> made;
+    for (Record& r : all) {
+        if (!r.keep) continue;
+        if (r.op == kCreateKey) r.keep = made.insert(r.key).second;
+        else if (r.op == kDeleteKey) made.erase(r.key);
+        else if (r.op == kRenameKey) made.clear();
+    }
+    std::vector<u8> out(20);
+    for (const Record& r : all)
+        if (r.keep) out.insert(out.end(), in.begin() + static_cast<long>(r.at), in.begin() + static_cast<long>(r.at + r.size));
+    const u32 head[5] = {kCompacted, static_cast<u32>(out.size()), 0, 0, 0};
+    std::memcpy(out.data(), head, sizeof head);
+    const std::string temp = path + ".new";
+    fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    size_t put = 0;
+    for (ssize_t w; fd >= 0 && put < out.size() && (w = write(fd, &out[put], out.size() - put)) > 0;) put += static_cast<size_t>(w);
+    const bool ok = put == out.size() && fsync(fd) == 0;
+    if (fd >= 0) ::close(fd);
+    if (ok && rename(temp.c_str(), path.c_str()) == 0) PN_INFO("[registry] journal: %zu bytes became %zu", in.size(), out.size());
+    else unlink(temp.c_str());
 }
 
 void set_sz(RegNode& n, const std::u16string& name, const std::u16string& s, u32 type = reg::REG_SZ) {
@@ -593,7 +694,7 @@ static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, boo
 // Fills the store of third-party roots with the host's, when somebody first looks there.
 static void load_roots(const std::u16string& path) {
     static bool done = false;
-    if (done || path.size() < 60) return;
+    if (done || g_replaying || path.size() < 60) return;
     std::u16string up = upcase(path);
     size_t at = up.find(u"\\SOFTWARE\\MICROSOFT\\SYSTEMCERTIFICATES\\AUTHROOT");
     if (at == std::u16string::npos || up.find(u"\\MACHINE") != at - 8) return;
@@ -881,14 +982,17 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     }
 
     const std::string jpath = cfg + "POCKETNT.JOURNAL";
+    SharedRegistry& sh = shared();
+    sh.lock.lock();
+    const bool first = sh.session_start == ~0ull;
+    if (first) compact_journal(jpath);
     g_journal = ::open(jpath.c_str(), O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (g_journal < 0) {
         PN_INFO("[registry] changes will not be kept: cannot open %s", jpath.c_str());
+        sh.lock.unlock();
         return;
     }
-    SharedRegistry& sh = shared();
-    sh.lock.lock();
-    if (sh.session_start == ~0ull) sh.session_start = sh.end = static_cast<u64>(lseek(g_journal, 0, SEEK_END));
+    if (first) sh.session_start = sh.end = static_cast<u64>(lseek(g_journal, 0, SEEK_END));
     replay();
     sh.lock.unlock();
 }

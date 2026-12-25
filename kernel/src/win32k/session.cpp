@@ -351,6 +351,9 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-sound", 0));
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(sound::kSize)) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kSoundFd);
+    fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-time", 0));
+    if (fd < 0 || ftruncate(fd, kPage) != 0) fatal("memfd: %s", strerror(errno));
+    keep_as(fd, kTimeFd);
     float whole = 1;
     pwrite(kSoundFd, &whole, sizeof whole, offsetof(sound::Shared, gain));
     map_session();
