@@ -38,6 +38,24 @@ final class Kernel {
         return new File(ctx.getFilesDir(), "rootfs");
     }
 
+    /** Where a root is made before it takes the place of the one there. */
+    File newRoot() {
+        return new File(ctx.getFilesDir(), "rootfs.importing");
+    }
+
+    /** A root made on a computer, pushed here with adb. */
+    File importTar() {
+        return new File(ctx.getExternalFilesDir(null), "rootfs.tar");
+    }
+
+    static void deleteTree(File f) {
+        if (!Files.isSymbolicLink(f.toPath())) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
+
     File log() {
         return new File(ctx.getFilesDir(), "pocketnt.log");
     }
@@ -120,7 +138,8 @@ final class Kernel {
 
     /** Ends kernel processes left behind by an app process that died. */
     void killStrays() {
-        String bin = binary().getAbsolutePath();
+        List<String> ours = Arrays.asList(binary().getAbsolutePath(),
+                new File(binary().getParentFile(), "libpntsetup.so").getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
         if (procs == null) return;
         int self = android.os.Process.myPid();
@@ -134,7 +153,7 @@ final class Kernel {
             if (pid == self) continue;
             try {
                 String exe = new File(p, "exe").getCanonicalPath();
-                if (exe.equals(bin)) android.os.Process.killProcess(pid);
+                if (ours.contains(exe)) android.os.Process.killProcess(pid);
             } catch (IOException | SecurityException ignored) {
             }
         }

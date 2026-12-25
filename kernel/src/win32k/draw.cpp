@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "../log.hpp"
+#include "../nls.hpp"
 #include "../syscall.hpp"
 #include "window.hpp"
 
@@ -165,7 +166,7 @@ std::shared_ptr<FontInstance> dc_font(Dc& d) {
     i32 h = f->height;
     if (face == u"System" || face == u"MS Shell Dlg" || face.empty()) {
         if (face == u"System") h = -12;
-        face = u"Microsoft YaHei UI";
+        face = installed_language().ui_font;
     }
     return font_instance(face, h, f->weight, f->italic, f->underline, f->strikeout, f->charset);
 }

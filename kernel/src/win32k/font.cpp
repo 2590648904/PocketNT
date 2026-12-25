@@ -13,7 +13,9 @@
 #include <mutex>
 
 #include "../fs.hpp"
+#include "../boot.hpp"
 #include "../log.hpp"
+#include "../nls.hpp"
 
 namespace pn::win32k {
 
@@ -125,7 +127,7 @@ void FontFile::read_names(u32 name) {
         std::u16string s;
         for (u16 k = 0; k + 1 < len; k += 2) s.push_back(u16_(strings + u16_(r + 10) + k));
         if (id == 1 && std::find(families.begin(), families.end(), s) == families.end()) families.push_back(s);
-        int rank = lang == 0x804 ? 3 : lang == 0x409 ? 2 : 1;  // the installed Windows is Chinese
+        int rank = lang == g_config.lcid ? 3 : lang == 0x409 ? 2 : 1;
         if (rank <= best[id]) continue;
         best[id] = rank;
         (id == 1 ? family : id == 2 ? style : full) = s;
@@ -613,9 +615,10 @@ std::shared_ptr<FontInstance> font_instance(const std::u16string& face, i32 heig
     in->strikeout = strikeout;
     in->fixed_pitch = f->fixed;
     in->charset = charset;
-    // Chinese text falls back to Microsoft YaHei, as Windows' font linking does.
-    if (!(f->sig.csb[0] >> 18 & 1)) {
-        in->fallback = load("msyh.ttc", 0);
+    // Other scripts, East Asian above all, fall back to the font of the language, as Windows' font linking does.
+    const int page = g_config.acp == 932 ? 17 : g_config.acp == 949 ? 19 : g_config.acp == 950 ? 20 : 18;
+    if (!(f->sig.csb[0] >> page & 1)) {
+        in->fallback = load(installed_language().fallback, 0);
         if (in->fallback) {
             i32 fb_cell = in->fallback->win_ascent + in->fallback->win_descent;
             (void)fb_cell;

@@ -6,6 +6,7 @@
 #include "../fs.hpp"
 #include "../boot.hpp"
 #include "../log.hpp"
+#include "../nls.hpp"
 #include "internal.hpp"
 
 namespace pn::win32k {
@@ -68,9 +69,8 @@ const Resources& user32() {
     static Resources r;
     static std::once_flag once;
     std::call_once(once, [] {
-        const char16_t* mui = g_config.lcid == 0x804 ? u"C:\\Windows\\System32\\zh-CN\\user32.dll.mui"
-                                                     : u"C:\\Windows\\System32\\en-US\\user32.dll.mui";
-        if (!r.load(mui)) {
+        const std::u16string mui = std::u16string(u"C:\\Windows\\System32\\") + installed_language().name + u"\\user32.dll.mui";
+        if (!r.load(mui.c_str())) {
             PN_INFO("[win32k] no localized user32 resources");
             r = {};
         }

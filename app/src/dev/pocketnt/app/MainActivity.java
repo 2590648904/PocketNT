@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -21,7 +22,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,14 +31,12 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity implements Link.Listener {
     private Kernel kernel;
     private Link link;
     private PanelView panel;
     private View bar;
-    private TextView status;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -52,13 +50,12 @@ public final class MainActivity extends Activity implements Link.Listener {
         }
         // `adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
-        boolean reimport = getIntent().getBooleanExtra("import", false) && importTar().isFile();
+        boolean reimport = getIntent().getBooleanExtra("import", false) && kernel.importTar().isFile();
         if (kernel.installed() && !reimport) {
             showPanel();
         } else {
             kernel.killStrays();
-            showSetup();
-            if (reimport) runImport();
+            showSetup(reimport);
         }
     }
 
@@ -81,92 +78,28 @@ public final class MainActivity extends Activity implements Link.Listener {
         super.onDestroy();
         if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipChanged);
         if (link != null) link.close();
+        if (setup != null) setup.cancel();
         kernel.stop();
     }
 
-    // ---- Setup: import a prepared Windows root ----
+    // ---- Setup ----
 
-    private File importTar() {
-        return new File(getExternalFilesDir(null), "rootfs.tar");
-    }
+    private Setup setup;
 
-    private void showSetup() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(24);
-        col.setPadding(pad, pad, pad, pad);
-        col.setBackgroundColor(0xFF101820);
-
-        TextView title = text("PocketNT", 28, Color.WHITE);
-        col.addView(title);
-        col.addView(text("Runs Windows on ARM programs natively on Android. "
-                + "No virtual machine, no instruction translation.", 15, 0xFFB0BEC5));
-
-        status = text("", 14, 0xFFF2A541);
-        status.setPadding(0, dp(16), 0, dp(16));
-        col.addView(status);
-        updateSetupStatus();
-
-        Button imp = button("Import Windows files");
-        imp.setOnClickListener(v -> runImport());
-        col.addView(imp, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF101820);
-        scroll.addView(col);
-        setContentView(scroll);
-    }
-
-    private void updateSetupStatus() {
-        File tar = importTar();
-        if (tar.isFile()) {
-            status.setText("Found " + tar.getAbsolutePath() + " (" + (tar.length() >> 20) + " MB), ready to import.");
-        } else {
-            status.setText("There are no Windows files yet. Make them with scripts/make_rootfs.py from Microsoft's"
-                    + " Windows 11 ARM64 image, pack them as a tar file, and push it to:\n" + tar.getAbsolutePath());
-        }
-    }
-
-    private void runImport() {
-        File tar = importTar();
-        if (!tar.isFile()) {
-            updateSetupStatus();
-            return;
-        }
-        status.setText("Importing (unpacking into the app's private files)…");
-        Executors.newSingleThreadExecutor().execute(() -> {
-            String err = null;
-            try {
-                File root = kernel.root();
-                File tmp = new File(getFilesDir(), "rootfs.importing");
-                deleteTree(tmp);
-                if (!tmp.mkdirs()) throw new IOException("mkdir " + tmp);
-                Process p = new ProcessBuilder("/system/bin/tar", "-xf", tar.getAbsolutePath(),
-                        "-C", tmp.getAbsolutePath()).redirectErrorStream(true).start();
-                String out = Link.readAll(p.getInputStream());
-                if (p.waitFor() != 0) throw new IOException("tar: " + out);
-                deleteTree(root);
-                if (!tmp.renameTo(root)) throw new IOException("rename " + tmp);
-                if (!tar.delete()) tar.deleteOnExit();
-            } catch (IOException | InterruptedException e) {
-                err = e.getMessage();
-            }
-            String fail = err;
-            main.post(() -> {
-                if (fail == null && kernel.installed()) showPanel();
-                else status.setText("Import failed: " + fail);
-            });
+    private void showSetup(boolean reimport) {
+        setup = new Setup(this, kernel, () -> {
+            setup = null;
+            showPanel();
         });
+        setContentView(setup.view());
+        if (reimport) setup.importTar();
     }
 
-    private static void deleteTree(File f) {
-        if (!java.nio.file.Files.isSymbolicLink(f.toPath())) {
-            File[] kids = f.listFiles();
-            if (kids != null) for (File k : kids) deleteTree(k);
-        }
-        f.delete();
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == Setup.PICK && result == RESULT_OK && data != null && data.getData() != null && setup != null)
+            setup.picked(data.getData());
     }
 
     // ---- The desktop ----
@@ -301,6 +234,7 @@ public final class MainActivity extends Activity implements Link.Listener {
     @Override
     public void onBackPressed() {
         if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
+        else if (setup != null && setup.working()) moveTaskToBack(true);
         else if (kernel.running()) moveTaskToBack(true);
         else finish();
     }
@@ -373,13 +307,6 @@ public final class MainActivity extends Activity implements Link.Listener {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         return t;
-    }
-
-    private Button button(String label) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        return b;
     }
 
     private View barButton(String label, View.OnClickListener l) {

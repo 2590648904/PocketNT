@@ -15,6 +15,7 @@
 #include "console.hpp"
 #include "fs.hpp"
 #include "log.hpp"
+#include "nls.hpp"
 #include "nt/token.hpp"
 #include "thread.hpp"
 #include "spawn.hpp"
@@ -145,18 +146,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Language: the code page tables present in System32 tell zh-CN (936) from others.
-    ResolvedPath rp;
-    if (acp) {
-        g_config.acp = g_config.oemcp = acp;
-    } else if (nt_success(resolve_nt_path(u"C:\\Windows\\System32\\C_936.NLS", rp)) && rp.exists) {
-        g_config.acp = g_config.oemcp = 936;
-        g_config.lcid = 0x804;
-    } else {
-        g_config.acp = 1252;
-        g_config.oemcp = 437;
-        g_config.lcid = 0x409;
-    }
+    const Language& language = installed_language();
+    g_config.lcid = language.lcid;
+    g_config.acp = acp ? acp : language.acp;
+    g_config.oemcp = acp ? acp : language.oemcp;
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     g_config.cpus = n > 0 && n <= 64 ? static_cast<u32>(n) : 1;
 

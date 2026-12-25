@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "../boot.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
@@ -434,7 +435,7 @@ NTSYS(NtGdiGetRasterizerCaps) {  // {size, flags: available and enabled, languag
     if (c.arg(0)) {
         *gp<u16>(c.arg(0)) = 6;
         *gp<u16>(c.arg(0) + 2) = 3;
-        *gp<u16>(c.arg(0) + 4) = 0x804;
+        *gp<u16>(c.arg(0) + 4) = static_cast<u16>(g_config.lcid);
     }
     return 1;
 }
