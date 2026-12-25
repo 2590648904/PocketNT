@@ -947,6 +947,19 @@ NTSYS(NtDeviceIoControlFile) {
         complete_io(c, c.arg(1), c.arg(4), s, info);
         return s;
     }
+    if (c.arg32(5) == 0x4D0008 && !f->host_path.empty()) {  // IOCTL_MOUNTDEV_QUERY_DEVICE_NAME, of a volume or its root
+        std::u16string dos = host_to_dos(f->host_path);
+        if (dos.size() > 3) return st::INVALID_PARAMETER;
+        std::u16string name = dos[0] == u'Z' ? u"\\Device\\HarddiskVolume9" : u"\\Device\\HarddiskVolume3";
+        u32 bytes = static_cast<u32>(name.size() * 2), len = c.arg32(9);
+        if (len < 4) return st::INVALID_PARAMETER;
+        *gp<u16>(c.arg(8)) = static_cast<u16>(bytes);
+        bool fits = len >= bytes + 2;
+        if (fits) std::memcpy(gp<void>(c.arg(8) + 2), name.data(), bytes);
+        s = fits ? st::SUCCESS : st::BUFFER_OVERFLOW;
+        complete_io(c, c.arg(1), c.arg(4), s, fits ? bytes + 2 : 4);
+        return s;
+    }
     PN_INFO("[file] NtDeviceIoControlFile code 0x%x not supported", c.arg32(5));
     return st::INVALID_DEVICE_REQUEST;
 }
@@ -962,6 +975,25 @@ NTSYS(NtFsControlFile) {
         if (s != st::INVALID_DEVICE_REQUEST) {
             if (!completed && s < 0xC0000000) complete_io(c, c.arg(1), c.arg(4), s, info);
             return s;
+        }
+    }
+    if (!f->host_path.empty()) {
+        switch (c.arg32(5)) {
+        case 0x900A8:  // FSCTL_GET_REPARSE_POINT
+            return st::NOT_A_REPARSE_POINT;
+        case 0x9009C:    // FSCTL_GET_OBJECT_ID
+        case 0x900C0: {  // FSCTL_CREATE_OR_GET_OBJECT_ID: {id, and where the file was born: volume, id, domain}
+            struct stat sb;
+            if (c.arg32(9) < 64) return st::INFO_LENGTH_MISMATCH;
+            if (::stat(f->host_path.c_str(), &sb) != 0) return st::OBJECT_NAME_NOT_FOUND;
+            u64 out = c.arg(8), id[2] = {static_cast<u64>(sb.st_ino), 0x504E5400ull << 32 | static_cast<u32>(sb.st_dev)};
+            std::memset(gp<void>(out), 0, 64);
+            std::memcpy(gp<void>(out), id, 16);
+            std::memcpy(gp<void>(out + 16), &id[1], 8);
+            std::memcpy(gp<void>(out + 32), id, 16);
+            complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 64);
+            return st::SUCCESS;
+        }
         }
     }
     PN_INFO("[file] NtFsControlFile code 0x%x not supported", c.arg32(5));

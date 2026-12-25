@@ -461,7 +461,7 @@ void ensure_namespace() {
     done = true;
     for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\1",
                               u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
-                              u"\\GLOBAL??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
+                              u"\\GLOBAL??", u"\\??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
                               u"\\Sessions\\BNOLINKS", u"\\KnownDlls",
                               u"\\Security", u"\\DriverStore", u"\\DriverStore\\Nodes"})
         directory(d);
@@ -474,6 +474,12 @@ void ensure_namespace() {
                             std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
     Namespace::get().insert(u"\\BaseNamedObjects\\Global", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
     Namespace::get().insert(u"\\BaseNamedObjects\\Local", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    // Drive letters and volume names are links to volumes. The files on them are found without these.
+    for (auto [name, target] : {std::pair{u"C:", u"\\Device\\HarddiskVolume3"}, std::pair{u"Z:", u"\\Device\\HarddiskVolume9"},
+                                std::pair{u"Volume{504e5400-0000-0000-0000-000000000003}", u"\\Device\\HarddiskVolume3"},
+                                std::pair{u"Volume{504e5400-0000-0000-0000-000000000009}", u"\\Device\\HarddiskVolume9"}})
+        for (const char16_t* d : {u"\\??\\", u"\\GLOBAL??\\"})
+            Namespace::get().insert(std::u16string(d) + name, std::make_shared<SymbolicLink>(target), ex);
     // The loader reads the directory of known DLLs from here; their sections are optional.
     // The memory manager's conditions: memory is never low and never plentiful to the limit.
     static std::vector<std::shared_ptr<Object>> conditions;
@@ -576,15 +582,7 @@ NTSYS(NtOpenSymbolicLinkObject) {
     NTSTATUS s = object_path(c.arg(2), path);
     if (!nt_success(s)) return s;
     auto o = Namespace::get().lookup(path);
-    if (!o) {
-        // Drive letters are links to volumes.
-        std::u16string up = upcase(path);
-        if (up.size() == 6 && up.rfind(u"\\??\\", 0) == 0 && up[5] == u':') {
-            o = std::make_shared<SymbolicLink>(up[4] == u'C' ? u"\\Device\\HarddiskVolume3" : u"\\Device\\HarddiskVolume9");
-        } else {
-            return st::OBJECT_NAME_NOT_FOUND;
-        }
-    }
+    if (!o) return st::OBJECT_NAME_NOT_FOUND;
     if (o->type != ObjType::SymbolicLink) return st::OBJECT_TYPE_MISMATCH;
     *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
     return st::SUCCESS;

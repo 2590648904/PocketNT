@@ -119,6 +119,9 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
             out.device = u"NamedPipe\\" + rest.substr(5);
             return st::SUCCESS;
         }
+        // The names the mount manager gives volumes (nt/mount.cpp).
+        if (starts_with_i(rest, u"Volume{504e5400-0000-0000-0000-00000000000") && rest.size() >= 44 && rest[43] == u'}')
+            p = p.substr(0, pre) + (rest[42] == u'9' ? u"Z:" : u"C:") + rest.substr(44);
         if (!take_drive(pre)) {
             if (starts_with_i(rest, u"UNC\\")) return st::OBJECT_PATH_NOT_FOUND;
             return st::OBJECT_NAME_NOT_FOUND;
