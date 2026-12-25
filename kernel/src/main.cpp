@@ -138,15 +138,7 @@ int main(int argc, char** argv) {
     fs_init(root);
     if (console != 0) {
         if (spec.child) {
-            ConsoleState cs;
-            cs.cx = spec.cursor_x;
-            cs.cy = spec.cursor_y;
-            cs.attr = spec.attr;
-            cs.in_cp = spec.in_cp;
-            cs.out_cp = spec.out_cp;
-            cs.in_mode = spec.in_mode;
-            cs.out_mode = spec.out_mode;
-            cs.title = spec.con_title;
+            ConsoleState cs = spec.console_state();
             console_init(console == 1, &cs);
         } else {
             console_init(console == 1);

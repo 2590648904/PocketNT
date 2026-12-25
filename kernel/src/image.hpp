@@ -35,6 +35,17 @@ struct ImageInfo {
         u32 va, vsize, raw_off, raw_size, chars;
     };
     std::vector<Sec> sections;
+    // .NET code for any CPU: a 32-bit header, but no machine code. The loader in ntdll and the runtime do the rest.
+    bool il_only = false;
+    // A file with two views, x64 as it is on disk and ARM64 with these changes made (ARM64X).
+    struct Change {
+        u32 rva;
+        u8 size;
+        bool add;   // to the 32-bit value there; else the bytes themselves
+        u64 value;
+    };
+    std::vector<Change> changes;
+    bool runs() const { return machine == IMAGE_FILE_MACHINE_ARM64 || il_only; }
 };
 
 // SECTION_IMAGE_INFORMATION

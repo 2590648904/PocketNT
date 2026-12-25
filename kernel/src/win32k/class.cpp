@@ -231,7 +231,12 @@ NTSYS(NtUserUnregisterClass) {
 NTSYS(NtUserGetClassInfoEx) {
     register_system_classes(c);
     auto k = find_class(read_name(c.arg(1)), c.arg(0));
-    if (!k) return 0;
+    if (!k) {
+        const Name n = read_name(c.arg(1));
+        PN_TRACE("[win32k] no class '%s' (atom %x) of module %llx", narrow(n.text).c_str(), n.atom, (unsigned long long)c.arg(0));
+        set_last_error(c, 1411);  // ERROR_CLASS_DOES_NOT_EXIST: user32 then loads the DLL that has it
+        return 0;
+    }
     u64 wc = c.arg(2);
     if (wc) {
         *gp<u32>(wc + 0x04) = k->style;

@@ -698,6 +698,7 @@ NTSYS(NtUserInheritWindowMonitor) { return 1; }  // there is one
 NTSYS(NtUserRegisterLPK) { return 1; }
 NTSYS(NtUserModifyUserStartupInfoFlags) { return 1; }
 NTSYS(NtUserSetMsgBox) { return 1; }
+NTSYS(NtUserChangeWindowMessageFilter) { return 1; }
 NTSYS(NtUserChangeWindowMessageFilterEx) { return 1; }  // every process has the same integrity
 NTSYS(NtUserTraceLoggingSendMixedModeTelemetry) { return 0; }
 

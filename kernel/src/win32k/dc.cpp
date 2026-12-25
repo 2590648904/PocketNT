@@ -453,6 +453,20 @@ NTSYS(NtGdiGetDCDword) {
     return 1;
 }
 
+// NtGdiGetDCPoint(hdc, which, POINT* or SIZE*): 1 = viewport extent, 0x10 = aspect ratio filter,
+// 0x60 = the DC's origin on the screen.
+NTSYS(NtGdiGetDCPoint) {
+    auto d = dc_get(c.arg(0));
+    i32* p = gp<i32>(c.arg(2));
+    if (!d || !c.arg(2)) return 0;
+    switch (c.arg32(1)) {
+        case 1: std::memcpy(p, gp<void>(d->user + dca::szlViewportExt), 8); return 1;
+        case 0x10: p[0] = p[1] = 0; return 1;
+        case 0x60: p[0] = d->base_x + d->top_x; p[1] = d->base_y + d->top_y; return 1;
+        default: PN_INFO("[gdi] NtGdiGetDCPoint %x not supported", c.arg32(1)); return 0;
+    }
+}
+
 // NtGdiSetLayout(hdc, width, layout) -> old layout. Mirrored drawing is not done; -1 = failure.
 NTSYS(NtGdiSetLayout) { return dc_get(c.arg(0)) ? 0 : 0xFFFFFFFF; }
 

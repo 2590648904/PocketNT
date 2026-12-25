@@ -200,7 +200,7 @@ namespace teb {
 constexpr u32 ExceptionList = 0x0, StackBase = 0x8, StackLimit = 0x10, Self = 0x30, ClientId = 0x40,
               Peb = 0x60, CurrentLocale = 0x108, ActivationStack = 0x290, ActivationContextStackPointer = 0x2C8,
               GdiTebBatch = 0x2F0, RealClientId = 0x7D8, StaticUnicodeString = 0x1258, StaticUnicodeBuffer = 0x1268,
-              DeallocationStack = 0x1478;
+              DeallocationStack = 0x1478, SameTebFlags = 0x17EE;
 }
 
 NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
@@ -387,7 +387,7 @@ static void install_inherited(const BootSpec& spec) {
     std::u16string image_dos = spec.image;
     auto exe = open_image_section(dos_to_nt(image_dos), s);
     if (!exe) fatal("cannot open %s (0x%x)", narrow(image_dos).c_str(), s);
-    if (exe->img.machine != IMAGE_FILE_MACHINE_ARM64) fatal("%s is not an ARM64 program", narrow(image_dos).c_str());
+    if (!exe->img.runs()) fatal("%s is not an ARM64 program", narrow(image_dos).c_str());
     u64 eb = 0;
     s = map_image(exe, eb);
     if (!nt_success(s)) fatal("cannot map %s (0x%x)", narrow(image_dos).c_str(), s);
@@ -449,6 +449,11 @@ static void install_inherited(const BootSpec& spec) {
     *gp<u64>(p + peb::OemCodePageData) = oem_data;
     *gp<u64>(p + peb::UnicodeCaseTableData) = case_data;
 
+    // A console program without a terminal still has a console, and so do the programs it starts.
+    if (!console_enabled() && !spec.console_windows && (spec.child || exe->img.subsystem == 3)) {
+        ConsoleState cs = spec.child ? spec.console_state() : ConsoleState{};
+        console_init_hidden(spec.child ? &cs : nullptr);
+    }
     // Standard handles: the host's stdin, stdout and stderr.
     auto dev_of = [](int fd) {
         struct stat sb;
@@ -578,6 +583,7 @@ static void install_inherited(const BootSpec& spec) {
     th->tid = static_cast<u64>(gettid()) * 8 + 4;
     s = setup_thread_memory(th.get(), std::max<u64>(exe->img.stack_reserve, 1 << 20), exe->img.stack_commit);
     if (!nt_success(s)) fatal("cannot allocate the initial thread");
+    *gp<u16>(th->teb + teb::SameTebFlags) = 0x400;  // InitialThread: ntdll gives .NET programs their entry point by it
     handles().insert(th, 0x1FFFFF);  // keeps it alive; Windows code never sees this handle
     register_thread(th);
 

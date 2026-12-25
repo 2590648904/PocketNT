@@ -204,6 +204,7 @@ struct Queue {
     bool quit = false;
     i32 exit_code = 0;
     u32 wake = 0;  // QS_* bits not yet looked at
+    u64 timers_seen = 0;  // when the program last looked; timers that ran out before are not news
     Msg last;      // the last message retrieved (GetMessagePos, GetMessageTime)
     u64 focus = 0, active = 0, capture = 0;
     u8 keys[256] = {};  // the keyboard as of the last input retrieved (GetKeyState)
@@ -235,7 +236,8 @@ void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp);
 void receive_sent(Call& c, Queue& q);
 // Takes the next message (as PeekMessage does); with wait, only returns with one.
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m);
-void wait_for_message(Queue& q, u64 max_ms = 500);
+// Timers that ran out before `after` do not end the wait.
+void wait_for_message(Queue& q, u64 max_ms = 500, u64 after = 0);
 u64 dispatch(Call& c, const Msg& m);
 // Makes a top-level window active and foreground, from any thread.
 void activate(Call* c, Window* w, bool mouse = false);

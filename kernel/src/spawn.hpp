@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "console.hpp"
 #include "nt.hpp"
 
 namespace pn {
@@ -52,6 +53,7 @@ struct BootSpec {
     u32 in_cp = 0, out_cp = 0, in_mode = 0, out_mode = 0;
     std::u16string con_title;
     bool console_windows = false;  // consoles are windows here (g_config.console_windows)
+    ConsoleState console_state() const { return {cursor_x, cursor_y, attr, in_cp, out_cp, in_mode, out_mode, con_title}; }
 };
 
 std::string encode_handle(const SpecHandle& h);

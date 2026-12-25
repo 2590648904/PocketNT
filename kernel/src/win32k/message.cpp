@@ -83,6 +83,21 @@ u32 queue_bits(Queue& q) {
     return b;
 }
 
+// Of queue_bits, what came since the program last looked. A timer that ran out before that and was
+// left in the queue is not new: a wait that ended for it again and again would spin.
+u32 fresh_bits(Queue& q) {
+    u32 b = queue_bits(q) & q.wake & ~QS_TIMER;
+    const u64 t = now_ms();
+    for (auto& tm : q.timers)
+        if (tm.due <= t && tm.due > q.timers_seen) b |= QS_TIMER;
+    if ((q.track_flags & 1) && q.hover_due && t >= q.hover_due) b |= QS_TIMER;
+    return b;
+}
+void looked_at(Queue& q, u32 bits) {
+    q.wake &= ~bits;
+    if (bits & QS_TIMER) q.timers_seen = now_ms();
+}
+
 }  // namespace
 
 Queue* find_queue(u32 tid) {
@@ -679,7 +694,7 @@ bool take_input(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m) {
     receive_sent(c, q);
     if (!q.events.empty()) deliver_events(c, q);
-    if (lo == 0 && hi == 0) q.wake = 0;
+    if (lo == 0 && hi == 0) looked_at(q, ~0u);
     for (auto it = q.posted.begin(); it != q.posted.end(); ++it) {
         if (!filter_ok(*it, hwnd, lo, hi)) continue;
         m = *it;
@@ -727,19 +742,21 @@ bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg&
     return false;
 }
 
-static u64 timer_wait(Queue& q, u64 max_ms) {
+// How long until the next timer runs out, of those that did not before `after`.
+static u64 timer_wait(Queue& q, u64 max_ms, u64 after = 0) {
     u64 t = now_ms(), due = q.hover_due ? q.hover_due : ~0ull;
-    for (auto& tm : q.timers) due = std::min(due, tm.due);
+    for (auto& tm : q.timers)
+        if (tm.due > after) due = std::min(due, tm.due);
     if (due == ~0ull) return max_ms;
     return due <= t ? 0 : std::min(due - t, max_ms);
 }
 
 bool hung(const Queue& q) { return now_ms() - q.looked > 5000; }
 
-void wait_for_message(Queue& q, u64 max_ms) {
+void wait_for_message(Queue& q, u64 max_ms, u64 after) {
     q.looked = now_ms();
     if (q.wake) return;
-    u64 ms = timer_wait(q, max_ms);
+    u64 ms = timer_wait(q, max_ms, after);
     if (!ms) return;
     u32 seen = q.ev.seq.load();
     u32 depth = user_unlock_all();
@@ -775,12 +792,13 @@ static u64 get_message(Call& c, u64 msg, u64 hwnd, u32 lo, u32 hi) {
         return static_cast<u64>(-1);
     }
     Msg m;
-    while (!next_message(c, q, hwnd, lo, hi, true, m)) {
+    u64 before;
+    while (before = now_ms(), !next_message(c, q, hwnd, lo, hi, true, m)) {
         sync_cti(c, q);
         // With a filter, what it leaves in the queue must not keep us spinning.
         if (lo || hi || hwnd) q.wake = 0;
         call_hooks(c, WH_FOREGROUNDIDLE, 0, 0, 0);
-        wait_for_message(q);
+        wait_for_message(q, 500, lo || hi || hwnd ? before : 0);
     }
     q.last = m;
     PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
@@ -888,14 +906,14 @@ NTSYS(NtUserRealWaitMessageEx) {
 // NtUserGetQueueStatus(flags) -> LOWORD: come since last asked; HIWORD: there now
 NTSYS(NtUserGetQueueStatus) {
     Queue& q = queue_of(w32(c).tid);
-    u32 now = queue_bits(q), fl = c.arg32(0), fresh = q.wake | (now & QS_TIMER);
-    q.wake &= ~fl;
-    return ((now & fl) << 16) | (fresh & now & fl);
+    u32 now = queue_bits(q), fl = c.arg32(0), fresh = fresh_bits(q);
+    looked_at(q, fl);
+    return ((now & fl) << 16) | (fresh & fl);
 }
 NTSYS(NtUserGetQueueStatusReadonly) {
     Queue& q = queue_of(w32(c).tid);
     u32 now = queue_bits(q), fl = c.arg32(0);
-    return ((now & fl) << 16) | (q.wake & now & fl);
+    return ((now & fl) << 16) | (fresh_bits(q) & fl);
 }
 
 // NtUserMsgWaitForMultipleObjectsEx(count, handles, ms, wake mask, flags)
@@ -909,20 +927,20 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
     for (;;) {
         u32 seen = q.ev.seq.load();
         receive_sent(c, q);
-        u32 bits = queue_bits(q), have = (flags & 4) ? bits : (bits & (q.wake | QS_TIMER | QS_PAINT));
+        u32 have = (flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q);
         bool input = (have & mask) != 0;
         if (n && !((flags & 1) && !input)) {
             NTSTATUS r = poll_objects(c, hs, n, (flags & 1) != 0, (flags & 2) != 0);
             if (r != st::TIMEOUT) return r;
         }
         if (input && !((flags & 1) && n)) {
-            q.wake &= ~mask;
+            looked_at(q, mask);
             return n;
         }
         u64 t = now_ms();
         if (t >= end) return 258;
         u64 wait = std::min<u64>(end - t, 1000);
-        if (mask & QS_TIMER) wait = timer_wait(q, wait);
+        if (mask & QS_TIMER) wait = timer_wait(q, wait, (flags & 4) ? 0 : q.timers_seen);
         u32 depth = user_unlock_all();
         if (wait) q.ev.wait(seen, wait);
         user_relock(depth);

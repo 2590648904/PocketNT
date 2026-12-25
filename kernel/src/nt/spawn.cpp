@@ -258,7 +258,7 @@ NTSYS(NtCreateUserProcess) {
         PN_INFO("[process] cannot start %s: 0x%x", narrow(image_nt).c_str(), s);
         return s;
     }
-    if (sec->img.machine != IMAGE_FILE_MACHINE_ARM64) {
+    if (!sec->img.runs()) {
         set_create_state(ci, PsCreateFailExeFormat);
         PN_INFO("[process] %s is not an ARM64 program (machine %x)", narrow(image_nt).c_str(), sec->img.machine);
         return st::INVALID_IMAGE_FORMAT;

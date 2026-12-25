@@ -286,6 +286,7 @@ NTSYS(NtQueryInformationThread) {
         case 0x10: return put_fixed<u32>(buf, len, ret, 0);  // ThreadIsIoPending
         case 0x11: return put_fixed<u8>(buf, len, ret, 0);   // ThreadHideFromDebugger
         case 0x14: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
+        case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
         case 0x26: {  // ThreadNameInformation
             return put_ustring_info(buf, len, ret, u"");
         }

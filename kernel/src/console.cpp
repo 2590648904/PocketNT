@@ -1,5 +1,6 @@
 #include "console.hpp"
 
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/ioctl.h>
@@ -822,10 +823,30 @@ NTSTATUS dispatch(File& target, Msg& m) {
 bool console_enabled() { return g_enabled; }
 bool console_forced() { return g_forced; }
 
+static void start(const ConsoleState* inherited);
+
 void console_init(bool force, const ConsoleState* inherited) {
     g_forced = force;
     g_enabled = force || isatty(0) || isatty(1);
     if (!g_enabled) return;
+    Host& c = host();
+    if (!force) {
+        // One of the two is not the terminal: the console is the other one, for both.
+        auto usable = [](int fd) { return isatty(fd) && (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDWR; };
+        if (!isatty(0)) c.in_fd = usable(1) ? 1 : ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+        if (!isatty(1)) c.out_fd = usable(0) ? 0 : ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+    }
+    start(inherited);
+}
+
+void console_init_hidden(const ConsoleState* inherited) {
+    if (g_enabled) return;
+    g_enabled = true;
+    host().in_fd = host().out_fd = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+    start(inherited);
+}
+
+static void start(const ConsoleState* inherited) {
     Host& c = host();
     c.in_tty = isatty(c.in_fd);
     c.out_tty = isatty(c.out_fd);
@@ -913,7 +934,7 @@ std::shared_ptr<File> console_file(ConKind kind) {
     f->dev = Device::Console;
     f->con = static_cast<u8>(kind);
     f->owns_fd = false;
-    f->fd = kind == ConKind::Input || kind == ConKind::CurrentIn ? 0 : 1;
+    f->fd = kind == ConKind::Input || kind == ConKind::CurrentIn ? host().in_fd : host().out_fd;
     static const char16_t* names[] = {u"", u"\\Reference", u"\\Connect", u"\\Input", u"\\Output", u"\\Server",
                                       u"\\CurrentIn", u"\\CurrentOut"};
     f->nt_path = std::u16string(u"\\Device\\ConDrv") + names[static_cast<int>(kind)];
@@ -983,6 +1004,7 @@ NTSTATUS console_ioctl(Call& c, File& f, u32 code, u64 in, u32 in_len, u64 outp,
         keep = handles().get(client);
         if (!keep || keep->type != ObjType::File) return st::INVALID_HANDLE;
         target = static_cast<File*>(keep.get());
+        if (target->dev != Device::Console) return st::INVALID_HANDLE;  // a pipe or a file: "not a console" is how programs tell
     }
     if (g_verbose >= 2) {
         std::string d;
