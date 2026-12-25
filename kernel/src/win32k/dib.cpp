@@ -555,6 +555,13 @@ NTSYS(NtGdiCreatePaletteInternal) {
     return gdi_insert(pal);
 }
 
+// NtGdiCreateHalftonePalette(hdc): the colours of the web, in place of the ones of the device
+NTSYS(NtGdiCreateHalftonePalette) {
+    auto pal = std::make_shared<Palette>();
+    for (u32 i = 0; i < 216; ++i) pal->entries.push_back(i % 6 * 51 | (i / 6 % 6 * 51) << 8 | (i / 36 * 51) << 16);
+    return gdi_insert(pal);
+}
+
 // NtUserSelectPalette(hdc, hpal, background) -> the palette before; NtUserRealizePalette(hdc)
 NTSYS(NtUserSelectPalette) { return stock_object(15); }
 NTSYS(NtUserRealizePalette) { return 0; }

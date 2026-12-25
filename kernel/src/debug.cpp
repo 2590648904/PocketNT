@@ -152,6 +152,15 @@ bool debug_breakpoint(ucontext_t* uc) {
                 const u32* v = gp<u32>(m.regs[k]);
                 logf("[trace]   x%d: %x %x %x %x %x %x %x %x", k, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
             }
+        // POCKETNT_BREAKMEM=1: and what is around the third, a heap block for one
+        static const bool around = std::getenv("POCKETNT_BREAKMEM") != nullptr;
+        for (int k = -8; around && k < 24; ++k)
+            if (u64 at = (m.regs[2] & ~15ull) + static_cast<i64>(k) * 16; AddressSpace::get().readable(at, 16)) {
+                const u64* v = gp<u64>(at);
+                char text[17] = {};
+                for (int i = 0; i < 16; ++i) text[i] = gp<char>(at)[i] >= 32 && gp<char>(at)[i] < 127 ? gp<char>(at)[i] : '.';
+                logf("[trace]   %llx: %016llx %016llx %s", (unsigned long long)at, v[0], v[1], text);
+            }
         dump_state(uc, 0);
         if (s.slot) {
             m.pc = s.slot;

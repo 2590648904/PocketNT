@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/statvfs.h>
 #include <sys/mman.h>
 #include <sys/random.h>
@@ -375,6 +376,37 @@ NTSYS(NtWriteFile) {
     complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, n);
     return st::SUCCESS;
 }
+
+// NtReadFileScatter/NtWriteFileGather(file, event, apc, context, iosb, pages[], length, offset, key): unbuffered
+// files, whose data is in pages here and there
+static NTSTATUS scattered(Call& c, bool write) {
+    NTSTATUS s;
+    auto f = file_of(c.arg(0), s);
+    if (!f) return s;
+    if (f->dev != Device::Disk || !c.arg(7)) return st::INVALID_PARAMETER;
+    std::vector<iovec> parts;
+    u32 left = c.arg32(6);
+    for (u64 p = c.arg(5); left; p += 8) {
+        u32 n = std::min<u32>(left, 4096);
+        parts.push_back({gp<void>(*gp<u64>(p)), n});
+        left -= n;
+    }
+    int64_t at = *gp<int64_t>(c.arg(7));
+    u64 done = 0;
+    for (size_t i = 0; i < parts.size(); i += 512) {
+        int count = static_cast<int>(std::min<size_t>(512, parts.size() - i));
+        ssize_t n = write ? pwritev(f->fd, &parts[i], count, at) : preadv(f->fd, &parts[i], count, at);
+        if (n < 0) return errno_status(errno);
+        done += static_cast<u64>(n);
+        at += n;
+        if (n < count * 4096) break;
+    }
+    if (!write && !done && c.arg32(6)) return st::END_OF_FILE;
+    complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, done);
+    return st::SUCCESS;
+}
+NTSYS(NtReadFileScatter) { return scattered(c, false); }
+NTSYS(NtWriteFileGather) { return scattered(c, true); }
 
 NTSYS(NtFlushBuffersFile) {
     NTSTATUS s;

@@ -142,7 +142,7 @@ constexpr SystemClass kSystemClasses[] = {
     {u"#32770", 0x2A4, 10, 0x808, 30, 0},    // dialog
     {u"Edit", 0x2A5, 11, 0x88, 8, 0},
     {u"ListBox", 0x2A6, 12, 0x88, 8, 0},
-    {u"MDIClient", 0x2A7, 13, 0, 8, 13},
+    {u"MDIClient", 0x2A7, 13, 0, 16, 13},
     {u"Static", 0x2A8, 14, 0x88, 8, 0},
     {u"IME", 0x2A9, 15, 0, 8, 0},
     {u"Ghost", 0x2AA, 16, 0, 8, 0},

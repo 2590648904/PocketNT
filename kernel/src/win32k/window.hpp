@@ -246,7 +246,7 @@ void set_capture(Queue& q, u64 hwnd);
 
 // Client pfn tables user32 gave ntdll (RtlRetrieveNtUserPfn): entries of PFNCLIENT.
 enum ClientPfn {
-    PFN_DesktopWndProc = 3, PFN_DefWindowProc = 4, PFN_DispatchHook = 17, PFN_DispatchDefWindowProc = 20, PFN_DispatchMessage = 21,
+    PFN_DesktopWndProc = 3, PFN_DefWindowProc = 4, PFN_HookCwp = 17, PFN_HookCwpRet = 18, PFN_DispatchHook = 19, PFN_DispatchDefWindowProc = 20, PFN_DispatchMessage = 21,
 };
 u64 client_pfn(Call& c, int index, bool ansi = false);
 
@@ -381,6 +381,35 @@ bool hot_key(u8 vk, u32 mods);  // a key went down: whether a program had asked 
 void window_event(u32 event, u64 hwnd, i32 object = OBJID_WINDOW, i32 child = 0);
 void deliver_events(Call& c, Queue& q);
 void hooks_gone(u32 tid);
+
+// ---- window hooks (hook.cpp) --------------------------------------------------------------
+
+struct CreateStruct {
+    u64 lpCreateParams, hInstance, hMenu, hwndParent;
+    i32 cy, cx, y, x;
+    i32 style;
+    u32 pad;
+    u64 lpszName, lpszClass;
+    u32 dwExStyle, pad2;
+};
+
+enum HookType : i32 {
+    WH_MSGFILTER = -1, WH_KEYBOARD = 2, WH_GETMESSAGE = 3, WH_CALLWNDPROC = 4, WH_CBT = 5, WH_SYSMSGFILTER = 6, WH_MOUSE = 7,
+    WH_FOREGROUNDIDLE = 11, WH_CALLWNDPROCRET = 12, WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14,
+};
+enum CbtCode : u32 {
+    HCBT_MOVESIZE, HCBT_MINMAX, HCBT_QS, HCBT_CREATEWND, HCBT_DESTROYWND, HCBT_ACTIVATE, HCBT_CLICKSKIPPED, HCBT_KEYSKIPPED,
+    HCBT_SYSCOMMAND, HCBT_SETFOCUS,
+};
+void update_hooks(W32Thread& t);
+bool hooked(Call& c, i32 type);
+// What the calling thread's hooks of this kind say, 0 without any.
+u64 call_hooks(Call& c, i32 type, u32 code, u64 wp, u64 lp);
+void call_message_hooks(Call& c, i32 type, Window* w, u32 msg, u64 wp, u64 lp, u64 result = 0);
+u64 next_message_hook(Call& c, i32 type, Window* w, u32 msg, u64 wp, u64 lp);
+bool call_message_filter(Call& c, u32 code, u64 msg);  // msg: a MSG as programs know it
+void window_hooks_gone(u32 tid);
+void write_msg(u64 p, const Msg& m);
 
 // ---- the display (host.cpp, caret.cpp) ----------------------------------------------------
 

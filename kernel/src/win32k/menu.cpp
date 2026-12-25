@@ -407,6 +407,9 @@ NTSYS(NtUserSetSystemMenu) {
     return 1;
 }
 
+// NtUserSetSysMenu(hwnd): grays what the window cannot do now, which is done here when the menu opens
+NTSYS(NtUserSetSysMenu) { return 1; }
+
 // NtUserSetMenuDefaultItem(hmenu, item, byPosition)
 NTSYS(NtUserSetMenuDefaultItem) {
     Menu* m = menu_of(c.arg(0));

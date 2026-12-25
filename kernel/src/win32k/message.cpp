@@ -50,6 +50,8 @@ bool filter_ok(const Msg& m, u64 hwnd, u32 lo, u32 hi) {
 
 bool in_range(u32 lo, u32 hi, u32 a, u32 b) { return (lo == 0 && hi == 0) || (lo <= b && hi >= a); }
 
+}  // namespace
+
 void write_msg(u64 p, const Msg& m) {
     *gp<u64>(p + 0x00) = m.hwnd;
     *gp<u32>(p + 0x08) = m.message;
@@ -61,6 +63,8 @@ void write_msg(u64 p, const Msg& m) {
     *gp<i32>(p + 0x28) = m.y;
     *gp<u32>(p + 0x2c) = 0;
 }
+
+namespace {
 
 u32 self(Call& c) { return static_cast<u32>(c.th->tid); }
 
@@ -210,9 +214,22 @@ u64 client_pfn(Call& c, int index, bool ansi) {
 
 // ---- sending ------------------------------------------------------------------------------
 
+static u64 call_window(Call& c, Window* w, u32 msg, u64 wp, u64 lp);
+
 // Runs a window's procedure on the calling thread, which owns it.
 static u64 call_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp) {
     if (w->dead) return 0;
+    const u64 hwnd = w->hwnd;
+    if (hooked(c, WH_CALLWNDPROC)) {
+        call_message_hooks(c, WH_CALLWNDPROC, w, msg, wp, lp);
+        if (!window(hwnd)) return 0;
+    }
+    u64 r = call_window(c, w, msg, wp, lp);
+    if (hooked(c, WH_CALLWNDPROCRET) && window(hwnd)) call_message_hooks(c, WH_CALLWNDPROCRET, w, msg, wp, lp, r);
+    return r;
+}
+
+static u64 call_window(Call& c, Window* w, u32 msg, u64 wp, u64 lp) {
     if (w->server_proc || (w->f<u8>(wnd::state + 2) & 4)) return def_window_proc(c, w, msg, wp, lp);
     u64 proc = w->f<u64>(wnd::lpfnWndProc);
     if (!proc) return 0;
@@ -616,6 +633,30 @@ bool take_input(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m
             continue;
         }
         m = q.input[i];
+        const bool key = m.message >= 0x100 && m.message <= 0x105 && !(m.message & 2);
+        const bool mouse = in_range(m.message, m.message, 0x200, 0x20E) || in_range(m.message, m.message, 0xA0, 0xAD);
+        if ((key && hooked(c, WH_KEYBOARD)) || (mouse && hooked(c, WH_MOUSE))) {
+            // The queue may change while the hook runs: the message is out of it for the time.
+            q.input.erase(q.input.begin() + static_cast<ptrdiff_t>(i));
+            const u32 code = remove ? 0 : 3;  // HC_ACTION, HC_NOREMOVE
+            u64 refused;
+            if (key) {
+                refused = call_hooks(c, WH_KEYBOARD, code, m.wParam, m.lParam);
+            } else {
+                struct { i32 x, y; u64 hwnd; u32 hit, pad; u64 extra; u32 data, pad2; } mh{};
+                mh.x = m.x, mh.y = m.y, mh.hwnd = m.hwnd;
+                mh.hit = m.message < 0x200 ? static_cast<u32>(m.wParam) : 1;
+                mh.data = m.message >= 0x20A ? static_cast<u32>(m.wParam) & 0xFFFF0000 : 0;
+                refused = call_hooks(c, WH_MOUSE, code, m.message, reinterpret_cast<u64>(&mh));
+            }
+            i = std::min(i, q.input.size());
+            if (refused) {
+                call_hooks(c, WH_CBT, key ? HCBT_KEYSKIPPED : HCBT_CLICKSKIPPED, key ? m.wParam : m.message, key ? m.lParam : 0);
+                i = 0;
+                continue;
+            }
+            q.input.insert(q.input.begin() + static_cast<ptrdiff_t>(i), m);
+        }
         if (remove) {
             q.input.erase(q.input.begin() + static_cast<ptrdiff_t>(i));
             if (m.message >= 0x100 && m.message <= 0x105 && !(m.message & 2))
@@ -715,14 +756,16 @@ NTSYS(NtUserGetMessage) {
         sync_cti(c, q);
         // With a filter, what it leaves in the queue must not keep us spinning.
         if (lo || hi || hwnd) q.wake = 0;
+        call_hooks(c, WH_FOREGROUNDIDLE, 0, 0, 0);
         wait_for_message(q);
     }
     q.last = m;
     PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
              (unsigned long long)m.hwnd);
     write_msg(c.arg(0), m);
+    call_hooks(c, WH_GETMESSAGE, 0, 1 /*PM_REMOVE*/, c.arg(0));  // may change it
     sync_cti(c, q);
-    return m.message == WM_QUIT ? 0 : 1;
+    return *gp<u32>(c.arg(0) + 8) == WM_QUIT ? 0 : 1;
 }
 
 // NtUserPeekMessage(MSG*, hwnd, min, max, flags) -> TRUE if a message was found
@@ -738,6 +781,7 @@ NTSYS(NtUserPeekMessage) {
     PN_TRACE("    message %x (%llx, %llx) for %llx", m.message, (unsigned long long)m.wParam, (unsigned long long)m.lParam,
              (unsigned long long)m.hwnd);
     write_msg(c.arg(0), m);
+    call_hooks(c, WH_GETMESSAGE, 0, flags & 1, c.arg(0));
     sync_cti(c, q);
     return 1;
 }
@@ -951,6 +995,7 @@ void set_focus(Call& c, Window* w) {
     Queue& q = queue_of(w32(c).tid);
     u64 old = q.focus, h = w ? w->hwnd : 0;
     if (old == h) return;
+    if (h && (call_hooks(c, WH_CBT, HCBT_SETFOCUS, h, old) || w->dead)) return;
     q.focus = h;
     sync_cti(c, q);
     if (Window* o = window(old)) send_message(c, o, 0x08 /*WM_KILLFOCUS*/, h, 0);
@@ -989,6 +1034,10 @@ void activate(Call* c, Window* w, bool mouse) {
     if (old == h && before == q.tid) {
         raise_window(w);
         return;
+    }
+    if (hooked(*c, WH_CBT)) {
+        struct { u32 mouse, pad; u64 active; } a{mouse, 0, old};
+        if (call_hooks(*c, WH_CBT, HCBT_ACTIVATE, h, reinterpret_cast<u64>(&a)) || w->dead) return;
     }
     in.foreground = q.tid;
     publish_foreground();

@@ -569,6 +569,7 @@ static void install_inherited(const BootSpec& spec) {
     ctx.ContextFlags = CONTEXT_FULL;
     ctx.Pc = g_ntdll.RtlUserThreadStart;
     debug_image_mapped(narrow(exe->nt_path), eb);
+    debug_image_mapped("ntdll.dll", nb);
     ctx.X[0] = eb + exe->img.entry_rva;
     ctx.X[1] = p;
     ctx.X[18] = th->teb;

@@ -82,6 +82,9 @@ constexpr u64 dwCompatFlags2 = 0x18;  // 1 << 29: frames have no padding
 constexpr u64 dwTIFlags = 0x1c;
 constexpr u64 pDeskInfo = 0x20;
 constexpr u64 ulClientDelta = 0x28;
+constexpr u64 phkCurrent = 0x30;   // not zero while a hook runs
+constexpr u64 fsHooks = 0x38;      // u32: 1 << (type + 1) for each kind of hook the thread has
+constexpr u64 hookResult = 0x68;   // for WH_CALLWNDPROCRET
 constexpr u64 CallbackWnd = 0x40;  // {HWND, WND*}: the window of the message in flight
 }  // namespace ci
 
@@ -158,6 +161,10 @@ u64 the_monitor();  // HMONITOR
 struct W32Thread {
     u32 tid = 0;
     u64 teb = 0;
+    // Window hooks (hook.cpp).
+    u32 hooks = 0, hooks_seen = 0;  // the kinds there are, as of which version
+    u32 hook = 0;                   // the one that runs
+    u64 hook_lp = 0;                // what it was called with, if it got a converted copy
 };
 
 // The calling thread's win32k state; the thread becomes a GUI thread on its first call.

@@ -310,7 +310,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         return 0;
     case 0x112: {  // WM_SYSCOMMAND
         u32 low = static_cast<u32>(wp & 0xF);
-        if (!enabled(w)) return 0;
+        if (!enabled(w) || call_hooks(c, WH_CBT, HCBT_SYSCOMMAND, wp, lp) || w->dead) return 0;
         switch (wp & 0xFFF0) {
         case 0xF000: move_size_loop(c, w, low ? low + 9 : 0, low == 0, lp); break;       // SC_SIZE
         case 0xF010:                                                                      // SC_MOVE
@@ -528,6 +528,8 @@ NTSYS(NtUserMessageCall) {
         set_last_error(c, 1400);
         return 0;
     }
+    if (type == 0x2AB) return next_message_hook(c, WH_CALLWNDPROC, w, msg, wp, lp);
+    if (type == 0x2AC) return next_message_hook(c, WH_CALLWNDPROCRET, w, msg, wp, lp);
     if (type == 0x2B4) {  // CallWindowProc with a handle: result_info is it
         u64 proc = result_info;
         bool proc_ansi = ansi;

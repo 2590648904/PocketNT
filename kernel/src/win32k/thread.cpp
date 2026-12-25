@@ -47,7 +47,9 @@ void thread_attach(Call& c) {
 
 W32Thread& w32(Call& c) {
     if (!c.th->win32) thread_attach(c);
-    return *static_cast<W32Thread*>(c.th->win32);
+    auto& t = *static_cast<W32Thread*>(c.th->win32);
+    update_hooks(t);
+    return t;
 }
 
 // NtUserGetThreadState(Routine)

@@ -339,7 +339,8 @@ NTSYS(NtGdiEnumFonts) {
         want.assign(gp<char16_t>(c.arg(4)), cch);
         want = upcase(want.substr(0, want.find(u'\0')));
     }
-    constexpr u32 kLogfont = 0xC, kMetrics = 0xC + 0x5C + 0x80 + 0x40 + 0x40 + 0x48, kSize = (kMetrics + 8 + 0x64 + 7) & ~7u;
+    constexpr u32 kLogfont = 0xC, kMetrics = 0xC + 0x5C + 0x80 + 0x40 + 0x40 + 0x48, kAxes = kMetrics + 8 + 0x64;
+    constexpr u32 kSize = (kAxes + 8 + 7) & ~7u;  // the axes of a font: {reserved, 0}
     struct Entry {
         const FontFile* f;
         u8 charset;

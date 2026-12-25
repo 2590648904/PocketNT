@@ -211,6 +211,12 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             std::memcpy(gp<void>(buf), brand, sizeof(brand));
             return st::SUCCESS;
         }
+        case 0x1c:    // SystemTimeAdjustmentInformation {adjustment, increment, disabled}: 15.625 ms, none
+            if (len < 12) return st::INFO_LENGTH_MISMATCH;
+            gp<u32>(buf)[0] = gp<u32>(buf)[1] = 156250;
+            gp<u32>(buf)[2] = 1;
+            if (ret) *ret = 12;
+            return st::SUCCESS;
         case 0x24: {  // SystemExceptionInformation
             u32 v[4] = {};
             return put_fixed(buf, len, ret, v);

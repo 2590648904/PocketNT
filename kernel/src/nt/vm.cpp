@@ -277,6 +277,20 @@ NTSYS(NtFlushProcessWriteBuffers) {
 }
 
 NTSYS(NtSetInformationVirtualMemory) { return st::SUCCESS; }  // prefetch and similar hints
+// Garbage collectors ask which pages were written to since the last time (MEM_WRITE_WATCH). Writes are
+// not followed; that every page was is always a safe answer.
+// NtGetWriteWatch(process, flags, base, size, pages[], count*, granularity*)
+NTSYS(NtGetWriteWatch) {
+    u64 base = c.arg(2) & ~4095ull, count = (c.arg(3) + 4095) / 4096;
+    if (!c.arg(4) || !c.arg(5)) return st::INVALID_PARAMETER;
+    count = std::min<u64>(count, *gp<u64>(c.arg(5)));
+    for (u64 i = 0; i < count; ++i) gp<u64>(c.arg(4))[i] = base + i * 4096;
+    *gp<u64>(c.arg(5)) = count;
+    if (c.arg(6)) *gp<u32>(c.arg(6)) = 4096;
+    return st::SUCCESS;
+}
+NTSYS(NtResetWriteWatch) { return st::SUCCESS; }
+
 NTSYS(NtLockVirtualMemory) { return st::SUCCESS; }
 NTSYS(NtUnlockVirtualMemory) { return st::SUCCESS; }
 

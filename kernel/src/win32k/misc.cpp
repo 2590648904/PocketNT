@@ -553,13 +553,8 @@ NTSYS(NtUserGetWindowRgnEx) {
     return r->rects.empty() ? 1 : r->rects.size() == 1 ? 2 : 3;
 }
 
-// ---- hooks, sounds and the like -----------------------------------------------------------
+// ---- sounds and the like -----------------------------------------------------------
 
-// Hooks are accepted and not called.
-NTSYS(NtUserSetWindowsHookEx) { return 0x00047001; }
-NTSYS(NtUserUnhookWindowsHookEx) { return 1; }
-NTSYS(NtUserCallNextHookEx) { return 0; }
-NTSYS(NtUserCallMsgFilter) { return 0; }
 NTSYS(NtUserMessageBeep) { return 1; }
 // NtUserFlashWindowEx(FLASHWINFO*): the shell shows it, on the window's button
 NTSYS(NtUserFlashWindowEx) {

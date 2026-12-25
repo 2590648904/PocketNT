@@ -241,14 +241,6 @@ void activate_next(Call* c, Window* w) {
 }
 
 // The CREATESTRUCTW of WM_NCCREATE and WM_CREATE.
-struct CreateStruct {
-    u64 lpCreateParams, hInstance, hMenu, hwndParent;
-    i32 cy, cx, y, x;
-    i32 style;
-    u32 pad;
-    u64 lpszName, lpszClass;
-    u32 dwExStyle, pad2;
-};
 static_assert(sizeof(CreateStruct) == 0x50);
 
 // Sends a message whose lParam points at a structure; the structure comes back updated.
@@ -594,6 +586,28 @@ NTSYS(NtUserCreateWindowEx) {
         if (x == CW_USEDEFAULT) x = y = 0;
         if (cx == CW_USEDEFAULT) cx = cy = 0;
     }
+    // The hooks come before any message; MFC and others make the window theirs here.
+    if (hooked(c, WH_CBT)) {
+        CreateStruct hs{};
+        hs.lpCreateParams = param;
+        hs.hInstance = hinst;
+        hs.hMenu = hmenu;
+        hs.hwndParent = hparent;
+        hs.cx = cx; hs.cy = cy; hs.x = x; hs.y = y;
+        hs.style = static_cast<i32>(style);
+        hs.dwExStyle = exstyle;
+        const bool plain = title.text.empty() || title.text[0] != 0xFFFF;
+        hs.lpszName = c.arg(3) && plain ? reinterpret_cast<u64>(title.text.c_str()) : 0;
+        hs.lpszClass = c.arg(1) < 0x10000 ? c.arg(1) : reinterpret_cast<u64>(cname.text.c_str());
+        struct { u64 cs, after; } cbt{reinterpret_cast<u64>(&hs), w->child() ? 1ull : 0ull};
+        const u64 made = w->hwnd;
+        if (call_hooks(c, WH_CBT, HCBT_CREATEWND, made, reinterpret_cast<u64>(&cbt))) {
+            if (window(made)) bury(w);
+            return 0;
+        }
+        if (!window(made)) return 0;
+        x = hs.x, y = hs.y, cx = hs.cx, cy = hs.cy;
+    }
     if (!w->child() && ((style & WS_THICKFRAME) || !(style & (WS_POPUP | WS_CHILD)))) {
         w->rect() = Rect{x, y, x + cx, y + cy};
         MinMaxInfo mm = min_max_info(c, w);
@@ -787,6 +801,7 @@ NTSYS(NtUserDeregisterShellHookWindow) {
 void destroy_window(Call& c, Window* w) {
     if (!w || w->destroying || w == state().desktop || w == state().messages) return;
     u64 h = w->hwnd;
+    if (call_hooks(c, WH_CBT, HCBT_DESTROYWND, h, 0) || w->dead) return;
     bool top = w->top_level();
     if (w->visible()) {
         shell_event(kShellDestroyed, w);
@@ -848,6 +863,7 @@ void thread_gone(u32 tid) {
     std::erase_if(state().hot_keys, [&](auto& k) { return k.tid == tid; });
     queue_gone(tid);
     hooks_gone(tid);
+    window_hooks_gone(tid);
     // The keyboard goes to whoever is in front now.
     if (!foreground_thread()) {
         for (Window* k = desktop()->first_child(); k; k = k->next()) {
@@ -981,6 +997,7 @@ bool show_window(Call& c, Window* w, u32 cmd) {
     if (cmd == 9 && (st & WS_MINIMIZE) && w->was_maximized) cmd = 3;  // back to maximized
     bool maximize = cmd == 3;
     bool normal = cmd == 1 || cmd == 9 || cmd == 4;
+    if ((minimize || maximize || (normal && (st & (WS_MINIMIZE | WS_MAXIMIZE)))) && (call_hooks(c, WH_CBT, HCBT_MINMAX, w->hwnd, cmd) || w->dead)) return was;
     if ((minimize && (st & WS_MINIMIZE) && was) || (maximize && (st & WS_MAXIMIZE) && was) ||
         (!minimize && !maximize && cmd != 0 && was && !(normal && (st & (WS_MINIMIZE | WS_MAXIMIZE))))) {
         if (top && cmd != 4 && cmd != 7 && cmd != 8) activate(&c, w);

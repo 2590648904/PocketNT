@@ -596,6 +596,11 @@ struct Tracker {
                 wait_for_message(q, open_at ? 50 : 500);
                 continue;
             }
+            if (hooked(c, WH_MSGFILTER) || hooked(c, WH_SYSMSGFILTER)) {
+                u64 shown[6];
+                write_msg(reinterpret_cast<u64>(shown), m);
+                if (call_message_filter(c, 2 /*MSGF_MENU*/, reinterpret_cast<u64>(shown))) continue;
+            }
             if (m.message == 0x12 /*WM_QUIT*/) {
                 post_quit(c, static_cast<i32>(m.wParam));
                 break;
