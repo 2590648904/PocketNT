@@ -8,6 +8,8 @@
 #include <cstring>
 #include <thread>
 
+#include "../boot.hpp"
+#include "../hostinfo.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
@@ -158,20 +160,48 @@ NTSYS(NtQueryInformationJobObject) {
     u64 out = c.arg(2);
     std::vector<u8> b;
     auto put32 = [&](size_t at, u32 v) { std::memcpy(&b[at], &v, 4); };
+    auto put64 = [&](size_t at, u64 v) { std::memcpy(&b[at], &v, 8); };
     switch (cls) {
-        case 1: case 8:
+        case 1: case 8: {  // JobObjectBasicAccountingInformation, JobObjectBasicAndIoAccountingInformation
             b.resize(cls == 1 ? 48 : 96);
+            u64 user = 0, kernel = 0, read_ops = 0, write_ops = 0, read_bytes = 0, write_bytes = 0;
+            for (ke::Cell* p : ke::processes()) {
+                if (!ke::in_job(p, job) || !p->host_pid) continue;
+                HostProcess h;
+                if (!host_process(p->host_pid, h, false)) continue;
+                user += h.user;
+                kernel += h.kernel;
+                read_ops += h.read_ops;
+                write_ops += h.write_ops;
+                read_bytes += h.read_bytes;
+                write_bytes += h.write_bytes;
+            }
+            put64(0x00, user);
+            put64(0x08, kernel);
+            put64(0x10, user);
+            put64(0x18, kernel);
             put32(0x24, job->total);
             put32(0x28, job->active);
             put32(0x2C, job->terminated);
+            if (cls == 8) {
+                put64(0x30, read_ops);
+                put64(0x38, write_ops);
+                put64(0x48, read_bytes);
+                put64(0x50, write_bytes);
+            }
             break;
+        }
         case 2: b.assign(job->limits, job->limits + 64); break;
         case 9: b.assign(job->limits, job->limits + 144); break;
         case 3: {
             std::vector<u64> pids;
             for (ke::Cell* p : ke::processes())
                 if (ke::in_job(p, job)) pids.push_back(p->pid);
-            if (len < 16) return st::INFO_LENGTH_MISMATCH;
+            u32 need = static_cast<u32>(8 + std::max<size_t>(1, pids.size()) * 8);
+            if (len < 16) {
+                if (c.arg(4)) *gp<u32>(c.arg(4)) = need;
+                return st::INFO_LENGTH_MISMATCH;
+            }
             size_t fit = std::min<size_t>(pids.size(), (len - 8) / 8);
             *gp<u32>(out) = static_cast<u32>(pids.size());
             *gp<u32>(out + 4) = static_cast<u32>(fit);
@@ -183,6 +213,16 @@ NTSYS(NtQueryInformationJobObject) {
             b.resize(4);
             put32(0, job->ui);
             break;
+        case 11:  // JobObjectGroupInformation: one processor group (0)
+            b.resize(2);
+            break;
+        case 14: {  // JobObjectGroupInformationEx: GROUP_AFFINITY {Mask, Group, Reserved[3]}
+            const u32 n = g_config.cpus;
+            const u64 mask = n >= 64 ? ~0ull : (1ull << n) - 1;
+            b.resize(16);
+            put64(0, mask);
+            break;
+        }
         case 15: b.resize(8); break;  // the processor's rate: not limited
         default:
             PN_INFO("[job] information class %u not supported", cls);
