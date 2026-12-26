@@ -1,3 +1,5 @@
+<img src="site/icon.svg" width="96" height="96" alt="The PocketNT icon: the Android robot with a window in its body">
+
 # PocketNT
 
 **Run Windows on ARM64 programs natively on Android.**
@@ -135,3 +137,6 @@ their own.
 
 PocketNT is an independent project, not affiliated with or endorsed by Microsoft or Google. Windows is a trademark of
 Microsoft, Android of Google.
+
+The Android robot in the icon is reproduced or modified from work created and shared by Google and used according to
+terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
