@@ -143,6 +143,8 @@ Environment variables for debugging:
 | --- | --- |
 | `POCKETNT_LOGTIME=1` | the time in front of each line, on one clock for all processes |
 | `POCKETNT_STACK=NtService` | who calls this service (needs `-vv`) |
+| `POCKETNT_SLOW=300` | every system call that takes this many milliseconds, and who called it |
+| `POCKETNT_COUNT=10` | every that many seconds, which services each process called most, and how long they took |
 | `POCKETNT_HRTRACE=a.dll,b.dll` | every failing result these modules' status checks see |
 | `POCKETNT_BREAK=a.dll+rva,...` | the registers whenever this code is reached |
 | `POCKETNT_BREAKMEM=1` | with `POCKETNT_BREAK`, also the memory around what `x2` points to |
@@ -177,6 +179,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `graphics` | Windows with Direct3D (both present models), Direct2D and DirectWrite, and DirectComposition: pixels on the screen, with WARP and with the GPU |
 | `gpu` | 41 scenes, drawn with WARP and with the GPU and compared. `gpu.exe SCENE -v` runs one, `gpu.exe -b` measures frame times |
 | `direct3d` | Direct3D 12 (30 frames) and Direct3D 9 in a window, by WARP |
+| `display` | The display through `QueryDisplayConfig` and DXGI and the pace of `WaitForVBlank` |
+| `clock` | The performance counter and the precise times, against each other and across threads. `clock.exe x` also measures what asking costs |
 | `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
 | `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |
 | `msi` | A package made on the device is installed and removed |

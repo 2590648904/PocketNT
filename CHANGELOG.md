@@ -5,6 +5,10 @@
 - **Google Chrome starts maximized**, and on processors before ARMv8.3 JavaScript no longer crashes. Without a GPU it drew one
   picture in two seconds; now a composed frame gives its place in the queue back.
 - The taskbar goes away while a program fills the whole screen, as a video in full screen does.
+- **Video is smoother**: with the GPU, YouTube in Chrome shows 27 to 30 of 30 pictures a second at 480p on a Galaxy A71 5G (24H2). Programs find
+  the display through DXGI and are told when its next picture begins, and windows are put together beside the program that draws.
+- **The time costs little**: programs read the performance counter from the processor, without a system call.
+- The keyboard has more time to come by itself after a tap on a text field, for slower phones.
 
 ## 0.1.4
 
