@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Windows keeps the user's own folder.** After a program such as Edge had loaded the profile, Windows went on with a temporary one:
+  File Explorer said that `C:\Users\TEMP\Desktop` is unavailable, and what programs saved could be lost. A Windows that has it is
+  put right at its next start, with what programs have saved in the temporary folders.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the
