@@ -3,6 +3,8 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
+#include <vector>
 
 #include "../log.hpp"
 #include "../syscall.hpp"
@@ -31,13 +33,79 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
 
 NTSYS(NtUserRemoteConnectState) { return 0; }
 
-// One desktop and one window station; their handles are only compared and closed.
-constexpr u64 kDesktopHandle = 0x7FF0, kWinStaHandle = 0x7FF4;
-NTSYS(NtUserGetThreadDesktop) { return kDesktopHandle; }
-NTSYS(NtUserGetProcessWindowStation) { return kWinStaHandle; }
+// One desktop and one window station that show anything. A program may make others, to keep what it starts there apart
+// (browsers do): they have a name and a handle, and what runs there has no windows to show.
+constexpr u64 kDesktopHandle = 0x7FF0, kWinStaHandle = 0x7FF4, kMadeHandles = 0x7E00;
+constexpr size_t kMaxMade = 64;
+struct Place {
+    std::u16string name;
+    bool station = false, open = false;
+};
+static std::mutex g_places_mutex;
+static std::vector<Place> g_places;
+static std::atomic<u64> g_station{kWinStaHandle};
+static thread_local u64 t_desktop = kDesktopHandle;
 
+static u64 make_place(std::u16string name, bool station) {
+    std::lock_guard lk(g_places_mutex);
+    size_t i = 0;
+    while (i < g_places.size() && g_places[i].open) ++i;
+    if (i == kMaxMade) return 0;
+    if (i == g_places.size()) g_places.emplace_back();
+    g_places[i] = {std::move(name), station, true};
+    return kMadeHandles + i * 4;
+}
+static bool place_of(u64 h, Place& p) {
+    if (h == kDesktopHandle || h == kWinStaHandle) {
+        p = {h == kWinStaHandle ? u"WinSta0" : u"Default", h == kWinStaHandle, true};
+        return true;
+    }
+    std::lock_guard lk(g_places_mutex);
+    const u64 i = (h - kMadeHandles) / 4;
+    if (h < kMadeHandles || h % 4 || i >= g_places.size() || !g_places[i].open) return false;
+    p = g_places[i];
+    return true;
+}
+static u64 close_place(u64 h, bool station) {
+    Place p;
+    if (!place_of(h, p) || p.station != station) return 0;
+    std::lock_guard lk(g_places_mutex);
+    if (h < kMadeHandles + kMaxMade * 4) g_places[(h - kMadeHandles) / 4].open = false;
+    return 1;
+}
+static std::u16string last_name(u64 attributes) {  // of an OBJECT_ATTRIBUTES
+    std::u16string name = attributes && *gp<u64>(attributes + 16) ? read_ustr(*gp<u64>(attributes + 16)) : std::u16string();
+    return name.substr(name.rfind(u'\\') + 1);
+}
+
+bool desktop_or_station(u64 handle) {
+    Place p;
+    return place_of(handle, p);
+}
+NTSYS(NtUserGetThreadDesktop) { return t_desktop; }
+NTSYS(NtUserGetProcessWindowStation) { return g_station; }
+NTSYS(NtUserSetProcessWindowStation) {
+    Place p;
+    if (!place_of(c.arg(0), p) || !p.station) return 0;
+    g_station = c.arg(0);
+    return 1;
+}
+NTSYS(NtUserSetThreadDesktop) {
+    Place p;
+    if (!place_of(c.arg(0), p) || p.station) return 0;
+    t_desktop = c.arg(0);
+    return 1;
+}
+// NtUserCreateWindowStation(OBJECT_ATTRIBUTES*, access, ...), NtUserCreateDesktopEx(OBJECT_ATTRIBUTES*, device, mode, flags, access, heap)
+NTSYS(NtUserCreateWindowStation) {
+    std::u16string name = last_name(c.arg(0));
+    return make_place(name.empty() ? u"Service-0x0-3e7$" : name, true);
+}
+NTSYS(NtUserCreateDesktopEx) { return make_place(last_name(c.arg(0)), false); }
+NTSYS(NtUserOpenWindowStation) { return kWinStaHandle; }
+NTSYS(NtUserCloseWindowStation) { return close_place(c.arg(0), true); }
 NTSYS(NtUserOpenDesktop) { return kDesktopHandle; }
-NTSYS(NtUserCloseDesktop) { return 1; }
+NTSYS(NtUserCloseDesktop) { return close_place(c.arg(0), false); }
 // Windows shows a ghost in place of one that no longer answers. There are none here.
 NTSYS(NtUserHungWindowFromGhostWindow) { return 0; }
 NTSYS(NtUserGhostWindowFromHungWindow) { return 0; }
@@ -63,16 +131,18 @@ NTSYS(NtUserGetObjectInformation) {
     u32 index = c.arg32(1), len = c.arg32(3);
     u64 buf = c.arg(2), needed = c.arg(4);
     std::u16string v;
+    Place place;
+    if (!place_of(h, place)) return 0;
     if (index == 1) {  // USEROBJECTFLAGS {fInherit, fReserved, dwFlags}
         if (needed) *gp<u32>(needed) = 12;
         if (len < 12) return 0;
         gp<u32>(buf)[0] = 0;
         gp<u32>(buf)[1] = 0;
-        gp<u32>(buf)[2] = 1;  // WSF_VISIBLE / DF_ALLOWOTHERACCOUNTHOOK
+        gp<u32>(buf)[2] = h == kDesktopHandle || h == kWinStaHandle;  // WSF_VISIBLE / DF_ALLOWOTHERACCOUNTHOOK
         return 1;
     }
-    if (index == 2) v = h == kWinStaHandle ? u"WinSta0" : u"Default";
-    else if (index == 3) v = h == kWinStaHandle ? u"WindowStation" : u"Desktop";
+    if (index == 2) v = place.name;
+    else if (index == 3) v = place.station ? u"WindowStation" : u"Desktop";
     else return 0;
     u32 bytes = static_cast<u32>((v.size() + 1) * 2);
     if (needed) *gp<u32>(needed) = bytes;
