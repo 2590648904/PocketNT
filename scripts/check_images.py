@@ -15,11 +15,12 @@ SOURCE = pathlib.Path(__file__).resolve().parent.parent / "app/src/com/pocketnt/
 def images():
     text = SOURCE.read_text(encoding="utf-8")
     server = re.search(r'SERVER = "([^"]+)"', text)[1]
-    build = re.search(r'BUILD = "([^"]+)"', text)[1]
-    found = re.findall(r'new WindowsImage\("(\w+)",\s*"[^"]+",\s*"[^"]+",\s*"([^"]+)",\s*"([^"]+)",\s*(\d+)L', text)
-    if not found or len(found) != text.count('new WindowsImage("'):
+    builds = dict(re.findall(r'(BUILD_\w+) = "([^"]+)"', text))
+    found = re.findall(r'new WindowsImage\(\w+, (BUILD_\w+), "(\w+)",\s*"([^"]+)",\s*"([^"]+)",\s*(\d+)L', text)
+    if not found or len(found) != text.count("new WindowsImage("):
         sys.exit(f"{SOURCE.name} is not as this script expects it")
-    return [(language, f"{server}{ident}/{build}{culture}.esd", int(size)) for language, ident, culture, size in found]
+    return [(f"{build[6:]} {language}", f"{server}{ident}/{builds[build]}{culture}.esd", int(size))
+            for build, language, ident, culture, size in found]
 
 
 def wrong(url, size):

@@ -16,9 +16,11 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
+#include "../boot.hpp"
 #include "../image.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
@@ -32,11 +34,25 @@ namespace pn::win32k {
 
 namespace {
 
-// Resource types and property numbers, as dcomp.dll of Windows 11 sends them.
+// Resource types and property numbers, as dcomp.dll of Windows 11 24H2 (26100.4349) sends them.
 enum : u32 {
     kAnimation = 2, kSurfaceRef = 41, kEffectGroup = 57, kRectangleClip = 126, kRotate = 135, kScale = 139,
     kSection = 156, kTranslate = 176, kVisual = 182,
 };
+// 26H2 has other numbers for some of the types, and the same for properties and commands.
+u32 known_type(u32 t) {
+    if (g_config.build < 26300 || t == kAnimation || t == kSurfaceRef) return t;
+    switch (t) {
+    case 56: return kEffectGroup;
+    case 125: return kRectangleClip;
+    case 134: return kRotate;
+    case 138: return kScale;
+    case 155: return kSection;
+    case 174: return kTranslate;
+    case 180: return kVisual;
+    default: return t + 1000;  // none that is used here
+    }
+}
 namespace vis { enum : u32 { OffsetX = 1, OffsetY = 2, Transform = 4, Effect = 6, Clip = 7, Content = 11, Matrix = 12, ClipRect = 13, Root = 52 }; }
 // A drawn surface (type 117): its textures, and where in a section the geometry is.
 namespace drawn { enum : u32 { Textures = 0, Section = 2, Offset = 3, Size = 4 }; }
@@ -61,10 +77,6 @@ struct Surface : pn::Object {
         std::lock_guard lk(mu);
         return frame;
     }
-};
-struct Token : pn::Object {
-    static constexpr char kKind[] = "composition token";
-    Token() : pn::Object(pn::ObjType::Other) { kind = kKind; }
 };
 struct Target : pn::Object {
     static constexpr char kKind[] = "composition target";
@@ -178,6 +190,12 @@ u32 Channel::run(u64 at, u64 end) {
     while (at + 8 <= end) {
         const u32* p = gp<u32>(at);
         u32 op = p[0], id = p[1], size = op < 24 ? kSize[op] : 0;
+        if (g_verbose >= 2) {
+            std::string words;
+            char b[12];
+            for (u64 q = at + 4; q + 4 <= end && q < at + 48; q += 4) words += (std::snprintf(b, sizeof b, " %x", *gp<u32>(q)), b);
+            logf("[dcomp] command %u:%s", op, words.c_str());
+        }
         if (!size || at + size > end) {
             PN_INFO("[dcomp] command %u is not known", op);
             break;
@@ -187,7 +205,7 @@ u32 Channel::run(u64 at, u64 end) {
         ++n;
         if (op == 2 || op == 3) {
             auto r = std::make_shared<Resource>();
-            r->type = p[op == 2 ? 2 : 4];
+            r->type = known_type(p[op == 2 ? 2 : 4]);
             if (op == 3) {
                 HandleEntry e;
                 if (nt_success(handles().entry(*gp<u64>(at + 8), e))) r->object = e.obj;
@@ -384,11 +402,11 @@ void visual(Canvas& cv, const Resource& v, const Matrix& parent, Box clip, float
 }
 
 bool Channel::draw() {
+    UserGuard user;  // first, as in every service that comes here
     std::lock_guard lk(mu);
     bool moves = false;
     for (auto& [hwnd, root] : roots) {
         if (!root) continue;
-        UserGuard user;
         Window* w = window(hwnd);
         if (!w) continue;
         i32 cx = w->client().width(), cy = w->client().height();
@@ -473,16 +491,14 @@ NTSYS(NtCreateCompositionSurfaceHandle) {
 NTSYS(NtBindCompositionSurface) { return object_as<Surface>(c.arg(0)) ? st::SUCCESS : st::INVALID_HANDLE; }
 NTSYS(NtUnBindCompositionSurface) { return object_as<Surface>(c.arg(0)) ? st::SUCCESS : st::INVALID_HANDLE; }
 
-// NtTokenManagerCreateCompositionTokenHandle(handle* out, 1, count, {LUID, ..., surface@0x20, rect@0x28, ...}*)
+// NtTokenManagerCreateCompositionTokenHandle({surface, 0, width, height, ...}*, 1, count, ...): what is drawn
+// next goes to that surface. dcomp.dll never asks for the token itself.
 NTSYS(NtTokenManagerCreateCompositionTokenHandle) {
-    if (!c.arg(0) || !c.arg(3)) return st::INVALID_PARAMETER;
-    auto s = object_as<Surface>(*gp<u64>(c.arg(3) + 0x20));
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
+    auto s = object_as<Surface>(*gp<u64>(c.arg(0)));
     if (!s) return st::INVALID_HANDLE;
-    {
-        std::lock_guard lk(g_mu);
-        g_token_surface = s;
-    }
-    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Token>(), 0x1F0003);
+    std::lock_guard lk(g_mu);
+    g_token_surface = s;
     return st::SUCCESS;
 }
 

@@ -11,10 +11,7 @@
 
 #include "image.hpp"
 #include "log.hpp"
-
-#ifndef MAP_FIXED_NOREPLACE
-#define MAP_FIXED_NOREPLACE 0x100000
-#endif
+#include "oldlinux.hpp"
 
 namespace pn {
 
@@ -46,17 +43,14 @@ int host_prot(u32 p) {
 
 void AddressSpace::init() {
     // Phones often give user space 39 bits (512 GB); desktops and boards give 47 or 48.
+    // The stack is in the upper half of it, whether or not the last page is free.
+    const u64 stack = reinterpret_cast<u64>(__builtin_frame_address(0));
     for (int bits = 47; bits >= 36; --bits) {
-        u64 probe = (1ull << bits) - 2 * kPage;
-        void* p = mmap(reinterpret_cast<void*>(probe), kPage, PROT_NONE,
-                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        limit_ = 1ull << bits;
+        if (stack >> (bits - 1)) break;
+        void* p = map_at(limit_ - 2 * kPage, kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS);
         if (p != MAP_FAILED) {
             munmap(p, kPage);
-            limit_ = 1ull << bits;
-            break;
-        }
-        if (errno == EEXIST) {  // occupied but valid
-            limit_ = 1ull << bits;
             break;
         }
     }
@@ -81,6 +75,12 @@ bool AddressSpace::host_overlaps(u64 base, u64 size) const {
         if (a < base + size && base < b) return true;
     }
     return false;
+}
+
+// The host said no to a place that looked free: something came there since, or it is next to a stack.
+void AddressSpace::avoid(u64 base, u64 size) {
+    reload_host_ranges();
+    if (!host_overlaps(base, size)) host_.emplace_back(base, base + size);
 }
 
 bool AddressSpace::range_free(u64 base, u64 size) const {
@@ -176,8 +176,7 @@ static u64 zero_bits_limit(u64 zero_bits, u64 limit) {
 }
 
 static void* host_reserve(u64 base, u64 size) {
-    return mmap(reinterpret_cast<void*>(base), size, PROT_NONE,
-                MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+    return map_at(base, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE);
 }
 
 // The placeholder that is exactly there.
@@ -271,8 +270,8 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
                 start = find_free(len, where.lowest, lim, where.alignment, type & MEM_TOP_DOWN);
                 if (!start) return st::NO_MEMORY;
                 if (host_reserve(start, len) != MAP_FAILED) break;
-                if (tries > 4) return st::NO_MEMORY;
-                reload_host_ranges();
+                if (tries > 8) return st::NO_MEMORY;
+                avoid(start, len);
             }
         }
         regions_[start] = Region{start + len, start, prot, MEM_RESERVE, 0, MEM_PRIVATE};
@@ -450,27 +449,26 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
                                 std::shared_ptr<Section> section, u64 zero_bits, u64 committed) {
     std::lock_guard lk(mu_);
     u64 len = align_up(size, kPage);
-    int flags = (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED_NOREPLACE | (fd < 0 ? MAP_ANONYMOUS : 0);
+    int flags = (shared ? MAP_SHARED : MAP_PRIVATE) | (fd < 0 ? MAP_ANONYMOUS : 0);
     u64 start = base;
     if (type & MEM_REPLACE_PLACEHOLDER) {
         type &= ~MEM_REPLACE_PLACEHOLDER;
         if (!placeholder_at(start, len)) return st::CONFLICTING_ADDRESSES;
-        flags = (flags & ~MAP_FIXED_NOREPLACE) | MAP_FIXED;
-        if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags, fd, offset) == MAP_FAILED)
+        if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags | MAP_FIXED, fd, offset) == MAP_FAILED)
             return to_placeholder(start, len), st::NO_MEMORY;
     } else if (start) {
         if (start & (kAllocationGranularity - 1)) return st::MAPPED_ALIGNMENT;
         if (!range_free(start, len)) return st::CONFLICTING_ADDRESSES;
-        if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags, fd, offset) == MAP_FAILED)
+        if (map_at(start, len, host_prot(prot), flags, fd, offset) == MAP_FAILED)
             return st::CONFLICTING_ADDRESSES;
     } else {
         u64 lim = zero_bits_limit(zero_bits, limit_ - kAllocationGranularity);
         for (int tries = 0;; ++tries) {
             start = find_free(len, 0, lim, 0, false);
             if (!start) return st::NO_MEMORY;
-            if (mmap(reinterpret_cast<void*>(start), len, host_prot(prot), flags, fd, offset) != MAP_FAILED) break;
-            if (tries > 4) return st::NO_MEMORY;
-            reload_host_ranges();
+            if (map_at(start, len, host_prot(prot), flags, fd, offset) != MAP_FAILED) break;
+            if (tries > 8) return st::NO_MEMORY;
+            avoid(start, len);
         }
     }
     regions_[start] = Region{start + len, start, prot, MEM_COMMIT, prot, type};

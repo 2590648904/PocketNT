@@ -95,7 +95,9 @@ final class Setup {
                     && Arrays.asList("TW", "HK", "MO").contains(l.getCountry());
             language = traditional ? "en" : l.getLanguage();
         }
-        image = WindowsImage.of(language);
+        image = WindowsImage.of(WindowsImage.NEWEST, language);
+        // A download of the older version that is under way goes on.
+        if (image.part(activity) == 0 && image.other().part(activity) > 0) image = image.other();
     }
 
     boolean working() {
@@ -151,6 +153,7 @@ final class Setup {
         if (unfit != null) card().addView(text(unfit, 15, WARNING));  // better to know before the download
         RadioGroup group = new RadioGroup(activity);
         for (int i = 0; i < WindowsImage.ALL.length; i++) {
+            if (!WindowsImage.ALL[i].version.equals(image.version)) continue;
             RadioButton b = new RadioButton(activity);
             b.setId(i + 1);
             b.setText(WindowsImage.ALL[i].name);
@@ -205,7 +208,8 @@ final class Setup {
 
     private void get() {
         title(R.string.get_title);
-        about(string(R.string.get_about, WindowsImage.VERSION, image.name));
+        boolean newest = image.version.equals(WindowsImage.NEWEST);
+        about(string(R.string.get_about, image.version, image.name) + " " + string(newest ? R.string.get_newest : R.string.get_older));
         if (problem != null) {
             LinearLayout card = card();
             TextView t = text(problem, 15, WARNING);
@@ -234,8 +238,13 @@ final class Setup {
                     toast(R.string.link_copied);
                 }), button(R.string.get_own_button, v -> pick()));
         Button change = button(R.string.get_change, v -> show(Page.LANGUAGE));
-        if (kernel.importTar().isFile()) row(col, button(R.string.get_tar, v -> importTar()), change);
-        else row(col, change);
+        Button other = button(R.string.get_change, v -> {
+            image = image.other();
+            show(Page.GET);
+        });
+        other.setText(string(R.string.get_other, image.other().version, gb(image.other().size)));
+        if (kernel.importTar().isFile()) row(col, button(R.string.get_tar, v -> importTar()), other, change);
+        else row(col, other, change);
     }
 
     // The three lines of the page at work, and what is behind them.
@@ -324,15 +333,15 @@ final class Setup {
         long size = WindowsImage.sizeOf(activity, file);
         WindowsImage is = WindowsImage.ofSize(size);
         if (is == null) {
-            fail(size < 0 ? string(R.string.error_open) : string(R.string.error_other_file, WindowsImage.VERSION), false);
+            fail(size < 0 ? string(R.string.error_open) : string(R.string.error_other_file, WindowsImage.NEWEST, WindowsImage.OLDER), false);
             return;
         }
         if (is == image) {
             begin(file, false);
             return;
         }
-        new AlertDialog.Builder(activity).setTitle(string(R.string.other_language_title, is.name))
-                .setMessage(string(R.string.other_language_about, image.name, is.name))
+        new AlertDialog.Builder(activity).setTitle(string(R.string.other_file_title, is))
+                .setMessage(string(R.string.other_file_about, image, is))
                 .setPositiveButton(R.string.install, (d, w) -> {
                     image = is;
                     begin(file, false);
@@ -411,6 +420,7 @@ final class Setup {
             }
             if (file == null) WindowsImage.publish(activity, f);
             install(f, edition(f));
+            prefs.edit().putString("windows version", from.version).apply();
             if (ours) kept = f;
         });
     }
@@ -420,7 +430,7 @@ final class Setup {
             String[] f = line.split("\t", -1);  // index, id, name, language, architecture, build, type
             if (f.length >= 7 && f[1].equals(WindowsImage.EDITION) && f[6].equals("Client") && f[4].equals("12")) return f[0];
         }
-        throw new IOException(string(R.string.error_other_file, WindowsImage.VERSION));
+        throw new IOException(string(R.string.error_other_file, WindowsImage.NEWEST, WindowsImage.OLDER));
     }
 
     private void install(Uri file, String edition) throws IOException, InterruptedException {
@@ -518,6 +528,7 @@ final class Setup {
             if (cancelled) throw new InterruptedException();
             if (code != 0) throw new IOException("tar: " + out);
             kernel.replaceRoot(tmp);
+            prefs.edit().putString("windows version", "from rootfs.tar").apply();
             if (!tar.delete()) tar.deleteOnExit();
         });
     }

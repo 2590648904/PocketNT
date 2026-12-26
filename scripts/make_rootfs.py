@@ -18,6 +18,7 @@ Needs wimlib-imagex (brew install wimlib / apt install wimtools).
 import argparse
 import glob
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -255,8 +256,8 @@ def main():
         run(["wimlib-imagex", "extract", a.image, a.index, pattern, "--dest-dir=" + tmp, "--no-acls",
              "--nullglob", "--preserve-dir-structure"])
         found = [os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in fs if f.lower() == name]
-        if found:  # the newest version, by its directory name
-            shutil.move(sorted(found)[-1], target)
+        if found:  # the newest version, by the numbers in its directory's name
+            shutil.move(max(found, key=lambda f: [int(n) for n in re.search(r"_(6\.0[.0-9]+)_", f)[1].split(".")]), target)
         shutil.rmtree(tmp, ignore_errors=True)
     overrides = {f.lower(): os.path.join(over_dir, f) for f in os.listdir(over_dir)
                  if os.path.isfile(os.path.join(over_dir, f))}

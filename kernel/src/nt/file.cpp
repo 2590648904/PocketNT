@@ -22,6 +22,7 @@
 #include "../image.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
+#include "../oldlinux.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../win32k/session.hpp"
@@ -1125,11 +1126,11 @@ NTSYS(NtCopyFileChunk) {
     if (!dst) return s;
     if (src->fd < 0 || dst->fd < 0) return st::INVALID_DEVICE_REQUEST;
     u32 len = c.arg32(4);
-    off64_t in = c.arg(5) ? *gp<int64_t>(c.arg(5)) : 0;
-    off64_t out = c.arg(6) ? *gp<int64_t>(c.arg(6)) : 0;
+    long long in = c.arg(5) ? *gp<int64_t>(c.arg(5)) : 0;
+    long long out = c.arg(6) ? *gp<int64_t>(c.arg(6)) : 0;
     u64 done = 0;
     while (done < len) {
-        ssize_t n = syscall(SYS_copy_file_range, src->fd, &in, dst->fd, &out, len - done, 0u);
+        ssize_t n = copy_range(src->fd, &in, dst->fd, &out, len - done);
         if (n < 0 && (errno == EXDEV || errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP)) {
             char buf[65536];  // not on one file system: copy through memory
             ssize_t r = pread(src->fd, buf, std::min<u64>(sizeof(buf), len - done), in);

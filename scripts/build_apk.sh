@@ -42,6 +42,8 @@ sed "s/com\.pocketnt\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" > "
   $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
 "$BT/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
+[[ ! -f "$PLATFORM/data/api-versions.xml" ]] ||
+  "$ROOT/scripts/check_api.py" "$BT/dexdump" "$PLATFORM/data/api-versions.xml" "$OUT/dex/classes.dex"
 
 cp "$KERNEL" "$OUT/apk/lib/arm64-v8a/libpocketnt.so"
 cp "$ROOT/build/android/pntgpu" "$OUT/apk/lib/arm64-v8a/libpntgpu.so"

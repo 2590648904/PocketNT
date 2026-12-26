@@ -14,6 +14,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.Buffer;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.channels.FileChannel;
@@ -199,9 +201,9 @@ final class Link {
         if (fd == null) throw new IOException("no frame descriptor");
         int[] v = numbers(line);  // width, height, bytes a row, where the pixels start
         try (FileInputStream f = new FileInputStream(fd)) {
-            shared = f.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, v[3] + (long) v[2] * v[1])
-                    .order(ByteOrder.LITTLE_ENDIAN).position(v[3]).slice()
-                    .order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+            Buffer all = f.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, v[3] + (long) v[2] * v[1]);
+            all.position(v[3]);
+            shared = ((ByteBuffer) all).slice().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
         } finally {
             try {
                 Os.close(fd);
@@ -255,7 +257,7 @@ final class Link {
                 String[] f = line.split(" ");
                 int size = Integer.parseInt(f[2]);
                 int[] px = new int[size * size];
-                for (int i = 0; i < px.length; i++) px[i] = Integer.parseUnsignedInt(f[3], i * 8, i * 8 + 8, 16);
+                for (int i = 0; i < px.length; i++) px[i] = Integer.parseUnsignedInt(f[3].substring(i * 8, i * 8 + 8), 16);
                 listener.onIcon(Long.parseLong(f[1]), Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888));
                 break;
             }

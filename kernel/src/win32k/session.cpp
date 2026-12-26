@@ -19,6 +19,7 @@
 
 #include "../../../driver/common/sound.hpp"
 #include "../log.hpp"
+#include "../oldlinux.hpp"
 #include "../spawn.hpp"
 #include "../vm.hpp"
 #include "host.hpp"
@@ -324,8 +325,7 @@ static void launch(pid_t host, int liveness_write) {
 }
 
 static void map_session() {
-    void* p = mmap(reinterpret_cast<void*>(kSessionBase), kSessionSize, PROT_READ | PROT_WRITE,
-                   MAP_SHARED | MAP_FIXED_NOREPLACE, kSessionFd, 0);
+    void* p = map_at(kSessionBase, kSessionSize, PROT_READ | PROT_WRITE, MAP_SHARED, kSessionFd);
     if (p != reinterpret_cast<void*>(kSessionBase)) fatal("cannot map the session: %s", strerror(errno));
 }
 

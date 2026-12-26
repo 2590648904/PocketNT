@@ -41,16 +41,16 @@ Everybody can install the app, or is told why Windows cannot run; and the tests 
 - Tests of the app itself on the device, and of Edge, which has to stay open.
 - A second Android to test on: an emulator with Android 15, where the processor draws.
 
+## 0.1.3 (done)
+
+PocketNT no longer depends on an image that Microsoft may stop offering.
+
+- The app installs the Windows that Microsoft offers now, 26H2, in English or Simplified Chinese.
+- 24H2 is the other choice for as long as it can be downloaded, and a Windows that is installed goes on working.
+- Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
+  emulator with Android 12 is the third Android to test on.
+
 The next versions stay small, and each does one thing. Fixes for what users report go into whichever comes next.
-
-## 0.1.3: The current Windows
-
-Goal: PocketNT does not depend on an image that Microsoft may stop offering.
-
-- The Windows that Microsoft offers now, 26H2: installed by the app, in English and Simplified Chinese.
-- 24H2 stays as the other choice for as long as it can be downloaded, and a Windows that is installed goes on working.
-- This comes before more programs, so that they are tested once, with the Windows that stays.
-- **Done when** all tests pass with 26H2 and the app installs it by default.
 
 ## 0.1.4: Easy to read, easy to type
 

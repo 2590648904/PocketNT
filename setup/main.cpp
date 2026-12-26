@@ -128,8 +128,19 @@ Entry choose(const Node& image, const std::string& lang, bool edge) {
             if (const Node* n = at(image, std::string("Users/Default/") + what)) root.path(std::string(user) + what).put(*n);
 
     // Every program gets version 6 of the common controls, which also does what version 5 did. Their strings
-    // belong to the version. The newest is the last by name.
+    // belong to the version.
     if (const Node* sxs = at(image, "Windows/WinSxS")) {
+        // ..._6.0.26100.4202_none_...: the numbers count as numbers.
+        auto version = [](const std::string& name) {
+            std::vector<unsigned long> v;
+            for (size_t i = name.find("_6.0."); i != std::string::npos && i + 1 < name.size() && name[i] != 0;) {
+                char* end;
+                v.push_back(std::strtoul(name.c_str() + i + 1, &end, 10));
+                i = static_cast<size_t>(end - name.c_str());
+                if (name[i] != '.') break;
+            }
+            return v;
+        };
         auto newest = [&](const std::string& start, const std::string& middle, const char* file) {
             const Node* best = nullptr;
             const std::string* name = nullptr;
@@ -137,7 +148,7 @@ Entry choose(const Node& image, const std::string& lang, bool edge) {
                 const std::string n = lower(d->name);
                 if (n.compare(0, start.size(), start) != 0 || n.find(middle, start.size()) == std::string::npos) continue;
                 const Node* f = d->child(file);
-                if (f && (!name || d->name > *name)) best = f, name = &d->name;
+                if (f && (!name || version(d->name) > version(*name))) best = f, name = &d->name;
             }
             return best;
         };

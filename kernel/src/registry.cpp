@@ -997,6 +997,17 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     sh.lock.unlock();
 }
 
+u32 installed_build() {
+    RegistryLock lk;
+    RegNode* n = nullptr;
+    auto parts = split(u"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    if (!nt_success(walk(parts, parts.size(), false, n))) return 0;
+    const RegValue* v = reg_value(*n, u"CurrentBuildNumber");
+    u32 build = 0;
+    for (size_t i = 0; v && i + 1 < v->data.size() && v->data[i] >= '0' && v->data[i] <= '9'; i += 2) build = build * 10 + (v->data[i] - '0');
+    return build;
+}
+
 bool security_database_exists() {
     RegNode* n = nullptr;  // the Administrator's account
     auto parts = split(u"\\REGISTRY\\MACHINE\\SECURITY\\SAM\\Domains\\Account\\Users\\000001F4");

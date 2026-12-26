@@ -26,9 +26,9 @@ These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
 PocketNT is young: 0.1.0 was its first public version, and many programs will not start yet.
 
-It has been tested on one device, a Pixel 10 Pro, with one version of Windows, 11 Pro 24H2 (build 26100.4349), in
-English and in Simplified Chinese. We have no other phones to try
-it on, so this is where [your report](https://github.com/everettjf/PocketNT/issues) helps most.
+It has been tested on one device, a Pixel 10 Pro, with Windows 11 Pro 26H2 (build 26300.10251)
+and 24H2 (build 26100.4349), in English and in Simplified Chinese. We have no other phones to try it on, so this is where
+[your report](https://github.com/everettjf/PocketNT/issues) helps most.
 
 | Area | Works today |
 | --- | --- |
@@ -59,14 +59,14 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need an arm64 phone or tablet with Android 12 or later, about 11 GB of free space, and a license for Windows 11. Android's
+You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free space, and a license for Windows 11. Android's
 settings say which version it is, under *About phone*. Phones with memory pages of 16 KB cannot run Windows; the app says so when it starts.
 The app contains no Windows files; it gets them from Microsoft.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
    Android asks first whether your browser may install apps.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.
-3. Tap *Download and install*. The app downloads Windows from Microsoft's server, 4.5 GB, checks it and installs it. You can
+3. Tap *Download and install*. The app downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it. You can
    use other apps meanwhile, and a download that was interrupted goes on where it stopped.
 
 If you would rather download on a computer, *Copy link* has the address, and *Choose file* takes the file.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.3
+
+The current Windows.
+
+- **Windows 11 26H2** (build 26300.10251) is what the app installs now, in English or Simplified Chinese. 24H2, which Microsoft
+  no longer updates, is the other choice, and smaller to download.
+- A Windows 24H2 that is installed goes on working. To move to 26H2, use *Install Windows again*: files in Documents, on the
+  desktop and in the other folders of the user stay, programs have to be installed again.
+- Programs are told the version of the Windows that is installed.
+- Fixed: a program that shows an animation through DirectComposition could stop for good.
+- Fixed: on **Android 12** the app closed by itself when Windows was to start. The build now checks that the app calls
+  nothing that Android 12 does not have.
+- Fixed: on phones with **Linux 4.14 to 4.16** (many with Android 12) no program could start, with `status 0xc0000145,
+  parameters ffffffffc0000017` in PocketNT's log. The tests can run as on such a phone: `OLD_LINUX=1 scripts/test_device.sh`.
+- Installed and tested on a third Android: version 12, in an emulator.
+
 ## 0.1.2
 
 For those who could not install it, and so that what works stays that way.

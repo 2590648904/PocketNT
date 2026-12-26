@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../boot.hpp"
 #include "../fs.hpp"
 #include "../log.hpp"
 #include "../spawn.hpp"
@@ -196,7 +197,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         return st::SUCCESS;
     case 18:  // UMD_DRIVER_VERSION: as a file version
         if (size < 8) return st::BUFFER_TOO_SMALL;
-        *gp<u64>(data) = 10ull << 48 | 26100ull << 16 | 1;
+        *gp<u64>(data) = 10ull << 48 | u64(g_config.build) << 16 | 1;
         return st::SUCCESS;
     case 48:  // QUERYREGISTRY {.., status@0x21c}: 2 = no such value
         if (size < 0x228) return st::BUFFER_TOO_SMALL;

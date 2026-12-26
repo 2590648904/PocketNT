@@ -48,6 +48,7 @@
 #include "../fs.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
+#include "../oldlinux.hpp"
 #include "../nls.hpp"
 #include "draw.hpp"
 #include "window.hpp"
@@ -539,7 +540,7 @@ struct SoundProcess {
         for (int s : {SIGCHLD, SIGPIPE}) signal(s, SIG_DFL);
         int fd = fcntl(kSoundFd, F_DUPFD, 200);
         dup2(fd, 3);
-        syscall(SYS_close_range, 4, ~0u, 0);
+        close_from(4);
         execl(path.c_str(), "pntsound", nullptr);
         _exit(127);
     }

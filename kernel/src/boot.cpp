@@ -427,7 +427,6 @@ static void install_inherited(const BootSpec& spec) {
     g_ntdll.LdrSystemDllInitBlock = pe_export(nb, "LdrSystemDllInitBlock");
     if (!g_ntdll.LdrInitializeThunk || !g_ntdll.RtlUserThreadStart) fatal("ntdll.dll lacks its entry points");
     bind_syscalls(nb, "ntdll.dll");
-    csr_init();
     // The folders of the user's profile. Programs expect the shell to have made them.
     for (const char* d : {"Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Favorites", "Links",
                           "Saved Games", "Searches", "Contacts", "AppData/Local/Temp", "AppData/LocalLow",
@@ -437,6 +436,11 @@ static void install_inherited(const BootSpec& spec) {
         std::filesystem::create_directories(fs_root() + "/Users/user/" + d, ec);
     }
     registry_init(fs_root(), u"S-1-5-21-1385281523-3014575127-2380912836-1000");
+    if (const u32 build = installed_build()) {
+        g_config.build = build;
+        *reinterpret_cast<u32*>(g_kusd_rw + kusd::NtBuildNumber) = build;
+    }
+    csr_init();
     timezone_init();
     update_timezone();
 

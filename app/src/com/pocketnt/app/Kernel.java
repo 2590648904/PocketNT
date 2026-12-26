@@ -7,6 +7,7 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -114,7 +115,7 @@ final class Kernel {
         for (String name : new String[] {"pntshell.exe", "pntd3d.dll", "pntaudio.dll"}) {
             File to = new File(root(), "Windows/System32/" + name), part = new File(to.getPath() + ".new");
             try (InputStream in = ctx.getAssets().open(name)) {
-                byte[] ours = in.readAllBytes();
+                byte[] ours = readAll(in);
                 if (to.isFile() && Arrays.equals(ours, Files.readAllBytes(to.toPath()))) continue;
                 Files.write(part.toPath(), ours);
                 if (!part.renameTo(to)) throw new IOException("rename " + part);
@@ -123,6 +124,13 @@ final class Kernel {
                 Log.i(TAG, "not updated: " + e);  // the APK may have been built without them
             }
         }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        byte[] part = new byte[1 << 16];
+        for (int n; (n = in.read(part)) > 0; ) all.write(part, 0, n);
+        return all.toByteArray();
     }
 
     synchronized boolean running() {

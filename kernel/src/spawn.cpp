@@ -14,6 +14,7 @@
 
 #include "console.hpp"
 #include "log.hpp"
+#include "oldlinux.hpp"
 #include "vm.hpp"
 #include "win32k/session.hpp"
 
@@ -230,21 +231,12 @@ std::vector<std::string> g_child_args;  // argv for a child kernel
 std::string g_self;                    // this kernel's executable
 int g_ctl = -1;                        // in a child: the control socket to the parent
 
-// Closes every descriptor from `lowest` up, but not the session's.
-void close_from(int lowest) {
-    using win32k::kSessionFd, win32k::kSessionFdEnd;
-    if (syscall(SYS_close_range, lowest, kSessionFd - 1, 0) == 0 && syscall(SYS_close_range, kSessionFdEnd, ~0u, 0) == 0)
-        return;
-    for (int fd = lowest; fd < 1024; ++fd)
-        if (fd < kSessionFd || fd >= kSessionFdEnd) ::close(fd);
-}
-
 [[noreturn]] void exec_child(std::vector<int>& fds, const std::vector<std::string>& args) {
     // Move the descriptors to 0..n-1, above everything first so none is overwritten early.
     int n = static_cast<int>(fds.size());
     for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 300);
     for (int k = 0; k < n; ++k) dup2(fds[k], k);  // dup2 clears close-on-exec
-    close_from(n);
+    close_from(n, win32k::kSessionFd, win32k::kSessionFdEnd);
     for (int sig : {SIGINT, SIGQUIT, SIGCHLD, SIGPIPE, SIGTTOU, SIGTTIN}) signal(sig, SIG_DFL);
     sigset_t none;
     sigemptyset(&none);
@@ -269,7 +261,7 @@ std::string gpu_program() {
     int n = static_cast<int>(fds.size());
     for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
     for (int k = 0; k < n; ++k) dup2(fds[k], k);
-    syscall(SYS_close_range, n, ~0u, 0);
+    close_from(n);
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, nullptr);
@@ -371,7 +363,7 @@ void zygote_start() {
         // The request socket; and what the session's processes share, but for what tells that one is alive.
         dup2(sv[1], 3);
         ::close(win32k::kLivenessFd);
-        close_from(4);
+        close_from(4, win32k::kSessionFd, win32k::kSessionFdEnd);
         int null = ::open("/dev/null", O_RDWR | O_CLOEXEC);  // the terminal, or a pipe, may end before the session does
         for (int k = 0; k < 3; ++k) dup2(null, k);
         ::close(null);

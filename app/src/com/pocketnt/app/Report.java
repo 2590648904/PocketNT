@@ -8,6 +8,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -90,6 +91,7 @@ final class Report {
         ActivityManager am = a.getSystemService(ActivityManager.class);
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(memory);
+        SharedPreferences prefs = a.getSharedPreferences("app", Context.MODE_PRIVATE);  // no version: PocketNT 0.1.2 or older installed it
         DisplayMetrics m = a.getResources().getDisplayMetrics();
         StringBuilder b = new StringBuilder();
         line(b, "PocketNT", Updates.version(a) + ", in " + a.getResources().getConfiguration().getLocales().get(0).toLanguageTag());
@@ -99,8 +101,8 @@ final class Report {
         line(b, "Memory", gb(memory.availMem) + " free of " + gb(memory.totalMem) + (memory.lowMemory ? ", low" : ""));
         line(b, "Storage", gb(a.getFilesDir().getUsableSpace()) + " free");
         line(b, "Screen", m.widthPixels + " x " + m.heightPixels + ", " + m.densityDpi + " dpi");
-        line(b, "Windows", !kernel.installed() ? "not installed" : WindowsImage.VERSION + ", "
-                + a.getSharedPreferences("app", Context.MODE_PRIVATE).getString("windows language", "?")
+        line(b, "Windows", !kernel.installed() ? "not installed" : prefs.getString("windows version", WindowsImage.OLDER) + ", "
+                + prefs.getString("windows language", "?")
                 + (kernel.hasDriveD() ? ", with drive D:" : ""));
         line(b, "Session", kernel.story());
         b.append("\nGraphics\n").append(Gpu.text()).append('\n');

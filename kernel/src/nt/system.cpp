@@ -49,9 +49,11 @@ static SystemBasicInformation basic_info() {
     return b;
 }
 
-// SystemProcessInformation (5) and, with more of each thread, SystemExtendedProcessInformation (0x39):
-// the session's processes, after the idle process and System.
-static NTSTATUS process_list(u64 buf, u32 len, u32* ret, bool extended) {
+// SystemProcessInformation (5), SystemExtendedProcessInformation (0x39) with more of each thread, and
+// SystemBasicProcessInformation (0xFC) with little more than names: the session's processes, after the
+// idle process and System.
+enum class ProcessList { Full, Extended, Basic };
+static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     struct Entry {
         std::u16string name;
         u64 pid, parent;
@@ -86,7 +88,31 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, bool extended) {
     for (size_t i = 0; i < host.size(); ++i) host_process(host[i], all[i + first].host, true);
     std::erase_if(all, [](const Entry& e) { return e.pid && e.host.threads.empty(); });
 
-    const u32 per_thread = extended ? 0x88 : 0x50;
+    if (kind == ProcessList::Basic) {  // {next, id, parent, a number no other process had, name}
+        u32 need = 0;
+        for (const Entry& e : all) need += static_cast<u32>((0x30 + (e.name.size() + 1) * 2 + 7) & ~7ull);
+        if (ret) *ret = need;
+        if (len < need) return st::INFO_LENGTH_MISMATCH;
+        std::memset(gp<void>(buf), 0, need);
+        u64 p = buf;
+        for (const Entry& e : all) {
+            const u32 size = static_cast<u32>((0x30 + (e.name.size() + 1) * 2 + 7) & ~7ull);
+            *gp<u32>(p) = &e == &all.back() ? 0 : size;
+            *gp<u64>(p + 8) = e.pid;
+            *gp<u64>(p + 0x10) = e.parent;
+            *gp<u64>(p + 0x18) = e.host.created + e.pid;
+            if (!e.name.empty()) {
+                std::memcpy(gp<void>(p + 0x30), e.name.c_str(), (e.name.size() + 1) * 2);
+                auto* us = gp<UnicodeString>(p + 0x20);
+                us->Length = static_cast<u16>(e.name.size() * 2);
+                us->MaximumLength = static_cast<u16>(us->Length + 2);
+                us->Buffer = p + 0x30;
+            }
+            p += size;
+        }
+        return st::SUCCESS;
+    }
+    const u32 per_thread = kind == ProcessList::Extended ? 0x88 : 0x50;
     auto size_of = [&](const Entry& e) {
         return static_cast<u32>((0x100 + e.host.threads.size() * per_thread + (e.name.size() + 1) * 2 + 7) & ~7ull);
     };
@@ -182,8 +208,9 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             t.TimeZoneBias = static_cast<u64>(timezone_bias(t.TimeZoneId));
             return put_fixed(buf, len, ret, t);
         }
-        case 0x05: return process_list(buf, len, ret, false);
-        case 0x39: return process_list(buf, len, ret, true);
+        case 0x05: return process_list(buf, len, ret, ProcessList::Full);
+        case 0x39: return process_list(buf, len, ret, ProcessList::Extended);
+        case 0xFC: return process_list(buf, len, ret, ProcessList::Basic);
         case 0x08: {  // SystemProcessorPerformanceInformation
             auto cpus = cpu_times();
             u32 n = static_cast<u32>(cpus.size()) * 0x30;

@@ -99,6 +99,7 @@ private:
     void split_at(u64 addr);
     void apply(u64 start, u64 end, u32 state, u32 prot);
     void reload_host_ranges();
+    void avoid(u64 base, u64 size);
     bool host_overlaps(u64 base, u64 size) const;
 
     std::mutex mu_;
