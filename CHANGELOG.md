@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **VLC shows its picture as it comes.** The GPU driver speaks Direct3D 11.1 and has the video interface, which video players ask
+  for. It decodes no video yet, so they do that on the processor.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the
