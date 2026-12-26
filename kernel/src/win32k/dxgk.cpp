@@ -446,9 +446,9 @@ NTSYS(NtUserHwndQueryRedirectionInfo) {
 
 // The frame of a flip model swap chain is used up: another one may come, and the program may draw on this
 // one's texture again. Direct3D 12 waits for that by a shared fence {value@0x1E0, handle@0x1F8}.
-// How many frames a device may have under way is counted by a semaphore: PresentLimitSemaphore@0x160. DXGI
-// leaves it out for a swap chain of DirectComposition, though it has waited for the semaphore just before,
-// on the same thread. Without it every frame after the third would wait for two seconds.
+// How many frames a device may have under way is counted by a semaphore: PresentLimitSemaphore@0x160. For a
+// swap chain of DirectComposition nothing is there, although the system calls show a wait for the semaphore just
+// before, on the same thread (th; null for other swap chains). Without it every frame after the third would wait for two seconds.
 static void frame_done(u64 p, Thread* th) {
     NTSTATUS s;
     if (u64 h = *gp<u64>(p + 0x1F8))
@@ -547,7 +547,7 @@ NTSYS(NtGdiDdDDIPresent) {
     u64 h = window_dc(w, false);
     if (auto d = dc_get(h)) put_frame(*d, to, *b, from, rgba);
     release_dc(h);
-    if (!(flags & 1)) frame_done(p, c.th);
+    if (!(flags & 1)) frame_done(p, nullptr);  // a window's swap chain names its semaphore
     return st::SUCCESS;
 }
 
