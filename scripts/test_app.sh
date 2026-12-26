@@ -117,7 +117,7 @@ fi
 
 start "--es gpu 'no test'"
 if ! wait_for 'shell$' 40; then r="no desktop"
-elif ! adb shell "run-as $ID sh -c 'cat /proc/[0-9]*/environ 2>/dev/null'" | tr '\0' '\n' | grep '^POCKETNT_GPU=0' >/dev/null; then r="with the GPU"
+elif ! adb shell "run-as $ID sh -c 'cat /proc/[0-9]*/environ 2>/dev/null; true'" | tr '\0' '\n' | grep '^POCKETNT_GPU=0' >/dev/null; then r="with the GPU"
 else r=; fi
 result "without the GPU" "$r"
 
