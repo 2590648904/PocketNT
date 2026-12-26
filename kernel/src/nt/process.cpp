@@ -118,7 +118,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
                 u32 pad1;
                 u64 UniqueProcessId, InheritedFromUniqueProcessId;
             } pbi{status, 0, p.peb, affinity_mask(), 8, 0, p.pid, p.cell ? p.cell->parent : process().pid};
-            if (len >= 0x40) {
+            if (len == 0x40) {
                 struct {
                     u64 Size;
                     decltype(pbi) BasicInfo;
@@ -169,7 +169,7 @@ NTSYS(NtQueryInformationProcess) {
                 u32 pad1;
                 u64 UniqueProcessId, InheritedFromUniqueProcessId;
             } pbi{p.exit_status, 0, p.peb, affinity_mask(), 8, 0, p.pid, p.cell ? p.cell->parent : 0};
-            if (len >= 0x40) {
+            if (len == 0x40) {
                 struct {
                     u64 Size;
                     decltype(pbi) BasicInfo;
@@ -345,11 +345,6 @@ NTSYS(NtQueryInformationThread) {
                   affinity_mask(), 8, 0};
             return put_fixed(buf, len, ret, tbi);
         }
-        case 2: return put_fixed<i32>(buf, len, ret, 0);               // ThreadPriority
-        case 3: return put_fixed<i32>(buf, len, ret, 0);               // ThreadBasePriority
-        case 4: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ThreadAffinityMask
-        case 0x0D: return put_fixed<u32>(buf, len, ret, 0);            // ThreadIdealProcessor
-        case 0x25: return put_fixed<u32>(buf, len, ret, 0);            // ThreadSuspendCount
         case 1: {  // ThreadTimes {created, exited, kernel, user}
             u64 v[4] = {};
             HostProcess h;
@@ -370,11 +365,11 @@ NTSYS(NtQueryInformationThread) {
         case 0xC: return put_fixed<u32>(buf, len, ret, live_thread_count() <= 1);  // ThreadAmILastThread
         case 0x10: return put_fixed<u32>(buf, len, ret, 0);  // ThreadIsIoPending
         case 0x11: return put_fixed<u8>(buf, len, ret, 0);   // ThreadHideFromDebugger
-        case 0x14: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
+        case 0x12: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
         case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
         case 0x19: return put_fixed<u32>(buf, len, ret, 8);  // ThreadActualBasePriority
-        case 0x23: {  // ThreadIdealProcessorEx: PROCESSOR_NUMBER {Group, Number, Reserved}
+        case 0x21: {  // ThreadIdealProcessorEx: PROCESSOR_NUMBER {Group, Number, Reserved}
             u32 pn = 0;
             return put_fixed(buf, len, ret, pn);
         }
@@ -386,6 +381,15 @@ NTSYS(NtQueryInformationThread) {
             }
             return put_ustring_info(buf, len, ret, name);
         }
+        case 0x23: {  // ThreadSuspendCount
+            u32 count;
+            {
+                std::lock_guard lk(wait_mutex());
+                count = static_cast<u32>(th->suspend_count);
+            }
+            return put_fixed(buf, len, ret, count);
+        }
+        case 0x1E:    // ThreadGroupInformation
         case 0x29: {  // ThreadActualGroupAffinity: GROUP_AFFINITY {Mask, Group, Reserved[3]}
             struct {
                 u64 Mask;
@@ -393,7 +397,7 @@ NTSYS(NtQueryInformationThread) {
             } ga{affinity_mask(), 0, {0, 0, 0}};
             return put_fixed(buf, len, ret, ga);
         }
-        case 0x1E: return put_fixed<u32>(buf, len, ret, 0);  // ThreadDynamicCodePolicyInfo
+        case 0x2A: return put_fixed<u32>(buf, len, ret, 0);  // ThreadDynamicCodePolicyInfo
     }
     PN_INFO("[thread] NtQueryInformationThread class 0x%x not supported", cls);
     return st::INVALID_INFO_CLASS;

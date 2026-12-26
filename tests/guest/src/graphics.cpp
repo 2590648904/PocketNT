@@ -107,6 +107,30 @@ static int direct2d() {
         for (int x = 10; x < 310; ++x) ink += (GetPixel(dc, x, y) & 0xFF) < 128;
     ReleaseDC(h, dc);
     printf("  the text has %s\n", ink > 400 && ink < 2500 ? "a plausible amount of ink" : "too little or too much ink");
+    // Text on a bitmap of GDI's, as Windows' own dialogs draw it.
+    IDWriteGdiInterop* gdi;
+    IDWriteBitmapRenderTarget* bitmap;
+    CK(dw->GetGdiInterop(&gdi));
+    CK(gdi->CreateBitmapRenderTarget(0, 200, 40, &bitmap));
+    LOGFONTW lf = {};
+    lf.lfHeight = -24;
+    lstrcpyW(lf.lfFaceName, L"Segoe UI");
+    IDWriteFont* font;
+    IDWriteFontFace* face;
+    IDWriteRenderingParams* params;
+    CK(gdi->CreateFontFromLOGFONT(&lf, &font));
+    CK(font->CreateFontFace(&face));
+    CK(dw->CreateRenderingParams(&params));
+    UINT32 code = 'H';
+    UINT16 glyph;
+    CK(face->GetGlyphIndices(&code, 1, &glyph));
+    FLOAT advance = 20;
+    DWRITE_GLYPH_RUN run = {face, 24, 1, &glyph, &advance, 0, FALSE, 0};
+    CK(bitmap->DrawGlyphRun(10, 30, DWRITE_MEASURING_MODE_NATURAL, &run, params, RGB(255, 255, 255), 0));
+    ink = 0;
+    for (int y = 0; y < 40; ++y)
+        for (int x = 0; x < 200; ++x) ink += (GetPixel(bitmap->GetMemoryDC(), x, y) & 0xFF) > 128;
+    printf("  on a bitmap of GDI's: %s\n", ink > 30 && ink < 400 ? "text" : "no text");
     DestroyWindow(h);
     return 0;
 }

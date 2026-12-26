@@ -1,0 +1,17 @@
+receive timeout: set 0, is 300, receive -1 error 10060, in time
+type: 0, 2
+linger: 0 0, 1 for 7 s
+in the job: 1
+accounting: 1, 1 active, it used the processor
+extended basic information: 0, 64 bytes, size 64, id right
+basic information: 0, 48 bytes, id right
+suspended: 0, 2 times
+it ends: 0
+group: 1, has processors
+region: 0, 100000 reserved, 3000 committed
+extra bytes: 11111111, 33333333, 22222222
+past the end: 1413
+graphics mode: 1, then 2
+    ImagePath    REG_EXPAND_SZ    %SystemRoot%\System32\svchost.exe -k LocalService -p
+    SvcHostSplitThresholdInKB    REG_DWORD    0x4000000
+[exit 0]

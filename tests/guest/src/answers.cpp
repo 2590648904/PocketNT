@@ -1,0 +1,110 @@
+// Questions programs ask Windows about sockets, jobs, processes, memory and window classes, and what they are told.
+#include <winsock2.h>
+#include <windows.h>
+#include <winternl.h>
+#include <stdio.h>
+#pragma comment(lib, "ws2_32")
+
+typedef NTSTATUS(NTAPI* Query)(HANDLE, ULONG, void*, ULONG, ULONG*);
+typedef NTSTATUS(NTAPI* QueryMemory)(HANDLE, void*, ULONG, void*, SIZE_T, SIZE_T*);
+
+static void sockets() {
+    WSADATA w;
+    WSAStartup(0x202, &w);
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in a = {};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bind(s, (sockaddr*)&a, sizeof a);
+    DWORD ms = 300, got = 0;
+    int n = sizeof got;
+    int set = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&ms, sizeof ms);
+    getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&got, &n);
+    char b[4];
+    ULONGLONG from = GetTickCount64();
+    int r = recv(s, b, sizeof b, 0), e = WSAGetLastError();
+    ULONGLONG took = GetTickCount64() - from;
+    printf("receive timeout: set %d, is %lu, receive %d error %d, %s\n", set, got, r, e, took >= 250 && took < 3000 ? "in time" : "not in time");
+    n = sizeof got;
+    r = getsockopt(s, SOL_SOCKET, SO_TYPE, (char*)&got, &n);
+    printf("type: %d, %lu\n", r, got);
+    closesocket(s);
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    linger l = {1, 7}, m = {};
+    n = sizeof m;
+    set = setsockopt(s, SOL_SOCKET, SO_LINGER, (char*)&l, sizeof l);
+    r = getsockopt(s, SOL_SOCKET, SO_LINGER, (char*)&m, &n);
+    printf("linger: %d %d, %d for %d s\n", set, r, m.l_onoff, m.l_linger);
+    closesocket(s);
+}
+
+static void job() {
+    HANDLE j = CreateJobObjectW(0, 0);
+    printf("in the job: %d\n", AssignProcessToJobObject(j, GetCurrentProcess()));
+    volatile unsigned x = 0;
+    for (ULONGLONG t = GetTickCount64(); GetTickCount64() - t < 200;) ++x;
+    JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION i = {};
+    BOOL ok = QueryInformationJobObject(j, JobObjectBasicAndIoAccountingInformation, &i, sizeof i, 0);
+    printf("accounting: %d, %lu active, %s\n", ok, i.BasicInfo.ActiveProcesses,
+           i.BasicInfo.TotalUserTime.QuadPart + i.BasicInfo.TotalKernelTime.QuadPart > 500000 ? "it used the processor" : "no time");
+}
+
+static void processes() {
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    Query process = (Query)GetProcAddress(nt, "NtQueryInformationProcess"), thread = (Query)GetProcAddress(nt, "NtQueryInformationThread");
+    ULONG64 v[16] = {};
+    ULONG n = 0;
+    NTSTATUS s = process(GetCurrentProcess(), 0, v, 0x40, &n);
+    printf("extended basic information: %lx, %lu bytes, size %llu, id %s\n", s, n, v[0], v[5] == GetCurrentProcessId() ? "right" : "wrong");
+    s = process(GetCurrentProcess(), 0, v, 0x30, &n);
+    printf("basic information: %lx, %lu bytes, id %s\n", s, n, v[4] == GetCurrentProcessId() ? "right" : "wrong");
+    HANDLE t = CreateThread(0, 0, [](void*) -> DWORD { return 0; }, 0, CREATE_SUSPENDED, 0);
+    SuspendThread(t);
+    ULONG count = 9;
+    s = thread(t, 0x23, &count, 4, &n);
+    printf("suspended: %lx, %lu times\n", s, count);
+    ResumeThread(t);
+    ResumeThread(t);
+    printf("it ends: %lu\n", WaitForSingleObject(t, 5000));
+    GROUP_AFFINITY g = {};
+    printf("group: %d, %s\n", GetThreadGroupAffinity(GetCurrentThread(), &g), g.Mask ? "has processors" : "no processors");
+}
+
+static void memory() {
+    QueryMemory query = (QueryMemory)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryVirtualMemory");
+    char* p = (char*)VirtualAlloc(0, 0x100000, MEM_RESERVE, PAGE_READWRITE);
+    VirtualAlloc(p + 0x10000, 0x3000, MEM_COMMIT, PAGE_READWRITE);
+    ULONG64 v[6] = {};
+    SIZE_T n = 0;
+    NTSTATUS s = query(GetCurrentProcess(), p, 3, v, 0x20, &n);
+    printf("region: %lx, %llx reserved, %llx committed\n", s, v[2], v[3]);
+}
+
+static void classes() {
+    WNDCLASSW c = {};
+    c.lpfnWndProc = DefWindowProcW;
+    c.lpszClassName = L"answers";
+    c.cbClsExtra = 8;
+    RegisterClassW(&c);
+    HWND h = CreateWindowW(L"answers", L"", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    SetClassLongW(h, 0, 0x11111111);
+    SetClassLongW(h, 4, 0x22222222);
+    DWORD old = SetClassLongW(h, 0, 0x33333333);
+    printf("extra bytes: %lx, %lx, %lx\n", old, GetClassLongW(h, 0), GetClassLongW(h, 4));
+    SetLastError(0);
+    SetClassLongW(h, 8, 1);
+    printf("past the end: %lu\n", GetLastError());
+    HDC dc = CreateCompatibleDC(0);
+    printf("graphics mode: %d, then %d\n", SetGraphicsMode(dc, GM_ADVANCED), GetGraphicsMode(dc));
+    DestroyWindow(h);
+}
+
+int main() {
+    setvbuf(stdout, 0, _IONBF, 0);
+    sockets();
+    job();
+    processes();
+    memory();
+    classes();
+    return 0;
+}

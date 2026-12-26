@@ -23,6 +23,7 @@ u64 new_dc_attr() {
     *gp<u8>(a + dca::jROP2) = 13;  // R2_COPYPEN
     *gp<u32>(a + dca::lBkMode) = 2;  // OPAQUE
     *gp<u32>(a + dca::iMapMode) = 1;  // MM_TEXT
+    *gp<u32>(a + dca::iGraphicsMode) = 1;  // GM_COMPATIBLE; 0 as the previous mode means to DirectWrite that setting it failed
     *gp<u32>(a + dca::dpiScale) = 1;
     for (u64 ext : {dca::szlWindowExt, dca::szlViewportExt}) {
         *gp<i32>(a + ext) = 1;
