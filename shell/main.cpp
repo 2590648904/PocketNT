@@ -71,17 +71,6 @@ static void set_up_folders() {
     if (t) CloseHandle(t);
 }
 
-// android open|share PATH: the kernel hands the file to the app, which asks Android's programs.
-static int to_android(const wchar_t *verb, const wchar_t *path) {
-    HANDLE h = CreateFileW(L"\\\\.\\PntAndroid", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return 1;
-    std::wstring text = std::wstring(verb) + L"\t" + path;
-    DWORD got = 0;
-    BOOL ok = DeviceIoControl(h, 0x222000, text.data(), static_cast<DWORD>(text.size() * sizeof(wchar_t)), nullptr, 0, &got, nullptr);
-    CloseHandle(h);
-    return ok ? 0 : 1;
-}
-
 // run PATH: opens a file that came from Android, as a double click would.
 static int run(const wchar_t *path) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -131,7 +120,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (!wcscmp(line, L"native")) return native::run(true);
     int count = 0;
     wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
-    if (args && count == 4 && !wcscmp(args[1], L"android")) return to_android(args[2], args[3]);
+    if (args && count == 4 && !wcscmp(args[1], L"android")) return ui::to_android(args[2], args[3]) ? 0 : 1;  // open|share PATH
     if (args && count == 3 && !wcscmp(args[1], L"run")) return run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"show")) return show(args[2]);
     // edge PIXELS: how much of the left and the right is lost to the round corners of the screen.

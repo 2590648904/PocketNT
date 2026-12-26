@@ -805,17 +805,6 @@ NTSYS(NtQueryLicenseValue) {
 }
 NTSYS(NtQueryDebugFilterState) { return 0; }  // FALSE
 NTSYS(NtManageHotPatch) { return st::NOT_SUPPORTED; }
-// NtPowerInformation(Level, In, InLength, Out, OutLength): Android looks after power. A request to
-// keep the machine or a process awake gets a handle that does nothing, other questions get zeros
-// (no battery, no sleep states), and orders are obeyed by doing nothing.
-NTSYS(NtPowerInformation) {
-    u32 level = c.arg32(0), len = c.arg(3) ? c.arg32(4) : 0;
-    PN_TRACE("    power level 0x%x, %u bytes in, %u out", level, c.arg32(2), len);
-    if (len) std::memset(gp<void>(c.arg(3)), 0, len);
-    if ((level == 0x3A || level == 0x2B) && len >= 8)
-        *gp<u64>(c.arg(3)) = handles().insert(std::make_shared<Event>(true, false), 0x1F0003);
-    return st::SUCCESS;
-}
 NTSYS(NtQuerySystemEnvironmentValueEx) { return 0xC0000100; }  // STATUS_VARIABLE_NOT_FOUND
 
 NTSYS(NtAllocateUuids) {

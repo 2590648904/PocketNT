@@ -89,7 +89,11 @@
     <string name="error_setup">Setup stopped: %1$s</string>
 
     <!-- The bar -->
-    <string name="bar_handle">Show or hide the bar</string>
+    <string name="bar_handle">Show or hide the menu</string>
+    <string name="bar_hint">Tap here for the menu: keyboard, programs and more</string>
+    <string name="bar_awake">Keep the screen on</string>
+    <string name="awake_on">The screen stays on while PocketNT is open.</string>
+    <string name="awake_off">The screen turns off as set in Android, but not while a program such as a video player needs it.</string>
     <string name="bar_keyboard">Keyboard</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>

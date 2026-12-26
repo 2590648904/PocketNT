@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.io.IOException;
@@ -91,6 +92,7 @@ public final class MainActivity extends PanelActivity {
         start = null;
         main.postDelayed(() -> {
             if (isDestroyed() || panel == null) return;
+            showHint();
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
             if (Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
@@ -159,6 +161,7 @@ public final class MainActivity extends PanelActivity {
         });
         panel = null;
         bar = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(setup.view());
         if (reimport) setup.importTar();
     }
@@ -175,6 +178,7 @@ public final class MainActivity extends PanelActivity {
     private void showDesktop() {
         showPanel();
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        addAwakeButton();
         barButton(R.string.bar_own_window, this::popOut);
         barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();

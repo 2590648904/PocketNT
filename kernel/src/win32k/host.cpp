@@ -10,6 +10,7 @@
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
+//                     y <0|1>                                whether a program needs the screen to stay on
 //                     s <verb> <path or address>             Android is to open or share a file
 //                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
@@ -52,6 +53,7 @@
 #include "../log.hpp"
 #include "../oldlinux.hpp"
 #include "../nls.hpp"
+#include "../nt/power.hpp"
 #include "draw.hpp"
 #include "window.hpp"
 
@@ -112,7 +114,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
 //   o <hwnd> <size> <hex>       an icon, BGRA
 //   h 1                         the shell is there, with its taskbar
-//   n <windows>, p <text>, a 1 (a program records), s <verb> <path>, x <1 to start again>
+//   n <windows>, p <text>, a 1 (a program records), y <0|1> (the screen has to stay on), s <verb> <path>, x <1 to start again>
 
 struct Client {
     int fd = -1;
@@ -571,6 +573,7 @@ bool signalled(const char16_t* event) {
     Client* desk = nullptr;
     u64 front = 0;
     Rect unseen;
+    int awake = -1;  // what the desktop's display was told of the screen
     SoundProcess sounds;
     ShmEvent* ev;
     {
@@ -603,7 +606,7 @@ bool signalled(const char16_t* event) {
                 }
                 look_at(*c, own[c.get()]);
                 if (!c->view) {
-                    if (c.get() != desk) outside = Outside{};
+                    if (c.get() != desk) outside = Outside{}, awake = -1;
                     desk = c.get();
                     drawn = &c->drawn;
                     seen_by_nobody = c->hidden;
@@ -644,6 +647,10 @@ bool signalled(const char16_t* event) {
             say(numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
             unwritten = true;
         }
+        if (const int needed = (power_required(now_ms()) & kDisplayRequired) != 0; desk && needed != awake) {
+            lines.push_back(numbers('y', {needed}));
+            awake = needed;
+        }
         for (auto& l : lines) say(l);
         if (display().said) {
             say(std::string("s ") + display().message);
@@ -668,6 +675,7 @@ bool signalled(const char16_t* event) {
         if (t - last_reap >= (asleep ? 2000 : 500)) {
             last_reap = t;
             ke::reap_dead();
+            power_reap();
             if (ready()) {
                 UserGuard g;
                 for (u32 pid : gui_processes())

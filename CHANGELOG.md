@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **The screen stays on while a video plays**: a program that asks Windows for it, as browsers and video players do, now gets it, and only
+  while PocketNT is in front. The phone's own time-out stays as it is.
+- **Keep the screen on** in the menu does the same for as long as you like.
+- **The menu is easier to find**: a button in the taskbar, beside the task switcher, opens it. The handle at the left edge is larger and
+  can be drawn out as well as tapped, and at first a note points at it.
+- The phone's keyboard comes in Start only when its search box is tapped. It covered the menu of the power button.
+
 ## 0.1.6
 
 - **The log is a file now**: *Help and feedback* → *Report a problem* saves it in `Download/PocketNT`, to attach to an issue or to share.

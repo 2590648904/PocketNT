@@ -15,17 +15,21 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
@@ -153,19 +157,41 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         bg.setCornerRadius(dp(12));
         bar.setBackground(bg);
         bar.setVisibility(View.GONE);
+        ScrollView all = new ScrollView(this);  // for a low screen
+        all.addView(bar);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
         lp.leftMargin = dp(24);
-        frame.addView(bar, lp);
-        // The bar would cover a part of the desktop: a handle at the edge shows and hides it.
+        frame.addView(all, lp);
+        // The bar would cover a part of the desktop: a handle at the edge shows and hides it, by a tap or drawn out.
         GradientDrawable grip = new GradientDrawable();
-        grip.setColor(0x80808080);
-        grip.setCornerRadius(dp(2));
-        View handle = new View(this);
-        handle.setBackground(new InsetDrawable(grip, dp(4), dp(8), dp(12), dp(8)));
+        grip.setColor(0xC00A1530);
+        grip.setStroke(dp(1), 0x90FFFFFF);
+        float r = dp(8);
+        grip.setCornerRadii(new float[] {0, 0, r, r, r, r, 0, 0});
+        TextView handle = text("\u203A", 20, Color.WHITE);
+        handle.setGravity(Gravity.CENTER);
+        handle.setPadding(0, 0, dp(8), dp(4));
+        handle.setBackground(new InsetDrawable(grip, -dp(1), 0, dp(8), 0));
         handle.setContentDescription(getString(R.string.bar_handle));
-        handle.setOnClickListener(v -> bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        frame.addView(handle, new FrameLayout.LayoutParams(dp(20), dp(80), Gravity.START | Gravity.CENTER_VERTICAL));
-        panel.onTouched(() -> bar.setVisibility(View.GONE));
+        handle.setOnClickListener(v -> showBar(bar.getVisibility() != View.VISIBLE));
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float from;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) from = e.getRawX();
+                if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
+                float way = e.getRawX() - from;
+                if (Math.abs(way) < dp(12)) v.performClick();
+                else showBar(way > 0);
+                return true;
+            }
+        });
+        frame.addView(handle, new FrameLayout.LayoutParams(dp(24), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
+        panel.onTouched(() -> {
+            if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
+            showBar(false);
+        });
 
         KeyRow keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
@@ -180,6 +206,60 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         setContentView(frame);
         hideSystemBars();
         panel.requestFocus();
+        matchAwake();
+    }
+
+    private long barLeft;  // when a touch beside the bar hid it
+    private View hint;
+
+    protected void showBar(boolean on) {
+        bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        if (hint != null) ((ViewGroup) hint.getParent()).removeView(hint);
+        hint = null;
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("knows the bar", true).apply();
+    }
+
+    /** The taskbar's button for the bar was tapped. That touch has hidden it if it was there. */
+    void menuAsked() {
+        if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
+    }
+
+    /** Says where the bar is, until the user has opened it once. */
+    protected void showHint() {
+        if (panel == null || hint != null || getSharedPreferences("app", MODE_PRIVATE).getBoolean("knows the bar", false)) return;
+        TextView t = text(getString(R.string.bar_hint), 14, Color.WHITE);
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF01565C0);
+        bg.setCornerRadius(dp(10));
+        t.setBackground(bg);
+        t.setOnClickListener(v -> showBar(true));
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
+        at.leftMargin = dp(28);
+        ((ViewGroup) panel.getParent()).addView(t, at);
+        hint = t;
+        main.postDelayed(() -> t.setVisibility(View.GONE), 15000);
+    }
+
+    // ---- The screen stays on ----
+
+    /** Only while this is in front, so the phone's own setting stays as it is. */
+    void matchAwake() {
+        if (panel == null) return;  // the setup looks after it itself
+        if (session.awake()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (awakeButton != null) awakeButton.setText(session.wantsAwake() ? "\u2713 " + getString(R.string.bar_awake) : getString(R.string.bar_awake));
+    }
+
+    private TextView awakeButton;
+
+    protected void addAwakeButton() {
+        awakeButton = (TextView) barButton(R.string.bar_awake, () -> {
+            session.wantAwake(!session.wantsAwake());
+            Toast.makeText(this, session.wantsAwake() ? R.string.awake_on : R.string.awake_off, Toast.LENGTH_LONG).show();
+        });
+        matchAwake();
     }
 
     private void hideSystemBars() {
@@ -270,7 +350,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setGravity(Gravity.CENTER);
         t.setOnClickListener(v -> {
-            ((View) v.getParent()).setVisibility(View.GONE);
+            showBar(false);
             r.run();
         });
         t.setFocusable(false);

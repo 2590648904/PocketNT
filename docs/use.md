@@ -23,11 +23,12 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 
-## The bar
+## The menu
 
-The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's storage, installing Windows again,
+The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, a window of its own, a shortcut, the phone's storage, installing Windows again,
 the log, and help and feedback.
 
+- **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in

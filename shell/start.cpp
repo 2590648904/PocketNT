@@ -24,6 +24,8 @@ static std::vector<std::wstring> g_pins;
 static std::wstring g_typed;
 static int g_scroll, g_height, g_selected = -1, g_step;
 
+static bool g_caret;  // in the search box, once it was touched or something was typed
+
 // A finger or the pointer that is down: dragging scrolls.
 static bool g_down, g_dragged;
 static int g_down_y, g_down_scroll;
@@ -171,6 +173,19 @@ static void draw() {
     SetCaretPos(std::min<int>(text.left + typed.cx, text.right), box.top + px(9));
 }
 
+// The phone's keyboard comes when a window that was touched has the caret, so the menu has it only while the search box is meant.
+static void caret(bool on) {
+    if (on == g_caret) return;
+    g_caret = on;
+    if (on) {
+        CreateCaret(g_window, nullptr, 1, px(18));
+        ShowCaret(g_window);
+        draw();  // and puts it in its place
+    } else {
+        DestroyCaret();
+    }
+}
+
 static void look() {
     if (g_looking) return;
     g_looking = true;
@@ -278,6 +293,7 @@ static void move(int dx, int dy) {
 }
 
 static void typed_changed() {
+    caret(true);
     g_scroll = 0;
     layout();
     g_selected = !g_typed.empty() && !g_items.empty() ? 0 : -1;
@@ -334,12 +350,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) hide();
             return 0;
-        case WM_SETFOCUS:  // also tells the phone's keyboard where the text goes
-            CreateCaret(w, nullptr, 1, px(18));
-            ShowCaret(w);
-            draw();
-            return 0;
-        case WM_KILLFOCUS: DestroyCaret(); return 0;
+        case WM_KILLFOCUS: caret(false); return 0;
         case WM_LBUTTONDOWN:
             g_down = true;
             g_dragged = false;
@@ -361,8 +372,9 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             g_down = false;
             ReleaseCapture();
             if (!click) return 0;
-            RECT power = power_button();
+            RECT power = power_button(), search = search_box();
             POINT p{x, y};
+            caret(PtInRect(&search, p));
             if (PtInRect(&power, p)) {
                 POINT at{power.right, power.top};
                 ClientToScreen(w, &at);

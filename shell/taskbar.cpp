@@ -1,4 +1,4 @@
-// The taskbar: Start, the task switcher, a button for each window, the notification area, and the
+// The taskbar: Start, the task switcher, the app's menu, a button for each window, the notification area, and the
 // clock. It also has the shell's keys.
 #include "taskbar.hpp"
 
@@ -35,7 +35,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Window, Tray, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Tray, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -57,6 +57,7 @@ static RECT rect_of(Place p) {
     switch (p.part) {
         case Part::Start: return {g_edge, 0, g_edge + button, all.bottom};
         case Part::Tasks: return {g_edge + button, 0, g_edge + 2 * button, all.bottom};
+        case Part::Menu: return {g_edge + 2 * button, 0, g_edge + 3 * button, all.bottom};
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Tray: {
@@ -64,7 +65,7 @@ static RECT rect_of(Place p) {
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
-            int n = static_cast<int>(g_buttons.size()), left = g_edge + 2 * button + px(4), room = right - left;
+            int n = static_cast<int>(g_buttons.size()), left = g_edge + 3 * button + px(4), room = right - left;
             int each = std::min(px(172), n ? room / n : room);
             return {left + p.index * each, 0, left + (p.index + 1) * each, all.bottom};
         }
@@ -78,7 +79,7 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Desktop, Part::Clock})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock})
         if (in({p})) return {p};
     for (int i = 0; i < tray::count(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -202,6 +203,7 @@ static void draw(HDC to) {
             c.round({x, y, x + pane, y + pane}, px(1), ui::kAccent);
         }
     c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
+    c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
         const Button &b = g_buttons[i];
@@ -246,6 +248,7 @@ static void show_tip() {
     switch (g_hover.part) {
         case Part::Start: lstrcpynW(text, ui::word(ui::Word::Start), 128); break;
         case Part::Tasks: lstrcpynW(text, ui::word(ui::Word::TaskView), 128); break;
+        case Part::Menu: lstrcpynW(text, ui::word(ui::Word::AppMenu), 128); break;
         case Part::Desktop: lstrcpynW(text, ui::word(ui::Word::ShowDesktop), 128); break;
         case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
         case Part::Tray: lstrcpynW(text, tray::tip(g_hover.index), 128); break;
@@ -385,6 +388,7 @@ static void click(Place p, POINT at) {
     switch (p.part) {
         case Part::Start: start::toggle(); break;
         case Part::Tasks: switcher::toggle(); break;
+        case Part::Menu: ui::to_android(L"menu", L""); break;
         case Part::Desktop: show_desktop(); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Tray: tray::mouse(p.index, WM_LBUTTONUP, at); break;
