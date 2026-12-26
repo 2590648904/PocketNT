@@ -50,13 +50,14 @@ PocketNT no longer depends on an image that Microsoft may stop offering.
 - Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
   emulator with Android 12 is the third Android to test on.
 
-The next versions stay small, and each does one thing. Fixes for what users report go into whichever comes next.
+## 0.1.4 (done)
 
-## 0.1.4: Easy to read, easy to type
+Easy to read, easy to type.
 
-- Sharp text: programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI.
+- Programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI, wherever the GPU can be used.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
-- **Done when** text is sharp at the usual zoom, and a tap into Edge's address bar opens the keyboard.
+
+The next versions stay small, and each does one thing. Fixes for what users report go into whichever comes next.
 
 ## 0.1.5: Faster
 
@@ -116,8 +117,8 @@ Apart from what the next versions are about:
 - .NET programs start slowly: their assemblies are compiled at each start, since the image has no
   native images for ARM64. PowerShell takes about 9 seconds on the Pixel.
 - AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
-- The keyboard comes by itself where a program has a caret of Windows' own. Chromium draws its caret itself, so
-  in Edge the keyboard has to be opened from the bar.
+- Where a program draws its caret itself, PocketNT looks for it in the picture after a tap. A caret that does not blink, or
+  fades, is not found; then the keyboard has to be opened from the bar.
 - Edge's pages do not run in app containers, which need the firewall's service, and its first-run pages
   are turned off. Restricted tokens and integrity levels are kept but not enforced, so its sandbox
   protects less than on Windows.
@@ -125,7 +126,8 @@ Apart from what the next versions are about:
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.
 - Security descriptors are kept with files but not enforced.
-- Everything is drawn at 96 DPI. The app scales the picture.
+- There is one DPI for the whole session, set when Windows starts. Programs that do not know about DPI are not scaled; they
+  are told that they are aware of it.
 - `TranslateMessage` knows a US keyboard only; text from Android's keyboard is not affected.
 - Performance Monitor lacks some counters, `tasklist` needs WMI, which does not run, and the on-screen
   keyboard, Magnifier and Narrator do not start.

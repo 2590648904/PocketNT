@@ -153,10 +153,10 @@ final class Kernel {
     }
 
     /**
-     * Starts a session with a display of the given size, ending one that runs. `ended` runs when its process has ended by
+     * Starts a session with a display of the given size and DPI, ending one that runs. `ended` runs when its process has ended by
      * itself, on a thread of its own.
      */
-    synchronized void start(int width, int height, Runnable ended) throws IOException {
+    synchronized void start(int width, int height, int dpi, Runnable ended) throws IOException {
         stop();
         String unfit = unfit(ctx);
         if (unfit != null) throw new IOException(unfit);
@@ -184,6 +184,7 @@ final class Kernel {
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
         pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         pb.environment().put("POCKETNT_SCREEN_SIZE", width + "x" + height);
+        pb.environment().put("POCKETNT_DPI", String.valueOf(dpi));
         pb.environment().put("POCKETNT_LOG_LIMIT", "2000000");
         if (Gpu.unfit()) pb.environment().put("POCKETNT_GPU", "0");
         exit = null;

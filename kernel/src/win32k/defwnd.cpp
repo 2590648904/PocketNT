@@ -39,11 +39,11 @@ static i32 frame_size(Window* w) {
 Rect button_rect(Window* w, u32 hit) {
     u32 s = w->style();
     if (!(s & WS_SYSMENU) || (s & WS_CAPTION) != WS_CAPTION) return Rect{};
-    i32 bw = (s & WS_MINIMIZE) || (w->exstyle() & WS_EX_TOOLWINDOW) ? 28 : 46;
+    i32 bw = (s & WS_MINIMIZE) || (w->exstyle() & WS_EX_TOOLWINDOW) ? dp(28) : dp(46);
     i32 f = frame_size(w), x = w->rect().right - f, y = w->rect().top + f;
     i32 n = hit == 20 ? 0 : hit == 9 ? 1 : 2;
     if (n && !(s & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX))) return Rect{};
-    return Rect{x - bw * (n + 1), y, x - bw * n, y + 23};
+    return Rect{x - bw * (n + 1), y, x - bw * n, y + dp(23)};
 }
 
 // WM_NCHITTEST for a point in screen coordinates.
@@ -66,23 +66,23 @@ u64 hit_test(Window* w, i32 x, i32 y) {
     }
     if ((s & WS_CAPTION) == WS_CAPTION) {
         i32 ct = r.top + frame_size(w);
-        if (y >= r.top && y < ct + 23) {
+        if (y >= r.top && y < ct + dp(23)) {
             for (u32 hit : {20u, 9u, 8u}) {
                 Rect b = button_rect(w, hit);
                 if (x >= b.left && x < b.right && y >= r.top) return hit;
             }
-            if ((s & WS_SYSMENU) && !(w->exstyle() & (WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME)) && x < r.left + frame_size(w) + 26)
+            if ((s & WS_SYSMENU) && !(w->exstyle() & (WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME)) && x < r.left + frame_size(w) + dp(26))
                 return 3;  // HTSYSMENU
             return 2;  // HTCAPTION
         }
         if (s & WS_MINIMIZE) return 2;
     }
     if (!w->child() && w->menu) {
-        i32 mt = r.top + frame_size(w) + ((s & WS_CAPTION) == WS_CAPTION ? 23 : 0);
+        i32 mt = r.top + frame_size(w) + ((s & WS_CAPTION) == WS_CAPTION ? dp(23) : 0);
         if (y >= mt && y < mt + menu_bar_height(w)) return 5;  // HTMENU
     }
-    if ((s & WS_VSCROLL) && x >= cl.right && x < cl.right + 17 && y >= cl.top && y < cl.bottom) return 7;
-    if ((s & WS_HSCROLL) && y >= cl.bottom && y < cl.bottom + 17 && x >= cl.left && x < cl.right) return 6;
+    if ((s & WS_VSCROLL) && x >= cl.right && x < cl.right + dp(17) && y >= cl.top && y < cl.bottom) return 7;
+    if ((s & WS_HSCROLL) && y >= cl.bottom && y < cl.bottom + dp(17) && x >= cl.left && x < cl.right) return 6;
     return 18;  // HTBORDER
 }
 
@@ -479,7 +479,7 @@ NTSYS(NtUserGetTitleBarInfo) {
     u32 s = w->style();
     if ((s & WS_CAPTION) == WS_CAPTION) {
         i32 f = frame_size(w);
-        r = Rect{w->rect().left + f, w->rect().top + f, w->rect().right - f, w->rect().top + f + 23};
+        r = Rect{w->rect().left + f, w->rect().top + f, w->rect().right - f, w->rect().top + f + dp(23)};
         st[0] = 0x100000;  // STATE_SYSTEM_FOCUSABLE
         if (s & WS_SYSMENU) {
             st[5] = 0;

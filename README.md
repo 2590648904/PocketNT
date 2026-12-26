@@ -79,7 +79,7 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 - **Touch.** A tap is a click. One finger scrolls, or drags a title bar. A long press is a right click, and
   a long press and then a move drags. Two fingers zoom, move the picture, and scroll; two fingers' tap is a right
   click too.
-- **Keyboard.** It appears when you tap where text goes, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
+- **Keyboard.** It appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 - **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
   storage, installing Windows again, the log, and help and feedback.
 - **Reports.** *Help and feedback* → *Report a problem* shows a report about the phone and the last start of Windows, to copy

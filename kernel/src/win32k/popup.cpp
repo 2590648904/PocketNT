@@ -14,11 +14,12 @@ namespace {
 
 constexpr u32 TPM_CENTERALIGN = 0x4, TPM_RIGHTALIGN = 0x8, TPM_VCENTERALIGN = 0x10, TPM_BOTTOMALIGN = 0x20,
               TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100;
+// At 96 DPI.
 constexpr i32 kRow = 22, kGap = 7, kLeft = 30, kRight = 20, kArrow = 14;
 constexpr u32 kHot = 0x90C8F6, kFace = 0xF2F2F2, kEdge = 0xCCCCCC, kLine = 0xD7D7D7;
 
 i32 width_of(const std::u16string& s, bool bold) {
-    auto f = font_instance(u"Segoe UI", -12, bold ? 700 : 400, false, false, false, 1);
+    auto f = font_instance(u"Segoe UI", dp(-12), bold ? 700 : 400, false, false, false, 1);
     return f ? text_width(*f, s.data(), s.size()) : static_cast<i32>(s.size()) * 7;
 }
 
@@ -81,7 +82,7 @@ struct Tracker {
             if (!m || i >= m->items.size()) return;
             MenuItem& x = m->items[i];
             if (!x.owner_drawn() || x.measured) continue;
-            struct { u32 type, ctl, id, cx, cy, pad; u64 data; } mi{1, 0, x.id, 0, static_cast<u32>(kRow), 0, x.data};
+            struct { u32 type, ctl, id, cx, cy, pad; u64 data; } mi{1, 0, x.id, 0, static_cast<u32>(dp(kRow)), 0, x.data};
             HeapBlock b(sizeof mi);
             std::memcpy(gp<void>(b.p), &mi, sizeof mi);
             tell(0x2C /*WM_MEASUREITEM*/, 0, b.p);
@@ -96,19 +97,19 @@ struct Tracker {
 
     // Lays items out from (3, 3); returns the size with the border.
     static void lay_out(Menu* m, i32& cx, i32& cy) {
-        i32 text = 60, keys = 0;
+        i32 text = dp(60), keys = 0;
         for (MenuItem& x : m->items) {
             if (x.separator()) continue;
             bool bold = x.state & MFS_DEFAULT;
             if ((x.type & MFT_OWNERDRAW) && x.measured) text = std::max(text, x.cx);
             else text = std::max(text, width_of(item_label(x), bold) + (x.bmp == ~0ull ? x.cx : 0));
             std::u16string s = shortcut(x);
-            if (!s.empty()) keys = std::max(keys, width_of(s, false) + 24);
+            if (!s.empty()) keys = std::max(keys, width_of(s, false) + dp(24));
         }
-        cx = kLeft + text + keys + kRight + 6;
+        cx = dp(kLeft) + text + keys + dp(kRight) + 6;
         i32 y = 0;
         for (MenuItem& x : m->items) {
-            i32 h = x.separator() ? kGap : (x.owner_drawn() && x.measured) ? std::max(x.cy, (x.type & MFT_OWNERDRAW) ? 1 : kRow) : kRow;
+            i32 h = x.separator() ? dp(kGap) : (x.owner_drawn() && x.measured) ? std::max(x.cy, (x.type & MFT_OWNERDRAW) ? 1 : dp(kRow)) : dp(kRow);
             x.rc = Rect{3, y, cx - 3, y + h};
             y += h;
         }
@@ -118,12 +119,12 @@ struct Tracker {
     Rect item_rect(const Level& l, const MenuItem& x) {  // screen coordinates
         Window* w = window(l.hwnd);
         if (!w) return Rect{};
-        return offset(x.rc, w->rect().left, w->rect().top + 3 + (l.arrows ? kArrow : 0) - l.scroll);
+        return offset(x.rc, w->rect().left, w->rect().top + 3 + (l.arrows ? dp(kArrow) : 0) - l.scroll);
     }
     Rect view_rect(const Level& l) {
         Window* w = window(l.hwnd);
         if (!w) return Rect{};
-        i32 t = w->rect().top + 3 + (l.arrows ? kArrow : 0);
+        i32 t = w->rect().top + 3 + (l.arrows ? dp(kArrow) : 0);
         return Rect{w->rect().left + 1, t, w->rect().right - 1, t + l.view};
     }
 
@@ -137,7 +138,7 @@ struct Tracker {
         bool hot = l.sel == i, gray = (x.state & MFS_GRAYED) != 0;
         p.fill(r, hot && !x.separator() ? (gray ? 0xE6E6E6 : kHot) : kFace, view);
         if (x.separator()) {
-            p.fill(Rect{r.left + kLeft - 2, (r.top + r.bottom) / 2, r.right - 2, (r.top + r.bottom) / 2 + 1}, kLine, view);
+            p.fill(Rect{r.left + dp(kLeft) - 2, (r.top + r.bottom) / 2, r.right - 2, (r.top + r.bottom) / 2 + 1}, kLine, view);
             return;
         }
         if ((x.type & MFT_OWNERDRAW) || x.bmp == ~0ull) {
@@ -155,7 +156,7 @@ struct Tracker {
                 di.state = (hot ? 1 : 0) | (gray ? 6 : 0) | ((x.state & MFS_CHECKED) ? 8 : 0) | ((x.state & MFS_DEFAULT) ? 0x20 : 0);
                 di.item = m->h;
                 di.dc = hdc;
-                di.rc = (x.type & MFT_OWNERDRAW) ? rr : Rect{rr.left + 6, rr.top + 2, rr.left + 6 + x.cx, rr.bottom - 2};
+                di.rc = (x.type & MFT_OWNERDRAW) ? rr : Rect{rr.left + dp(6), rr.top + dp(2), rr.left + dp(6) + x.cx, rr.bottom - dp(2)};
                 di.data = x.data;
                 HeapBlock b(sizeof di);
                 std::memcpy(gp<void>(b.p), &di, sizeof di);
@@ -169,19 +170,19 @@ struct Tracker {
         if (y.type & MFT_OWNERDRAW) return;
         u32 ink = gray ? 0x6D6D6D : 0;
         if (y.state & MFS_CHECKED) {
-            i32 cx = r.left + 13, cy = (r.top + r.bottom) / 2;
+            i32 cx = r.left + dp(13), cy = (r.top + r.bottom) / 2;
             if (y.type & MFT_RADIOCHECK) {
-                p.fill(Rect{cx - 1, cy - 3, cx + 3, cy + 3}, ink, view);
-                p.fill(Rect{cx - 2, cy - 2, cx + 4, cy + 2}, ink, view);
+                p.fill(Rect{cx - dp(1), cy - dp(3), cx + dp(3), cy + dp(3)}, ink, view);
+                p.fill(Rect{cx - dp(2), cy - dp(2), cx + dp(4), cy + dp(2)}, ink, view);
             } else if (!intersect(r, view).empty() && r.top >= view.top && r.bottom <= view.bottom) {
-                for (i32 k = 0; k < 2; ++k) {
-                    p.line(cx - 4, cy + k, cx - 1, cy + 3 + k, ink);
-                    p.line(cx - 1, cy + 3 + k, cx + 5, cy - 3 + k, ink);
+                for (i32 k = 0; k < dp(2); ++k) {
+                    p.line(cx - dp(4), cy + k, cx - dp(1), cy + dp(3) + k, ink);
+                    p.line(cx - dp(1), cy + dp(3) + k, cx + dp(5), cy - dp(3) + k, ink);
                 }
             }
         } else if (y.bmp && y.bmp != ~0ull && y.bmp > 16) {
             if (auto b = gdi_get_as<Bitmap>(y.bmp, GDI_BITMAP)) {
-                i32 bx = r.left + 13 - b->width / 2, by = (r.top + r.bottom - b->height) / 2;
+                i32 bx = r.left + dp(13) - b->width / 2, by = (r.top + r.bottom - b->height) / 2;
                 Dc src;
                 src.surface = b;
                 src.user = p.d.user;
@@ -203,16 +204,16 @@ struct Tracker {
         int mark;
         bool bold = y.state & MFS_DEFAULT;
         std::u16string s = item_label(y, &mark), keys = shortcut(y);
-        i32 ty = (r.top + r.bottom) / 2 - 8;
-        p.text(intersect(r, view), r.left + kLeft, ty, s, ink, bold);
+        i32 ty = (r.top + r.bottom) / 2 - dp(8);
+        p.text(intersect(r, view), r.left + dp(kLeft), ty, s, ink, bold);
         if (mark >= 0) {
             i32 a = width_of(s.substr(0, static_cast<size_t>(mark)), bold), b = width_of(s.substr(0, static_cast<size_t>(mark) + 1), bold);
-            p.fill(Rect{r.left + kLeft + a, ty + 14, r.left + kLeft + b, ty + 15}, ink, view);
+            p.fill(Rect{r.left + dp(kLeft) + a, ty + dp(14), r.left + dp(kLeft) + b, ty + dp(15)}, ink, view);
         }
-        if (!keys.empty()) p.text(intersect(r, view), r.right - kRight - width_of(keys, false), ty, keys, ink);
+        if (!keys.empty()) p.text(intersect(r, view), r.right - dp(kRight) - width_of(keys, false), ty, keys, ink);
         if (y.sub) {
-            i32 ax = r.right - 10, ay = (r.top + r.bottom) / 2;
-            for (i32 k = 0; k < 4; ++k) p.fill(Rect{ax + k, ay - 3 + k, ax + k + 1, ay + 4 - k}, ink, view);
+            i32 ax = r.right - dp(10), ay = (r.top + r.bottom) / 2;
+            for (i32 k = 0; k < dp(4); ++k) p.fill(Rect{ax + k, ay - dp(4) + 1 + k, ax + k + 1, ay + dp(4) - k}, ink, view);
         }
     }
 
@@ -227,9 +228,9 @@ struct Tracker {
             p.fill(Rect{r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, kFace);
             if (l.arrows) {
                 i32 cx = (r.left + r.right) / 2;
-                for (i32 k = 0; k < 4; ++k) {
-                    p.fill(Rect{cx - k, r.top + 6 + k, cx + k + 1, r.top + 7 + k}, l.scroll > 0 ? 0 : 0xBFBFBF);
-                    p.fill(Rect{cx - k, r.bottom - 7 - k, cx + k + 1, r.bottom - 6 - k}, l.scroll < l.content - l.view ? 0 : 0xBFBFBF);
+                for (i32 k = 0; k < dp(4); ++k) {
+                    p.fill(Rect{cx - k, r.top + dp(6) + k, cx + k + 1, r.top + dp(6) + 1 + k}, l.scroll > 0 ? 0 : 0xBFBFBF);
+                    p.fill(Rect{cx - k, r.bottom - dp(6) - 1 - k, cx + k + 1, r.bottom - dp(6) - k}, l.scroll < l.content - l.view ? 0 : 0xBFBFBF);
                 }
             }
         }
@@ -268,7 +269,7 @@ struct Tracker {
         if (h > sh) {
             l.arrows = true;
             h = sh;
-            l.view = sh - 6 - 2 * kArrow;
+            l.view = sh - 6 - 2 * dp(kArrow);
         }
         i32 x, y;
         if (below) {
@@ -457,7 +458,7 @@ struct Tracker {
                 if ((down && sub) || (up && !(m.message == 0x205 && !(flags & 2)))) choose(lv, false);
             }
             if (item < 0 && lv < levels.size() && levels[lv].arrows && (down || moved))
-                scroll_by(levels[lv], m.y < view_rect(levels[lv]).top ? -kRow : kRow);
+                scroll_by(levels[lv], m.y < view_rect(levels[lv]).top ? -dp(kRow) : dp(kRow));
         } else if (i32 b = bar_at(m.x, m.y); b >= 0) {
             if (down) {
                 if (b == bar_sel && !levels.empty()) done = true;
@@ -607,7 +608,7 @@ struct Tracker {
             }
             if (m.message >= 0x200 && m.message <= 0x20A) {
                 if (m.message == 0x20A) {
-                    if (!levels.empty()) scroll_by(levels.back(), -static_cast<i16>(m.wParam >> 16) * kRow * 3 / 120);
+                    if (!levels.empty()) scroll_by(levels.back(), -static_cast<i16>(m.wParam >> 16) * dp(kRow) * 3 / 120);
                 } else {
                     mouse(m);
                 }
@@ -693,7 +694,7 @@ void track_menu_bar(Call& c, Window* w, bool mouse, i32 x, i32 y, u32 key) {
         if (!(w->style() & WS_SYSMENU) || (mouse && !key) || (key && key != ' ')) return;
         Rect r = w->rect();
         i32 b = frame_width(w);
-        track_popup(c, system_menu(c, w), 0, std::max(r.left + b, 0), r.top + b + 22, w, nullptr);
+        track_popup(c, system_menu(c, w), 0, std::max(r.left + b, 0), r.top + b + dp(22), w, nullptr);
         return;
     }
     if (q.menu_owner || (w->style() & WS_MINIMIZE)) return;

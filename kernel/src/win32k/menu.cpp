@@ -29,7 +29,7 @@ struct Menus {
 Menus& menus() { return shared_state<Menus>(SLOT_MENUS); }
 
 i32 text_cx(const std::u16string& s, bool bold = false) {
-    auto f = font_instance(u"Segoe UI", -12, bold ? 700 : 400, false, false, false, 1);
+    auto f = font_instance(u"Segoe UI", dp(-12), bold ? 700 : 400, false, false, false, 1);
     return f ? text_width(*f, s.data(), s.size()) : static_cast<i32>(s.size()) * 7;
 }
 
@@ -165,16 +165,16 @@ char16_t item_mnemonic(const MenuItem& x) {
 static i32 lay_out(Menu* m, i32 left, i32 top, i32 right) {
     i32 x = left, y = top;
     for (MenuItem& item : m->items) {
-        i32 cx = item.owner_drawn() && item.measured ? item.cx + 14 : text_cx(item_label(item)) + 14;
-        if (item.separator()) cx = 8;
+        i32 cx = item.owner_drawn() && item.measured ? item.cx + dp(14) : text_cx(item_label(item)) + dp(14);
+        if (item.separator()) cx = dp(8);
         if (x > left && x + cx > right && right > left) {
             x = left;
-            y += 20;
+            y += dp(20);
         }
-        item.rc = Rect{x, y, x + cx, y + 20};
+        item.rc = Rect{x, y, x + cx, y + dp(20)};
         x += cx;
     }
-    return y + 20 - top;
+    return y + dp(20) - top;
 }
 
 void menu_bar_layout(Window*, Menu* m, i32 left, i32 top, i32 right) { lay_out(m, left, top, right); }
@@ -190,7 +190,7 @@ i32 menu_bar_height(Window* w) {
 Rect menu_bar_rect(Window* w) {
     i32 b = frame_width(w), h = menu_bar_height(w);
     Rect r = w->rect();
-    i32 top = r.top + b + ((w->style() & WS_CAPTION) == WS_CAPTION ? 23 : 0);
+    i32 top = r.top + b + ((w->style() & WS_CAPTION) == WS_CAPTION ? dp(23) : 0);
     return Rect{r.left + b, top, r.right - b, top + h};
 }
 
@@ -211,10 +211,10 @@ void menu_bar_paint(Painter& p, Window* w, const Rect& bar) {
         int mark;
         std::u16string s = item_label(x, &mark);
         u32 px = (x.state & MFS_GRAYED) || !w->nc_active ? 0x6D6D6D : 0;
-        p.text(intersect(r, bar), r.left + 7, r.top + 2, s, px);
+        p.text(intersect(r, bar), r.left + dp(7), r.top + dp(2), s, px);
         if (m->hot >= 0 && mark >= 0) {  // underlined while the menu is in use
             i32 a = text_cx(s.substr(0, static_cast<size_t>(mark))), b = text_cx(s.substr(0, static_cast<size_t>(mark) + 1));
-            p.fill(Rect{r.left + 7 + a, r.top + 16, r.left + 7 + b, r.top + 17}, px, bar);
+            p.fill(Rect{r.left + dp(7) + a, r.top + dp(16), r.left + dp(7) + b, r.top + dp(17)}, px, bar);
         }
     }
 }

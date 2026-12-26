@@ -12,7 +12,7 @@ struct Bars {
 };
 Bars& bars() { return shared_state<Bars>(SLOT_SCROLL); }
 
-constexpr i32 kArrow = 17;
+constexpr i32 kArrow = 17;  // at 96 DPI
 enum Part { NONE = 0, LINE_UP = 0x3C, PAGE_UP = 0x3E, THUMB = 0x40, PAGE_DOWN = 0x3F, LINE_DOWN = 0x3D };
 
 struct Geometry {
@@ -20,11 +20,11 @@ struct Geometry {
 };
 
 Geometry geometry(const ScrollState& s, i32 length) {
-    Geometry g{length, std::max(0, length - 2 * kArrow), 0, 0};
+    Geometry g{length, std::max(0, length - 2 * dp(kArrow)), 0, 0};
     i64 range = i64(s.max) - s.min + 1;
     i64 page = std::max(s.page, 1);
-    if (s.disabled || range <= page || (s.page == 0 && range <= 1) || g.track < 8) return g;
-    g.thumb = s.page ? static_cast<i32>(std::max<i64>(8, i64(g.track) * s.page / range)) : 17;
+    if (s.disabled || range <= page || (s.page == 0 && range <= 1) || g.track < dp(8)) return g;
+    g.thumb = s.page ? static_cast<i32>(std::max<i64>(dp(8), i64(g.track) * s.page / range)) : dp(17);
     g.thumb = std::min(g.thumb, g.track);
     i64 span = range - page;
     i32 pos = s.tracking ? s.track : s.pos;
@@ -41,18 +41,19 @@ i32 position_at(const ScrollState& s, const Geometry& g, i32 thumb_at) {
 }
 
 Part part_at(const Geometry& g, i32 at) {
-    if (at < kArrow) return LINE_UP;
-    if (at >= g.length - kArrow) return LINE_DOWN;
+    if (at < dp(kArrow)) return LINE_UP;
+    if (at >= g.length - dp(kArrow)) return LINE_DOWN;
     if (!g.thumb) return NONE;
-    at -= kArrow;
+    at -= dp(kArrow);
     if (at < g.thumb_at) return PAGE_UP;
     if (at >= g.thumb_at + g.thumb) return PAGE_DOWN;
     return THUMB;
 }
 
 void arrow(Painter& p, i32 cx, i32 cy, int dir, u32 px) {  // 0 up, 1 down, 2 left, 3 right
-    for (i32 i = 0; i < 4; ++i) {
-        i32 d = (dir == 0 || dir == 2) ? i - 2 : 1 - i;
+    const i32 n = dp(4);
+    for (i32 i = 0; i < n; ++i) {
+        i32 d = (dir == 0 || dir == 2) ? i - n / 2 : n / 2 - 1 - i;
         if (dir < 2) p.fill(Rect{cx - i, cy + d, cx + i + 1, cy + d + 1}, px);
         else p.fill(Rect{cx + d, cy - i, cx + d + 1, cy + i + 1}, px);
     }
@@ -68,7 +69,7 @@ void scroll_forget(u64 hwnd) {
 Rect scroll_bar_rect(Window* w, u32 bar) {
     Rect cl = w->client();
     if (bar == 2) return cl;
-    return bar == 1 ? Rect{cl.right, cl.top, cl.right + 17, cl.bottom} : Rect{cl.left, cl.bottom, cl.right, cl.bottom + 17};
+    return bar == 1 ? Rect{cl.right, cl.top, cl.right + dp(17), cl.bottom} : Rect{cl.left, cl.bottom, cl.right, cl.bottom + dp(17)};
 }
 
 void draw_scroll_bar(Painter& p, Window* w, u32 bar, const Rect& r) {
@@ -80,18 +81,18 @@ void draw_scroll_bar(Painter& p, Window* w, u32 bar, const Rect& r) {
     u32 ink = g.thumb ? 0x606060 : 0xBFBFBF;
     i32 mx = (r.left + r.right) / 2, my = (r.top + r.bottom) / 2;
     if (v) {
-        arrow(p, mx, r.top + kArrow / 2, 0, ink);
-        arrow(p, mx, r.bottom - kArrow / 2 - 1, 1, ink);
+        arrow(p, mx, r.top + dp(kArrow) / 2, 0, ink);
+        arrow(p, mx, r.bottom - dp(kArrow) / 2 - 1, 1, ink);
         if (g.thumb) {
-            i32 y = r.top + kArrow + g.thumb_at;
-            p.fill(Rect{r.left + 2, y, r.right - 2, y + g.thumb}, s.tracking ? 0x606060 : 0xCDCDCD);
+            i32 y = r.top + dp(kArrow) + g.thumb_at;
+            p.fill(Rect{r.left + dp(2), y, r.right - dp(2), y + g.thumb}, s.tracking ? 0x606060 : 0xCDCDCD);
         }
     } else {
-        arrow(p, r.left + kArrow / 2, my, 2, ink);
-        arrow(p, r.right - kArrow / 2 - 1, my, 3, ink);
+        arrow(p, r.left + dp(kArrow) / 2, my, 2, ink);
+        arrow(p, r.right - dp(kArrow) / 2 - 1, my, 3, ink);
         if (g.thumb) {
-            i32 x = r.left + kArrow + g.thumb_at;
-            p.fill(Rect{x, r.top + 2, x + g.thumb, r.bottom - 2}, s.tracking ? 0x606060 : 0xCDCDCD);
+            i32 x = r.left + dp(kArrow) + g.thumb_at;
+            p.fill(Rect{x, r.top + dp(2), x + g.thumb, r.bottom - dp(2)}, s.tracking ? 0x606060 : 0xCDCDCD);
         }
     }
 }
@@ -122,7 +123,7 @@ void track_scroll_bar(Call& c, Window* w, u32 bar, i32 x, i32 y) {
     Geometry g = geometry(scroll_state(h, bar), length());
     Part part = part_at(g, along(x, y));
     if (part == NONE || !g.thumb) return;
-    i32 grab = along(x, y) - kArrow - g.thumb_at;
+    i32 grab = along(x, y) - dp(kArrow) - g.thumb_at;
     set_capture(q, h);
     auto send = [&](u32 code, i32 pos) {
         if (Window* t = window(hto)) send_message(c, t, msg, code | (u64(u32(pos) & 0xFFFF) << 16), ctl);
@@ -158,7 +159,7 @@ void track_scroll_bar(Call& c, Window* w, u32 bar, i32 x, i32 y) {
         }
         if (part == THUMB && (m.message == 0x200 || m.message == 0x202)) {
             ScrollState& s = scroll_state(h, bar);
-            i32 pos = position_at(s, geometry(s, length()), along(m.x, m.y) - kArrow - grab);
+            i32 pos = position_at(s, geometry(s, length()), along(m.x, m.y) - dp(kArrow) - grab);
             if (pos != s.track) {
                 s.track = pos;
                 redraw(w, bar);
@@ -271,9 +272,9 @@ NTSYS(NtUserGetScrollBarInfo) {
     bool v = bar == 1 || (bar == 2 && (w->style() & 1));
     Geometry g = geometry(scroll_state(w->hwnd, bar), v ? r.height() : r.width());
     *gp<Rect>(p + 4) = r;
-    gp<i32>(p + 0x14)[0] = kArrow;
-    gp<i32>(p + 0x14)[1] = kArrow + g.thumb_at;
-    gp<i32>(p + 0x14)[2] = kArrow + g.thumb_at + g.thumb;
+    gp<i32>(p + 0x14)[0] = dp(kArrow);
+    gp<i32>(p + 0x14)[1] = dp(kArrow) + g.thumb_at;
+    gp<i32>(p + 0x14)[2] = dp(kArrow) + g.thumb_at + g.thumb;
     gp<i32>(p + 0x14)[3] = 0;
     for (int i = 0; i < 6; ++i) gp<u32>(p + 0x24)[i] = 0;
     bool there = bar == 2 || (w->style() & (bar == 1 ? WS_VSCROLL : WS_HSCROLL));

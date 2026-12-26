@@ -38,6 +38,7 @@ constexpr u64 cAnsiToOem = 0x664;     // u8[256]: CharToOemA
 constexpr u64 mpFnid_cbwndExtra = 0x148;  // u16 per control FNID from 0x29A: extra bytes it needs
 constexpr u64 aiSysMet = 0x768;       // i32[0x60]: GetSystemMetrics
 constexpr u64 aiSysMetDpi = 0x8ec;    // i32[30] per DPI step: the metrics that scale
+constexpr u64 dpiMetrics = 30;
 constexpr u64 argbSystem = 0x11d8;    // COLORREF[31]: GetSysColor
 constexpr u64 ahbrSystem = 0x1258;    // HBRUSH[31]: GetSysColorBrush
 constexpr u64 hbrGray = 0x1350;       // the brush WM_CTLCOLORSCROLLBAR gets by default
@@ -46,7 +47,8 @@ constexpr u64 dwAsyncKeyCache = 0x1b4c;  // u32: the same for GetAsyncKeyState
 constexpr u64 cCaptures = 0x1b50;     // u32: GetCapture asks only if there are any
 constexpr u64 dpiSystem = 0x1b56;     // u16
 constexpr u64 dpiSystem2 = 0x1b66;    // u16
-// What scales with the DPI, an entry for each step: the first is the system's, the second 96 DPI's.
+// What scales with the DPI, an entry for each step: the first is the system's, then 96 DPI, 120 and so on to 480.
+constexpr u32 dpiSteps = 18;
 constexpr u64 dpiInfo = 0x13e8;
 constexpr u64 dpiInfoSize = 0x68;
 constexpr u64 dpiInfo_iBorder = 0x04;      // i32: the width of a sizing border
@@ -184,6 +186,7 @@ enum Callback : u32 {
 
 // System metrics and colours (sysparams.cpp).
 i32 sys_metric(int index);
+i32 sys_metric(int index, u32 dpi);
 u32 sys_color(int index);  // COLORREF
 void fill_server_metrics(u64 psi);
 // SHAREDINFO's DefWindowMsgs / DefWindowSpecMsgs (defwnd.cpp).

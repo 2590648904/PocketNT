@@ -184,6 +184,12 @@ GDI. It lives in `kernel/src/win32k`.
   `POCKETNT_INPUT`. `TranslateMessage` maps a US layout; text from the phone's keyboard
   arrives as characters.
 
+- **DPI** (`sysparams.cpp`, `dp()` in `view.cpp`). The session has one DPI, which every program is told. Metrics, frames, menus
+  and system fonts follow it. The app chooses it so that a pixel of Windows is one of the screen.
+- **Carets that programs draw** (`drawncaret.cpp`). Browsers and many toolkits tell nobody where their caret is, and the
+  phone's keyboard has to know. After a click the host looks at what changes in the picture: an upright bar of one colour
+  that comes and goes, or a band of the colour for a selection, where the pointer is the one for text.
+
 ## The shell
 
 `shell/` is a Windows program, `pntshell.exe`, built with zig and written against public interfaces. It

@@ -30,43 +30,48 @@ constexpr int kDpiMetric[][2] = {
 
 }  // namespace
 
-i32 sys_metric(int i) {
+// A length at 96 DPI, at another.
+static i32 at_dpi(i32 v, u32 dpi) { return (v * static_cast<i32>(dpi) + 48) / 96; }
+
+i32 sys_metric(int i, u32 dpi) {
     i32 w = screen_w(), h = screen_h();
+    auto s = [dpi](i32 v) { return at_dpi(v, dpi); };
     switch (i) {
     case 0: case 16: case 78: return w;
     case 1: case 79: return h;
-    case 17: return h - 23;
-    case 2: case 3: case 9: case 10: case 20: case 21: return 17;
-    case 4: case 51: return 23;
+    case 17: return h - s(23);
+    case 2: case 3: case 9: case 10: case 20: case 21: return s(17);
+    case 4: case 51: return s(23);
     case 5: case 6: case 83: case 84: return 1;
     case 7: case 8: return 3;
-    case 11: case 12: case 13: case 14: return 32;
-    case 15: return 20;
+    case 11: case 12: case 13: case 14: return s(32);
+    case 15: return s(20);
     case 19: case 75: case 80: case 81: return 1;
-    case 28: case 34: return 136;
-    case 29: case 35: return 39;
-    case 30: return 36;
-    case 31: return 22;
-    case 32: case 33: return 4;
-    case 36: case 37: case 68: case 69: return 4;
-    case 38: case 39: return 75;
+    case 28: case 34: return s(136);
+    case 29: case 35: return s(39);
+    case 30: return s(36);
+    case 31: return s(22);
+    case 32: case 33: return 3 + s(1);
+    case 36: case 37: case 68: case 69: return s(4);
+    case 38: case 39: return s(75);
     case 43: return 3;
     case 45: case 46: return 2;
-    case 47: case 57: return 160;
-    case 48: case 58: return 28;
-    case 49: case 50: return 16;
-    case 52: case 53: case 54: case 55: return 22;
-    case 56: return 8;
-    case 59: return w + 26;
-    case 60: return h + 26;
-    case 61: return w + 16;
-    case 62: return h + 16;
+    case 47: case 57: return s(160);
+    case 48: case 58: return s(28);
+    case 49: case 50: return s(16);
+    case 52: case 53: case 54: case 55: return s(22);
+    case 56: return s(8);
+    case 59: return w + s(26);
+    case 60: return h + s(26);
+    case 61: return w + s(16);
+    case 62: return h + s(16);
     case 63: return 3;
-    case 71: case 72: return 15;
-    case 92: return 4;
+    case 71: case 72: return s(15);
+    case 92: return s(4);
     default: return 0;
     }
 }
+i32 sys_metric(int i) { return sys_metric(i, system_dpi()); }
 
 u32 sys_color(int i) { return i >= 0 && i < 31 ? kColors[i] : 0; }
 
@@ -74,18 +79,25 @@ void fill_screen_metrics(u64 psi) {
     for (int i : {0, 1, 16, 17, 59, 60, 61, 62, 78, 79}) *gp<i32>(psi + srv::aiSysMet + 4u * i) = sys_metric(i);
 }
 
+static u32 step_dpi(u32 k) { return k ? 96 + 24 * (k - 1) : system_dpi(); }
+
 void fill_server_metrics(u64 psi) {
     for (int i = 0; i < 0x60; ++i) *gp<i32>(psi + srv::aiSysMet + 4u * i) = sys_metric(i);
-    for (auto& m : kDpiMetric) *gp<i32>(psi + srv::aiSysMetDpi + 4u * m[1]) = sys_metric(m[0]);
+    for (u32 k = 0; k < srv::dpiSteps; ++k)
+        for (auto& m : kDpiMetric)
+            *gp<i32>(psi + srv::aiSysMetDpi + u64(k) * srv::dpiMetrics * 4 + 4u * m[1]) = sys_metric(m[0], step_dpi(k));
     for (int i = 0; i < 31; ++i) *gp<u32>(psi + srv::argbSystem + 4u * i) = kColors[i];
-    *gp<u16>(psi + srv::dpiSystem) = 96;
-    *gp<u16>(psi + srv::dpiSystem2) = 96;
-    for (u64 e : {psi + srv::dpiInfo, psi + srv::dpiInfo + srv::dpiInfoSize}) {
+    *gp<u16>(psi + srv::dpiSystem) = static_cast<u16>(system_dpi());
+    *gp<u16>(psi + srv::dpiSystem2) = static_cast<u16>(system_dpi());
+    for (u32 k = 0; k < srv::dpiSteps; ++k) {
+        const u64 e = psi + srv::dpiInfo + k * srv::dpiInfoSize;
+        const u32 dpi = step_dpi(k);
         *gp<i32>(e + srv::dpiInfo_iBorder) = 1;
         // The system font: 16 high (13 above the baseline, 3 below), 7 wide on average, 14 at most, bold.
-        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[0] = 8;
-        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[1] = 16;
-        static const i32 metrics[11] = {16, 13, 3, 3, 0, 7, 14, 700, 0, 96, 96};
+        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[0] = at_dpi(8, dpi);
+        gp<i32>(e + srv::dpiInfo_cxSysFontChar)[1] = at_dpi(16, dpi);
+        const i32 up = at_dpi(13, dpi), all = at_dpi(16, dpi), inner = at_dpi(3, dpi), aspect = static_cast<i32>(system_dpi());
+        const i32 metrics[11] = {all, up, all - up, inner, 0, at_dpi(7, dpi), at_dpi(14, dpi), 700, 0, aspect, aspect};
         std::memcpy(gp<void>(e + srv::dpiInfo_tmSysFont), metrics, sizeof metrics);
     }
     fill_message_box_strings(psi);
@@ -112,9 +124,10 @@ void logfont(u64 p, i32 height, i32 weight, const char16_t* face) {
 }  // namespace
 
 // NtUserSystemParametersInfo(action, uiParam, pvParam, fWinIni)
-NTSYS(NtUserSystemParametersInfo) {
+static u64 parameters(Call& c, u32 dpi) {
     u32 action = c.arg32(0), ui = c.arg32(1);
     u64 pv = c.arg(2);
+    auto s = [dpi](i32 v) { return at_dpi(v, dpi); };
     switch (action) {
     case 0x29: {  // SPI_GETNONCLIENTMETRICS
         if (!pv) return 0;
@@ -123,32 +136,32 @@ NTSYS(NtUserSystemParametersInfo) {
         u64 b = reinterpret_cast<u64>(m.data());
         *gp<u32>(b) = size;
         *gp<i32>(b + 0x04) = 1;   // iBorderWidth
-        *gp<i32>(b + 0x08) = 17;  // iScrollWidth
-        *gp<i32>(b + 0x0c) = 17;
-        *gp<i32>(b + 0x10) = 36;  // iCaptionWidth
-        *gp<i32>(b + 0x14) = 22;
-        logfont(b + 0x18, -12, 400, u"Segoe UI");
-        *gp<i32>(b + 0x74) = 22;
-        *gp<i32>(b + 0x78) = 22;
-        logfont(b + 0x7c, -12, 400, u"Segoe UI");
-        *gp<i32>(b + 0xd8) = 19;
-        *gp<i32>(b + 0xdc) = 19;
-        logfont(b + 0xe0, -12, 400, u"Segoe UI");
-        logfont(b + 0x13c, -12, 400, u"Segoe UI");
-        logfont(b + 0x198, -12, 400, u"Segoe UI");
-        *gp<i32>(b + 0x1f4) = 4;
+        *gp<i32>(b + 0x08) = s(17);  // iScrollWidth
+        *gp<i32>(b + 0x0c) = s(17);
+        *gp<i32>(b + 0x10) = s(36);  // iCaptionWidth
+        *gp<i32>(b + 0x14) = s(22);
+        logfont(b + 0x18, -s(12), 400, u"Segoe UI");
+        *gp<i32>(b + 0x74) = s(22);
+        *gp<i32>(b + 0x78) = s(22);
+        logfont(b + 0x7c, -s(12), 400, u"Segoe UI");
+        *gp<i32>(b + 0xd8) = s(19);
+        *gp<i32>(b + 0xdc) = s(19);
+        logfont(b + 0xe0, -s(12), 400, u"Segoe UI");
+        logfont(b + 0x13c, -s(12), 400, u"Segoe UI");
+        logfont(b + 0x198, -s(12), 400, u"Segoe UI");
+        *gp<i32>(b + 0x1f4) = s(4);
         std::memcpy(gp<void>(pv), m.data(), std::min<u32>(size ? size : 0x1f8, 0x1f8));
         return 1;
     }
     case 0x1f:  // SPI_GETICONTITLELOGFONT
-        if (pv) logfont(pv, -12, 400, u"Segoe UI");
+        if (pv) logfont(pv, -s(12), 400, u"Segoe UI");
         return 1;
     case 0x2d:  // SPI_GETICONMETRICS: cbSize, horizontal and vertical spacing, wrap, LOGFONT
         if (!pv || *gp<u32>(pv) < 0x6c) return 0;
-        *gp<i32>(pv + 0x04) = 75;
-        *gp<i32>(pv + 0x08) = 75;
+        *gp<i32>(pv + 0x04) = s(75);
+        *gp<i32>(pv + 0x08) = s(75);
         *gp<i32>(pv + 0x0c) = 1;
-        logfont(pv + 0x10, -12, 400, u"Segoe UI");
+        logfont(pv + 0x10, -s(12), 400, u"Segoe UI");
         return 1;
     case 0x42:  // SPI_GETHIGHCONTRAST: cbSize, flags, default scheme
         if (!pv) return 0;
@@ -170,7 +183,7 @@ NTSYS(NtUserSystemParametersInfo) {
         return 1;
     }
     case 0x26: case 0x0d: case 0x18:  // SPI_GETICONMETRICS-ish / ICONHORIZONTALSPACING / VERTICAL
-        if (pv) *gp<i32>(pv) = 75;
+        if (pv) *gp<i32>(pv) = s(75);
         return 1;
     case 0x0e:  // SPI_GETKEYBOARDSPEED
         if (pv) *gp<u32>(pv) = 31;
@@ -234,7 +247,7 @@ NTSYS(NtUserSystemParametersInfo) {
         return 1;
     }
     case 0x2c: {  // SPI_GETMINIMIZEDMETRICS
-        if (pv) { gp<i32>(pv)[1] = 160; gp<i32>(pv)[2] = 0; gp<i32>(pv)[3] = 0; gp<i32>(pv)[4] = 8; }
+        if (pv) { gp<i32>(pv)[1] = s(160); gp<i32>(pv)[2] = 0; gp<i32>(pv)[3] = 0; gp<i32>(pv)[4] = 8; }
         return 1;
     }
     default:
@@ -251,7 +264,12 @@ NTSYS(NtUserSystemParametersInfo) {
     return 1;
 }
 
-// NtUserSystemParametersInfoForDpi(action, uiParam, pvParam, fWinIni, dpi): as at 96 DPI
-NTSYS(NtUserSystemParametersInfoForDpi) { return sys_NtUserSystemParametersInfo(c); }
+NTSYS(NtUserSystemParametersInfo) { return parameters(c, system_dpi()); }
+
+// NtUserSystemParametersInfoForDpi(action, uiParam, pvParam, fWinIni, dpi)
+NTSYS(NtUserSystemParametersInfoForDpi) {
+    const u32 dpi = c.arg32(4);
+    return parameters(c, dpi >= 48 && dpi <= 960 ? dpi : system_dpi());
+}
 
 }  // namespace pn::win32k

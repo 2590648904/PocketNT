@@ -5,6 +5,7 @@
 // of the others are not in its way, though all share the coordinates of one screen.
 #include <algorithm>
 
+#include "../boot.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
 #include "draw.hpp"
@@ -15,6 +16,11 @@ namespace pn::win32k {
 
 i32 screen_w() { return display().w; }
 i32 screen_h() { return display().h; }
+u32 system_dpi() { return display().dpi; }
+i32 dp(i32 v) {
+    const i32 dpi = static_cast<i32>(display().dpi);
+    return dpi == 96 ? v : (v * dpi + (v < 0 ? -48 : 48)) / 96;
+}
 
 // ---- the size of the screen ---------------------------------------------------------------
 
@@ -39,6 +45,7 @@ void paint_background(i32 w, i32 h) {
 void display_init(int w, int h) {
     display().w = w;
     display().h = h;
+    display().dpi = g_config.dpi;
     paint_background(w, h);
     display().dirty = Rect{0, 0, w, h};
 }

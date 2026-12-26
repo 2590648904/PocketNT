@@ -641,7 +641,7 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
     if (down) {
         Input& in = input_state();
         bool again = in.click_hwnd == m.hwnd && in.click_msg == msg && m.time - in.click_time <= 500 &&
-                     std::abs(m.x - in.click_x) <= 8 && std::abs(m.y - in.click_y) <= 8;  // a finger is less exact
+                     std::abs(m.x - in.click_x) <= dp(8) && std::abs(m.y - in.click_y) <= dp(8);  // a finger is less exact
         if (again && (hit != 1 || (w->cls->style & 8 /*CS_DBLCLKS*/))) m.message += 2;
         in.click_hwnd = again ? 0 : m.hwnd;
         in.click_msg = msg;

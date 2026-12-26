@@ -17,6 +17,7 @@ struct BootConfig {
     u32 build = 26100;
     u32 cpus = 1;
     i32 screen_w = 1280, screen_h = 800;  // the display win32k draws on
+    u32 dpi = 96;                         // and its DPI, the same for as long as the session lasts
 };
 extern BootConfig g_config;
 

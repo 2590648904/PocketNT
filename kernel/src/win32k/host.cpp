@@ -124,6 +124,7 @@ struct Client {
     u8* frame = nullptr;
     i32 frame_w = 0, frame_h = 0;
     Rect caret, caret_in;
+    DrawnCaret drawn;
     bool closed = false, minimized = false;
     i32 touch_x = -1, touch_y = -1;
     u32 touch = 0, shape = 1;
@@ -393,7 +394,10 @@ void look_at(Client& c, std::vector<std::string>& out) {
         c.minimized = minimized;
     }
     Rect k, in;
-    if (!caret_position(k, &in)) k = in = Rect{};
+    if (!caret_position(k, &in)) {
+        const u8* frame = c.view ? c.frame : g_frame;
+        if (!frame || !c.drawn.position(reinterpret_cast<const u32*>(frame + kFrameHeader), c.view ? c.frame_w : g_w, c.view ? c.frame_h : g_h, k, in)) k = in = Rect{};
+    }
     if (std::memcmp(&k, &c.caret, sizeof k) != 0 || std::memcmp(&in, &c.caret_in, sizeof in) != 0) {
         c.caret = k;
         c.caret_in = in;
@@ -578,6 +582,7 @@ bool signalled(const char16_t* event) {
         std::vector<std::shared_ptr<Client>> all = clients();
         std::map<Client*, std::vector<std::string>> own;
         bool seen_by_nobody = false;
+        DrawnCaret* drawn = nullptr;  // on the desktop
         {
             UserGuard g;
             arrange(all);
@@ -589,13 +594,16 @@ bool signalled(const char16_t* event) {
                 Rect part = c->view ? intersect(dirty, Rect{0, 0, c->frame_w, c->frame_h}) : dirty;
                 if (c->view && c->frame && !part.empty()) {
                     g_to = {reinterpret_cast<u32*>(c->frame + kFrameHeader), c->frame_w, c->frame_h, c->view};
+                    c->drawn.before(g_to.pixels, g_to.w, g_to.h, c->view, part);
                     compose(part);
+                    if (c->drawn.after(g_to.pixels, g_to.w)) ev->notify_all();
                     own[c.get()].push_back(numbers('d', {part.left, part.top, part.width(), part.height()}));
                 }
                 look_at(*c, own[c.get()]);
                 if (!c->view) {
                     if (c.get() != desk) outside = Outside{};
                     desk = c.get();
+                    drawn = &c->drawn;
                     seen_by_nobody = c->hidden;
                     outside.look(lines);
                     // The user brought a window up that has a view.
@@ -618,7 +626,11 @@ bool signalled(const char16_t* event) {
                 display().reading = 0;
             }
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
-            if (!dirty.empty()) compose(dirty);
+            if (!dirty.empty()) {
+                if (drawn) drawn->before(g_to.pixels, g_w, g_h, 0, dirty);
+                compose(dirty);
+                if (drawn && drawn->after(g_to.pixels, g_w)) ev->notify_all();  // to be told of
+            }
         }
         for (auto& c : all)
             for (auto& l : own[c.get()]) say(*c, l);

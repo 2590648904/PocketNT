@@ -136,12 +136,42 @@ std::vector<Private> private_dlls(const std::u16string& program, u64 base) {
     return out;
 }
 
+// What the program's manifest says of DPI, by namespace and name. With a DPI above 96 a program that says nothing
+// is said to be aware of it (see NtUserGetProcessDpiAwarenessContext).
+struct Setting {
+    std::u16string space, name, value;
+};
+std::vector<Setting> settings(u64 base) {
+    std::vector<Setting> out;
+    const std::string xml = manifest_of(base);
+    auto text = [&](const std::string& name) {
+        for (size_t at = 0; (at = xml.find(name, at)) != std::string::npos; at += name.size()) {
+            const char before = at ? xml[at - 1] : 0, after = at + name.size() < xml.size() ? xml[at + name.size()] : 0;
+            if ((before != '<' && before != ':') || (after != '>' && !std::isspace(static_cast<u8>(after)))) continue;
+            size_t from = xml.find('>', at), to = xml.find('<', at);
+            if (from == std::string::npos || to == std::string::npos || to < from) break;
+            std::string v = xml.substr(from + 1, to - from - 1);
+            v.erase(0, v.find_first_not_of(" \t\r\n"));
+            v.erase(v.find_last_not_of(" \t\r\n") + 1);
+            return v;
+        }
+        return std::string();
+    };
+    const std::string aware = text("dpiAware"), awareness = text("dpiAwareness");
+    if (!aware.empty()) out.push_back({u"http://schemas.microsoft.com/SMI/2005/WindowsSettings", u"dpiAware", widen(aware)});
+    if (!awareness.empty()) out.push_back({u"http://schemas.microsoft.com/SMI/2016/WindowsSettings", u"dpiAwareness", widen(awareness)});
+    if (out.empty() && g_config.dpi != 96)
+        out.push_back({u"http://schemas.microsoft.com/SMI/2005/WindowsSettings", u"dpiAware", u"true"});
+    std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return hash_x65599(a.name) < hash_x65599(b.name); });
+    return out;
+}
+
 }  // namespace
 
 std::vector<u8> default_activation_context(const std::u16string& program, u64 base) {
     Blob o;
     std::vector<Private> dlls = private_dlls(program, base);
-    u32 head = o.reserve(0x20), toc = o.reserve(0x10), entries = o.reserve(3 * 0x10);
+    u32 head = o.reserve(0x20), toc = o.reserve(0x10), entries = o.reserve(4 * 0x10);
     // The assembly roster: entry 0 is unused, 1 is the program, 2 the common controls.
     u32 roster = o.reserve(0x14), assemblies = o.reserve(3 * 0x18);
 
@@ -190,11 +220,26 @@ std::vector<u8> default_activation_context(const std::u16string& program, u64 ba
     }
     o.put(redirect, {0x64487353, 0x2C, 1, 1, 3, count, where - redirect, 1, 0, 0, 0});
 
+    u32 redirect_end = static_cast<u32>(o.b.size());
+
+    // Section 10: settings.
+    const std::vector<Setting> said = settings(base);
+    count = static_cast<u32>(said.size());
+    u32 set = o.reserve(0x2C), set_list = o.reserve(count * 0x18);
+    for (u32 i = 0; i < count; ++i) {
+        const Setting& s = said[i];
+        auto bytes = [](const std::u16string& v) { return static_cast<u32>(v.size() * 2); };
+        u32 d = o.reserve(0x20), space = o.str(s.space), name = o.str(s.name), value = o.str(s.value);  // from d, forwards
+        o.put(d, {0x20, 0, bytes(s.space), space - d, bytes(s.name), name - d, bytes(s.value), value - d});
+        o.put(set_list + i * 0x18, {hash_x65599(s.name), name - set, bytes(s.name), d - set, 0x20, 1});
+    }
+    o.put(set, {0x64487353, 0x2C, 1, 1, 3, count, set_list - set, 1, 0, 0, 0});
+
     u32 total = static_cast<u32>(o.b.size());
     o.put(assemblies, {1, 0, 0, 0, 0, 0});  // invalid
     o.put(roster, {0x14, 1, 3, assemblies, info});
-    o.put(entries, {1, info, info_end - info, 1, 2, redirect, total - redirect, 1, 3, sec, classes_end - sec, 1});
-    o.put(toc, {0x10, 3, entries, 2});
+    o.put(entries, {1, info, info_end - info, 1, 2, redirect, redirect_end - redirect, 1, 3, sec, classes_end - sec, 1, 10, set, total - set, 1});
+    o.put(toc, {0x10, 4, entries, 2});
     o.put(head, {0x78746341, 0x20, 1, total, toc, 0, roster, 0});
     return std::move(o.b);
 }

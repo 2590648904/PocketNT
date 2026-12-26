@@ -234,13 +234,13 @@ public final class MainActivity extends PanelActivity {
             } else if (!seen && session.kernel.desktopSeen()) {
                 seen();  // by another one of us
             }
-            session.start(Math.max(size[0], 640), Math.max(size[1], 400));
+            session.start(Math.max(size[0], 640), Math.max(size[1], 400), desktopDpi());
         } catch (IOException e) {
             leaveStart();
             showLost(R.string.not_started, e.getMessage(), Kernel.unfit(this) == null ? () -> launch(null) : null);
             return false;
         }
-        panel.attach(session.link());
+        panel.attach(session.link(), desktopDpi());
         // What is on the display already does not come again by itself.
         if (session.link().frame() != null) panel.show(session.link().frame());
         if (hasWindowFocus()) session.link().focus();

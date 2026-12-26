@@ -123,26 +123,29 @@ void erase_now(Call& c, Window* w) {
 
 // The glyphs of the caption buttons, centred in b.
 static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px) {
-    i32 x = (b.left + b.right) / 2 - 5, y = (b.top + b.bottom) / 2 - 5;
+    const i32 n = dp(10), pen = std::max(1, dp(1)), x = (b.left + b.right) / 2 - n / 2, y = (b.top + b.bottom) / 2 - n / 2;
     auto box = [&](i32 l, i32 t, i32 n) {
-        p.fill(Rect{l, t, l + n, t + 1}, px);
-        p.fill(Rect{l, t + n - 1, l + n, t + n}, px);
-        p.fill(Rect{l, t, l + 1, t + n}, px);
-        p.fill(Rect{l + n - 1, t, l + n, t + n}, px);
+        p.fill(Rect{l, t, l + n, t + pen}, px);
+        p.fill(Rect{l, t + n - pen, l + n, t + n}, px);
+        p.fill(Rect{l, t, l + pen, t + n}, px);
+        p.fill(Rect{l + n - pen, t, l + n, t + n}, px);
     };
     if (kind == 0) {  // close
-        p.line(x, y, x + 9, y + 9, px);
-        p.line(x + 9, y, x, y + 9, px);
+        for (i32 k = 0; k < pen; ++k) {
+            p.line(x + k, y, x + n - pen + k, y + n - 1, px);
+            p.line(x + n - pen + k, y, x + k, y + n - 1, px);
+        }
     } else if (kind == 1) {  // maximize
-        box(x, y, 10);
+        box(x, y, n);
     } else if (kind == 2) {  // restore
-        box(x, y + 2, 8);
-        p.fill(Rect{x + 2, y, x + 10, y + 1}, px);
-        p.fill(Rect{x + 9, y, x + 10, y + 8}, px);
-        p.fill(Rect{x + 8, y + 7, x + 10, y + 8}, px);
-        p.fill(Rect{x + 2, y, x + 3, y + 2}, px);
+        const i32 by = dp(2);
+        box(x, y + by, n - by);
+        p.fill(Rect{x + by, y, x + n, y + pen}, px);
+        p.fill(Rect{x + n - pen, y, x + n, y + n - by}, px);
+        p.fill(Rect{x + n - by, y + n - by - pen, x + n, y + n - by}, px);
+        p.fill(Rect{x + by, y, x + by + pen, y + by}, px);
     } else {  // minimize
-        p.fill(Rect{x, y + 5, x + 10, y + 6}, px);
+        p.fill(Rect{x, y + n / 2, x + n, y + n / 2 + pen}, px);
     }
 }
 
@@ -150,11 +153,11 @@ static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px) {
 static i32 caption_buttons(Painter& p, Window* w, i32 x1, i32 y0) {
     u32 style = w->style(), ex = w->exstyle(), ink = w->nc_active ? 0x000000 : 0x808080;
     if (!(style & WS_SYSMENU)) return x1;
-    i32 bx = x1, bw = (style & WS_MINIMIZE) || (ex & WS_EX_TOOLWINDOW) ? 28 : 46;
+    i32 bx = x1, bw = (style & WS_MINIMIZE) || (ex & WS_EX_TOOLWINDOW) ? dp(28) : dp(46);
     auto button = [&](u32 hit, int kind, u32 px) {
         bx -= bw;
-        if (w->pressed == hit) p.fill(Rect{bx, y0, bx + bw, y0 + 22}, hit == 20 ? 0xF1707A : 0xCCCCCC);
-        caption_glyph(p, Rect{bx, y0, bx + bw, y0 + 22}, kind, px);
+        if (w->pressed == hit) p.fill(Rect{bx, y0, bx + bw, y0 + dp(22)}, hit == 20 ? 0xF1707A : 0xCCCCCC);
+        caption_glyph(p, Rect{bx, y0, bx + bw, y0 + dp(22)}, kind, px);
     };
     button(20, 0, ink);
     if (style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX)) {
@@ -173,7 +176,8 @@ void draw_glass(Painter& p, Window* w) {
     p.fill(Rect{r.left, r.top, r.right, r.top + 1}, line);
     p.fill(Rect{r.left, r.top, r.left + 1, r.bottom}, line);
     p.fill(Rect{r.right - 1, r.top, r.right, r.bottom}, line);
-    if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - 8, r.top + 8);
+    p.fill(Rect{r.left, r.bottom - 1, r.right, r.bottom}, line);
+    if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - dp(8), r.top + dp(8));
 }
 
 // The strips of the client area with the frame behind, in screen coordinates; and what frame there is
@@ -188,7 +192,10 @@ Rects glass_region(Window* w) {
                           Rect{cl.left, cl.top + m.top, cl.left + m.left, cl.bottom - m.bottom},
                           Rect{cl.right - m.right, cl.top + m.top, cl.right, cl.bottom - m.bottom}})
         if (Rect k = intersect(s, cl); !k.empty()) out.push_back(k);
-    if (!out.empty() && m.top > 0 && cl.top == w->rect().top) out[0].left = w->rect().left, out[0].right = w->rect().right;
+    // What is at the sides then is the compositor's too, whatever the program does about WM_NCPAINT.
+    if (const Rect r = w->rect(); !out.empty() && m.top > 0 && cl.top == r.top)
+        for (const Rect& s : {Rect{r.left, r.top, cl.left, r.bottom}, Rect{cl.right, r.top, r.right, r.bottom}, Rect{cl.left, cl.bottom, cl.right, r.bottom}})
+            if (!s.empty()) out.push_back(s);
     return out;
 }
 
@@ -227,25 +234,25 @@ void draw_frame(Window* w) {
         if (rest > 0) frame(rest, face);
     }
     if ((style & WS_CAPTION) == WS_CAPTION) {
-        Rect cap{x0, y0, x1, (style & WS_MINIMIZE) ? y1 : y0 + 23};
+        Rect cap{x0, y0, x1, (style & WS_MINIMIZE) ? y1 : y0 + dp(23)};
         bool small = (ex & WS_EX_TOOLWINDOW) != 0;
         p.fill(cap, 0xFFFFFF);
-        i32 bx = x1, tx = x0 + 8;
+        i32 bx = x1, tx = x0 + dp(8);
         u32 ink = active ? 0x000000 : 0x808080;
         if (style & WS_SYSMENU) {
             if (!small && !(ex & WS_EX_DLGMODALFRAME)) {
                 u64 icon = w->icon_small ? w->icon_small : w->icon ? w->icon : w->cls->icon_small ? w->cls->icon_small : w->cls->icon;
-                Rect ir = offset(Rect{x0 + 6, y0 + 3, x0 + 22, y0 + 19}, -p.d.top_x, -p.d.top_y);
-                if (!draw_icon(p.d, icon, ir.left, ir.top, 16, 16)) {
-                    p.fill(Rect{x0 + 6, y0 + 4, x0 + 21, y0 + 18}, to_pixel(sys_color(13)));
-                    p.fill(Rect{x0 + 7, y0 + 7, x0 + 20, y0 + 17}, 0xFFFFFF);
+                Rect ir = offset(Rect{x0 + dp(6), y0 + dp(3), x0 + dp(22), y0 + dp(19)}, -p.d.top_x, -p.d.top_y);
+                if (!draw_icon(p.d, icon, ir.left, ir.top, dp(16), dp(16))) {
+                    p.fill(Rect{x0 + dp(6), y0 + dp(4), x0 + dp(21), y0 + dp(18)}, to_pixel(sys_color(13)));
+                    p.fill(Rect{x0 + dp(7), y0 + dp(7), x0 + dp(20), y0 + dp(17)}, 0xFFFFFF);
                 }
-                tx = x0 + 28;
+                tx = x0 + dp(28);
             }
             bx = caption_buttons(p, w, x1, y0);
         }
-        p.text(Rect{tx, y0, bx - 4, y0 + 23}, tx, y0 + 4, w->title(), ink);
-        y0 += 23;
+        p.text(Rect{tx, y0, bx - dp(4), y0 + dp(23)}, tx, y0 + dp(4), w->title(), ink);
+        y0 += dp(23);
     }
     if (style & WS_MINIMIZE) return;
     // The menu bar of a top-level window.
@@ -257,14 +264,14 @@ void draw_frame(Window* w) {
     bool vs = style & WS_VSCROLL, hs = style & WS_HSCROLL;
     if (ex & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) {
         i32 n = ((ex & WS_EX_CLIENTEDGE) ? 2 : 0) + ((ex & WS_EX_STATICEDGE) ? 1 : 0);
-        Rect e{cl.left - n, cl.top - n, cl.right + n + (vs ? 17 : 0), cl.bottom + n + (hs ? 17 : 0)};
+        Rect e{cl.left - n, cl.top - n, cl.right + n + (vs ? dp(17) : 0), cl.bottom + n + (hs ? dp(17) : 0)};
         x0 = e.left; y0 = e.top; x1 = e.right; y1 = e.bottom;
         frame(1, 0x7A7A7A);
         if (n > 1) frame(n - 1, 0xFFFFFF);
     }
     if (vs) draw_scroll_bar(p, w, 1, scroll_bar_rect(w, 1));
     if (hs) draw_scroll_bar(p, w, 0, scroll_bar_rect(w, 0));
-    if (vs && hs) p.fill(Rect{cl.right, cl.bottom, cl.right + 17, cl.bottom + 17}, 0xF0F0F0);
+    if (vs && hs) p.fill(Rect{cl.right, cl.bottom, cl.right + dp(17), cl.bottom + dp(17)}, 0xF0F0F0);
 }
 
 // ---- services -----------------------------------------------------------------------------

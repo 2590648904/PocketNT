@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.4
+
+Easy to read, easy to type.
+
+- **Sharp text.** Windows draws at the DPI of the phone's screen, in the steps it has itself (175 % on a Pixel 10 Pro), and a
+  pixel of its is one of the screen. Before, the app enlarged a picture of 96 DPI. Programs that do not
+  know about DPI draw at it as well, as far as Windows does it for them; their own pictures and distances stay small.
+- Without a GPU that fits, everything stays at 96 DPI, as the processor has to draw every pixel.
+- **The keyboard comes by itself in Edge** and other programs that draw their own caret: PocketNT looks for it in the picture
+  after a tap. It goes again when the caret does.
+- Fixed: the app could close by itself when a finger was already down as the desktop appeared (reported on a Xiaomi 14).
+- Fixed: Edge's window could have black sides.
+- The tests run a program at 200 % too, and tap into a field whose caret the program draws.
+
 ## 0.1.3
 
 The current Windows.

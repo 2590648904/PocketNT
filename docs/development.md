@@ -148,6 +148,7 @@ Environment variables for debugging:
 | `POCKETNT_BREAKMEM=1` | with `POCKETNT_BREAK`, also the memory around what `x2` points to |
 | `POCKETNT_WATCH=x,y` | who draws on this point of the screen |
 | `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
+| `POCKETNT_DPI=168` | the DPI of the session, 96 to 480; 96 if not set |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
 | `POCKETNT_LOG_LIMIT=2000000` | with `-v`, no more details once the log has this many bytes; the app sets it |

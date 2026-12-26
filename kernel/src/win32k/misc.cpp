@@ -12,12 +12,20 @@
 
 namespace pn::win32k {
 
-NTSYS(NtUserGetDpiForCurrentProcess) { return 96; }
+NTSYS(NtUserGetDpiForCurrentProcess) { return system_dpi(); }
 
 // NtUserGetDpiForMonitor(hmonitor, type, *dpiX, *dpiY)
 NTSYS(NtUserGetDpiForMonitor) {
-    if (c.arg(2)) *gp<u32>(c.arg(2)) = 96;
-    if (c.arg(3)) *gp<u32>(c.arg(3)) = 96;
+    if (c.arg(2)) *gp<u32>(c.arg(2)) = system_dpi();
+    if (c.arg(3)) *gp<u32>(c.arg(3)) = system_dpi();
+    return 1;
+}
+
+// NtGdiGetCurrentDpiInfo(hmonitor, info): shcore reads the scale of the monitor from it, in percent
+NTSYS(NtGdiGetCurrentDpiInfo) {
+    if (!c.arg(1)) return 0;
+    std::memset(gp<void>(c.arg(1)), 0, 12);
+    *gp<u32>(c.arg(1) + 8) = system_dpi() * 100 / 96;
     return 1;
 }
 
@@ -189,7 +197,7 @@ NTSYS(NtGdiQueryFontAssocInfo) { return 0; }
 NTSYS(NtGdiGetEntry) { return 0; }
 
 // NtUserTransformRect / NtUserTransformPoint(p, from-context, to-context, ...): coordinates
-// between DPI contexts. Everything runs at 96 DPI, so nothing changes.
+// between DPI contexts. Everything runs at one DPI, so nothing changes.
 NTSYS(NtUserTransformRect) { return 1; }
 NTSYS(NtUserTransformPoint) { return 1; }
 
@@ -656,7 +664,7 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u16>(dm + 0x42) = 0x401;      // dmDriverVersion
     *gp<u16>(dm + 0x46) = 0;          // dmDriverExtra
     *gp<u32>(dm + 0x48) = 0x7C0020;   // position, bits, width, height, flags, frequency
-    *gp<u16>(dm + 0xA6) = 96;         // dmLogPixels
+    *gp<u16>(dm + 0xA6) = static_cast<u16>(system_dpi());  // dmLogPixels
     *gp<u32>(dm + 0xA8) = 32;
     *gp<u32>(dm + 0xAC) = static_cast<u32>(screen()->width);
     *gp<u32>(dm + 0xB0) = static_cast<u32>(screen()->height);
@@ -703,15 +711,22 @@ NTSYS(NtUserChangeWindowMessageFilterEx) { return 1; }  // every process has the
 NTSYS(NtUserTraceLoggingSendMixedModeTelemetry) { return 0; }
 
 
-// Every window is at 96 DPI and nothing changes that.
+// Every window is at the DPI of the session and nothing changes that.
 NTSYS(NtUserIsWindowBroadcastingDpiToChildren) { return 0; }
 NTSYS(NtUserIsChildWindowDpiMessageEnabled) { return 0; }
-// What the process says about DPI; 0x6010 = unaware at 96 DPI. The screen is always 96, so it changes
-// only what programs read back.
-static u32 g_dpi_context = 0x6010;
+// What the process says about DPI: 0 unaware, 1 of the system, 2 per monitor, 3 the same, version 2; 0x10; and from
+// bit 8 the DPI for the first two. Windows shows programs that are unaware as an enlarged picture. Here they are told
+// that they are not, as with "High DPI scaling performed by: Application" in a program's properties: they draw sharp,
+// and nearly all scale by the size of the font.
+static u32 g_dpi_context = 0;
 static bool g_dpi_set = false;
-u32 process_dpi_context() { return g_dpi_context; }
-NTSYS(NtUserGetProcessDpiAwarenessContext) { return g_dpi_context; }
+static u32 aware_context(u32 v) {
+    const u32 dpi = system_dpi();
+    if (dpi != 96 && (v & 0xF) == 0) v |= 1;
+    return (v & 0xF) == 2 || (v & 0xF) == 3 ? v : (v & 0xFF) | dpi << 8;
+}
+u32 process_dpi_context() { return aware_context(g_dpi_context ? g_dpi_context : 0x6010); }
+NTSYS(NtUserGetProcessDpiAwarenessContext) { return process_dpi_context(); }
 
 // NtUserSetProcessDpiAwarenessContext(context, flags): once per process
 NTSYS(NtUserSetProcessDpiAwarenessContext) {
@@ -725,14 +740,14 @@ NTSYS(NtUserSetProcessDpiAwarenessContext) {
 }
 
 NTSYS(NtUserIsNonClientDpiScalingEnabled) { return 0; }
-NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one, 96
+NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one
     return 0;
 }
 NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
 NTSYS(NtUserSetGestureConfig) { return 1; }
-// (hwnd, POINT*): everything is at 96 DPI
+// (hwnd, POINT*): everything is at one DPI
 NTSYS(NtUserPhysicalToLogicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserLogicalToPhysicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserCompositionInputSinkLuidFromPoint) { return 0; }  // there are none

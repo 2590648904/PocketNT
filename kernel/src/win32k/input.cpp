@@ -191,6 +191,7 @@ void post_input(Window* w, u32 msg, u64 wp, u64 lp) {
     if (!w) return;
     Queue& q = queue_of(w->tid);
     Input& in = input_state();
+    if (msg < 0x200) in.typed = now_ms();
     q.input.push_back(Msg{w->hwnd, msg, wp, lp, static_cast<u32>(now_ms()), in.x, in.y, false});
     q.notify(0x1 /*QS_KEY*/);
 }
@@ -298,6 +299,12 @@ void pointer(i32 x, i32 y, u32 buttons) {
         any = true;
         in.alt_alone = false;
         set_key(input_state().keys, static_cast<u8>(b.bit), (buttons & b.bit) != 0);  // VK_LBUTTON 1, VK_RBUTTON 2, VK_MBUTTON 4
+        if (b.bit == 1 && (buttons & 1)) {
+            in.click = now_ms();
+            in.click_in = w->hwnd;
+            in.click_at_x = in.x;
+            in.click_at_y = in.y;
+        }
         send((buttons & b.bit) ? b.down : b.down + 1);
     }
     if (!any) send(0x200);

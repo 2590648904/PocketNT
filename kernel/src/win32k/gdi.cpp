@@ -229,7 +229,7 @@ void make_stock_objects(Table& t) {
     pal->entries.assign(sys20, sys20 + 20);
     put(15, pal);                                   // DEFAULT_PALETTE
     put(16, new_font(16, 400, u"Fixedsys"));        // SYSTEM_FIXED_FONT
-    put(17, new_font(-12, 400, u"MS Shell Dlg"));   // DEFAULT_GUI_FONT
+    put(17, new_font(dp(-12), 400, u"MS Shell Dlg"));   // DEFAULT_GUI_FONT
     put(18, new_brush(0, 0xFFFFFF));                // DC_BRUSH
     put(19, new_pen(0, 0x000000));                  // DC_PEN
     auto bm = std::make_shared<Bitmap>();           // the 1x1 monochrome bitmap of a new memory DC

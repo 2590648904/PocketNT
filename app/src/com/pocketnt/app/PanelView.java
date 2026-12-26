@@ -49,6 +49,7 @@ final class PanelView extends View {
     private volatile Bitmap shown;
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
+    private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
 
     PanelView(Context ctx) {
         super(ctx);
@@ -59,9 +60,10 @@ final class PanelView extends View {
         setBackgroundColor(Color.BLACK);
     }
 
-    /** Input goes to this link from now on. */
-    void attach(Link l) {
+    /** Input goes to this link from now on, to a Windows of this DPI. */
+    void attach(Link l, int dpi) {
         link = l;
+        unit = dpi / 96f;
     }
 
     /** Runs on each touch of the desktop. */
@@ -110,7 +112,7 @@ final class PanelView extends View {
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
         // Above the soft keyboard, enough of the desktop slides up to keep the caret in sight.
-        float below = top + (caret.isEmpty() ? 0 : caret.bottom + 24) * scale - (getHeight() - keyboardHeight);
+        float below = top + (caret.isEmpty() ? 0 : caret.bottom + 24 * unit) * scale - (getHeight() - keyboardHeight);
         if (keyboardHeight > 0 && below > 0) top -= below;
         dst.set(left, top, left + w, top + h);
         synchronized (b) {
@@ -121,7 +123,7 @@ final class PanelView extends View {
 
     /** What the input method composes, underlined at the caret, as Windows shows it inline. */
     private void drawComposing(Canvas canvas, float scale) {
-        Rect at = caret.isEmpty() ? new Rect(0, 0, 1, 20) : caret;
+        Rect at = caret.isEmpty() ? new Rect(0, 0, 1, (int) (20 * unit)) : caret;
         textPaint.setTextSize(at.height() * 0.8f * scale);
         Paint.FontMetrics m = textPaint.getFontMetrics();
         float w = textPaint.measureText(composing);
@@ -169,7 +171,7 @@ final class PanelView extends View {
     private final Runnable decide = this::decide;
 
     /** A line of text is about 18 pixels high and scrolls by a third of a notch. */
-    private static final int STEP = 18, STEP_WHEEL = 40;
+    private static final int STEP = 18, STEP_WHEEL = 40;  // of Windows' pixels at 96 DPI
 
     void setTouchKind(boolean drags, int x, int y) {
         kindDrags = drags;
@@ -220,12 +222,12 @@ final class PanelView extends View {
     private void scroll(float dx, float dy) {
         Bitmap b = shown;
         if (b == null || link == null || dst.width() == 0) return;
-        float each = b.getWidth() / dst.width();
+        float each = b.getWidth() / dst.width(), step = STEP * unit;
         if (sideways) leftX += dx * each;
         else leftY += dy * each;
-        int nx = (int) (leftX / STEP), ny = (int) (leftY / STEP);
-        leftX -= nx * STEP;
-        leftY -= ny * STEP;
+        int nx = (int) (leftX / step), ny = (int) (leftY / step);
+        leftX -= nx * step;
+        leftY -= ny * step;
         if (ny != 0) link.wheel(ny * STEP_WHEEL);
         if (nx != 0) link.wheelSideways(-nx * STEP_WHEEL);
     }
@@ -245,12 +247,13 @@ final class PanelView extends View {
         if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return onPen(e);
         float x = e.getX(), y = e.getY();
+        // Not only for a finger that comes: it may have come before there was anything to touch.
+        if (speed == null) speed = VelocityTracker.obtain();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 requestFocus();
                 touched.run();
                 fling.forceFinished(true);
-                if (speed == null) speed = VelocityTracker.obtain();
                 speed.clear();
                 speed.addMovement(e);
                 downX = atX = x;

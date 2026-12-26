@@ -95,9 +95,10 @@ u32 program_version() {
 
 i32 frame_width(const Window* w) {
     const u32 s = w->style();
+    const i32 dlg_and_sizing = 3 + dp(1) + dp(4);  // 8 at 96 DPI; the dialog frame in it does not scale
     const bool edge = s & WS_DLGFRAME, modal = w->exstyle() & WS_EX_DLGMODALFRAME;
-    if (s & WS_THICKFRAME) return (s & WS_CAPTION) || modal ? 8 : 7;
-    if ((s & WS_CAPTION) == WS_CAPTION) return w->thin ? 3 : 8;
+    if (s & WS_THICKFRAME) return dlg_and_sizing - ((s & WS_CAPTION) || modal ? 0 : 1);
+    if ((s & WS_CAPTION) == WS_CAPTION) return w->thin ? 3 : dlg_and_sizing;
     return edge || modal ? 3 : (s & WS_BORDER) ? 1 : 0;
 }
 
@@ -113,7 +114,7 @@ Window* new_window(WndClass* k, u32 tid) {
     w->pid = tid ? current_pid() : 0;
     w->thin = tid && program_version() < 0x600;
     w->pwnd = heap_alloc(wnd::Size);
-    w->f<u16>(wnd::dpi) = w->f<u16>(wnd::dpi + 2) = 96;
+    w->f<u16>(wnd::dpi) = w->f<u16>(wnd::dpi + 2) = static_cast<u16>(system_dpi());
     w->f<u32>(wnd::dpiContext) = process_dpi_context();
     *gp<Window*>(w->pwnd + kBackPointer) = w;
     w->hwnd = handle_alloc(TYPE_WINDOW, w->pwnd, tid ? tid : kCsrssThread);
@@ -330,10 +331,10 @@ Rect default_client_rect(Window* w, const Rect& r) {
     if (x & WS_EX_CLIENTEDGE) b += 2;
     if (x & WS_EX_STATICEDGE) b += 1;
     c.left += b; c.right -= b; c.bottom -= b; c.top += b;
-    if ((s & WS_CAPTION) == WS_CAPTION) c.top += 23;
+    if ((s & WS_CAPTION) == WS_CAPTION) c.top += dp(23);
     if (!w->child() && w->f<u64>(wnd::spmenu)) c.top += menu_bar_height(w);
-    if (s & WS_VSCROLL) c.right -= 17;
-    if (s & WS_HSCROLL) c.bottom -= 17;
+    if (s & WS_VSCROLL) c.right -= dp(17);
+    if (s & WS_HSCROLL) c.bottom -= dp(17);
     if (c.right < c.left) c.right = c.left;
     if (c.bottom < c.top) c.bottom = c.top;
     return c;
@@ -406,10 +407,10 @@ MinMaxInfo min_max_info(Call& c, Window* w) {
     mm.max_size[1] = area.height() + 2 * b;
     mm.max_pos[0] = area.left - b;
     mm.max_pos[1] = area.top - b;
-    mm.min_track[0] = 136;
-    mm.min_track[1] = 39;
-    mm.max_track[0] = screen_w() + 16;
-    mm.max_track[1] = screen_h() + 16;
+    mm.min_track[0] = dp(136);
+    mm.min_track[1] = dp(39);
+    mm.max_track[0] = screen_w() + dp(16);
+    mm.max_track[1] = screen_h() + dp(16);
     send_struct(c, w, 0x24 /*WM_GETMINMAXINFO*/, 0, mm);
     return mm;
 }
@@ -991,7 +992,7 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
 
 // Where a minimized window goes: title bars side by side at the bottom left.
 static Rect minimized_place(Window* w) {
-    constexpr i32 kw = 160, kh = 28;
+    const i32 kw = dp(160), kh = dp(28);
     i32 per_row = std::max(1, screen_w() / kw);
     for (i32 i = 0;; ++i) {
         i32 x = (i % per_row) * kw, y = screen_h() - kh * (i / per_row + 1);

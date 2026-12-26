@@ -165,7 +165,7 @@ std::shared_ptr<FontInstance> dc_font(Dc& d) {
     std::u16string face = f->face;
     i32 h = f->height;
     if (face == u"System" || face == u"MS Shell Dlg" || face.empty()) {
-        if (face == u"System") h = -12;
+        if (face == u"System") h = dp(-12);
         face = installed_language().ui_font;
     }
     return font_instance(face, h, f->weight, f->italic, f->underline, f->strikeout, f->charset);
@@ -259,7 +259,7 @@ Painter::Painter(u32* pixels, i32 width, i32 height, const Rect& clip) {
 void Painter::fill(const Rect& r, u32 pixel) { win32k::fill(d, offset(r, -d.top_x, -d.top_y), pixel); }
 void Painter::fill(const Rect& r, u32 pixel, const Rect& clip) { fill(intersect(r, clip), pixel); }
 void Painter::text(const Rect& clip, i32 x, i32 y, const std::u16string& s, u32 pixel, bool bold) {
-    auto f = font_instance(u"Segoe UI", -12, bold ? 700 : 400, false, false, false, 1);
+    auto f = font_instance(u"Segoe UI", dp(-12), bold ? 700 : 400, false, false, false, 1);
     if (!f || !d.surface) return;
     Rects saved = d.clips;
     d.clips = intersect_with(d.clips, offset(clip, -d.top_x, -d.top_y));

@@ -5,6 +5,7 @@
 #include "wallpaper.hpp"
 
 #include <objbase.h>
+#include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
@@ -102,6 +103,28 @@ static int show(const wchar_t *path) {
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, nullptr, L"explorer.exe", what.c_str(), nullptr, SW_SHOWNORMAL)) > 32 ? 0 : 1;
 }
 
+// The desktop's own spacing of the icons is that for 96 DPI, whatever the DPI is. The list gets the right one, and
+// each time the desktop sets it again.
+static LRESULT CALLBACK spacing(HWND list, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    const LRESULT done = DefSubclassProc(list, msg, wp, lp);
+    if (msg != LVM_SETICONSPACING && msg != LVM_SETIMAGELIST && msg != LVM_SETVIEW && msg != WM_SETTINGCHANGE && msg != WM_SETFONT)
+        return done;
+    const LRESULT now = DefSubclassProc(list, LVM_GETITEMSPACING, FALSE, 0);
+    const int cx = std::max<int>(LOWORD(now), ui::px(75)), cy = std::max<int>(HIWORD(now), ui::px(98));
+    if (cx != LOWORD(now) || cy != HIWORD(now)) DefSubclassProc(list, LVM_SETICONSPACING, 0, MAKELONG(cx, cy));
+    return done;
+}
+
+static void CALLBACK space_icons(HWND progman, UINT, UINT_PTR timer, DWORD) {
+    HWND view = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
+    HWND list = view ? FindWindowExW(view, nullptr, L"SysListView32", nullptr) : nullptr;
+    if (!list) return;
+    KillTimer(progman, timer);
+    SetWindowSubclass(list, spacing, 1, 0);
+    SendMessageW(list, WM_SETTINGCHANGE, 0, 0);
+    SendMessageW(list, LVM_ARRANGE, LVA_DEFAULT, 0);
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (!wcscmp(line, L"logon")) return log_user_on();
     int count = 0;
@@ -137,6 +160,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
         PostMessageW(progman, kStartParts, kIcons, 0);
         ShowWindow(progman, SW_SHOW);
         PostMessageW(progman, kTaskbarReady, 0, 1);
+        if (ui::px(96) != 96) SetTimer(progman, 0x504E54, 50, space_icons);
     }
     set_up_folders();
     loop(desktop);

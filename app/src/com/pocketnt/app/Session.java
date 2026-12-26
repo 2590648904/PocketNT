@@ -64,6 +64,7 @@ final class Session implements Link.Listener {
     private final Map<ProgramActivity, String> starting = new LinkedHashMap<>();  // whose window is still to come
     private final Map<Long, Bitmap> icons = new HashMap<>();
     private long frontWindow;
+    private int dpi = 96;
     private int edge, toldEdge;           // see PanelActivity.edge(), and what the shell knows of it
 
     private Session(Context app) {
@@ -77,8 +78,13 @@ final class Session implements Link.Listener {
         return link != null && kernel.running();
     }
 
-    /** Starts Windows if it does not run, with a display of this size, and its shell. */
-    void start(int width, int height) throws IOException {
+    /** The DPI of Windows, which stays the same while it runs. */
+    int dpi() {
+        return running() ? dpi : 0;
+    }
+
+    /** Starts Windows if it does not run, with a display of this size and DPI, and its shell. */
+    void start(int width, int height, int dpi) throws IOException {
         if (running()) return;
         if (link != null) link.close();
         link = null;
@@ -86,7 +92,8 @@ final class Session implements Link.Listener {
         windows.clear();
         icons.clear();
         frontWindow = 0;
-        kernel.start(width, height, () -> main.postDelayed(() -> {
+        this.dpi = dpi;
+        kernel.start(width, height, dpi, () -> main.postDelayed(() -> {
             // When it ends before there is a connection, nothing else tells.
             if (link != null && link == started && !link.ended()) onLost();
         }, 500));

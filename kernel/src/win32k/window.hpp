@@ -367,6 +367,9 @@ struct Input {
     bool menu_ended = false; // EndMenu
     i32 touch_x = -1, touch_y = -1;  // what a finger that moves does at this place, as last found out:
     u32 touch = 0;                   // 1 scroll, 2 drag
+    // The left button's last press and the last key, in ms, for drawncaret.cpp.
+    u64 click = 0, click_in = 0, typed = 0;
+    i32 click_at_x = 0, click_at_y = 0;
 };
 Input& input_state();
 // Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
@@ -427,6 +430,7 @@ void write_msg(u64 p, const Msg& m);
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
     i32 w = 0, h = 0;  // the screen
+    u32 dpi = 96;      // of the whole session: every program is told that it draws at it
     Rect dirty;
     ShmEvent ev;
     u64 background = 0, background_size = 0;  // the desktop's own pixels
@@ -445,6 +449,20 @@ Display& display();
 // Draws the caret; r: the part of the frame being composed.
 void draw_caret(u32* pixels, i32 width, i32 height, const Rect& r);
 bool caret_position(Rect& r, Rect* in = nullptr);  // in: the window that has it
+// The caret of a program that draws its own (drawncaret.cpp), found in what a picture's changes look like.
+class DrawnCaret {
+public:
+    DrawnCaret();
+    ~DrawnCaret();
+    DrawnCaret(const DrawnCaret&) = delete;
+    // Around composing the dirty part of the desktop (view 0) or of a view. after(): whether it has news.
+    void before(const u32* px, i32 w, i32 h, u64 view, const Rect& dirty);
+    bool after(const u32* px, i32 stride);
+    bool position(const u32* px, i32 stride, i32 height, Rect& at, Rect& in);
+private:
+    struct State;
+    State* s_;
+};
 u32 clipboard_sequence();
 bool clipboard_text(std::u16string& s);  // for the outside
 void clipboard_set_text(const std::u16string& s);
@@ -457,6 +475,8 @@ void accels_gone(u32 pid);
 
 i32 screen_w();
 i32 screen_h();
+u32 system_dpi();
+i32 dp(i32 v);  // a length at 96 DPI, at the DPI of the session
 void resize_screen(i32 w, i32 h);
 void fill_screen_metrics(u64 psi);  // sysparams.cpp
 void screen_in_monitor();           // shared.cpp

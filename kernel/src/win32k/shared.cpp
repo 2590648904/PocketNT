@@ -149,7 +149,7 @@ u64 the_monitor() {
         gp<i32>(at)[2] = screen_w();
         gp<i32>(at)[3] = screen_h();
     }
-    *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
+    *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = static_cast<u16>(system_dpi());
     *gp<u32>(s.disp_info) = 1;
     *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
     return s.monitor;

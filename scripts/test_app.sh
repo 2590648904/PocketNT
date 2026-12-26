@@ -69,6 +69,33 @@ result "a window of its own" "$r"
 
 result "no faults" "$(faults)"
 
+# The keyboard comes by itself for a program that draws its caret, and only then (kernel/src/win32k/drawncaret.cpp).
+if command -v zig >/dev/null; then
+    mkdir -p build/guest
+    zig c++ -target aarch64-windows-gnu -O1 -s -w -o build/guest/owncaret.exe tests/guest/src/owncaret.cpp -lgdi32 -luser32
+    adb push -q build/guest/owncaret.exe /data/local/tmp/ && adb shell "chmod 644 /data/local/tmp/owncaret.exe; run-as $ID cp /data/local/tmp/owncaret.exe files/rootfs/Windows/Temp/; rm /data/local/tmp/owncaret.exe"
+    start
+    wait_for 'shell$' 40
+    more "--es run 'C:\Windows\Temp\owncaret.exe'"
+    wait_for 'window [0-9]+ owncaret.exe' 20 && r= || r="no window"
+    sleep 2
+    read -r a b <<<"$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')"
+    w=$((a > b ? a : b)) h=$((a > b ? b : a))
+    keyboard() {  # what is tapped, x, y, whether the keyboard is to be there
+        adb shell input tap "$2" "$3"
+        sleep 3
+        adb shell dumpsys input_method | grep "mInputShown=$4" >/dev/null || r+="${r:+, }$1: not $4"
+    }
+    if [ -z "$r" ]; then
+        keyboard text $((w / 4)) $((h / 4)) false
+        keyboard caret $((w / 4)) $((h / 12)) true
+        keyboard "text again" $((w / 4)) $((h / 4)) false
+        keyboard "all selected" $((w * 3 / 5)) $((h / 12)) true
+        keyboard "and text" $((w / 4)) $((h / 4)) false
+    fi
+    result "keyboard for a drawn caret" "$r"
+fi
+
 EDGE='Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 if adb shell "run-as $ID ls 'files/rootfs/$EDGE'" >/dev/null 2>&1; then
     # In sessions of its own, three times: whether something goes wrong can depend on where its memory is.

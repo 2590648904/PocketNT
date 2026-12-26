@@ -92,13 +92,26 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (link() != null) link().focus();
     }
 
-    /** Windows' pixels for the panel: on a phone's screen about half as many, so that things can be touched. */
+    /** How large Windows shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */
+    private float scale() {
+        if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK) return 1;
+        return Math.max(1, getResources().getDisplayMetrics().density / 1.4f);
+    }
+
+    /** The DPI for Windows, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
+    protected int desktopDpi() {
+        int running = session.dpi();
+        if (running <= 0 && Gpu.unfit()) return 96;  // the CPU draws everything: fewer pixels matter more than sharp ones
+        return running > 0 ? running : Math.min(480, 24 * (int) (4 * scale() + 0.25f));
+    }
+
+    /** Windows' pixels for the panel. */
     protected int[] desktopSize() {
         int w = panel.getWidth(), h = panel.getHeight();
         if (w <= 0 || h <= 0) return new int[] {0, 0};
-        float scale = Math.max(1, getResources().getDisplayMetrics().density / 1.4f);
-        if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK) scale = 1;
-        return new int[] {Math.max(320, Math.round(w / scale)), Math.max(320, Math.round(h / scale))};
+        float each = Math.max(1, scale() * 96 / desktopDpi());
+        if (each < 1.2f) each = 1;  // things are a little larger or smaller, but sharp
+        return new int[] {Math.max(320, Math.round(w / each)), Math.max(320, Math.round(h / each))};
     }
 
     /**
@@ -115,9 +128,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             RoundedCorner c = in.getRoundedCorner(at);
             if (c != null) r = Math.max(r, c.getRadius() / scale);
         }
-        // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway.
-        double up = Math.max(0, r - 8);
-        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - 12));
+        // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway, at 96 DPI.
+        double unit = desktopDpi() / 96.0, up = Math.max(0, r - 8 * unit);
+        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - 12 * unit));
     }
 
     // ---- The panel ----

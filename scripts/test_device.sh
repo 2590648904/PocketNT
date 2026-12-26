@@ -59,6 +59,7 @@ if command -v zig >/dev/null; then
     guest sharing
     guest hotkeys -luser32
     guest look -lgdi32 -luser32
+    guest dpi -lgdi32 -luser32
     guest winhooks -luser32
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
@@ -72,9 +73,11 @@ trap 'rm -rf "$tmp"' EXIT
 pass=0 fail=0
 for n in "${names[@]}"; do
     for ((r = 1; r <= REPEAT; r++)); do
+        env=${OLD_LINUX:+POCKETNT_OLD_LINUX=1}
+        [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
-        adb shell "cd $PNT_DIR && TZ=Asia/Kolkata ${OLD_LINUX:+POCKETNT_OLD_LINUX=1} timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
+        adb shell "cd $PNT_DIR && TZ=Asia/Kolkata $env timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
             tr -d '\r' >"$tmp/$n.out"
         if [ $update = 1 ]; then
             cp "$tmp/$n.out" "tests/guest/$n.expected"

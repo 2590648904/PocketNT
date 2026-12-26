@@ -68,8 +68,8 @@ void write_text_metrics(u64 t, const FontInstance& f) {
     *gp<i32>(t + 0x14) = f.ave_width;
     *gp<i32>(t + 0x18) = f.max_width;
     *gp<i32>(t + 0x1c) = f.weight;
-    *gp<i32>(t + 0x24) = 96;
-    *gp<i32>(t + 0x28) = 96;
+    *gp<i32>(t + 0x24) = static_cast<i32>(system_dpi());
+    *gp<i32>(t + 0x28) = static_cast<i32>(system_dpi());
     *gp<u16>(t + 0x2c) = f.file->symbol ? 0xF020 : 0x20;  // first, last, default, break
     *gp<u16>(t + 0x2e) = 0xFFFC;
     *gp<u16>(t + 0x30) = 0x1F;

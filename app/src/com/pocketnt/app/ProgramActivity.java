@@ -66,7 +66,7 @@ public final class ProgramActivity extends PanelActivity {
             if (isDestroyed() || panel == null) return;
             try {
                 int[] size = desktopSize();
-                session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))));
+                session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))), desktopDpi());
                 session.startFor(this, program);
             } catch (IOException e) {
                 showLost(R.string.not_started, e.getMessage(), null);
@@ -88,7 +88,7 @@ public final class ProgramActivity extends PanelActivity {
         describe(w);
         int[] size = desktopSize();
         view = new Link(session.kernel.socket(), hwnd, size[0], size[1], this);
-        panel.attach(view);
+        panel.attach(view, desktopDpi());
         if (hasWindowFocus()) view.focus();
         panel.post(this::onSize);
     }

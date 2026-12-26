@@ -19,7 +19,7 @@ void move_size_loop(Call& c, Window* w, u32 hit, bool keyboard, u64 from) {
     u64 h = w->hwnd;
     Queue& q = queue_of(w->tid);
     i32 sx, sy;
-    if (keyboard) set_cursor_pos((w->rect().left + w->rect().right) / 2, w->rect().top + 12);
+    if (keyboard) set_cursor_pos((w->rect().left + w->rect().right) / 2, w->rect().top + dp(12));
     cursor_pos(sx, sy);
     if (!keyboard) {  // where the button went down; the pointer may be further by now
         sx = static_cast<i16>(from);
@@ -91,7 +91,7 @@ void move_size_loop(Call& c, Window* w, u32 hit, bool keyboard, u64 from) {
             if (move) {
                 // The caption stays where a finger can reach it.
                 dy = std::max(dy, -start.top);
-                dy = std::min(dy, screen_h() - 24 - start.top);
+                dy = std::min(dy, screen_h() - dp(24) - start.top);
                 r = offset(start, dx, dy);
             } else {
                 if (left) r.left = std::clamp(r.left + dx, r.right - mm.max_track[0], r.right - mm.min_track[0]);
