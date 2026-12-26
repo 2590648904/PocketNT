@@ -205,6 +205,8 @@ rest itself:
 | The window switcher, with live thumbnails | `switcher.cpp` |
 | Notification area icons and notifications | `tray.cpp` |
 | The wallpaper | `wallpaper.cpp` |
+| Which program opens a file, Open with, the links to Settings | `files.cpp` |
+| The picture viewer | `viewer.cpp` |
 | Making and logging on the user | `logon.cpp` |
 
 Some time after the desktop first came, it has Windows' own `ngen.exe` compile the libraries that PowerShell, the management

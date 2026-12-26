@@ -248,6 +248,7 @@ void activate(Call* c, Window* w, bool mouse = false);
 void deactivate(Call& c, Queue& q, u64 by);
 void set_focus(Call& c, Window* w);
 bool shell_shown();  // a window that hears of other programs' windows, as a taskbar does, can be seen
+u32 shell_pid();  // the process of the desktop, 0 for none
 u32 foreground_thread();
 void set_capture(Queue& q, u64 hwnd);
 
@@ -428,6 +429,12 @@ void write_msg(u64 p, const Msg& m);
 // ---- the display (host.cpp, caret.cpp) ----------------------------------------------------
 
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
+// What a process needs of the display (nt/power.cpp).
+struct DisplayRequest {
+    std::atomic<u32> pid{0}, needs{0};
+    std::atomic<u64> until{0};
+};
+
 struct Display {
     i32 w = 0, h = 0;  // the screen
     u32 dpi = 96;      // of the whole session: every program is told that it draws at it
@@ -442,6 +449,7 @@ struct Display {
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
     std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
+    DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
 };

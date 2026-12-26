@@ -10,6 +10,7 @@
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
+//                     y <0|1>                                whether a program needs the screen to stay on
 //                     s <verb> <path or address>             Android is to open or share a file
 //                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
@@ -55,6 +56,7 @@
 #include "../log.hpp"
 #include "../oldlinux.hpp"
 #include "../nls.hpp"
+#include "../nt/power.hpp"
 #include "draw.hpp"
 #include "window.hpp"
 
@@ -115,7 +117,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
 //   o <hwnd> <size> <hex>       an icon, BGRA
 //   h 1                         the shell is there, with its taskbar
-//   n <windows>, p <text>, a 1 (a program records), s <verb> <path>, x <1 to start again>
+//   n <windows>, p <text>, a 1 (a program records), y <0|1> (the screen has to stay on), s <verb> <path>, x <1 to start again>
 
 struct Client {
     int fd = -1;
@@ -597,6 +599,27 @@ bool signalled(const char16_t* event) {
     return cell && cell->state;
 }
 
+// The desktop's process is a program like others, and can crash; Windows starts it again, too. Not when it fails at once.
+std::atomic<int> g_edge{0};  // what it was told last of the screen's round corners
+
+struct ShellKeeper {
+    u32 pid = 0;
+    u64 since = 0;
+    int left = 5;
+
+    bool look(u64 now) {
+        const u32 now_there = shell_pid();
+        if (now_there && now_there != pid) {
+            pid = now_there;
+            since = now;
+        }
+        if (now_there && now - since > 60000) left = 5;
+        if (!pid || now_there || process_alive(pid)) return false;
+        pid = 0;
+        return left-- > 0;
+    }
+};
+
 i64 now_us() {
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -610,9 +633,11 @@ i64 now_us() {
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
+    ShellKeeper keeper;
     Client* desk = nullptr;
     u64 front = 0;
     Rect unseen;
+    int awake = -1;  // what the desktop's display was told of the screen
     SoundProcess sounds;
     ShmEvent* ev;
     {
@@ -646,7 +671,7 @@ i64 now_us() {
                 }
                 look_at(*c, own[c.get()]);
                 if (!c->view) {
-                    if (c.get() != desk) outside = Outside{};
+                    if (c.get() != desk) outside = Outside{}, awake = -1;
                     desk = c.get();
                     drawn = &c->drawn;
                     seen_by_nobody = c->hidden;
@@ -687,6 +712,10 @@ i64 now_us() {
             say(numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
             unwritten = true;
         }
+        if (const int needed = (power_required(now_ms()) & kDisplayRequired) != 0; desk && needed != awake) {
+            lines.push_back(numbers('y', {needed}));
+            awake = needed;
+        }
         for (auto& l : lines) say(l);
         if (display().said) {
             say(std::string("s ") + display().message);
@@ -711,6 +740,8 @@ i64 now_us() {
         if (t - last_reap >= (asleep ? 2000 : 500)) {
             last_reap = t;
             ke::reap_dead();
+            power_reap();
+            bool again = false;
             if (ready()) {
                 UserGuard g;
                 for (u32 pid : gui_processes())
@@ -718,6 +749,11 @@ i64 now_us() {
                         logf("[session] process %u died", pid);
                         process_gone(pid);
                     }
+                again = keeper.look(t);
+            }
+            if (again) {
+                logf("[session] the desktop ended, starting it again");
+                run_program(g_edge ? "r\tpntshell.exe\tedge\t" + std::to_string(g_edge) : "r\tpntshell.exe");
             }
         }
         if (display().services == 1) {
@@ -790,6 +826,8 @@ pid_t run_program(const std::string& line, bool service) {
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
     if (line[0] == 'r') {
+        int edge = 0;
+        if (std::sscanf(line.c_str(), "r\tpntshell.exe\tedge\t%d", &edge) == 1) g_edge = edge;
         run_program(line);
         return;
     }

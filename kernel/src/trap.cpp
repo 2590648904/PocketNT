@@ -20,6 +20,7 @@
 #include "console.hpp"
 #include "image.hpp"
 #include "spawn.hpp"
+#include "nt/power.hpp"
 #include "ke.hpp"
 #include "log.hpp"
 #include "oldcpu.hpp"
@@ -858,6 +859,7 @@ u64 next_client_id() {
     }
     // NtTerminateThread jumped back here.
     if (th->win32) win32k::thread_gone(static_cast<u32>(th->tid));
+    power_thread_gone(*th);
     unregister_thread(th);
     ke::thread_ended(th->tid);
     {

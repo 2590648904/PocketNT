@@ -62,6 +62,7 @@ const wchar_t *word(Word w) {
         {L"ShutdownUX.dll", 3016, L"Restart"},
         {L"Taskbar.dll", 602, L"Power"},
         {L"Taskbar.dll", 11100, L"Task Switching"},
+        {L"", 0, L"PocketNT menu"},
     };
     static std::wstring have[static_cast<int>(Word::Count)];
     std::wstring &s = have[static_cast<int>(w)];
@@ -75,6 +76,17 @@ const wchar_t *word(Word w) {
         if (m) FreeLibrary(m);
     }
     return s.c_str();
+}
+
+// The kernel tells the app, which asks Android's programs.
+bool to_android(const wchar_t *verb, const wchar_t *what) {
+    HANDLE h = CreateFileW(L"\\\\.\\PntAndroid", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    std::wstring text = std::wstring(verb) + L"\t" + what;
+    DWORD got = 0;
+    BOOL ok = DeviceIoControl(h, 0x222000, text.data(), static_cast<DWORD>(text.size() * sizeof(wchar_t)), nullptr, 0, &got, nullptr);
+    CloseHandle(h);
+    return ok;
 }
 
 HWND popup(const wchar_t *name, WNDPROC proc, DWORD more_ex) {
