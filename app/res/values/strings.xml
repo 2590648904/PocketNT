@@ -139,6 +139,9 @@
     <!-- Help: pages on the web -->
     <string name="help">Help and feedback</string>
     <string name="help_report">Report a problem</string>
+    <string name="gpu_off">Pictures wrong? Draw without the GPU</string>
+    <string name="gpu_on">Draw with the GPU again</string>
+    <string name="gpu_next_start">From the next start of Windows on</string>
     <string name="help_discord" translatable="false">Discord</string>
     <string name="help_telegram" translatable="false">Telegram</string>
 

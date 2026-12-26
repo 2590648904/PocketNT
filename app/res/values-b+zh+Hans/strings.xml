@@ -127,6 +127,9 @@
     <string name="help">帮助与反馈</string>
     <string name="help_report">提交反馈</string>
 
+    <string name="gpu_off">画面不正常？不用 GPU 绘图</string>
+    <string name="gpu_on">重新用 GPU 绘图</string>
+    <string name="gpu_next_start">下次启动 Windows 时生效</string>
     <string name="help_updates">检查新版本（当前 %1$s）</string>
     <string name="report_title">请先查看，再发送</string>
     <string name="report_github">复制并打开 GitHub</string>

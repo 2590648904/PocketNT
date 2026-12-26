@@ -56,6 +56,14 @@ The current Windows, more programs, sharp text, and less waiting.
 - Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
   emulator with Android 12 is the third Android to test on.
 
+## 0.1.4 (done)
+
+The GPU of more phones.
+
+- Direct3D 11 draws on Adreno, Samsung's Xclipse and Mali, and where the driver has only Vulkan 1.1. Users wrote and tried much of it.
+- One phone stands in for the others in a test of its own; what their drivers do shows only on them.
+- Where a GPU draws something wrong, the user can do without it.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones
@@ -64,7 +72,7 @@ PocketNT is developed on one phone, a Pixel 10 Pro with a PowerVR GPU; there is 
 has no version of its own, and goes as far as reports from users carry it.
 
 - Reports from other phones come first among the fixes. The app makes them: *Help and feedback* → *Report a problem*.
-- Until a GPU is known to work, the processor draws, so that the desktop and ordinary programs can be used.
+- Where a GPU fails its check, the processor draws, so that the desktop and ordinary programs can be used.
 - The emulator stands in for other Androids, but not for their GPUs.
 - Also not tried for real yet: drive D: inside the app, a microphone, an external display with mouse and keyboard, and
   Android's split screen.

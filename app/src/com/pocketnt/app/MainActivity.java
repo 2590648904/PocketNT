@@ -93,7 +93,7 @@ public final class MainActivity extends PanelActivity {
             if (isDestroyed() || panel == null) return;
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
-            if (!Gpu.unfit() || told.equals(prefs.getString("told of gpu", null))) {
+            if (Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
                 Updates.look(this);
                 return;
             }

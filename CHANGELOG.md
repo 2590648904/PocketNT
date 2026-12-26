@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.4
+
+The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the
+processor drew everything.
+
+- **Adreno** (Snapdragon), by [@yuzi0915](https://github.com/yuzi0915), who tried it on an Adreno 840.
+- **Xclipse** (Exynos 2200 and later). [@BaranBey1331](https://github.com/BaranBey1331) and
+  [@zmxnpquryet-gif](https://github.com/zmxnpquryet-gif) found out what these drivers need, on an Xclipse 940.
+- **Mali**, on new phones and old ones.
+- **Phones whose driver has only Vulkan 1.1**, by [@Alihkhawaher](https://github.com/Alihkhawaher), who tried it on a Mali-G76.
+- Text is sharp on these phones too, since Windows draws at the DPI of the screen where the GPU can be used.
+- If pictures are wrong with the GPU: *Help and feedback* → *Pictures wrong? Draw without the GPU*. Please also report it there.
+
+We have none of these phones. What they need was tried on a Pixel that does without the same things, where all 41 test
+scenes look as they should; whether each phone's own driver does its part, only its users can tell. The app checks the
+GPU before it uses it, and the processor still draws where the check fails.
+
 ## 0.1.3
 
 The current Windows, more programs, sharp text, and less waiting.

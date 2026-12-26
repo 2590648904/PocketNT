@@ -101,6 +101,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** The DPI for Windows, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
     protected int desktopDpi() {
         int running = session.dpi();
+        if (running <= 0) Gpu.decide(this);
         if (running <= 0 && Gpu.unfit()) return 96;  // the CPU draws everything: fewer pixels matter more than sharp ones
         return running > 0 ? running : Math.min(480, 24 * (int) (4 * scale() + 0.25f));
     }

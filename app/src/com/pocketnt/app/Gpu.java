@@ -71,14 +71,30 @@ final class Gpu {
         return text != null && text.endsWith("\nok");
     }
 
-    /** False until it is known. */
+    /** Whether Windows has to do without it, because it does not fit or the user wants so. False until it is known. */
     static boolean unfit() {
-        return text != null && !fits();
+        return text != null && (!fits() || off);
+    }
+
+    private static boolean off;  // as Windows was started
+
+    /** Whether the user turned it off: a GPU can fit, and its driver still draw something wrong. */
+    static boolean unwanted(Context ctx) {
+        return ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("gpu off", false);
+    }
+
+    static void want(Context ctx, boolean on) {
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("gpu off", !on).commit();
+    }
+
+    /** Before Windows starts: what the user wants counts from now on. */
+    static void decide(Context ctx) {
+        off = unwanted(ctx);
     }
 
     /** Everything it said. */
     static String text() {
-        return text == null ? "not asked" : text;
+        return text == null ? "not asked" : off ? text + "\nturned off by the user" : text;
     }
 
     /** Its name, or what there is instead. */

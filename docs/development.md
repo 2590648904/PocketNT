@@ -155,6 +155,9 @@ Environment variables for debugging:
 | `POCKETNT_SHARED_IMAGES=0` | every process reads DLLs into memory of its own |
 | `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
+| `POCKETNT_GPU_OLD=1` | `pntgpu` does without what Vulkan 1.1 lacks |
+| `POCKETNT_GPU_MEMORY=imported` | this way of sharing memory with the GPU and no other: `exported`, `plain`, `dmabuf` or `imported` |
+| `POCKETNT_GPU_LACKS=null,d24` | the GPU is one without these: `null` descriptors, instance `divisor`, `demote`, 24 bits of depth (`d24`), the block formats 1 to 3 (`bc`), 4 and 5 (`rgtc`), 6 and 7 (`bptc`) |
 
 `--system` runs a program as the system account, as services run.
 
@@ -186,6 +189,13 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `look` | What windows and controls look like |
 
 ```bash
+./scripts/test_gpu.sh
+```
+
+draws the scenes of `gpu` again as phones with an Xclipse, a Mali or only Vulkan 1.1 have to, by the last three variables above. That
+shows that our side of it is right, not that their drivers are.
+
+```bash
 ./scripts/test_apps.sh
 ```
 
@@ -202,7 +212,7 @@ tests the Android app: that Windows starts, programs in the desktop and in windo
 start without the GPU, and what happens when Windows is killed. It installs a debug build of its own beside the usual
 app; Windows has to be installed in that one by hand, once.
 
-All three run in the Android emulator too, on a Mac with an Apple chip, with an image of 4 KB pages. There are two limits:
+All but `test_gpu.sh` run in the Android emulator too, on a Mac with an Apple chip, with an image of 4 KB pages. There are two limits:
 
 - PocketNT cannot use the emulator's GPU, so `gpu` and `graphics` fail. `sound` and `network` can fail for its clock and network.
 - Windows reads the processor's cycle counter (`mrs x, pmccntr_el0`), at which the emulator itself ends; phones report a fault

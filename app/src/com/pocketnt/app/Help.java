@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Where users find the project and each other. */
 final class Help {
     private static final String DISCORD = "https://discord.gg/GJquA7AbEs";
@@ -15,11 +18,26 @@ final class Help {
     private Help() { }
 
     static void show(Activity a) {
-        CharSequence[] names = {a.getString(R.string.help_report), a.getString(R.string.help_updates, Updates.version(a)),
-                a.getString(R.string.help_discord), a.getString(R.string.help_telegram)};
-        Runnable[] does = {() -> Report.show(a), () -> Updates.lookNow(a), () -> open(a, DISCORD), () -> open(a, TELEGRAM)};
+        List<CharSequence> names = new ArrayList<>();
+        List<Runnable> does = new ArrayList<>();
+        names.add(a.getString(R.string.help_report));
+        does.add(() -> Report.show(a));
+        if (Gpu.fits()) {
+            boolean off = Gpu.unwanted(a);
+            names.add(a.getString(off ? R.string.gpu_on : R.string.gpu_off));
+            does.add(() -> {
+                Gpu.want(a, off);
+                Toast.makeText(a, R.string.gpu_next_start, Toast.LENGTH_LONG).show();
+            });
+        }
+        names.add(a.getString(R.string.help_updates, Updates.version(a)));
+        does.add(() -> Updates.lookNow(a));
+        names.add(a.getString(R.string.help_discord));
+        does.add(() -> open(a, DISCORD));
+        names.add(a.getString(R.string.help_telegram));
+        does.add(() -> open(a, TELEGRAM));
         new AlertDialog.Builder(a).setTitle(R.string.help)
-                .setItems(names, (d, i) -> does[i].run())
+                .setItems(names.toArray(new CharSequence[0]), (d, i) -> does.get(i).run())
                 .setNegativeButton(R.string.close, null).show();
     }
 

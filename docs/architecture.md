@@ -256,6 +256,15 @@ otherwise programs get WARP. The app first runs `pntgpu --probe`, which opens th
 is needed and draws a picture into shared memory. If that fails, crashes or hangs, it starts Windows with
 `POCKETNT_GPU=0`.
 
+GPUs differ, and `pntgpu` makes up for it (`server.cpp`):
+
+- **Memory** has to be the GPU's and the program's at once. There are four ways, and the first that works is taken: Vulkan exports it
+  (PowerVR, Adreno); the same for a buffer that is not told of it (Xclipse); as a dma-buf; or Linux allocates it, from
+  `/dev/dma_heap` or the older `/dev/ion`, and Vulkan imports it (Mali). Each is tried by writing on one side and reading on the other.
+- **Vulkan 1.1** (`g_old`): render passes and framebuffers stand in for dynamic rendering, and all state is part of the pipelines.
+- **What is missing** is done otherwise: buffers and images of zeros for null descriptors, copies for instance steps, two
+  passes for blending with two sources, 32 bits of depth for 24, and block formats are unpacked on upload.
+
 **Presenting.** There is no DWM. A frame is copied into the window's surface, for both the blt
 and the flip model. Trees of DirectComposition visuals are drawn by the process that made them
 into an overlay of its window (`dcomp.cpp`). A visual can also belong to another process than the
@@ -266,8 +275,9 @@ Known limits:
 - There is no Direct3D 12 on the GPU, and none of 9: both draw on the processor.
 - The GPU driver does not share textures between processes, has no pipeline statistics, counts
   stream output for stream 0 only, does not copy the stencil half of a depth buffer, and cannot
-  read BC6H and BC7 images back. The PowerVR GPU lacks these two formats, so they are decoded
-  on upload.
+  read block formats back that the GPU lacks and that are unpacked on upload: BC6H and BC7 on PowerVR, also BC4 and BC5 on Xclipse,
+  all of them on Mali.
+- Where a driver does not count what is streamed out (Mali-G76), `DrawAuto` draws nothing.
 
 ## The Android app
 
