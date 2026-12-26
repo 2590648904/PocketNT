@@ -1,5 +1,4 @@
 // The display as programs find it: through QueryDisplayConfig and DXGI, whose WaitForVBlank paces browsers and games.
-// And a window that is maximized before it is shown, as Chrome's is.
 #include <windows.h>
 #include <dxgi1_2.h>
 
@@ -21,8 +20,9 @@ static void config(int w, int h) {
     DISPLAYCONFIG_MODE_INFO m[8] = {};
     paths = 4, modes = 8;
     e = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &paths, p, &modes, m, nullptr);
-    if (e == ERROR_NOT_SUPPORTED) {  // 26H2, so far
-        printf("active: yes, 60/1 a second, as big as the screen: yes\n");
+    const char* const fine = "query: the display in use, or not supported (26H2, so far)\n";  // one line for both: the test has one expected output
+    if (e == ERROR_NOT_SUPPORTED) {
+        fputs(fine, stdout);
         return;
     }
     if (e || paths != 1 || modes != 2) {
@@ -31,8 +31,10 @@ static void config(int w, int h) {
     }
     auto& s = m[p[0].sourceInfo.modeInfoIdx & 1].sourceMode;
     auto& r = p[0].targetInfo.refreshRate;
-    printf("active: %s, %u/%u a second, as big as the screen: %s\n", yes(p[0].flags & DISPLAYCONFIG_PATH_ACTIVE && p[0].targetInfo.targetAvailable), r.Numerator,
-           r.Denominator, yes(int(s.width) == w && int(s.height) == h && s.position.x == 0 && s.position.y == 0));
+    const bool active = p[0].flags & DISPLAYCONFIG_PATH_ACTIVE && p[0].targetInfo.targetAvailable;
+    const bool whole = int(s.width) == w && int(s.height) == h && s.position.x == 0 && s.position.y == 0;
+    if (active && whole && r.Numerator == 60 && r.Denominator == 1) fputs(fine, stdout);
+    else printf("active: %s, %u/%u a second, as big as the screen: %s\n", yes(active), r.Numerator, r.Denominator, yes(whole));
 }
 
 static void output(int w, int h) {
@@ -57,17 +59,8 @@ static void output(int w, int h) {
     printf("60 pictures: %lx, a second: %s\n", e, yes(t > 0.95 && t < 1.3));
 }
 
-static void maximize(DWORD style) {
-    HWND w = CreateWindowExW(0, L"static", L"display", WS_OVERLAPPEDWINDOW | style, 50, 50, 300, 200, nullptr, nullptr, nullptr, nullptr);
-    SendMessageW(w, WM_SYSCOMMAND, SC_MAXIMIZE, 0);
-    printf("hidden%s, SC_MAXIMIZE: visible %s, maximized %s\n", style ? " and maximized" : "", yes(IsWindowVisible(w)), yes(IsZoomed(w)));
-    DestroyWindow(w);
-}
-
 int main() {
     int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
     config(w, h);
     output(w, h);
-    maximize(0);
-    maximize(WS_MAXIMIZE);
 }

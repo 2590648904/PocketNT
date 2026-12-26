@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Video is smoother**: with the GPU, YouTube in Chrome shows 27 to 30 of 30 pictures a second at 480p on a Galaxy A71 5G (24H2). Programs find
+  the display through DXGI and are told when its next picture begins, and windows are put together beside the program that draws.
+- **The time costs little**: programs read the performance counter from the processor, without a system call.
+- The keyboard has more time to come by itself after a tap on a text field, for slower phones.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the
