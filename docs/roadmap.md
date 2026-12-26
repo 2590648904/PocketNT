@@ -41,47 +41,52 @@ Everybody can install the app, or is told why Windows cannot run; and the tests 
 - Tests of the app itself on the device, and of Edge, which has to stay open.
 - A second Android to test on: an emulator with Android 15, where the processor draws.
 
-More 0.1.x versions follow with fixes for what users report.
+The next versions stay small, and each does one thing. Fixes for what users report go into whichever comes next.
 
-## 0.2.0: More phones
-
-Goal: what works on the one phone of development works for other people.
-
-- **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU, and in an emulator.
-- Direct3D 11 on these GPUs, not only the processor's drawing that PocketNT falls back to.
-- **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
-  and keyboard, Android's split screen.
-- **Done when** the desktop starts and the tests pass on at least one phone with Adreno and one with Mali.
-
-This needs such phones, or reports from people who have them. The next version does not wait for it.
-
-## 0.3.0: The current Windows
+## 0.1.3: The current Windows
 
 Goal: PocketNT does not depend on an image that Microsoft may stop offering.
 
 - The Windows that Microsoft offers now, 26H2: installed by the app, in English and Simplified Chinese.
 - 24H2 stays as the other choice for as long as it can be downloaded, and a Windows that is installed goes on working.
 - This comes before more programs, so that they are tested once, with the Windows that stays.
-- **Done when** all tests pass with 26H2 and the app installs it by default. If the download of 24H2 ends sooner, this
-  comes sooner.
+- **Done when** all tests pass with 26H2 and the app installs it by default.
 
-## 0.4.0: Faster and more comfortable
-
-Goal: it feels quick, and is easy to read.
+## 0.1.4: Easy to read, easy to type
 
 - Sharp text: programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
+- **Done when** text is sharp at the usual zoom, and a tap into Edge's address bar opens the keyboard.
+
+## 0.1.5: Faster
+
 - .NET programs start faster. PowerShell takes about 9 seconds on the Pixel; the aim is 3.
 - Less memory, and less power when nothing happens.
-- **Done when** PowerShell starts within 3 seconds and text is sharp at the usual zoom.
+- **Done when** PowerShell starts within 3 seconds.
 
-## 0.5.0: More programs
+## 0.1.6: More programs
 
 Goal: it is known which programs work, and more of them do.
 
 - A published compatibility list, with 15 native ARM64 programs to begin with, each with a smoke test on the device.
 - What was not tried yet: installers other than MSI, an Electron program, current .NET for ARM64.
 - **Done when** the tests of all 15 programs pass.
+
+## All along: more phones
+
+PocketNT is developed on one phone, a Pixel 10 Pro with a PowerVR GPU; there is none with Adreno or Mali to test on. So this
+has no version of its own, and goes as far as reports from users carry it.
+
+- Reports from other phones come first among the fixes. The app makes them: *Help and feedback* → *Report a problem*.
+- Until a GPU is known to work, the processor draws, so that the desktop and ordinary programs can be used.
+- The emulator stands in for other Androids, but not for their GPUs.
+- Also not tried for real yet: drive D: inside the app, a microphone, an external display with mouse and keyboard, and
+  Android's split screen.
+
+## 0.2.0: Known to work on other phones
+
+This number waits until users have confirmed that the desktop and Direct3D 11 on the GPU work on at least one phone with
+Adreno and one with Mali.
 
 ## 1.0: Everyday use
 
