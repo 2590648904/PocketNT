@@ -8,6 +8,8 @@ PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Micr
 into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
 system calls they make. There is no virtual machine, no instruction translation and no JIT.
 
+[![Watch the video on YouTube: PocketNT on a Pixel 10 Pro, from the download of Windows to its programs](site/images/video.jpg)](https://youtu.be/SWrLO1bKi5s)
+
 ![Explorer on a Pixel 10 Pro](site/images/explorer.jpg)
 
 | Start | Window switcher |
@@ -61,6 +63,7 @@ You need an arm64 phone or tablet with Android 12 or later, about 11 GB of free 
 The app contains no Windows files; it gets them from Microsoft.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
+   Android asks first whether your browser may install apps.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.
 3. Tap *Download and install*. The app downloads Windows from Microsoft's server, 4.5 GB, checks it and installs it. You can
    use other apps meanwhile, and a download that was interrupted goes on where it stopped.
@@ -77,7 +80,7 @@ The first start of the desktop takes longer, since Windows creates its accounts 
   click too.
 - **Keyboard.** It appears when you tap where text goes, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 - **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
-  storage, installing Windows again, the log.
+  storage, installing Windows again, the log, and help and feedback.
 - **Windows of their own.** *Window of its own* turns a program's window into an Android window, with its own card
   among the recent apps. *Add to Home screen* makes an icon that starts the program that way.
 - **Files.** *Phone storage* asks Android for access and gives Windows the phone's files as drive D:. Without it,

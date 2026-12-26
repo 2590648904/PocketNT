@@ -8,9 +8,16 @@
 <link rel="canonical" href="https://pocketnt.com/">
 <meta property="og:title" content="PocketNT">
 <meta property="og:description" content="Windows on Arm programs, natively on Android. No virtual machine, no translation, no JIT.">
-<meta property="og:image" content="https://pocketnt.com/images/start.jpg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pocketnt.com/">
+<meta property="og:image" content="https://pocketnt.com/images/cover.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="PocketNT: a phone with the Android robot, which has a window in its body">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 :root{--paper:#f3f6f8;--card:#fff;--ink:#14202b;--soft:#4d5d6b;--line:#cfd8df;--blue:#0b5cad;--on-blue:#fff;--tint:#dfeaf5}
 @media (prefers-color-scheme:dark){:root{--paper:#0e151c;--card:#16202a;--ink:#e8eef3;--soft:#a3b2bf;--line:#2b3946;--blue:#6bb5f5;--on-blue:#06223a;--tint:#17324a}}
@@ -49,6 +56,7 @@ section{padding:76px 0 0}
 .stack span{color:var(--soft);font-size:15px}
 figure{margin:0}
 figcaption{color:var(--soft);font-size:15px;margin-top:10px}
+.video,.video img,.video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px}
 figure img{border-radius:8px;border:1px solid var(--line)}
 ol{padding-left:22px;margin:0 0 16px}
 li{margin-bottom:12px;padding-left:4px}
@@ -65,6 +73,7 @@ footer{margin-top:88px;border-top:1px solid var(--line);padding:28px 0 48px;colo
 <header>
 <nav aria-label="Main">
 <b><img src="icon.svg" width="28" height="28" alt="">PocketNT</b>
+<a href="#video">Video</a>
 <a href="#how">How it works</a>
 <a href="#install">Install</a>
 <a href="#limits">Limits</a>
@@ -80,6 +89,14 @@ footer{margin-top:88px;border-top:1px solid var(--line);padding:28px 0 48px;colo
 </header>
 
 <main>
+<section id="video">
+<h2>From the download to the desktop</h2>
+<figure>
+<a class="video" href="https://youtu.be/SWrLO1bKi5s"><img loading="lazy" src="images/video.jpg" width="1280" height="720" alt="Play the video: PocketNT on a phone, from the download of Windows to its programs"></a>
+<figcaption>PocketNT 0.1.0 on a Pixel 10 Pro, 1:49. Where it is sped up, it says so. It plays from YouTube.</figcaption>
+</figure>
+</section>
+
 <section id="how">
 <div class="two">
 <div>
@@ -118,7 +135,7 @@ footer{margin-top:88px;border-top:1px solid var(--line);padding:28px 0 48px;colo
 <h2>Install it with nothing but the phone</h2>
 <p class="soft">You need an arm64 phone with Android 12 or later, about 11 GB of free space, and a license for Windows 11.</p>
 <ol>
-<li><a href="https://github.com/everettjf/PocketNT/releases/latest">Download the APK</a> and open it.</li>
+<li><a href="https://github.com/everettjf/PocketNT/releases/latest">Download the APK</a> and open it. Android asks first whether your browser may install apps.</li>
 <li>Choose English or Simplified Chinese for Windows, and accept Microsoft's terms.</li>
 <li>Tap <em>Download and install</em>. The app gets Windows 11 for Arm from Microsoft's server, 4.5 GB, checks it and installs it.</li>
 </ol>
@@ -149,5 +166,24 @@ footer{margin-top:88px;border-top:1px solid var(--line);padding:28px 0 48px;colo
 <p>The Android robot in the icon is reproduced or modified from work created and shared by Google and used according to terms described in the <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons 3.0 Attribution License</a>.</p>
 </footer>
 </div>
+<script>
+// YouTube is asked for nothing until somebody wants to see the video.
+document.querySelector('.video').addEventListener('click', e => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const f = document.createElement('iframe');
+  f.className = 'video';
+  f.src = 'https://www.youtube-nocookie.com/embed/SWrLO1bKi5s?autoplay=1&rel=0';
+  f.title = 'PocketNT, from the download of Windows to its desktop';
+  f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.allowFullscreen = true;
+  const box = document.createElement('div');
+  box.className = 'video';
+  box.append(f);
+  e.currentTarget.replaceWith(box);
+  f.focus();
+});
+</script>
 </body>
 </html>
