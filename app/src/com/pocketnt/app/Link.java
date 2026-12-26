@@ -60,6 +60,9 @@ final class Link {
 
         default void onIcon(long hwnd, Bitmap icon) { }
 
+        /** The shell is there: Start and the taskbar. */
+        default void onShell() { }
+
         /** A program records sound. */
         default void onRecording() { }
 
@@ -85,7 +88,7 @@ final class Link {
     private final Object connected = new Object();
 
     private IntBuffer shared;
-    private Bitmap frame;
+    private volatile Bitmap frame;
     private int stride;
     private int[] row = new int[0];
 
@@ -110,6 +113,16 @@ final class Link {
 
     private synchronized String hello() {
         return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
+    }
+
+    /** Windows was shut down, and said so. */
+    boolean ended() {
+        return ended;
+    }
+
+    /** What the display shows, null before there is anything. */
+    Bitmap frame() {
+        return frame;
     }
 
     void close() {
@@ -248,6 +261,9 @@ final class Link {
             }
             case 'a':
                 listener.onRecording();
+                break;
+            case 'h':
+                listener.onShell();
                 break;
             case 's': {
                 int space = line.indexOf(' ', 2);

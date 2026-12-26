@@ -792,6 +792,12 @@ NTSYS(NtUserSetShellChangeNotifyHWND) {
     return 1;
 }
 
+bool shell_shown() {
+    for (u64 h : state().shell_hooks)
+        if (Window* w = window(h); w && w->visible()) return true;
+    return false;
+}
+
 NTSYS(NtUserRegisterShellHookWindow) {
     Window* w = window(c.arg(0));
     if (!w) return 0;

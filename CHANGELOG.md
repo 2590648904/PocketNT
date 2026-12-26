@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.1
+
+For other phones than the one PocketNT was made on: it says what is wrong, and helps to report it.
+
+- **A GPU that does not fit is no obstacle.** The app tries the phone's GPU before Windows starts. If the driver lacks something,
+  crashes or hangs, the processor draws instead, and the app says so once. The desktop and ordinary programs work as before;
+  programs that use Direct3D are slower.
+- **A report about the phone.** *Report a problem* shows what a report says: phone, GPU, how Windows started and ended, and the
+  log, without the names of your files. It goes nowhere until you copy or share it.
+- **Reasons instead of a blank screen.** When Windows does not start, stops, or takes very long, the app says why as far as it
+  knows. A phone with 16 KB memory pages, on which Windows cannot run, is told before the download.
+- **New versions.** Once a day the app asks GitHub whether there is one, and leads to the download. This can be turned off in
+  *Help and feedback*.
+- The taskbar and the desktop keep clear of the screen's round corners.
+- The start animation is half as big and stays until the taskbar is there. The setup is blue.
+- Fixed: Microsoft Edge could close by itself a few seconds after it started, and was missing from Start.
+- Fixed: the desktop stayed black after going back from *Install Windows again*.
+
 ## 0.1.0
 
 The first public version.

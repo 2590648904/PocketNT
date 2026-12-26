@@ -22,25 +22,25 @@ The first public version. A phone is all it takes to get to a Windows desktop an
 | Phone | Setup that downloads Windows, touch and keyboard, programs as Android windows, the phone's files as a drive |
 | Languages | English and Simplified Chinese, for Windows and for the app. All tests pass with both |
 
-## 0.1.x: Find out what went wrong
+## 0.1.1 (done)
 
-Goal: a report from somebody else's phone says enough to fix the problem.
+A report from somebody else's phone says enough to fix the problem, and can be made with nothing but the phone.
 
-- The app exports a report: phone, GPU and driver, Android version, log, without names and paths of the user.
-- When Windows or the desktop does not start, the app says why in words that help.
-- Where a GPU or its driver does not fit, the processor draws instead, without a setting to find. That is slower, but
-  the desktop comes up.
-- The desktop keeps clear of the round corners of the screen, and the setup is blue like the icon.
-- A regular check that Microsoft still offers the Windows image the app downloads.
-- Fixes for what users report.
-- **Done when** a useful report can be made with nothing but the phone, and the desktop starts with the GPU left out.
+- The app shows a report to copy or share: phone, GPU and driver, Android version, how Windows started, the log, without the
+  names of the user's files.
+- When Windows or the desktop does not start, the app says why.
+- Where a GPU or its driver does not fit, the processor draws instead, without a setting to find.
+- The app tells of new versions.
+- A weekly check that Microsoft still offers the Windows images the app downloads.
+
+More 0.1.x versions follow with fixes for what users report.
 
 ## 0.2.0: More phones
 
 Goal: what works on the one phone of development works for other people.
 
 - **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU.
-- Direct3D 11 on these GPUs, not only the processor's drawing that 0.1.x falls back to.
+- Direct3D 11 on these GPUs, not only the processor's drawing that PocketNT falls back to.
 - **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
   and keyboard, Android's split screen.
 - **Done when** the desktop starts and the tests pass on at least one phone with Adreno and one with Mali.

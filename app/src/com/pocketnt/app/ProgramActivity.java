@@ -62,15 +62,16 @@ public final class ProgramActivity extends PanelActivity {
         TextView t = text(getString(R.string.starting, program.substring(program.lastIndexOf('\\') + 1)), 16, 0xFFCFD8DC);
         waiting = t;
         ((FrameLayout) panel.getParent()).addView(t, 1, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        panel.post(() -> {
+        panel.post(() -> Gpu.ask(this, () -> {
+            if (isDestroyed() || panel == null) return;
             try {
                 int[] size = desktopSize();
                 session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))));
                 session.startFor(this, program);
             } catch (IOException e) {
-                showError(getString(R.string.not_started, e.getMessage()));
+                showLost(R.string.not_started, e.getMessage(), null);
             }
-        });
+        }));
     }
 
     private void makePanel() {

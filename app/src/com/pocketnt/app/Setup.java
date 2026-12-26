@@ -147,6 +147,8 @@ final class Setup {
     private void language() {
         title(back == null ? R.string.language_title : R.string.again_title);
         about(string(back == null ? R.string.language_about : R.string.again_about));
+        String unfit = Kernel.unfit(activity);
+        if (unfit != null) card().addView(text(unfit, 15, WARNING));  // better to know before the download
         RadioGroup group = new RadioGroup(activity);
         for (int i = 0; i < WindowsImage.ALL.length; i++) {
             RadioButton b = new RadioButton(activity);
@@ -209,8 +211,10 @@ final class Setup {
             TextView t = text(problem, 15, WARNING);
             t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             card.addView(t);
+            Button report = button(R.string.help_report, v -> Report.show(activity));
             if (problemIsSpace) row(card, button(R.string.error_space_button, v ->
-                    start(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), null)));
+                    start(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), null)), report);
+            else row(card, report);
         }
         Uri here = image.here(activity);
         long part = here != null ? 0 : image.part(activity);

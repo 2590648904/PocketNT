@@ -247,6 +247,7 @@ u64 dispatch(Call& c, const Msg& m);
 void activate(Call* c, Window* w, bool mouse = false);
 void deactivate(Call& c, Queue& q, u64 by);
 void set_focus(Call& c, Window* w);
+bool shell_shown();  // a window that hears of other programs' windows, as a taskbar does, can be seen
 u32 foreground_thread();
 void set_capture(Queue& q, u64 hwnd);
 

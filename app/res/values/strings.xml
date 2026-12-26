@@ -102,9 +102,20 @@
 
     <!-- Windows starts and ends -->
     <string name="starting">Starting %1$s…</string>
-    <string name="not_started">Windows could not start: %1$s</string>
+    <string name="not_started">Windows could not start</string>
     <string name="lost_title">Windows stopped</string>
-    <string name="lost_about">The session ended unexpectedly. The log may say why.</string>
+    <string name="lost_about">The session ended unexpectedly. A report has the details.</string>
+    <string name="lost_killed">Android ended Windows, most likely to free memory. Closing other apps before the next start may help.</string>
+    <string name="lost_forbidden">Android on this phone forbids something that PocketNT needs. Please report it, so that it can be fixed.</string>
+    <string name="lost_crashed">PocketNT crashed (signal %1$d). Please report it, so that it can be fixed.</string>
+    <string name="lost_fatal">PocketNT cannot go on: %1$s</string>
+    <string name="lost_space">The phone\'s storage is full. Windows needs some free space to run.</string>
+    <string name="unfit_pages">This phone uses memory pages of %1$d KB. Windows needs pages of 4 KB, so PocketNT cannot run here.</string>
+    <string name="slow_title">This takes longer than usual</string>
+    <string name="slow_about">Windows runs, but its desktop is not there yet. The first start can take a while on a slower phone.</string>
+    <string name="slow_wait">Keep waiting</string>
+    <string name="gpu_title">The GPU of this phone is not supported yet</string>
+    <string name="gpu_about">The desktop and ordinary programs work as usual. Programs that draw with Direct3D, such as Edge and games, are slower, since the processor draws for them.\n\nA report helps us to support this GPU.</string>
     <string name="lost_again">Start again</string>
     <string name="log_title">PocketNT\'s log</string>
     <string name="running">Windows is running</string>
@@ -130,4 +141,23 @@
     <string name="help_report">Report a problem</string>
     <string name="help_discord" translatable="false">Discord</string>
     <string name="help_telegram" translatable="false">Telegram</string>
+
+    <!-- New versions, and the report -->
+    <string name="help_updates">Check for a new version (this is %1$s)</string>
+    <string name="report_title">Check it, then send it</string>
+    <string name="report_github">Copy and open GitHub</string>
+    <string name="report_share">Share</string>
+    <string name="report_copied">The report is copied. Paste it into the last field of the form.</string>
+    <string name="update_title">PocketNT %1$s is out</string>
+    <string name="update_about">You have %1$s. Download the new version and open it to install it; Windows and your files stay.</string>
+    <string name="update_get">Download page</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_looking">Looking for a new version…</string>
+    <string name="update_none">You have the newest version</string>
+    <string name="update_unknown">GitHub cannot be reached</string>
+    <string name="update_yours">This is PocketNT %1$s.</string>
+    <string name="update_is_on">PocketNT looks for a new version once a day.</string>
+    <string name="update_is_off">PocketNT does not look for new versions by itself.</string>
+    <string name="update_turn_off">Turn off</string>
+    <string name="update_turn_on">Turn on</string>
 </resources>

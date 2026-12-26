@@ -24,11 +24,11 @@ These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
 ## Status
 
-PocketNT is young: 0.1.0 is its first public version, and many programs will not start yet.
+PocketNT is young: 0.1.0 was its first public version, and many programs will not start yet.
 
 It has been tested on one device, a Pixel 10 Pro, with one version of Windows, 11 Pro 24H2 (build 26100.4349), in
 English and in Simplified Chinese. Other phones have not been tried; that is what
-[the next version](docs/roadmap.md) is about, and where [your report](https://github.com/everettjf/PocketNT/issues) helps most.
+[the next versions](docs/roadmap.md) are about, and where [your report](https://github.com/everettjf/PocketNT/issues) helps most.
 
 | Area | Works today |
 | --- | --- |
@@ -81,6 +81,10 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 - **Keyboard.** It appears when you tap where text goes, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 - **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
   storage, installing Windows again, the log, and help and feedback.
+- **Reports.** *Help and feedback* → *Report a problem* shows a report about the phone and the last start of Windows, to copy
+  into an issue. Nothing is sent by itself.
+- **New versions.** Once a day the app asks GitHub whether there is a new PocketNT. GitHub sees that request like a visit to its
+  website; nothing about you or the phone is added to it. *Help and feedback* → *Check for a new version* turns it off.
 - **Windows of their own.** *Window of its own* turns a program's window into an Android window, with its own card
   among the recent apps. *Add to Home screen* makes an icon that starts the program that way.
 - **Files.** *Phone storage* asks Android for access and gives Windows the phone's files as drive D:. Without it,

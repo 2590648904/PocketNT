@@ -241,7 +241,9 @@ for fences in shared memory, and use the GPU's addresses, which for WARP are tho
 **Direct3D 9** is WARP's too, which has that driver interface itself.
 
 The GPU adapter is there when `pntgpu` is next to the kernel and `pntd3d.dll` in System32;
-otherwise programs get WARP.
+otherwise programs get WARP. The app first runs `pntgpu --probe`, which opens the driver, looks for what
+is needed and draws a picture into shared memory. If that fails, crashes or hangs, it starts Windows with
+`POCKETNT_GPU=0`.
 
 **Presenting.** There is no DWM. A frame is copied into the window's surface, for both the blt
 and the flip model. Trees of DirectComposition visuals are drawn by the process that made them

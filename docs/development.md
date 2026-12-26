@@ -107,6 +107,9 @@ window of its own:
 adb shell am start -n com.pocketnt.app/.MainActivity --es run notepad.exe
 ```
 
+To see how the app is on a phone whose GPU does not fit, or when there is a new version, start a debug build with
+`--es gpu "no test"` or `--es latest 9.9`.
+
 ```bash
 adb shell "am start -n com.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
 ```
@@ -147,6 +150,7 @@ Environment variables for debugging:
 | `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
+| `POCKETNT_LOG_LIMIT=2000000` | with `-v`, no more details once the log has this many bytes; the app sets it |
 | `POCKETNT_SHARED_IMAGES=0` | every process reads DLLs into memory of its own |
 | `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
@@ -188,6 +192,12 @@ starts whole programs (the desktop, a program and the Command Prompt from Start,
 Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY, Notepad++) and looks for
 their windows. The last three have to be installed in the root's `Program Files`; they are
 skipped otherwise.
+
+```bash
+./scripts/check_images.py
+```
+
+asks whether Microsoft still has the Windows images the app downloads. GitHub runs it once a week.
 
 ## Rules for this code base
 

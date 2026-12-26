@@ -9,22 +9,18 @@ import android.widget.Toast;
 
 /** Where users find the project and each other. */
 final class Help {
-    private static final String ISSUES = "https://github.com/everettjf/PocketNT/issues";
     private static final String DISCORD = "https://discord.gg/GJquA7AbEs";
     private static final String TELEGRAM = "https://t.me/pocketnt";
 
     private Help() { }
 
     static void show(Activity a) {
-        String[] pages = {ISSUES, DISCORD, TELEGRAM};
-        CharSequence[] names = {a.getString(R.string.help_report), a.getString(R.string.help_discord), a.getString(R.string.help_telegram)};
+        CharSequence[] names = {a.getString(R.string.help_report), a.getString(R.string.help_updates, Updates.version(a)),
+                a.getString(R.string.help_discord), a.getString(R.string.help_telegram)};
+        Runnable[] does = {() -> Report.show(a), () -> Updates.lookNow(a), () -> open(a, DISCORD), () -> open(a, TELEGRAM)};
         new AlertDialog.Builder(a).setTitle(R.string.help)
-                .setItems(names, (d, i) -> open(a, pages[i]))
+                .setItems(names, (d, i) -> does[i].run())
                 .setNegativeButton(R.string.close, null).show();
-    }
-
-    static void report(Activity a) {
-        open(a, ISSUES);
     }
 
     /** Opens a web page in the browser, or the app that has it. */

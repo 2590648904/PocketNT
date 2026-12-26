@@ -108,6 +108,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   l <hwnd> <1 if minimized><TAB>program<TAB>title   a window, new or changed;  - <hwnd>   it is gone
 //   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
 //   o <hwnd> <size> <hex>       an icon, BGRA
+//   h 1                         the shell is there, with its taskbar
 //   n <windows>, p <text>, a 1 (a program records), s <verb> <path>, x <1 to start again>
 
 struct Client {
@@ -333,7 +334,7 @@ struct Outside {
     };
     u32 clip = 0;
     i32 count = -1;
-    bool records = false;
+    bool records = false, shell = false;
     std::map<u64, Known> windows;
     void look(std::vector<std::string>& out) {
         if (!ready()) return;
@@ -364,6 +365,10 @@ struct Outside {
         if (n != count) {
             count = n;
             out.push_back(numbers('n', {n}));
+        }
+        if (!shell && shell_shown()) {
+            shell = true;
+            out.push_back(numbers('h', {1}));
         }
         if (g_records && !records) {
             records = true;

@@ -27,12 +27,14 @@ public final class MainActivity extends PanelActivity {
     private Setup setup;
     private volatile StartView start;  // over everything while the app starts
     private long firstFrame;
+    private volatile boolean seen;       // the desktop, since the session was started
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         boolean fresh = state == null && !session.running();
         session.attach(this);
+        pretend(getIntent());
         // `adb shell am start -S -n com.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
         boolean reimport = getIntent().getBooleanExtra("import", false) && session.kernel.importTar().isFile();
@@ -49,14 +51,16 @@ public final class MainActivity extends PanelActivity {
             if (setup != null) v.ready();
             else start = v;
         }
+        if (setup != null) main.postDelayed(() -> {
+            if (!isDestroyed()) Updates.look(this);
+        }, 5000);
     }
 
     /** The desktop can be seen once something is on it; a black one counts after a while. */
     @Override
     public void onFrame(Bitmap frame) {
         super.onFrame(frame);
-        StartView v = start;
-        if (v == null) return;
+        if (seen || session.hasShell()) return;
         long now = SystemClock.uptimeMillis();
         if (firstFrame == 0) firstFrame = now;
         boolean seen = now - firstFrame > 3000;
@@ -64,14 +68,64 @@ public final class MainActivity extends PanelActivity {
             for (int i = 1; i < 8 && !seen; i++)
                 seen = (frame.getPixel(frame.getWidth() * i / 8, frame.getHeight() / 2) & 0xFFFFFF) != 0;
         }
-        if (!seen) return;
-        start = null;
-        v.ready();
+        if (seen) seen();
     }
+
+    /** With a shell, the desktop is there when its taskbar is. */
+    @Override
+    public void onShell() {
+        if (!seen) seen();
+    }
+
+    private void seen() {
+        seen = true;
+        session.kernel.hasDesktop();
+        main.postDelayed(this::onSeen, 200);  // it draws itself first
+    }
+
+    /** The desktop is there: time for what the user should know. */
+    private void onSeen() {
+        main.removeCallbacks(tooLong);
+        StartView v = start;
+        if (v != null) v.ready();
+        start = null;
+        main.postDelayed(() -> {
+            if (isDestroyed() || panel == null) return;
+            SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+            String told = Gpu.name();
+            if (!Gpu.unfit() || told.equals(prefs.getString("told of gpu", null))) {
+                Updates.look(this);
+                return;
+            }
+            prefs.edit().putString("told of gpu", told).apply();
+            new AlertDialog.Builder(this).setTitle(R.string.gpu_title).setMessage(R.string.gpu_about)
+                    .setPositiveButton(R.string.next, null)
+                    .setNeutralButton(R.string.help_report, (d, w) -> Report.show(this)).show();
+        }, 2000);
+    }
+
+    /** No desktop yet. On a slow phone the first start takes its time, so this only asks. */
+    private final Runnable tooLong = this::askToWait;
+
+    private void askToWait() {
+        if (isDestroyed() || seen || !session.running()) return;
+        if (!isShown()) {  // nothing is drawn while nobody looks
+            main.postDelayed(tooLong, PATIENCE);
+            return;
+        }
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.slow_title).setMessage(R.string.slow_about)
+                .setCancelable(false)
+                .setPositiveButton(R.string.slow_wait, (x, w) -> main.postDelayed(tooLong, PATIENCE))
+                .setNeutralButton(R.string.help_report, null).show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> Report.show(this));
+    }
+
+    private static final int PATIENCE = 60000;
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (seen) Updates.look(this);
         if (!askedForStorage) return;
         askedForStorage = false;
         if (Environment.isExternalStorageManager() && panel != null && session.running() && !session.kernel.hasDriveD())
@@ -86,6 +140,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        main.removeCallbacks(tooLong);
         if (setup != null) setup.cancel();
         session.detach(this);
     }
@@ -133,10 +188,7 @@ public final class MainActivity extends PanelActivity {
         barButton(R.string.help, () -> Help.show(this));
         // Once the view has its size, so the display can match it.
         String first = program(getIntent());
-        panel.post(() -> {
-            launch(first);
-            receive(getIntent());
-        });
+        panel.post(() -> launch(first, () -> receive(getIntent())));
     }
 
     /** The window in front becomes an Android window. */
@@ -160,18 +212,48 @@ public final class MainActivity extends PanelActivity {
 
     /** Has Windows run, and starts a program if there is one to start. */
     void launch(String program) {
+        launch(program, null);
+    }
+
+    private void launch(String program, Runnable then) {
+        Gpu.ask(this, () -> {
+            if (isDestroyed() || panel == null || !start(program)) return;
+            if (then != null) then.run();
+        });
+    }
+
+    private boolean start(String program) {
         int[] size = desktopSize();
         try {
             onSize();
+            if (!session.running()) {
+                seen = false;
+                firstFrame = 0;
+                main.removeCallbacks(tooLong);
+                main.postDelayed(tooLong, PATIENCE);
+            } else if (!seen && session.kernel.desktopSeen()) {
+                seen();  // by another one of us
+            }
             session.start(Math.max(size[0], 640), Math.max(size[1], 400));
         } catch (IOException e) {
-            showError(getString(R.string.not_started, e.getMessage()));
-            return;
+            leaveStart();
+            showLost(R.string.not_started, e.getMessage(), Kernel.unfit(this) == null ? () -> launch(null) : null);
+            return false;
         }
         panel.attach(session.link());
+        // What is on the display already does not come again by itself.
+        if (session.link().frame() != null) panel.show(session.link().frame());
         if (hasWindowFocus()) session.link().focus();
         if (program != null) session.link().start(program);
         askForNotifications();
+        return true;
+    }
+
+    private void leaveStart() {
+        main.removeCallbacks(tooLong);
+        StartView v = start;
+        if (v != null) v.ready();
+        start = null;
     }
 
     /** Once: the notification that leads back to Windows, and turns it off. */
@@ -183,19 +265,9 @@ public final class MainActivity extends PanelActivity {
         requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2);
     }
 
-    @Override
-    public void onLost() {
-        if (isDestroyed() || isFinishing()) return;
-        StartView v = start;
-        if (v != null) v.ready();
-        start = null;
-        new AlertDialog.Builder(this).setTitle(R.string.lost_title)
-                .setMessage(R.string.lost_about)
-                .setCancelable(false)
-                .setPositiveButton(R.string.lost_again, (d, w) -> launch(null))
-                .setNeutralButton(R.string.bar_log, (d, w) -> showLog())
-                .setNegativeButton(R.string.close, (d, w) -> finishAndRemoveTask())
-                .show();
+    void onLost(String why) {
+        leaveStart();
+        showLost(R.string.lost_title, why, () -> launch(null));
     }
 
     /** Back hides the bar; without it, it leaves the app with Windows still running. */
@@ -215,8 +287,7 @@ public final class MainActivity extends PanelActivity {
         setIntent(intent);
         if (panel == null) return;  // still setting up
         String program = program(intent);
-        if (program != null) launch(program);
-        receive(intent);
+        launch(program, () -> receive(intent));
     }
 
     /** A program to start: for development only, as any app could ask for it. */
@@ -225,6 +296,14 @@ public final class MainActivity extends PanelActivity {
         String alone = debug ? intent.getStringExtra("own") : null;
         if (alone != null) startActivity(ProgramActivity.starter(this, alone));
         return debug ? intent.getStringExtra("run") : null;
+    }
+
+    /** For development only: how it is on another phone, or with another version. */
+    private void pretend(Intent intent) {
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        Gpu.pretend = intent.getStringExtra("gpu");
+        Updates.pretendCurrent = intent.getStringExtra("version");
+        Updates.pretendLatest = intent.getStringExtra("latest");
     }
 
     private void receive(Intent intent) {

@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: PocketNT version and language of Windows
-      placeholder: 0.1.0, English
+      placeholder: 0.1.1, English
     validations: { required: true }
   - type: dropdown
     id: far
@@ -35,4 +35,4 @@ body:
     id: what
     attributes:
       label: What happens
-      description: The log helps. The handle at the left edge of the desktop opens the bar, where "Log" shows it. Look through it for names or paths you do not want to publish.
+      description: Then paste the report. The app makes it under "Help and feedback", "Report a problem"; "Copy and open GitHub" copies it. Look through it for anything you do not want to publish.

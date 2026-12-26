@@ -102,6 +102,7 @@ int main(int argc, char **) {
     p[9] = '!';
     printf("flush a view: %d", FlushViewOfFile(p, 0));
     printf(", private memory: %d\n", FlushViewOfFile(&all, 0));
+
     char text[11] = {};
     DWORD n;
     ReadFile(h, text, 10, &n, nullptr);
@@ -110,4 +111,15 @@ int main(int argc, char **) {
     CloseHandle(map);
     CloseHandle(h);
     removal("at last");
+
+    // Code written into another process: its addresses are not ours.
+    wchar_t line[] = L"cmd.exe /c exit";
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    CreateProcessW(nullptr, line, nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi);
+    void *gone = VirtualAlloc(nullptr, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    VirtualFree(gone, 0, MEM_RELEASE);
+    printf("flush code in a child: %d\n", FlushInstructionCache(pi.hProcess, gone, 64));
+    ResumeThread(pi.hThread);
+    WaitForSingleObject(pi.hProcess, INFINITE);
 }

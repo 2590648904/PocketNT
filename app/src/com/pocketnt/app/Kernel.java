@@ -2,6 +2,9 @@ package com.pocketnt.app;
 
 import android.content.Context;
 import android.os.Environment;
+import android.os.SystemClock;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.Log;
 
 import java.io.File;
@@ -27,6 +30,8 @@ final class Kernel {
     private Process proc;
     private String socket;
     private volatile boolean driveD;
+    private volatile Integer exit;      // how the last session's process ended, null while it runs
+    private volatile long began, seen;  // when it was started, and when its desktop was seen
 
     Kernel(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -129,9 +134,24 @@ final class Kernel {
         return socket;
     }
 
-    /** Starts a session with a display of the given size, ending one that runs. */
-    synchronized void start(int width, int height) throws IOException {
+    static long pageSize() {
+        return Os.sysconf(OsConstants._SC_PAGESIZE);
+    }
+
+    /** Why this phone cannot run Windows at all, null if nothing is known against it. */
+    static String unfit(Context ctx) {
+        // Windows' files and programs count on pages of 4 KB.
+        return pageSize() == 4096 ? null : ctx.getString(R.string.unfit_pages, pageSize() / 1024);
+    }
+
+    /**
+     * Starts a session with a display of the given size, ending one that runs. `ended` runs when its process has ended by
+     * itself, on a thread of its own.
+     */
+    synchronized void start(int width, int height, Runnable ended) throws IOException {
         stop();
+        String unfit = unfit(ctx);
+        if (unfit != null) throw new IOException(unfit);
         log().delete();
         updatePrograms();
         socket = "pocketnt." + android.os.Process.myPid() + "." + System.nanoTime();
@@ -146,6 +166,7 @@ final class Kernel {
         }
         cmd.add("--log");
         cmd.add(log().getAbsolutePath());
+        cmd.add("-v");
         cmd.add("--no-console");
         cmd.add("--session");
         cmd.add(socket);
@@ -155,8 +176,76 @@ final class Kernel {
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
         pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         pb.environment().put("POCKETNT_SCREEN_SIZE", width + "x" + height);
-        proc = pb.start();
+        pb.environment().put("POCKETNT_LOG_LIMIT", "2000000");
+        if (Gpu.unfit()) pb.environment().put("POCKETNT_GPU", "0");
+        exit = null;
+        seen = 0;
+        began = SystemClock.elapsedRealtime();
+        Process p = proc = pb.start();
+        new Thread(() -> {
+            try {
+                int code = p.waitFor();
+                synchronized (this) {
+                    if (proc != p) return;  // we ended it
+                    exit = code;
+                    notifyAll();
+                }
+                Log.i(TAG, "the session ended with " + code);
+                ended.run();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }, "pocketnt-watch").start();
         Log.i(TAG, "started " + cmd);
+    }
+
+    /** The desktop can be seen. */
+    void hasDesktop() {
+        if (seen == 0) seen = SystemClock.elapsedRealtime();
+    }
+
+    boolean desktopSeen() {
+        return seen != 0;
+    }
+
+    /** The session's connection broke: gives its process a moment to end, so that it is known how. */
+    synchronized void awaitExit() {
+        try {
+            if (proc != null && exit == null) wait(1000);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Why the last session ended when nobody wanted it to, in words that help. */
+    String why() {
+        Integer code = exit;
+        if (root().getUsableSpace() < 100_000_000) return ctx.getString(R.string.lost_space);
+        if (code == null) return ctx.getString(R.string.lost_about);
+        if (code == 128 + OsConstants.SIGKILL) return ctx.getString(R.string.lost_killed);
+        if (code == 128 + OsConstants.SIGSYS) return ctx.getString(R.string.lost_forbidden);
+        if (code == 127) return ctx.getString(R.string.lost_fatal, lastLine());
+        if (code > 128) return ctx.getString(R.string.lost_crashed, code - 128);
+        return ctx.getString(R.string.lost_about);
+    }
+
+    /** The kernel's last words, when it could not go on. */
+    private String lastLine() {
+        try {
+            String[] lines = new String(Files.readAllBytes(log().toPath()), java.nio.charset.StandardCharsets.UTF_8).trim().split("\n");
+            String last = lines[lines.length - 1];
+            return last.substring(0, Math.min(last.length(), 200));
+        } catch (IOException e) {
+            return "?";
+        }
+    }
+
+    /** How the last session went, for a report. */
+    String story() {
+        if (began == 0) return "none yet";
+        return (seen == 0 ? "no desktop seen" : "desktop after " + (seen - began) / 100 / 10.0 + " s")
+                + (exit != null ? ", ended with " + exit : running() ? ", runs" : ", was ended")
+                + (Gpu.unfit() ? ", without the GPU" : "");
     }
 
     /** Whether the running session has the phone's storage as drive D:. */

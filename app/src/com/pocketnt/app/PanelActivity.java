@@ -39,11 +39,14 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected LinearLayout bar;
     protected final Handler main = new Handler(Looper.getMainLooper());
     private boolean shown;
+    private static boolean keepsCrashes;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         session = Session.get(this);
+        if (!keepsCrashes) Report.keepCrashes(getApplicationContext());
+        keepsCrashes = true;
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -225,16 +228,19 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         s.setBackgroundColor(0xFF0A1530);
         s.addView(t);
         new AlertDialog.Builder(this).setTitle(R.string.log_title).setView(s)
-                .setNeutralButton(R.string.help_report, (d, w) -> Help.report(this))
+                .setNeutralButton(R.string.help_report, (d, w) -> Report.show(this))
                 .setPositiveButton(R.string.close, null).show();
     }
 
-    protected void showError(String msg) {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(24), dp(24), dp(24), dp(24));
-        col.addView(text(msg, 15, 0xFFFF8A80));
-        setContentView(col);
+    /** Windows did not start, or ended. `again` is null where there is nothing to try. */
+    protected void showLost(int title, String why, Runnable again) {
+        if (isDestroyed() || isFinishing()) return;
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setMessage(why).setCancelable(false)
+                .setNegativeButton(R.string.close, (d, w) -> finishAndRemoveTask());
+        if (again != null) b.setPositiveButton(R.string.lost_again, (d, w) -> again.run());
+        AlertDialog d = b.setNeutralButton(R.string.help_report, null).show();
+        // The report opens above it, and leads back to it.
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> Report.show(this));
     }
 
     protected TextView text(String s, int sp, int color) {

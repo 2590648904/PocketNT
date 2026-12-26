@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: PocketNT version, language of Windows, phone
-      placeholder: 0.1.0, English, Pixel 10 Pro
+      placeholder: 0.1.1, English, Pixel 10 Pro
     validations: { required: true }
   - type: textarea
     id: steps
@@ -23,6 +23,6 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Log
-      description: The handle at the left edge of the desktop opens the bar, where "Log" shows it. Look through it for names or paths you do not want to publish.
+      label: Report
+      description: The app makes it under "Help and feedback", "Report a problem". Look through it for anything you do not want to publish.
       render: text

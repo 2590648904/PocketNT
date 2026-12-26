@@ -132,7 +132,7 @@ final class StartView extends View {
         // Windows may take its time: then the robot waves again now and then.
         float t = now;
         if (t > END) t = Math.min(END, WAVE + (t - END) % 5);
-        float unit = Math.min(getHeight() * .7f, getWidth() * .9f) / 270;
+        float unit = Math.min(getHeight() * .35f, getWidth() * .5f) / 270;
         canvas.save();
         canvas.translate(getWidth() / 2f, getHeight() / 2f);
         canvas.scale(unit, unit);

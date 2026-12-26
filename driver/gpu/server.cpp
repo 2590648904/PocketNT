@@ -4,6 +4,9 @@
 //
 //   descriptor 0: a socket to the kernel of that process; the end of it is the end of us
 //   descriptor 1: the shared memory with the ring (common/protocol.hpp)
+//
+// `pntgpu --probe` only finds out whether the driver has what this takes, and draws a little to be sure. It prints
+// what it is, and in the end "ok" or "no" and the reason; a driver that crashes ends it before that.
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sys/mman.h>
@@ -51,7 +54,7 @@ void log(const char* f, ...) {
     s[n++] = '\n';
     (void)!write(2, s, size_t(n));
 }
-bool g_verbose = false;
+bool g_verbose = false, g_probe = false;
 
 Header* g_header;
 u8* g_ring;
@@ -59,6 +62,11 @@ u8* g_ring;
 void wake(volatile u32* at) { syscall(SYS_futex, at, FUTEX_WAKE, INT32_MAX, nullptr, nullptr, 0); }
 
 [[noreturn]] void die(const char* why, int code = 0) {
+    if (g_probe) {
+        printf("no %s (%d)\n", why, code);
+        fflush(stdout);
+        _exit(1);
+    }
     log("[gpu] %s (%d)", why, code);
     if (g_header) {
         g_header->lost = 1;
@@ -110,6 +118,12 @@ void init_device() {
     vkEnumeratePhysicalDevices(g_instance, &n, &g_physical);
     if (!n) die("no Vulkan device");
     vkGetPhysicalDeviceProperties(g_physical, &g_props);
+    if (g_probe) {
+        auto v = g_props.apiVersion;
+        printf("gpu %s\nvulkan %u.%u.%u\ndriver %x\n", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
+               VK_API_VERSION_PATCH(v), g_props.driverVersion);
+        fflush(stdout);  // it may crash after this
+    }
     if (g_props.apiVersion < VK_API_VERSION_1_3) die("Vulkan is older than 1.3", int(g_props.apiVersion));
     vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
     n = 0;
@@ -155,6 +169,8 @@ void init_device() {
     g_custom_border = border.customBorderColors && border.customBorderColorWithoutFormat;
     g_divisor = divisor.vertexAttributeInstanceRateDivisor;
     g_null = robust.nullDescriptor;
+    if (g_probe && !v13.dynamicRendering) die("no dynamic rendering");
+    if (g_probe && !g_null) die("no null descriptors");
     if (!v13.dynamicRendering || !g_null) log("[gpu] dynamic rendering %u, null descriptors %u", v13.dynamicRendering, g_null);
     f.features.robustBufferAccess = VK_FALSE;  // the arenas are the process's own memory
     robust.robustBufferAccess2 = VK_FALSE;
@@ -2091,10 +2107,104 @@ void run(const Command* c) {
     }
 }
 
+// Fills a picture with a colour and reads it back through memory that another process could share: this takes the
+// device, a queue, rendering, and the export of memory, all of which every program needs.
+[[noreturn]] void probe() {
+    constexpr u32 kSide = 64, kColor = 0xFF8040C0;  // A, B, G, R
+    static Header own;  // nobody else looks at it
+    g_header = &own;
+    init_device();
+    int fd = make_arena({Readback, 0, kSide * kSide * 4});
+    if (fd < 0) die("memory cannot be shared");
+    void* shared = mmap(nullptr, kSide * kSide * 4, PROT_READ, MAP_SHARED, fd, 0);
+    if (shared == MAP_FAILED) die("shared memory cannot be mapped", errno);
+
+    VkImageCreateInfo ic{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ic.imageType = VK_IMAGE_TYPE_2D;
+    ic.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ic.extent = {kSide, kSide, 1};
+    ic.mipLevels = ic.arrayLayers = 1;
+    ic.samples = VK_SAMPLE_COUNT_1_BIT;
+    ic.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VkImage image;
+    VK(vkCreateImage(g_dev, &ic, nullptr, &image));
+    VkMemoryRequirements need;
+    vkGetImageMemoryRequirements(g_dev, image, &need);
+    VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, need.size, memory_type(need.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+    VkDeviceMemory memory;
+    VK(vkAllocateMemory(g_dev, &ma, nullptr, &memory));
+    VK(vkBindImageMemory(g_dev, image, memory, 0));
+    VkImageViewCreateInfo vc{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vc.image = image;
+    vc.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vc.format = ic.format;
+    vc.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageView view;
+    VK(vkCreateImageView(g_dev, &vc, nullptr, &view));
+
+    VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    VkCommandPool pool;
+    VK(vkCreateCommandPool(g_dev, &pc, nullptr, &pool));
+    VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+    VkCommandBuffer cb;
+    VK(vkAllocateCommandBuffers(g_dev, &ca, &cb));
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    VK(vkBeginCommandBuffer(cb, &bi));
+    auto turn = [&](VkImageLayout from, VkImageLayout to, VkAccessFlags before, VkAccessFlags after, VkPipelineStageFlags a, VkPipelineStageFlags b) {
+        VkImageMemoryBarrier m{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, before, after, from, to, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, image, vc.subresourceRange};
+        vkCmdPipelineBarrier(cb, a, b, 0, 0, nullptr, 0, nullptr, 1, &m);
+    };
+    turn(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    VkRenderingAttachmentInfo at{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    at.imageView = view;
+    at.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    at.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    at.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    for (int i = 0; i < 4; ++i) at.clearValue.color.float32[i] = float(kColor >> i * 8 & 255) / 255;
+    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    ri.renderArea.extent = {kSide, kSide};
+    ri.layerCount = ri.colorAttachmentCount = 1;
+    ri.pColorAttachments = &at;
+    vkCmdBeginRendering(cb, &ri);
+    vkCmdEndRendering(cb);
+    turn(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.imageExtent = ic.extent;
+    vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_arenas[1].buffer, 1, &copy);
+    VkMemoryBarrier read{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &read, 0, nullptr, 0, nullptr);
+    VK(vkEndCommandBuffer(cb));
+    VkFenceCreateInfo fc{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence fence;
+    VK(vkCreateFence(g_dev, &fc, nullptr, &fence));
+    VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cb;
+    VK(vkQueueSubmit(g_queue, 1, &si, fence));
+    VK(vkWaitForFences(g_dev, 1, &fence, VK_TRUE, 5000000000ull));
+    if (g_arenas[1].cached) {
+        VkMappedMemoryRange all{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, g_arenas[1].memory, 0, VK_WHOLE_SIZE};
+        VK(vkInvalidateMappedMemoryRanges(g_dev, 1, &all));
+    }
+    const u32* here = reinterpret_cast<const u32*>(g_arenas[1].map);
+    for (u32 i = 0; i < kSide * kSide; ++i)
+        if (here[i] != kColor || static_cast<const u32*>(shared)[i] != kColor) die("the picture is wrong", int(i));
+    printf("ok\n");
+    fflush(stdout);
+    _exit(0);
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     prctl(PR_SET_NAME, "pntgpu");
+    if (argc > 1 && !strcmp(argv[1], "--probe")) {
+        g_probe = true;
+        probe();
+    }
     signal(SIGPIPE, SIG_IGN);
     g_verbose = getenv("POCKETNT_GPU_LOG") != nullptr;
     void* m = mmap(nullptr, kHeader + kRingSize, PROT_READ | PROT_WRITE, MAP_SHARED, 1, 0);

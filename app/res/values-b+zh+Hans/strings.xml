@@ -91,9 +91,20 @@
     <string name="no_shortcuts">这个主屏幕不支持添加快捷方式。</string>
 
     <string name="starting">正在启动 %1$s…</string>
-    <string name="not_started">Windows 无法启动：%1$s</string>
+    <string name="not_started">Windows 无法启动</string>
     <string name="lost_title">Windows 已停止</string>
-    <string name="lost_about">Windows 意外退出，日志里可能有原因。</string>
+    <string name="lost_about">Windows 意外退出，反馈报告里有详细信息。</string>
+    <string name="lost_killed">安卓结束了 Windows，多半是为了释放内存。关闭其他应用再启动，可能会好一些。</string>
+    <string name="lost_forbidden">这台手机的安卓系统禁止了 PocketNT 需要的某个操作。请提交反馈，方便我们修复。</string>
+    <string name="lost_crashed">PocketNT 崩溃了（信号 %1$d）。请提交反馈，方便我们修复。</string>
+    <string name="lost_fatal">PocketNT 无法继续运行：%1$s</string>
+    <string name="lost_space">手机存储空间已满，Windows 运行时需要一些可用空间。</string>
+    <string name="unfit_pages">这台手机使用 %1$d KB 的内存页，而 Windows 需要 4 KB，所以无法运行 PocketNT。</string>
+    <string name="slow_title">启动时间比平时长</string>
+    <string name="slow_about">Windows 正在运行，但桌面还没有出现。在较慢的手机上，第一次启动可能需要多等一会儿。</string>
+    <string name="slow_wait">继续等待</string>
+    <string name="gpu_title">暂不支持这台手机的 GPU</string>
+    <string name="gpu_about">桌面和普通程序可以正常使用。Edge、游戏等使用 Direct3D 的程序会比较慢，因为改由处理器绘制。\n\n提交反馈可以帮助我们支持这款 GPU。</string>
     <string name="lost_again">重新启动</string>
     <string name="log_title">PocketNT 日志</string>
     <string name="running">Windows 正在运行</string>
@@ -115,4 +126,22 @@
 
     <string name="help">帮助与反馈</string>
     <string name="help_report">提交反馈</string>
+
+    <string name="help_updates">检查新版本（当前 %1$s）</string>
+    <string name="report_title">请先查看，再发送</string>
+    <string name="report_github">复制并打开 GitHub</string>
+    <string name="report_share">分享</string>
+    <string name="report_copied">报告已复制，请粘贴到表单的最后一栏。</string>
+    <string name="update_title">PocketNT %1$s 已发布</string>
+    <string name="update_about">您现在用的是 %1$s。下载新版本并打开即可安装，Windows 和您的文件都会保留。</string>
+    <string name="update_get">前往下载</string>
+    <string name="update_skip">跳过这个版本</string>
+    <string name="update_looking">正在检查新版本…</string>
+    <string name="update_none">已是最新版本</string>
+    <string name="update_unknown">无法连接 GitHub</string>
+    <string name="update_yours">当前版本是 PocketNT %1$s。</string>
+    <string name="update_is_on">PocketNT 每天检查一次新版本。</string>
+    <string name="update_is_off">PocketNT 不会自动检查新版本。</string>
+    <string name="update_turn_off">关闭自动检查</string>
+    <string name="update_turn_on">开启自动检查</string>
 </resources>

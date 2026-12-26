@@ -54,7 +54,7 @@ final class Session implements Link.Listener {
     final Kernel kernel;
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Link link;
+    private Link link, started;           // the running session, and the last one that was started
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
     private final List<ProgramActivity> programs = new ArrayList<>();
@@ -85,8 +85,11 @@ final class Session implements Link.Listener {
         windows.clear();
         icons.clear();
         frontWindow = 0;
-        kernel.start(width, height);
-        link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
+        kernel.start(width, height, () -> main.postDelayed(() -> {
+            // When it ends before there is a connection, nothing else tells.
+            if (link != null && link == started && !link.ended()) onLost();
+        }, 500));
+        started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         shared = null;
         sendClipboard();
         SessionService.start(app);
@@ -94,7 +97,7 @@ final class Session implements Link.Listener {
         link.start(shell() + (hasShell() ? "\tedge\t" + edge : ""));
     }
 
-    private boolean hasShell() {
+    boolean hasShell() {
         return shell().equals("pntshell.exe");
     }
 
@@ -275,6 +278,12 @@ final class Session implements Link.Listener {
         if (d != null) d.onPointerShape(shape);
     }
 
+    @Override
+    public void onShell() {
+        MainActivity d = desktop;
+        if (d != null) d.onShell();
+    }
+
     /** The sound process, which runs as this app, gets the microphone once the user allows it. */
     @Override
     public void onRecording() {
@@ -316,13 +325,16 @@ final class Session implements Link.Listener {
 
     @Override
     public void onLost() {
+        kernel.awaitExit();
         main.post(() -> {
             if (link == null) return;
             link.close();
             link = null;
+            String why = kernel.why();
             kernel.stop();
             ended();
-            if (desktop != null) desktop.onLost();
+            if (desktop != null) desktop.onLost(why);
+            else Toast.makeText(app, app.getString(R.string.lost_title) + ". " + why, Toast.LENGTH_LONG).show();
         });
     }
 

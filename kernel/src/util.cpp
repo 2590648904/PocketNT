@@ -1,8 +1,9 @@
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cstdio>
-#include <cstdlib>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -46,6 +47,20 @@ static void vlog(const char* fmt, va_list ap) {
     if (n == 0 || buf[n - 1] != '\n') buf[n++] = '\n';
     ssize_t r = ::write(g_log_fd, buf, n);
     (void)r;
+}
+
+bool log_details() {
+    static const long limit = [] {
+        const char* v = std::getenv("POCKETNT_LOG_LIMIT");
+        return v ? std::atol(v) : 0;
+    }();
+    if (g_verbose != 1 || limit <= 0) return g_verbose >= 1;
+    static std::atomic<bool> full{false};
+    if (full.load(std::memory_order_relaxed)) return false;
+    struct stat st;
+    if (fstat(g_log_fd, &st) != 0 || st.st_size < limit) return true;
+    full = true;
+    return false;
 }
 
 void logf(const char* fmt, ...) {
