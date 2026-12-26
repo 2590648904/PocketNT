@@ -931,7 +931,7 @@ void copy_missing(const std::filesystem::path& from, const std::filesystem::path
     }
 }
 
-// Versions up to 0.1.4 could not tell the profile service that the person's registry is loaded. It then made a temporary
+// Versions up to 0.1.6 could not tell the profile service that the person's registry is loaded. It then made a temporary
 // profile each time a program loaded the profile, and left it registered as the person's. Programs have kept their settings
 // there since, and Windows the keys it encrypts passwords with: they go to the person's folder, and that is registered again.
 void leave_temporary_profile(const std::string& root) {
