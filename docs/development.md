@@ -156,6 +156,7 @@ Environment variables for debugging:
 | `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
 | `POCKETNT_GPU_OLD=1` | `pntgpu` does without what Vulkan 1.1 lacks |
+| `POCKETNT_SERVICES=Themes=4,WerSvc=3` | when services start: 2 with Windows, 3 when a program wants them, 4 never |
 | `POCKETNT_GPU_MEMORY=imported` | this way of sharing memory with the GPU and no other: `exported`, `plain`, `dmabuf` or `imported` |
 | `POCKETNT_GPU_LACKS=null,d24` | the GPU is one without these: `null` descriptors, instance `divisor`, `demote`, 24 bits of depth (`d24`), the block formats 1 to 3 (`bc`), 4 and 5 (`rgtc`), 6 and 7 (`bptc`) |
 

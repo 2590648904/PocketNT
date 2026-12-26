@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Get programs**: Google Chrome, VLC, Notepad++ and 7-Zip are installed with one tap, from their makers' own sites, also where
+  the installer is a program for Intel processors.
+- **Windows features**: choose what Windows does beside running programs, by what it is good for. What is off starts no services.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the

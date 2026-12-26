@@ -10,8 +10,10 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <set>
+#include <unordered_map>
 
 #include "boot.hpp"
 #include "log.hpp"
@@ -518,6 +520,24 @@ static void set_dword(RegNode& n, const char16_t* name, u32 value) {
     n.values.push_back({name, reg::REG_DWORD, std::vector<u8>(p, p + 4)});
 }
 
+// What the user chose: POCKETNT_SERVICES=NAME=start,NAME=start... with 2 at the start, 3 when a program wants it, 4 never.
+static const std::unordered_map<std::u16string, u32>& chosen_services() {
+    static const auto& all = *[] {
+        auto* m = new std::unordered_map<std::u16string, u32>;
+        const char* p = std::getenv("POCKETNT_SERVICES");
+        while (p && *p) {
+            const char* e = std::strchr(p, ',');
+            std::string one = e ? std::string(p, e) : std::string(p);
+            size_t at = one.find('=');
+            if (at != std::string::npos && one.size() == at + 2 && one[at + 1] >= '2' && one[at + 1] <= '4')
+                (*m)[upcase(std::u16string(one.begin(), one.begin() + static_cast<long>(at)))] = static_cast<u32>(one[at + 1] - '0');
+            p = e ? e + 1 : nullptr;
+        }
+        return m;
+    }();
+    return all;
+}
+
 static void fix_service(RegNode& n) {
     if (upcase(n.name) == u"LSM") {
         set_dword(n, u"DelayedAutostart", 1);
@@ -564,6 +584,8 @@ static void fix_service(RegNode& n) {
         value = disabled.count(name) ? 4 : 3;  // SERVICE_DISABLED, SERVICE_DEMAND_START
         std::memcpy(start->data.data(), &value, 4);
     }
+    if (auto it = chosen_services().find(name); it != chosen_services().end() && !automatic.count(name))
+        std::memcpy(start->data.data(), &it->second, 4);
     if (account && (type & 0x30)) {
         const std::u16string system = u"LocalSystem";
         auto* p = reinterpret_cast<const u8*>(system.c_str());
