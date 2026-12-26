@@ -186,7 +186,8 @@ final class PanelView extends View {
     private final Runnable decide = this::decide;
 
     /** A line of text is about 18 pixels high and scrolls by a third of a notch. */
-    private static final int STEP = 18, STEP_WHEEL = 40;  // of Windows' pixels at 96 DPI
+    private static final float STEP = 4.5f;
+    private static final int STEP_WHEEL = 10;  // smooth sub-notch wheel ticks
 
     void setTouchKind(boolean drags, int x, int y) {
         kindDrags = drags;
@@ -237,7 +238,7 @@ final class PanelView extends View {
     private void scroll(float dx, float dy) {
         Bitmap b = shown;
         if (b == null || link == null || dst.width() == 0) return;
-        float each = b.getWidth() / dst.width(), step = STEP * unit;
+        float each = b.getWidth() / dst.width(), step = STEP * Math.min(unit, 1.5f);
         if (sideways) leftX += dx * each;
         else leftY += dy * each;
         int nx = (int) (leftX / step), ny = (int) (leftY / step);
