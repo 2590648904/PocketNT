@@ -33,6 +33,14 @@ A report from somebody else's phone says enough to fix the problem, and can be m
 - The app tells of new versions.
 - A weekly check that Microsoft still offers the Windows images the app downloads.
 
+## 0.1.2 (done)
+
+Everybody can install the app, or is told why Windows cannot run; and the tests see what users see.
+
+- On Android before 12 the app says what it needs, instead of Android's "problem parsing the package".
+- Tests of the app itself on the device, and of Edge, which has to stay open.
+- A second Android to test on: an emulator with Android 15, where the processor draws.
+
 More 0.1.x versions follow with fixes for what users report.
 
 ## 0.2.0: More phones

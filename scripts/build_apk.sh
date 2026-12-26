@@ -40,7 +40,7 @@ sed "s/com\.pocketnt\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" > "
 
 "$JAVAC" --release 17 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
   $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
-"$BT/d8" --release --min-api 31 --lib "$ANDROID_JAR" --output "$OUT/dex" \
+"$BT/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
 
 cp "$KERNEL" "$OUT/apk/lib/arm64-v8a/libpocketnt.so"

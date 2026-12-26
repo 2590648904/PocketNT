@@ -142,6 +142,9 @@
     <string name="help_discord" translatable="false">Discord</string>
     <string name="help_telegram" translatable="false">Telegram</string>
 
+    <string name="old_title">PocketNT needs Android 12 or later</string>
+    <string name="old_about">This device has Android %1$s. Once it is updated to Android 12 or later, PocketNT can run here.</string>
+
     <!-- New versions, and the report -->
     <string name="help_updates">Check for a new version (this is %1$s)</string>
     <string name="report_title">Check it, then send it</string>

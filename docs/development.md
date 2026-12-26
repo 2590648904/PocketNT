@@ -189,9 +189,24 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 ```
 
 starts whole programs (the desktop, a program and the Command Prompt from Start, Explorer,
-Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY, Notepad++) and looks for
-their windows. The last three have to be installed in the root's `Program Files`; they are
-skipped otherwise.
+Notepad, Registry Editor, Character Map, Task Manager, 7-Zip, PuTTY, Edge, Notepad++) and looks for
+their windows. The last four have to be installed in the root's `Program Files`; they are
+skipped otherwise. A fault of the kernel in any of their processes is a failure too.
+
+```bash
+./scripts/test_app.sh
+```
+
+tests the Android app: that Windows starts, programs in the desktop and in windows of their own, that Edge stays open, a
+start without the GPU, and what happens when Windows is killed. It installs a debug build of its own beside the usual
+app; Windows has to be installed in that one by hand, once.
+
+All three run in the Android emulator too, on a Mac with an Apple chip, with an image of 4 KB pages. There are two limits:
+
+- PocketNT cannot use the emulator's GPU, so `gpu` and `graphics` fail. `sound` and `network` can fail for its clock and network.
+- Windows reads the processor's cycle counter (`mrs x, pmccntr_el0`), at which the emulator itself ends; phones report a fault
+  that the kernel answers. In a root only for the emulator, replace these instructions (`0xD53B9D00` with the
+  register in the low five bits) in all DLLs and programs by `mrs x, cntvct_el0` (`0xD53BE040`).
 
 ```bash
 ./scripts/check_images.py

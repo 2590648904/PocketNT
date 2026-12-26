@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2
+
+For those who could not install it, and so that what works stays that way.
+
+- **Android 11 and older** said "There was a problem parsing the package" and no more. Now the app can be installed there, and
+  says that it needs Android 12. Windows still needs Android 12 or later.
+- Installed and tested on a second Android: version 15, in an emulator, without a GPU that PocketNT can use. Windows installs
+  and starts, and Edge runs, drawn by the processor.
+- The tests now watch the app itself: starting Windows, programs in windows of their own, whether Edge stays open, starting
+  without the GPU, and starting again after Windows was killed. Faults of the kernel in any program make them fail.
+- The report says more clearly why a GPU does not fit.
+
 ## 0.1.1
 
 For other phones than the one PocketNT was made on: it says what is wrong, and helps to report it.

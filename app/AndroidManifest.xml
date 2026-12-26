@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pocketnt.app"
-    android:versionCode="14"
-    android:versionName="0.1.1">
+    android:versionCode="15"
+    android:versionName="0.1.2">
 
-    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36" />
+    <!-- It needs Android 12 (31). On older ones it can be installed to say so: OldAndroid. -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For the download of Windows: whether it costs money, and going on with the screen off. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -29,6 +30,7 @@
         android:theme="@style/App">
         <activity
             android:name=".MainActivity"
+            android:enabled="@bool/fits"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
@@ -60,6 +62,16 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".OldAndroid"
+            android:enabled="@bool/too_old"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <!-- A program's window by itself: from the desktop's bar, or a shortcut on the home screen. -->

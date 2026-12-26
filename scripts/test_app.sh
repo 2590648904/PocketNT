@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Tests the Android app on a connected device: what the kernel's own tests cannot see, as a program behaves
+# otherwise in the app than from adb.
+#
+#   scripts/test_app.sh               build, install, run all
+#   NO_BUILD=1 scripts/test_app.sh
+#
+# It is a build for development with a name of its own, com.pocketnt.app.test, so the usual app is left alone. Install
+# Windows in it once, by hand; it stays. The screen has to be on and unlocked.
+set -uo pipefail  # so no grep -q below: what it leaves unread is an error
+cd "$(dirname "$0")/.."
+ID=${POCKETNT_APP_ID:-com.pocketnt.app.test}
+MAIN=$ID/com.pocketnt.app.MainActivity
+
+if [ "${NO_BUILD:-0}" != 1 ]; then
+    POCKETNT_APP_ID=$ID ./scripts/build_apk.sh >/dev/null || exit 1
+    adb install -r build-apk/PocketNT.apk >/dev/null || exit 1
+fi
+if ! adb shell "run-as $ID ls files/rootfs/Windows/System32/ntdll.dll" >/dev/null 2>&1; then
+    echo "Windows is not installed in $ID: open it and do that first"
+    exit 1
+fi
+
+pass=0 fail=0
+said() { adb logcat -d -s PocketNT:I | grep -a '\[test\]'; }
+result() {  # name, what is wrong
+    if [ -z "$2" ]; then
+        echo "ok   $1"
+        pass=$((pass + 1))
+    else
+        echo "FAIL $1: $2"
+        fail=$((fail + 1))
+    fi
+}
+# Whether the app says something like this within so many seconds.
+wait_for() {
+    for ((i = 0; i < $2; i++)); do
+        said | grep -E -- "$1" >/dev/null && return 0
+        sleep 1
+    done
+    return 1
+}
+start() {  # more for am
+    adb shell am force-stop "$ID"
+    sleep 1
+    adb logcat -c
+    adb shell "am start -n $MAIN $*" >/dev/null 2>&1
+}
+more() { adb shell "am start -n $MAIN $*" >/dev/null 2>&1; }
+faults() {
+    adb shell "run-as $ID grep -a '\[crash\]' files/pocketnt.log" | head -2
+    adb logcat -d -b crash | grep -a "Process: $ID" | head -2
+}
+
+start
+wait_for 'shell$' 40 && r= || r="no desktop"
+result desktop "$r"
+
+more "--es run notepad.exe"
+wait_for 'window [0-9]+ notepad.exe' 20 && r= || r="no window"
+result "a program" "$r"
+
+more "--es own regedit.exe"
+if ! wait_for 'window [0-9]+ regedit.exe' 20; then r="no window"
+elif ! wait_for 'alone' 5; then r="not by itself"
+elif ! adb shell dumpsys activity activities | grep "ResumedActivity.*ProgramActivity" >/dev/null; then r="not in front"
+else r=; fi
+result "a window of its own" "$r"
+
+result "no faults" "$(faults)"
+
+EDGE='Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+if adb shell "run-as $ID ls 'files/rootfs/$EDGE'" >/dev/null 2>&1; then
+    # In sessions of its own, three times: whether something goes wrong can depend on where its memory is.
+    r=
+    for n in 1 2 3; do
+        start
+        wait_for 'shell$' 40
+        more "--es run 'C:\\${EDGE//\//\\}'"
+        if ! wait_for 'window [0-9]+ msedge.exe' 40; then r="no window"; break; fi
+        w=$(said | grep -oE 'window [0-9]+ msedge.exe' | head -1 | cut -d' ' -f2)
+        wait_for "gone $w$" 15 && r="it closed by itself"
+        r+=$(faults)
+        [ -n "$r" ] && break
+    done
+    result "Edge stays" "$r"
+else
+    echo "skip Edge stays (not installed)"
+fi
+
+start "--es gpu 'no test'"
+if ! wait_for 'shell$' 40; then r="no desktop"
+elif ! adb shell "run-as $ID sh -c 'cat /proc/[0-9]*/environ 2>/dev/null'" | tr '\0' '\n' | grep '^POCKETNT_GPU=0' >/dev/null; then r="with the GPU"
+else r=; fi
+result "without the GPU" "$r"
+
+adb shell "run-as $ID sh -c 'kill -9 \$(pgrep -f \"libpocketnt.so.*--session\" | head -1)'"
+wait_for 'lost$' 10 && r= || r="the app does not notice"
+result "Windows is killed" "$r"
+start
+wait_for 'shell$' 40 && r= || r="no desktop"
+result "and starts again" "$r"
+result "no faults then" "$(faults)"
+
+adb shell am force-stop "$ID"
+echo "$pass passed, $fail failed"
+[ $fail = 0 ]

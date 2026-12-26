@@ -63,7 +63,7 @@ void wake(volatile u32* at) { syscall(SYS_futex, at, FUTEX_WAKE, INT32_MAX, null
 
 [[noreturn]] void die(const char* why, int code = 0) {
     if (g_probe) {
-        printf("no %s (%d)\n", why, code);
+        printf("no: %s (%d)\n", why, code);
         fflush(stdout);
         _exit(1);
     }

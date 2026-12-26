@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
@@ -177,6 +178,11 @@ final class Session implements Link.Listener {
         return windows.get(frontWindow);
     }
 
+    /** For scripts/test_app.sh. Titles can be private, so only builds for development say them. */
+    private void tell(String what) {
+        if ((app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) Log.i(Kernel.TAG, "[test] " + what);
+    }
+
     /** Starts a program whose first window goes to this activity. */
     void startFor(ProgramActivity a, String program) {
         starting.put(a, program);
@@ -196,6 +202,7 @@ final class Session implements Link.Listener {
             if (!known && link != null) link.askForIcon(hwnd);
             for (ProgramActivity p : programs) if (p.hwnd() == hwnd) p.describe(w);
             if (known) return;
+            tell("window " + hwnd + " " + w.file() + " " + title);
             ProgramActivity to = null;
             for (Map.Entry<ProgramActivity, String> s : starting.entrySet()) {
                 String want = s.getValue().split("\t")[0];
@@ -206,6 +213,7 @@ final class Session implements Link.Listener {
             if (to != null) {
                 starting.remove(to);
                 to.show(w);
+                tell("alone " + hwnd);
             } else if (front instanceof ProgramActivity && front.isShown()) {
                 // What a program in a window of its own opens gets one too.
                 bringUp(front, hwnd);
@@ -216,6 +224,7 @@ final class Session implements Link.Listener {
     @Override
     public void onWindowEnded(long hwnd) {
         main.post(() -> {
+            tell("gone " + hwnd);
             windows.remove(hwnd);
             icons.remove(hwnd);
         });
@@ -280,6 +289,7 @@ final class Session implements Link.Listener {
 
     @Override
     public void onShell() {
+        tell("shell");
         MainActivity d = desktop;
         if (d != null) d.onShell();
     }
@@ -325,6 +335,7 @@ final class Session implements Link.Listener {
 
     @Override
     public void onLost() {
+        tell("lost");
         kernel.awaitExit();
         main.post(() -> {
             if (link == null) return;
