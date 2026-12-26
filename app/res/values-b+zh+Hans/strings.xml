@@ -98,7 +98,7 @@
     <string name="not_started">Windows 无法启动</string>
     <string name="lost_title">Windows 已停止</string>
     <string name="lost_about">Windows 意外退出，反馈报告里有详细信息。</string>
-    <string name="lost_killed">安卓结束了 Windows，多半是为了释放内存。关闭其他应用再启动，可能会好一些。</string>
+    <string name="lost_killed">安卓结束了 Windows，原因是要释放内存，或者 Windows 的进程太多。关闭其他应用、少开几个程序，可能会好一些。如果经常这样，可以在安卓的开发者选项里打开“停用子进程限制”（部分手机有这一项）。</string>
     <string name="lost_forbidden">这台手机的安卓系统禁止了 PocketNT 需要的某个操作。请提交反馈，方便我们修复。</string>
     <string name="lost_crashed">PocketNT 崩溃了（信号 %1$d）。请提交反馈，方便我们修复。</string>
     <string name="lost_fatal">PocketNT 无法继续运行：%1$s</string>

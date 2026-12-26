@@ -122,11 +122,11 @@ final class WindowsImage {
         return null;
     }
 
-    /** -1 for a file that is gone. */
+    /** -1 for a file that is gone, or that Android does not let us read: it throws IllegalStateException for one in the trash. */
     static long sizeOf(Context ctx, Uri u) {
         try (ParcelFileDescriptor f = ctx.getContentResolver().openFileDescriptor(u, "r")) {
             return f == null ? -1 : f.getStatSize();
-        } catch (IOException | SecurityException e) {
+        } catch (IOException | RuntimeException e) {
             return -1;
         }
     }

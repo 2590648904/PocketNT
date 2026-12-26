@@ -304,6 +304,14 @@ final class Report {
         return line.substring(i);
     }
 
+    private static String normalizeKey(String line) {
+        String s = plain(line);
+        // Group unimplemented syscall lines by name+id so varying pointer/handle args do not eat the cap.
+        int impl = s.indexOf(" is not implemented (");
+        if (impl > 0) return s.substring(0, impl + " is not implemented".length());
+        return s;
+    }
+
     /** Whether a line in the skipped middle should be kept in a report. */
     static boolean isKeyLine(String line) {
         if (line.isEmpty()) return false;
@@ -342,7 +350,7 @@ final class Report {
                         String line = new String(lineBuf, 0, lineLen, StandardCharsets.UTF_8);
                         lineLen = 0;
                         if (isKeyLine(line)) {
-                            String norm = plain(line);
+                            String norm = normalizeKey(line);
                             Integer prev = counts.get(norm);
                             if (prev != null) counts.put(norm, prev + 1);
                             else if (counts.size() < MAX_KEY_ENTRIES) counts.put(norm, 1);
