@@ -98,14 +98,22 @@ PFN_vkCmdEndTransformFeedbackEXT p_end_xfb;
 PFN_vkCmdDrawIndirectByteCountEXT p_draw_xfb;
 bool g_divisor = false, g_null = false;
 
-u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
+// The memory type that has what is asked for, or ~0u. Pass 1 takes what it can get: a phone's GPU is free
+// to have no memory of some kinds for some uses. Adreno offers a buffer only memory visible to the
+// processor and coherent, none of it cached.
+u32 find_memory(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
     for (int pass = 0; pass < 2; ++pass)
         for (u32 i = 0; i < g_memory.memoryTypeCount; ++i) {
             auto f = g_memory.memoryTypes[i].propertyFlags;
             if ((bits >> i & 1) && (f & want) == want && (pass || !(f & (avoid | VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))))
                 return i;
         }
-    die("no such memory");
+    return ~0u;
+}
+u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
+    u32 t = find_memory(bits, want, avoid);
+    if (t == ~0u) die("no such memory");
+    return t;
 }
 
 void init_device() {
@@ -123,9 +131,16 @@ void init_device() {
         printf("gpu %s\nvulkan %u.%u.%u\ndriver %x\n", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
                VK_API_VERSION_PATCH(v), g_props.driverVersion);
         fflush(stdout);  // it may crash after this
+    } else if (g_verbose) {
+        auto v = g_props.apiVersion;
+        log("[gpu] %s, Vulkan %u.%u.%u, driver %x", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
+            VK_API_VERSION_PATCH(v), g_props.driverVersion);
     }
     if (g_props.apiVersion < VK_API_VERSION_1_3) die("Vulkan is older than 1.3", int(g_props.apiVersion));
     vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
+    if (g_verbose)
+        for (u32 i = 0; i < g_memory.memoryTypeCount; ++i)
+            log("[gpu] memory type %u: flags %x, heap %u", i, u32(g_memory.memoryTypes[i].propertyFlags), g_memory.memoryTypes[i].heapIndex);
     n = 0;
     vkEnumerateDeviceExtensionProperties(g_physical, nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> have(n);
@@ -246,9 +261,18 @@ int make_arena(const ArenaRequest& q) {
     if (vkCreateBuffer(g_dev, &bc, nullptr, &a.buffer)) return -1;
     VkMemoryRequirements r;
     vkGetBufferMemoryRequirements(g_dev, a.buffer, &r);
-    VkExportMemoryAllocateInfo xa{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, nullptr, kFd};
-    u32 t = a.cached ? memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT)
-                     : memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    // Exported memory has to be the buffer's own: Adreno refuses to bind a share of a larger block
+    // (VK_ERROR_INVALID_EXTERNAL_HANDLE). The Vulkan specification asks for this where the driver
+    // says DEDICATED_ONLY, which is a common case.
+    VkMemoryDedicatedAllocateInfo ded{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, nullptr, VK_NULL_HANDLE, a.buffer};
+    VkExportMemoryAllocateInfo xa{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &ded, kFd};
+    // Cached memory is quicker to read back, when there is any for the buffer (Adreno has none).
+    u32 t = ~0u;
+    if (a.cached) t = find_memory(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (t == ~0u) t = find_memory(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (t == ~0u) t = find_memory(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (t == ~0u) t = find_memory(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+    if (t == ~0u) die("no memory to share");
     if (g_memory.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) a.cached = false;
     VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &xa, r.size, t};
     int fd = -1;
@@ -2201,12 +2225,12 @@ void run(const Command* c) {
 
 int main(int argc, char** argv) {
     prctl(PR_SET_NAME, "pntgpu");
+    g_verbose = getenv("POCKETNT_GPU_LOG") != nullptr;
     if (argc > 1 && !strcmp(argv[1], "--probe")) {
         g_probe = true;
         probe();
     }
     signal(SIGPIPE, SIG_IGN);
-    g_verbose = getenv("POCKETNT_GPU_LOG") != nullptr;
     void* m = mmap(nullptr, kHeader + kRingSize, PROT_READ | PROT_WRITE, MAP_SHARED, 1, 0);
     if (m == MAP_FAILED) return 1;
     g_header = static_cast<Header*>(m);
