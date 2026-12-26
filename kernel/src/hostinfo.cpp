@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,15 +35,20 @@ std::string slurpf(const char* format, A... a) {
     return slurp(path);
 }
 
-// Single-read helper for small /proc files: avoids heap allocation and the extra EOF read().
+// Reads a small /proc file into a caller-supplied stack buffer without heap allocation.
 ssize_t slurp_buf(const char* path, char* buf, size_t cap) {
     int fd = ::open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     ssize_t total = 0;
     while (static_cast<size_t>(total) + 1 < cap) {
         ssize_t n = ::read(fd, buf + total, cap - 1 - static_cast<size_t>(total));
-        if (n <= 0) break;
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
         total += n;
+        // Linux /proc files smaller than the buffer arrive in a single read(); avoid an extra EOF read().
         if (static_cast<size_t>(total) + 1 < cap) break;
     }
     ::close(fd);
@@ -119,6 +125,7 @@ std::vector<CpuTimes> cpu_times() {
 bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
     char state;
     char path[64], buf[4096];
+    bool any = false;
     if (fields & HP_STAT) {
         u64 f[53] = {};
         std::snprintf(path, sizeof path, "/proc/%d/stat", pid);
@@ -129,12 +136,14 @@ bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
         out.created = created_at(f[22]);
         out.virtual_size = f[23];
         out.faults = static_cast<u32>(f[10] + f[12]);
+        any = true;
     }
     if (fields & HP_STATUS) {
         std::snprintf(path, sizeof path, "/proc/%d/status", pid);
         if (slurp_buf(path, buf, sizeof buf) > 0) {
             out.working_set = number_after(buf, "VmRSS:") * 1024;
             out.private_size = number_after(buf, "RssAnon:") * 1024 + number_after(buf, "VmSwap:") * 1024;
+            any = true;
         }
     }
     if (fields & HP_IO) {
@@ -144,6 +153,7 @@ bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
             out.write_ops = number_after(buf, "syscw:");
             out.read_bytes = number_after(buf, "rchar:");
             out.write_bytes = number_after(buf, "wchar:");
+            any = true;
         }
     }
     if (fields & HP_FDS) {
@@ -151,9 +161,10 @@ bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
         if (DIR* d = opendir(path)) {
             while (dirent* e = readdir(d)) out.handles += e->d_name[0] != '.';
             closedir(d);
+            any = true;
         }
     }
-    if (!with_threads || !(fields & HP_THREADS)) return true;
+    if (!with_threads || !(fields & HP_THREADS)) return any;
     std::snprintf(path, sizeof path, "/proc/%d/task", pid);
     if (DIR* d = opendir(path)) {
         while (dirent* e = readdir(d)) {
@@ -166,8 +177,9 @@ bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
             out.threads.push_back({static_cast<u64>(tid) * 8 + 4, ticks(g[14]), ticks(g[15]), created_at(g[22]), state == 'R'});
         }
         closedir(d);
+        any = true;
     }
-    return true;
+    return any;
 }
 
 bool host_thread(int host_pid, u64 win_tid, HostThread& out) {
