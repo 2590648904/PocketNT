@@ -16,6 +16,11 @@
 
 namespace pn {
 
+static u64 affinity_mask() {
+    const u32 n = g_config.cpus;
+    return n >= 64 ? ~0ull : (1ull << n) - 1;
+}
+
 static bool is_self_process(u64 h) {
     if (h == kCurrentProcess) return true;
     auto o = handles().get(h);
@@ -105,14 +110,22 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
     lk.unlock();
     if (is_usage(cls)) return query_usage(p.host_pid, cls, buf, len, ret);
     switch (cls) {
-        case 0: {  // ProcessBasicInformation
+        case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
                 u32 ExitStatus, pad0;
                 u64 PebBaseAddress, AffinityMask;
                 int32_t BasePriority;
                 u32 pad1;
                 u64 UniqueProcessId, InheritedFromUniqueProcessId;
-            } pbi{status, 0, p.peb, (1ull << g_config.cpus) - 1, 8, 0, p.pid, p.cell ? p.cell->parent : process().pid};
+            } pbi{status, 0, p.peb, affinity_mask(), 8, 0, p.pid, p.cell ? p.cell->parent : process().pid};
+            if (len >= 0x40) {
+                struct {
+                    u64 Size;
+                    decltype(pbi) BasicInfo;
+                    u32 Flags, pad;
+                } ext{0x40, pbi, 0, 0};
+                return put_fixed(buf, len, ret, ext);
+            }
             return put_fixed(buf, len, ret, pbi);
         }
         case 0x1B: return put_ustring_info(buf, len, ret, device_path(p.image_path));
@@ -148,14 +161,22 @@ NTSYS(NtQueryInformationProcess) {
     auto& p = process();
     if (is_usage(cls)) return query_usage(getpid(), cls, buf, len, ret);
     switch (cls) {
-        case 0: {  // ProcessBasicInformation
+        case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
                 u32 ExitStatus, pad0;
                 u64 PebBaseAddress, AffinityMask;
                 int32_t BasePriority;
                 u32 pad1;
                 u64 UniqueProcessId, InheritedFromUniqueProcessId;
-            } pbi{p.exit_status, 0, p.peb, (1ull << g_config.cpus) - 1, 8, 0, p.pid, p.cell ? p.cell->parent : 0};
+            } pbi{p.exit_status, 0, p.peb, affinity_mask(), 8, 0, p.pid, p.cell ? p.cell->parent : 0};
+            if (len >= 0x40) {
+                struct {
+                    u64 Size;
+                    decltype(pbi) BasicInfo;
+                    u32 Flags, pad;
+                } ext{0x40, pbi, 0, 0};
+                return put_fixed(buf, len, ret, ext);
+            }
             return put_fixed(buf, len, ret, pbi);
         }
         case 7: return put_fixed<u64>(buf, len, ret, 0);            // ProcessDebugPort
@@ -200,7 +221,8 @@ NTSYS(NtQueryInformationProcess) {
             for (size_t i = 0; i < all.size(); ++i) gp<u32>(buf)[i] = static_cast<u32>(all[i].first);
             return st::SUCCESS;
         }
-        case 0x15: return put_fixed<u64>(buf, len, ret, (1ull << g_config.cpus) - 1);  // ProcessAffinityMask
+        case 0x15: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ProcessAffinityMask
+        case 0x16: return put_fixed<u32>(buf, len, ret, 0);                // ProcessPriorityBoost (enabled)
         case 0x18: return put_fixed<u32>(buf, len, ret, 1);         // ProcessSessionInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, 0);         // ProcessWow64Information
         case 0x1B: return put_ustring_info(buf, len, ret, device_path(p.image_path));  // ProcessImageFileName
@@ -320,9 +342,14 @@ NTSYS(NtQueryInformationThread) {
                 u64 AffinityMask;
                 int32_t Priority, BasePriority;
             } tbi{th->exit_status, 0, th->teb, th->remote ? th->remote->pid : process().pid, th->tid,
-                  (1ull << g_config.cpus) - 1, 8, 0};
+                  affinity_mask(), 8, 0};
             return put_fixed(buf, len, ret, tbi);
         }
+        case 2: return put_fixed<i32>(buf, len, ret, 0);               // ThreadPriority
+        case 3: return put_fixed<i32>(buf, len, ret, 0);               // ThreadBasePriority
+        case 4: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ThreadAffinityMask
+        case 0x0D: return put_fixed<u32>(buf, len, ret, 0);            // ThreadIdealProcessor
+        case 0x25: return put_fixed<u32>(buf, len, ret, 0);            // ThreadSuspendCount
         case 1: {  // ThreadTimes {created, exited, kernel, user}
             u64 v[4] = {};
             HostProcess h;
@@ -363,7 +390,7 @@ NTSYS(NtQueryInformationThread) {
             struct {
                 u64 Mask;
                 u16 Group, Reserved[3];
-            } ga{(1ull << g_config.cpus) - 1, 0, {0, 0, 0}};
+            } ga{affinity_mask(), 0, {0, 0, 0}};
             return put_fixed(buf, len, ret, ga);
         }
         case 0x1E: return put_fixed<u32>(buf, len, ret, 0);  // ThreadDynamicCodePolicyInfo
