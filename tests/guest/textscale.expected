@@ -4,3 +4,4 @@ with given steps, twice as wide: yes
 a glyph's box is twice as big: yes
 the text's size, in the program's units, stays: yes
 exit code 0
+[exit 0]

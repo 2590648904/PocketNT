@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- VLC's window opens to the size of the video.
+- Programs made with Qt, VLC among them, no longer show half-size letters with wide gaps.
+- The services for printing and for finding devices on the network start. Windows' printers are not there yet.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the

@@ -182,6 +182,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `msi` | A package made on the device is installed and removed |
 | `changes` | Directory change notifications, file attributes and times |
 | `sharing` | Share modes, and files that are mapped, run or deleted while open |
+| `textscale` | Text under a world transform that enlarges, as Qt draws it |
+| `placement` | `GetWindowPlacement` with a work area smaller than the screen |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
 | `messages` | Messages between threads and processes, timeouts, programs that hang |
 | `winhooks` | Window hooks, and the hook of the message loop |
