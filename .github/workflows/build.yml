@@ -143,10 +143,16 @@ jobs:
       - name: It starts
         run: cd pnt && timeout 120 ./pocketnt --root rootfs cmd.exe /c ver
       - name: Guest tests
-        run: ./scripts/test_local.sh
+        run: |
+          sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
+          ./scripts/test_local.sh
       - name: As on an ARMv8.0 processor
         if: ${{ !cancelled() }}
-        run: OLD_CPU=1 ./scripts/test_local.sh
+        run: |
+          sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
+          OLD_CPU=1 ./scripts/test_local.sh
       - name: As on Linux 4.14
         if: ${{ !cancelled() }}
-        run: OLD_LINUX=1 ./scripts/test_local.sh
+        run: |
+          sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
+          OLD_LINUX=1 ./scripts/test_local.sh
