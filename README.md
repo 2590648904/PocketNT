@@ -97,14 +97,7 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 
 ## How it works
 
-```text
-  Windows program
-  Microsoft's DLLs      ntdll, kernel32, user32, d3d11, ...
- ───────────────────    system calls (svc), caught with seccomp
-  PocketNT              NT kernel, window manager, GDI, graphics
- ───────────────────
-  Android               Linux kernel, Vulkan driver
-```
+![PocketNT's architecture, from top to bottom: unmodified ARM64 programs; Windows' own DLLs; system calls, caught with seccomp; PocketNT with its kernel, drivers and shell; Android with the Linux kernel, Vulkan and AAudio](docs/images/architecture.svg)
 
 - **Loading.** PocketNT maps `ntdll.dll` and the program, sets up what Windows would, and lets
   Microsoft's own loader do the rest.

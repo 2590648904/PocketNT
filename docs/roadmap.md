@@ -28,15 +28,19 @@ Goal: a report from somebody else's phone says enough to fix the problem.
 
 - The app exports a report: phone, GPU and driver, Android version, log, without names and paths of the user.
 - When Windows or the desktop does not start, the app says why in words that help.
+- Where a GPU or its driver does not fit, the processor draws instead, without a setting to find. That is slower, but
+  the desktop comes up.
+- The desktop keeps clear of the round corners of the screen, and the setup is blue like the icon.
+- A regular check that Microsoft still offers the Windows image the app downloads.
 - Fixes for what users report.
-- **Done when** a useful report can be made with nothing but the phone.
+- **Done when** a useful report can be made with nothing but the phone, and the desktop starts with the GPU left out.
 
 ## 0.2.0: More phones
 
 Goal: what works on the one phone of development works for other people.
 
 - **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU.
-- Where a GPU or its driver does not fit, the processor draws instead, without a setting to find.
+- Direct3D 11 on these GPUs, not only the processor's drawing that 0.1.x falls back to.
 - **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
   and keyboard, Android's split screen.
 - **Done when** the desktop starts and the tests pass on at least one phone with Adreno and one with Mali.
@@ -47,7 +51,8 @@ Goal: it is known which programs work, and more of them do.
 
 - A published compatibility list, with 15 native ARM64 programs to begin with, each with a smoke test on the device.
 - What was not tried yet: installers other than MSI, an Electron program, current .NET for ARM64.
-- **Done when** the tests of all 15 programs pass.
+- First tests with the Windows that Microsoft offers now, 26H2, so that the app does not depend on 24H2 alone.
+- **Done when** the tests of all 15 programs pass, and it is known what 26H2 still lacks.
 
 ## 0.4.0: Faster and more comfortable
 
@@ -65,8 +70,8 @@ Goal: enough programs, well enough tested, to rely on.
 
 - The compatibility list has 30 programs or more.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
-- The Windows that Microsoft offers then passes the tests, and takes the place of 24H2 in the app. Microsoft's download
-  page has 26H2 now.
+- The Windows that Microsoft offers then passes the tests, and takes the place of 24H2 in the app. If the download of
+  24H2 ends sooner, this comes sooner.
 - Stronger walls between programs: security descriptors, restricted tokens and integrity levels are enforced.
 - **Done when** all tests of the list pass three times in a row.
 
