@@ -124,4 +124,10 @@
     <string name="file_folder">%1$s is not a file. Folders cannot be shared.</string>
     <string name="file_elsewhere">%1$s is not on a drive of Windows.</string>
     <string name="file_unreadable">The file cannot be read.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="help">Help and feedback</string>
+    <string name="help_report">Report a problem</string>
+    <string name="help_discord" translatable="false">Discord</string>
+    <string name="help_telegram" translatable="false">Telegram</string>
 </resources>

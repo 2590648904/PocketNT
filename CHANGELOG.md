@@ -15,6 +15,6 @@ The first public version.
 - **Graphics and sound.** Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite, Direct3D 9 and 12; sound in and
   out.
 - **Made for a phone.** Touch, the on-screen keyboard, programs as Android windows of their own, the phone's files as drive D:.
-- The app is in English and Simplified Chinese.
+- The app is in English and Simplified Chinese. Its help menu leads to Discord, Telegram and the list of issues.
 
 [Known limits](docs/roadmap.md#known-limits)

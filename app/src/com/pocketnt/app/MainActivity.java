@@ -7,12 +7,15 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Toast;
 
 import java.io.IOException;
@@ -22,10 +25,13 @@ import java.util.List;
 /** The Windows desktop, and before there is one, its setup. */
 public final class MainActivity extends PanelActivity {
     private Setup setup;
+    private volatile StartView start;  // over everything while the app starts
+    private long firstFrame;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        boolean fresh = state == null && !session.running();
         session.attach(this);
         // `adb shell am start -S -n com.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
@@ -37,6 +43,30 @@ public final class MainActivity extends PanelActivity {
             session.kernel.killStrays();
             showSetup(reimport, false);
         }
+        if (fresh) {
+            StartView v = new StartView(this);
+            addContentView(v, new ViewGroup.LayoutParams(-1, -1));
+            if (setup != null) v.ready();
+            else start = v;
+        }
+    }
+
+    /** The desktop can be seen once something is on it; a black one counts after a while. */
+    @Override
+    public void onFrame(Bitmap frame) {
+        super.onFrame(frame);
+        StartView v = start;
+        if (v == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (firstFrame == 0) firstFrame = now;
+        boolean seen = now - firstFrame > 3000;
+        synchronized (frame) {
+            for (int i = 1; i < 8 && !seen; i++)
+                seen = (frame.getPixel(frame.getWidth() * i / 8, frame.getHeight() / 2) & 0xFFFFFF) != 0;
+        }
+        if (!seen) return;
+        start = null;
+        v.ready();
     }
 
     @Override
@@ -100,6 +130,7 @@ public final class MainActivity extends PanelActivity {
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_again, () -> showSetup(false, true));
         barButton(R.string.bar_log, this::showLog);
+        barButton(R.string.help, () -> Help.show(this));
         // Once the view has its size, so the display can match it.
         String first = program(getIntent());
         panel.post(() -> {
@@ -155,6 +186,9 @@ public final class MainActivity extends PanelActivity {
     @Override
     public void onLost() {
         if (isDestroyed() || isFinishing()) return;
+        StartView v = start;
+        if (v != null) v.ready();
+        start = null;
         new AlertDialog.Builder(this).setTitle(R.string.lost_title)
                 .setMessage(R.string.lost_about)
                 .setCancelable(false)

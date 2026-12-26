@@ -205,6 +205,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         s.setBackgroundColor(0xFF101820);
         s.addView(t);
         new AlertDialog.Builder(this).setTitle(R.string.log_title).setView(s)
+                .setNeutralButton(R.string.help_report, (d, w) -> Help.report(this))
                 .setPositiveButton(R.string.close, null).show();
     }
 

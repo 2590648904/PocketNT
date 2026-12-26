@@ -112,4 +112,7 @@
     <string name="file_folder">%1$s 不是文件，文件夹无法分享。</string>
     <string name="file_elsewhere">%1$s 不在 Windows 的磁盘上。</string>
     <string name="file_unreadable">无法读取这个文件。</string>
+
+    <string name="help">帮助与反馈</string>
+    <string name="help_report">提交反馈</string>
 </resources>

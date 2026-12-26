@@ -16,6 +16,8 @@ system calls they make. There is no virtual machine, no instruction translation 
 
 ![PowerShell on the desktop](site/images/powershell.jpg)
 
+[Website](https://pocketnt.com) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
+
 These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
 ## Status

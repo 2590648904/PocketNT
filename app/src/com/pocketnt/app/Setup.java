@@ -168,7 +168,7 @@ final class Setup {
             prefs.edit().putString("windows language", image.language).apply();
             show(Page.AGREE);
         });
-        if (back == null) row(col, next);
+        if (back == null) row(col, next, button(R.string.help, v -> Help.show(activity)));
         else row(col, next, button(R.string.again_back, v -> back.run()));
     }
 
@@ -600,7 +600,7 @@ final class Setup {
     }
 
     private void open(String page) {
-        start(new Intent(Intent.ACTION_VIEW, Uri.parse(page)), string(R.string.error_no_browser, page));
+        Help.open(activity, page);
     }
 
     private void start(Intent i, String otherwise) {
