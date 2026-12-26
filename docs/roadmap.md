@@ -47,30 +47,41 @@ More 0.1.x versions follow with fixes for what users report.
 
 Goal: what works on the one phone of development works for other people.
 
-- **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU.
+- **Phones with other GPUs**: Adreno and Mali. PocketNT has run on one phone only, with a PowerVR GPU, and in an emulator.
 - Direct3D 11 on these GPUs, not only the processor's drawing that PocketNT falls back to.
 - **What was built but not tried for real**: drive D: inside the app, a microphone, a real external display with mouse
   and keyboard, Android's split screen.
 - **Done when** the desktop starts and the tests pass on at least one phone with Adreno and one with Mali.
 
-## 0.3.0: More programs
+This needs such phones, or reports from people who have them. The next version does not wait for it.
 
-Goal: it is known which programs work, and more of them do.
+## 0.3.0: The current Windows
 
-- A published compatibility list, with 15 native ARM64 programs to begin with, each with a smoke test on the device.
-- What was not tried yet: installers other than MSI, an Electron program, current .NET for ARM64.
-- First tests with the Windows that Microsoft offers now, 26H2, so that the app does not depend on 24H2 alone.
-- **Done when** the tests of all 15 programs pass, and it is known what 26H2 still lacks.
+Goal: PocketNT does not depend on an image that Microsoft may stop offering.
+
+- The Windows that Microsoft offers now, 26H2: installed by the app, in English and Simplified Chinese.
+- 24H2 stays as the other choice for as long as it can be downloaded, and a Windows that is installed goes on working.
+- This comes before more programs, so that they are tested once, with the Windows that stays.
+- **Done when** all tests pass with 26H2 and the app installs it by default. If the download of 24H2 ends sooner, this
+  comes sooner.
 
 ## 0.4.0: Faster and more comfortable
 
 Goal: it feels quick, and is easy to read.
 
-- .NET programs start faster. PowerShell takes about 9 seconds on the Pixel; the aim is 3.
 - Sharp text: programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
+- .NET programs start faster. PowerShell takes about 9 seconds on the Pixel; the aim is 3.
 - Less memory, and less power when nothing happens.
 - **Done when** PowerShell starts within 3 seconds and text is sharp at the usual zoom.
+
+## 0.5.0: More programs
+
+Goal: it is known which programs work, and more of them do.
+
+- A published compatibility list, with 15 native ARM64 programs to begin with, each with a smoke test on the device.
+- What was not tried yet: installers other than MSI, an Electron program, current .NET for ARM64.
+- **Done when** the tests of all 15 programs pass.
 
 ## 1.0: Everyday use
 
@@ -78,8 +89,6 @@ Goal: enough programs, well enough tested, to rely on.
 
 - The compatibility list has 30 programs or more.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
-- The Windows that Microsoft offers then passes the tests, and takes the place of 24H2 in the app. If the download of
-  24H2 ends sooner, this comes sooner.
 - Stronger walls between programs: security descriptors, restricted tokens and integrity levels are enforced.
 - **Done when** all tests of the list pass three times in a row.
 
