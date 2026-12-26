@@ -25,7 +25,9 @@ import java.io.StringWriter;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * What somebody else needs to know to find a mistake on this phone: the phone, its GPU, how Windows started and ended, and
@@ -34,7 +36,8 @@ import java.util.Locale;
  */
 final class Report {
     private static final String NEW_ISSUE = "https://github.com/everettjf/PocketNT/issues/new";
-    private static final int HEAD = 8000, TAIL = 24000;  // of the log; GitHub takes 65536 characters
+    private static final int HEAD = 6000, KEY = 12000, TAIL = 14000;  // of the log; GitHub takes 65536 characters
+    private static final int MAX_KEY_ENTRIES = 256;
 
     private Report() { }
 
@@ -145,18 +148,144 @@ final class Report {
     private static String log(File f) {
         try (RandomAccessFile in = new RandomAccessFile(f, "r")) {
             long size = in.length();
-            if (size <= HEAD + TAIL) return part(in, 0, (int) size);
-            return part(in, 0, HEAD) + "\n... " + (size - HEAD - TAIL) + " bytes left out ...\n" + part(in, size - TAIL, TAIL);
+            if (size <= HEAD + TAIL) return new String(readBytes(in, 0, (int) size), StandardCharsets.UTF_8);
+
+            // Slice on raw '\n' byte boundaries so multi-byte UTF-8 characters are never split.
+            byte[] headRaw = readBytes(in, 0, HEAD);
+            int headEnd = lastNewline(headRaw);
+            if (headEnd <= 0) headEnd = headRaw.length;
+
+            int tailMax = (int) Math.min(TAIL, size - headEnd);
+            long tailRawStart = size - tailMax;
+            byte[] tailRaw = readBytes(in, tailRawStart, tailMax);
+            int tailSkip = firstNewline(tailRaw);
+            long tailStart = tailSkip >= 0 && tailSkip + 1 < tailRaw.length ? tailRawStart + tailSkip + 1 : tailRawStart;
+            int tailOffset = (int) (tailStart - tailRawStart);
+
+            String head = new String(headRaw, 0, headEnd, StandardCharsets.UTF_8);
+            String tail = new String(tailRaw, tailOffset, tailRaw.length - tailOffset, StandardCharsets.UTF_8);
+            long skipped = Math.max(0, tailStart - headEnd);
+            String key = extractKeyLines(in, headEnd, tailStart, KEY);
+
+            StringBuilder out = new StringBuilder(head.length() + key.length() + tail.length() + 128);
+            out.append(head);
+            if (!head.endsWith("\n")) out.append('\n');
+            out.append("... ").append(skipped).append(" bytes omitted");
+            if (!key.isEmpty()) out.append(" (key lines below) ...\n").append(key).append("\n... tail ...\n");
+            else out.append(" ...\n");
+            out.append(tail);
+            return out.toString();
         } catch (IOException e) {
             return "";
         }
     }
 
-    private static String part(RandomAccessFile in, long at, int n) throws IOException {
+    private static byte[] readBytes(RandomAccessFile in, long at, int n) throws IOException {
         byte[] b = new byte[n];
         in.seek(at);
         in.readFully(b);
-        return new String(b, StandardCharsets.UTF_8);
+        return b;
+    }
+
+    private static int lastNewline(byte[] b) {
+        for (int i = b.length - 1; i >= 0; i--) if (b[i] == '\n') return i + 1;
+        return -1;
+    }
+
+    private static int firstNewline(byte[] b) {
+        for (int i = 0; i < b.length; i++) if (b[i] == '\n') return i;
+        return -1;
+    }
+
+    private static String stripPidPrefix(String line) {
+        if (line.length() < 4 || line.charAt(0) != '<') return line;
+        int i = 1;
+        while (i < line.length() && line.charAt(i) >= '0' && line.charAt(i) <= '9') i++;
+        if (i == 1 || i >= line.length() || line.charAt(i) != '>') return line;
+        i++;
+        while (i < line.length() && line.charAt(i) == ' ') i++;
+        return line.substring(i);
+    }
+
+    /** Whether a line in the skipped middle should be kept in a report. */
+    static boolean isKeyLine(String line) {
+        if (line.isEmpty()) return false;
+        if (line.contains("[exception]") || line.contains("[crash]") || line.contains("[fastfail]")
+                || line.contains("terminating with") || line.contains("[gpu]")
+                || line.contains("[log] detail limit reached")
+                || line.contains("is not implemented") || line.contains("not supported")
+                || line.contains("Permission denied") || line.contains("access denied")
+                || line.contains("[process] started ")) {
+            return true;
+        }
+        int exit = line.indexOf("exit status ");
+        if (exit >= 0 && !line.endsWith("0x0") && !line.endsWith(" 0")) return true;
+        int exited = line.indexOf("exited with ");
+        return exited >= 0 && !line.endsWith("0x0") && !line.endsWith(" 0");
+    }
+
+    /** Streams the omitted range and keeps deduplicated key lines with repeat counts. */
+    static String extractKeyLines(RandomAccessFile in, long from, long to, int maxBytes) throws IOException {
+        if (to <= from || maxBytes <= 0) return "";
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        boolean capped = false;
+        byte[] chunk = new byte[16384];
+        byte[] lineBuf = new byte[512];
+        int lineLen = 0;
+        in.seek(from);
+        long left = to - from;
+        while (left > 0) {
+            int n = in.read(chunk, 0, (int) Math.min(chunk.length, left));
+            if (n <= 0) break;
+            left -= n;
+            for (int i = 0; i < n; i++) {
+                byte b = chunk[i];
+                if (b == '\n') {
+                    if (lineLen > 0) {
+                        String line = new String(lineBuf, 0, lineLen, StandardCharsets.UTF_8);
+                        lineLen = 0;
+                        if (isKeyLine(line)) {
+                            String norm = stripPidPrefix(line);
+                            Integer prev = counts.get(norm);
+                            if (prev != null) counts.put(norm, prev + 1);
+                            else if (counts.size() < MAX_KEY_ENTRIES) counts.put(norm, 1);
+                            else capped = true;
+                        }
+                    }
+                } else if (b != '\r' && lineLen < lineBuf.length) {
+                    lineBuf[lineLen++] = b;
+                }
+            }
+        }
+        if (lineLen > 0) {
+            String line = new String(lineBuf, 0, lineLen, StandardCharsets.UTF_8);
+            if (isKeyLine(line)) {
+                String norm = stripPidPrefix(line);
+                Integer prev = counts.get(norm);
+                if (prev != null) counts.put(norm, prev + 1);
+                else if (counts.size() < MAX_KEY_ENTRIES) counts.put(norm, 1);
+                else capped = true;
+            }
+        }
+        if (counts.isEmpty()) return "";
+        StringBuilder out = new StringBuilder();
+        int used = 0;
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            String row = e.getValue() > 1 ? e.getKey() + " (x" + e.getValue() + ")\n" : e.getKey() + "\n";
+            int len = row.getBytes(StandardCharsets.UTF_8).length;
+            if (used + len > maxBytes) {
+                capped = true;
+                break;
+            }
+            out.append(row);
+            used += len;
+        }
+        if (capped) out.append("... (more key lines omitted)\n");
+        return out.toString().trim();
+    }
+
+    private static String part(RandomAccessFile in, long at, int n) throws IOException {
+        return new String(readBytes(in, at, n), StandardCharsets.UTF_8);
     }
 
     /** Without the names of the user's files, web addresses and mail addresses. */
