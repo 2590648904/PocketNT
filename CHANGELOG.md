@@ -7,6 +7,26 @@
 - **Windows features**: choose what Windows does beside running programs, by what it is good for. What is off starts no services.
 - The app in Arabic.
 
+## 0.1.8
+
+Windows stays open.
+
+**Fixed**
+
+- **Android ends Windows less often.** Android allows all apps together 32 processes of the kind PocketNT uses and ends the oldest
+  when there are more, which was Windows itself, often soon after Edge was opened and with plenty of free memory. Windows'
+  services share processes now: with Edge open there are 24 where there were 36. Many programs or tabs at once can still
+  reach the limit; the message then says what helps.
+- **The blue box without text has its text**: Windows' own message "This app can't run on your PC", which comes for
+  programs that are not for ARM64. Text that other programs draw in the same way appears too.
+- Choosing a file from the trash as the Windows image no longer crashes the app.
+
+**What programs are told**, by [@BaranBey1331](https://github.com/BaranBey1331)
+
+- Sockets have timeouts, linger and error codes as on Windows; jobs know the processor time and the data their
+  processes used; more questions about processes, threads, memory and window classes have answers.
+- Reports count a missing system call once, however often it was called, so more of the log's important lines fit.
+
 ## 0.1.7
 
 - **Windows keeps the user's own folder**, by [@Alihkhawaher](https://github.com/Alihkhawaher). After a program such as Edge had loaded

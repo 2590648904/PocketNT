@@ -105,7 +105,7 @@
     <string name="not_started">Windows could not start</string>
     <string name="lost_title">Windows stopped</string>
     <string name="lost_about">The session ended unexpectedly. A report has the details.</string>
-    <string name="lost_killed">Android ended Windows, most likely to free memory. Closing other apps before the next start may help.</string>
+    <string name="lost_killed">Android ended Windows, to free memory or because it had too many processes. Closing other apps and opening fewer programs at once may help. If it happens often, turn on \"Disable child process restrictions\" in Android\'s developer options, where your phone has it.</string>
     <string name="lost_forbidden">Android on this phone forbids something that PocketNT needs. Please report it, so that it can be fixed.</string>
     <string name="lost_crashed">PocketNT crashed (signal %1$d). Please report it, so that it can be fixed.</string>
     <string name="lost_fatal">PocketNT cannot go on: %1$s</string>

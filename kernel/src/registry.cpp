@@ -612,7 +612,46 @@ static const std::unordered_map<std::u16string, u32>& chosen_services() {
     return all;
 }
 
+// Android ends processes of an app that has more than 32, the oldest first, which is the session's: so services
+// share processes. These have a group of their own for the account or the protection it has, and here all have
+// the same; what their groups say about COM is no more than what the group says they go to.
+static const std::map<std::u16string, std::u16string>& regrouped() {
+    static const std::map<std::u16string, std::u16string> groups = {
+        {u"EVENTSYSTEM", u"LocalService"}, {u"EVENTLOG", u"LocalService"}, {u"DHCP", u"LocalService"},
+        {u"SSDPSRV", u"LocalService"}, {u"NETPROFM", u"LocalService"}, {u"WINHTTPAUTOPROXYSVC", u"LocalService"},
+        {u"PROFSVC", u"netsvcs"}, {u"CAMSVC", u"appmodel"}};
+    return groups;
+}
+
+// The names of a group's services, which svchost.exe looks its own up in.
+static void fix_groups(RegNode& n) {
+    for (const auto& [service, group] : regrouped())
+        for (auto& v : n.values) {
+            if (upcase(v.name) != upcase(group) || v.type != reg::REG_MULTI_SZ) continue;
+            std::u16string all(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2);
+            while (!all.empty() && all.back() == 0) all.pop_back();
+            all = u'\0' + all + u'\0';
+            if (upcase(all).find(u'\0' + service + u'\0') == std::u16string::npos) all += service + u'\0';
+            all = all.substr(1) + u'\0';
+            auto* p = reinterpret_cast<const u8*>(all.data());
+            v.data.assign(p, p + all.size() * 2);
+        }
+}
+
 static void fix_service(RegNode& n) {
+    if (auto to = regrouped().find(upcase(n.name)); to != regrouped().end())
+        for (auto& v : n.values) {
+            if (upcase(v.name) != u"IMAGEPATH") continue;
+            std::u16string path(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2);
+            size_t at = path.find(u"svchost.exe -k ");
+            if (at == std::u16string::npos) continue;
+            at += 15;
+            path.replace(at, std::min(path.find_first_of(std::u16string_view(u" \0", 2), at), path.size()) - at, to->second);
+            auto* p = reinterpret_cast<const u8*>(path.data());
+            v.data.assign(p, p + path.size() * 2);
+            set_dword(n, u"Type", 0x20);  // SERVICE_WIN32_SHARE_PROCESS
+            break;                        // the values moved
+        }
     if (upcase(n.name) == u"LSM") {
         set_dword(n, u"DelayedAutostart", 1);
         std::erase_if(n.values, [](auto& v) { return upcase(v.name) == u"GROUP"; });  // one in a group cannot be delayed
@@ -719,8 +758,12 @@ void reg_load(RegNode& n) {
     if (n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
         upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0)
         fix_service(n);
-    if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0)
+    if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0) {
         set_dword(n, u"AutostartDelay", 1);  // seconds, for services with DelayedAutostart
+        // With this much memory each service would get a process of its own. No phone has 64 GB.
+        set_dword(n, u"SvcHostSplitThresholdInKB", 64u << 20);
+    }
+    if (n.parent && upcase(n.name) == u"SVCHOST" && upcase(n.parent->name) == u"CURRENTVERSION") fix_groups(n);
     if (flags & nk::SymLink) {
         for (auto& v : n.values) {
             if (upcase(v.name) == u"SYMBOLICLINKVALUE" && v.type == reg::REG_LINK) {

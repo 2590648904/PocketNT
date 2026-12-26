@@ -106,7 +106,7 @@
     <string name="not_started">تعذر تشغيل ويندوز</string>
     <string name="lost_title">توقف ويندوز</string>
     <string name="lost_about">انتهت الجلسة فجأة. التفاصيل في التقرير.</string>
-    <string name="lost_killed">أنهى أندرويد ويندوز، والأرجح لتوفير الذاكرة. قد يفيد إغلاق التطبيقات الأخرى قبل التشغيل التالي.</string>
+    <string name="lost_killed">أنهى أندرويد Windows لتحرير الذاكرة أو لأن عملياته كثيرة. قد يفيد إغلاق التطبيقات الأخرى وفتح برامج أقل في الوقت نفسه. وإذا تكرر ذلك ففعّل «إيقاف قيود العمليات الفرعية» في خيارات المطورين في أندرويد، إن وُجد في هاتفك.</string>
     <string name="lost_forbidden">يمنع أندرويد على هذا الهاتف شيئاً يحتاجه PocketNT. أبلغ عن ذلك من فضلك ليُصلَح.</string>
     <string name="lost_crashed">تعطل PocketNT (الإشارة %1$d). أبلغ عن ذلك من فضلك ليُصلَح.</string>
     <string name="lost_fatal">لا يستطيع PocketNT المتابعة: %1$s</string>

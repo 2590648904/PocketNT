@@ -80,6 +80,12 @@ The GPU of more phones.
 - Windows keeps the user's own folder when a program loads the profile, and gets it back where it had lost it.
 - Transparent windows are put together faster.
 
+## 0.1.8 (done)
+
+- Android ends Windows less often: services share processes, so that there are fewer than Android's limit.
+- Windows' message for programs that are not for ARM64 has its text.
+- Sockets, jobs, processes and window classes answer more of what programs ask.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones

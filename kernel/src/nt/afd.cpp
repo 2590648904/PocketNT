@@ -670,21 +670,54 @@ struct Option {
     int host_level, host_name;
 };
 const Option kOptions[] = {
-    {0xFFFF, 0x0004, SOL_SOCKET, SO_REUSEADDR}, {0xFFFF, 0x0008, SOL_SOCKET, SO_KEEPALIVE},
-    {0xFFFF, 0x0010, SOL_SOCKET, SO_DONTROUTE}, {0xFFFF, 0x0020, SOL_SOCKET, SO_BROADCAST},
-    {0xFFFF, 0x0100, SOL_SOCKET, SO_OOBINLINE}, {0xFFFF, 0x1001, SOL_SOCKET, SO_SNDBUF},
-    {0xFFFF, 0x1002, SOL_SOCKET, SO_RCVBUF},    {0xFFFF, 0x1007, SOL_SOCKET, SO_ERROR},
-    {0, 3, IPPROTO_IP, IP_TOS},                 {0, 4, IPPROTO_IP, IP_TTL},
-    {0, 10, IPPROTO_IP, IP_MULTICAST_TTL},      {0, 11, IPPROTO_IP, IP_MULTICAST_LOOP},
-    {0, 12, IPPROTO_IP, IP_ADD_MEMBERSHIP},     {0, 13, IPPROTO_IP, IP_DROP_MEMBERSHIP},
-    {6, 1, IPPROTO_TCP, TCP_NODELAY},           {6, 3, IPPROTO_TCP, TCP_KEEPIDLE},
-    {6, 4, IPPROTO_TCP, TCP_MAXSEG},            {6, 16, IPPROTO_TCP, TCP_KEEPCNT},
-    {6, 17, IPPROTO_TCP, TCP_KEEPINTVL},        {41, 4, IPPROTO_IPV6, IPV6_UNICAST_HOPS},
+    {0xFFFF, 0x0002, SOL_SOCKET, SO_ACCEPTCONN}, {0xFFFF, 0x0004, SOL_SOCKET, SO_REUSEADDR},
+    {0xFFFF, 0x0008, SOL_SOCKET, SO_KEEPALIVE},  {0xFFFF, 0x0010, SOL_SOCKET, SO_DONTROUTE},
+    {0xFFFF, 0x0020, SOL_SOCKET, SO_BROADCAST},  {0xFFFF, 0x0080, SOL_SOCKET, SO_LINGER},
+    {0xFFFF, 0x0100, SOL_SOCKET, SO_OOBINLINE},  {0xFFFF, 0x1001, SOL_SOCKET, SO_SNDBUF},
+    {0xFFFF, 0x1002, SOL_SOCKET, SO_RCVBUF},     {0xFFFF, 0x1005, SOL_SOCKET, SO_SNDTIMEO},
+    {0xFFFF, 0x1006, SOL_SOCKET, SO_RCVTIMEO},   {0xFFFF, 0x1007, SOL_SOCKET, SO_ERROR},
+    {0xFFFF, 0x1008, SOL_SOCKET, SO_TYPE},
+    {0, 3, IPPROTO_IP, IP_TOS},                  {0, 4, IPPROTO_IP, IP_TTL},
+    {0, 10, IPPROTO_IP, IP_MULTICAST_TTL},       {0, 11, IPPROTO_IP, IP_MULTICAST_LOOP},
+    {0, 12, IPPROTO_IP, IP_ADD_MEMBERSHIP},      {0, 13, IPPROTO_IP, IP_DROP_MEMBERSHIP},
+    {0, 19, IPPROTO_IP, IP_PKTINFO},
+    {6, 1, IPPROTO_TCP, TCP_NODELAY},            {6, 3, IPPROTO_TCP, TCP_KEEPIDLE},
+    {6, 4, IPPROTO_TCP, TCP_MAXSEG},             {6, 16, IPPROTO_TCP, TCP_KEEPCNT},
+    {6, 17, IPPROTO_TCP, TCP_KEEPINTVL},
+    {41, 4, IPPROTO_IPV6, IPV6_UNICAST_HOPS},    {41, 9, IPPROTO_IPV6, IPV6_MULTICAST_IF},
     {41, 10, IPPROTO_IPV6, IPV6_MULTICAST_HOPS}, {41, 11, IPPROTO_IPV6, IPV6_MULTICAST_LOOP},
-    {41, 12, IPPROTO_IPV6, IPV6_JOIN_GROUP},    {41, 13, IPPROTO_IPV6, IPV6_LEAVE_GROUP},
-    {41, 27, IPPROTO_IPV6, IPV6_V6ONLY},          {0, 19, IPPROTO_IP, IP_PKTINFO},
-    {41, 19, IPPROTO_IPV6, IPV6_RECVPKTINFO},   {41, 9, IPPROTO_IPV6, IPV6_MULTICAST_IF},
+    {41, 12, IPPROTO_IPV6, IPV6_JOIN_GROUP},     {41, 13, IPPROTO_IPV6, IPV6_LEAVE_GROUP},
+    {41, 19, IPPROTO_IPV6, IPV6_RECVPKTINFO},    {41, 27, IPPROTO_IPV6, IPV6_V6ONLY},
+    {41, 39, IPPROTO_IPV6, IPV6_TCLASS},
 };
+
+int wsa_error(int e) {
+    switch (e) {
+        case 0: return 0;
+        case EACCES: case EPERM: return 10013;       // WSAEACCES
+        case EFAULT: return 10014;                   // WSAEFAULT
+        case EINVAL: return 10022;                   // WSAEINVAL
+        case EAGAIN: return 10035;                   // WSAEWOULDBLOCK
+        case EINPROGRESS: return 10036;              // WSAEINPROGRESS
+        case EALREADY: return 10037;                 // WSAEALREADY
+        case EMSGSIZE: return 10040;                 // WSAEMSGSIZE
+        case EPROTONOSUPPORT: return 10043;          // WSAEPROTONOSUPPORT
+        case EAFNOSUPPORT: return 10047;             // WSAEAFNOSUPPORT
+        case EADDRINUSE: return 10048;               // WSAEADDRINUSE
+        case EADDRNOTAVAIL: return 10049;            // WSAEADDRNOTAVAIL
+        case ENETDOWN: return 10050;                 // WSAENETDOWN
+        case ENETUNREACH: return 10051;              // WSAENETUNREACH
+        case ECONNABORTED: return 10053;             // WSAECONNABORTED
+        case ECONNRESET: case EPIPE: return 10054;   // WSAECONNRESET
+        case ENOBUFS: case ENOMEM: return 10055;     // WSAENOBUFS
+        case EISCONN: return 10056;                  // WSAEISCONN
+        case ENOTCONN: return 10057;                 // WSAENOTCONN
+        case ETIMEDOUT: return 10060;                // WSAETIMEDOUT
+        case ECONNREFUSED: return 10061;             // WSAECONNREFUSED
+        case EHOSTUNREACH: return 10065;             // WSAEHOSTUNREACH
+        default: return e;
+    }
+}
 
 const Option* option_of(u32 level, u32 name) {
     for (auto& o : kOptions)
@@ -726,9 +759,22 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
             PN_INFO("[net] setsockopt %x:%x ignored", level, code);
             return done(io, st::SUCCESS);
         }
-        int v = data_len >= 4 ? *gp<int>(data) : data_len ? *gp<u8>(data) : 0;
-        const void* p = data_len > 4 ? gp<void>(data) : &v;
-        socklen_t n = data_len > 4 ? static_cast<socklen_t>(data_len) : sizeof v;
+        if (o->host_level == SOL_SOCKET && (o->host_name == SO_RCVTIMEO || o->host_name == SO_SNDTIMEO)) {
+            if (!data || data_len < 4) return st::INVALID_PARAMETER;
+            const u32 ms = *gp<u32>(data);
+            timeval tv{static_cast<time_t>(ms / 1000), static_cast<suseconds_t>((ms % 1000) * 1000)};
+            if (setsockopt(ep.fd, o->host_level, o->host_name, &tv, sizeof tv) != 0) return net_status(errno);
+            return done(io, st::SUCCESS);
+        }
+        if (o->host_level == SOL_SOCKET && o->host_name == SO_LINGER) {
+            if (!data || data_len < 4) return st::INVALID_PARAMETER;
+            struct linger l{static_cast<int>(*gp<u16>(data)), static_cast<int>(*gp<u16>(data + 2))};
+            if (setsockopt(ep.fd, o->host_level, o->host_name, &l, sizeof l) != 0) return net_status(errno);
+            return done(io, st::SUCCESS);
+        }
+        int v = data && data_len >= 4 ? *gp<int>(data) : data && data_len ? *gp<u8>(data) : 0;
+        const void* p = data && data_len > 4 ? gp<void>(data) : &v;
+        socklen_t n = data && data_len > 4 ? static_cast<socklen_t>(data_len) : sizeof v;
         if (setsockopt(ep.fd, o->host_level, o->host_name, p, n) != 0) return net_status(errno);
         return done(io, st::SUCCESS);
     }
@@ -737,13 +783,33 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
             PN_INFO("[net] getsockopt %x:%x not supported", level, code);
             return st::NOT_SUPPORTED;
         }
+        if (o->host_level == SOL_SOCKET && (o->host_name == SO_RCVTIMEO || o->host_name == SO_SNDTIMEO)) {
+            timeval tv{};
+            socklen_t n = sizeof tv;
+            if (getsockopt(ep.fd, o->host_level, o->host_name, &tv, &n) != 0) return net_status(errno);
+            u32 ms = static_cast<u32>(tv.tv_sec * 1000 + tv.tv_usec / 1000);
+            u32 w = std::min<u32>(out_len, 4);
+            if (out && w) std::memcpy(gp<void>(out), &ms, w);
+            return done(io, st::SUCCESS, w);
+        }
+        if (o->host_level == SOL_SOCKET && o->host_name == SO_LINGER) {
+            struct linger l{};
+            socklen_t n = sizeof l;
+            if (getsockopt(ep.fd, o->host_level, o->host_name, &l, &n) != 0) return net_status(errno);
+            u16 win[2] = {static_cast<u16>(l.l_onoff), static_cast<u16>(l.l_linger)};
+            u32 w = std::min<u32>(out_len, 4);
+            if (out && w) std::memcpy(gp<void>(out), win, w);
+            return done(io, st::SUCCESS, w);
+        }
         int v = 0;
         socklen_t n = sizeof v;
         if (getsockopt(ep.fd, o->host_level, o->host_name, &v, &n) != 0) return net_status(errno);
-        if (o->host_name == SO_SNDBUF || o->host_name == SO_RCVBUF)
-            if (o->host_level == SOL_SOCKET) v /= 2;  // Linux reports twice what was set
+        if (o->host_level == SOL_SOCKET && (o->host_name == SO_SNDBUF || o->host_name == SO_RCVBUF))
+            v /= 2;  // Linux reports twice what was set
+        if (o->host_level == SOL_SOCKET && o->host_name == SO_ERROR)
+            v = wsa_error(v);
         u32 w = std::min<u32>(out_len, 4);
-        std::memcpy(gp<void>(out), &v, w);
+        if (out && w) std::memcpy(gp<void>(out), &v, w);
         return done(io, st::SUCCESS, w);
     }
     switch (code) {

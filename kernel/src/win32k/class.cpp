@@ -260,8 +260,8 @@ NTSYS(NtUserGetClassInfoEx) {
 // NtUserGetClassName(hwnd, bReal, PUNICODE_STRING) -> characters
 NTSYS(NtUserGetClassName) {
     Window* w = window(c.arg(0));
-    if (!w) return 0;
     u64 us = c.arg(2);
+    if (!w || !us) return 0;
     u16 max = *gp<u16>(us + 2);
     u64 buf = *gp<u64>(us + 8);
     if (!buf || max < 2) return 0;
@@ -274,31 +274,58 @@ NTSYS(NtUserGetClassName) {
 }
 
 // NtUserSetClassLongPtr(hwnd, index, value, bAnsi) -> old value
-static u64 set_class_long(Call& c, u64 v) {
+static u64 set_class_long(Call& c, u64 v, bool wide) {
     Window* w = window(c.arg(0));
     if (!w) return 0;
     WndClass& k = *w->cls;
     i32 index = static_cast<i32>(c.arg32(1));
+    bool ansi = c.arg32(3) != 0;
     u64 old = 0;
     switch (index) {
+    case -8: {  // GCLP_MENUNAME
+        u64 slot = ansi ? cls::menuNameA : cls::menuNameW;
+        old = *gp<u64>(k.cls + slot);
+        *gp<u64>(k.cls + slot) = v;
+        break;
+    }
     case -10: old = k.background; k.background = v; *gp<u64>(k.cls + cls::hbrBackground) = v; break;
     case -12: old = k.cursor; k.cursor = v; break;
     case -14: old = k.icon; k.icon = v; break;
+    case -16: old = k.hinst; k.hinst = v; *gp<u64>(k.cls + cls::hModule) = v; break;
     case -34: old = k.icon_small; k.icon_small = v; *gp<u64>(k.cls + cls::hIconSm) = v; break;
-    case -24: old = k.wndproc; k.wndproc = v; *gp<u64>(k.cls + cls::lpfnWndProc) = v; break;
-    case -26: old = k.style; k.style = static_cast<u32>(v); *gp<u32>(k.cls + cls::style) = k.style; break;
-    default:
-        if (index >= 0 && index + 8 <= k.cbcls) {
-            old = *gp<u64>(k.cls + cls::extra + index);
-            *gp<u64>(k.cls + cls::extra + index) = v;
-        } else {
-            PN_INFO("[win32k] NtUserSetClassLongPtr(%d) is not implemented", index);
+    case -24: {  // GCLP_WNDPROC
+        old = k.wndproc;
+        bool proc_ansi = ansi;
+        if (unwrap_proc(v, proc_ansi)) {
+            k.flags = (k.flags & ~2u) | (proc_ansi ? 2u : 0u);
+            *gp<u16>(k.cls + cls::flags) = static_cast<u16>(k.flags);
         }
+        k.wndproc = v;
+        *gp<u64>(k.cls + cls::lpfnWndProc) = v;
+        break;
+    }
+    case -26: old = k.style; k.style = static_cast<u32>(v); *gp<u32>(k.cls + cls::style) = k.style; break;
+    default: {
+        i32 width = wide ? 8 : 4;
+        if (index >= 0 && index + width <= k.cbcls) {
+            if (wide) {
+                old = *gp<u64>(k.cls + cls::extra + index);
+                *gp<u64>(k.cls + cls::extra + index) = v;
+            } else {
+                old = *gp<u32>(k.cls + cls::extra + index);
+                *gp<u32>(k.cls + cls::extra + index) = static_cast<u32>(v);
+            }
+        } else {
+            PN_INFO("[win32k] NtUserSetClassLong%s(%d) is not implemented", wide ? "Ptr" : "", index);
+            set_last_error(c, 1413);  // ERROR_INVALID_INDEX
+        }
+        break;
+    }
     }
     return old;
 }
-NTSYS(NtUserSetClassLongPtr) { return set_class_long(c, c.arg(2)); }
-NTSYS(NtUserSetClassLong) { return set_class_long(c, c.arg32(2)); }
+NTSYS(NtUserSetClassLongPtr) { return set_class_long(c, c.arg(2), true); }
+NTSYS(NtUserSetClassLong) { return set_class_long(c, c.arg32(2), false); }
 
 // NtUserGetClassIcoCur(hwnd, index): GCLP_HCURSOR -12, GCLP_HICON -14, GCLP_HICONSM -34
 NTSYS(NtUserGetClassIcoCur) {

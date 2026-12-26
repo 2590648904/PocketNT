@@ -272,6 +272,21 @@ NTSYS(NtGdiGetEntry) { return 0; }
 NTSYS(NtUserTransformRect) { return 1; }
 NTSYS(NtUserTransformPoint) { return 1; }
 
+// NtUserGetGuiResources(hProcess, uiFlags) -> handle count
+NTSYS(NtUserGetGuiResources) { return 0; }
+
+// NtUserGetProcessDefaultLayout(pdwDefaultLayout) -> BOOL
+NTSYS(NtUserGetProcessDefaultLayout) {
+    if (!c.arg(0)) return 0;
+    *gp<u32>(c.arg(0)) = 0;  // left-to-right
+    return 1;
+}
+
+// Keep standard WM_MOUSE* messages instead of promoting mouse input to WM_POINTER*.
+NTSYS(NtUserEnableMouseInPointer) { return 0; }
+// Single DPI per session, so child DPI change messages are accepted as a no-op.
+NTSYS(NtUserEnableChildWindowDpiMessage) { return 1; }
+
 // NtGdiRectVisible(hdc, RECT*)
 NTSYS(NtGdiRectVisible) {
     auto d = dc_get(c.arg(0));

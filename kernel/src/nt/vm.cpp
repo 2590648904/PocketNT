@@ -205,37 +205,42 @@ NTSYS(NtQueryVirtualMemory) {
             *gp<char16_t>(us->Buffer + name.size() * 2) = 0;
             return st::SUCCESS;
         }
-        case 3: {  // MemoryRegionInformation
-            if (len < 0x20) return st::INFO_LENGTH_MISMATCH;
+        case 3:    // MemoryRegionInformation
+        case 7: {  // MemoryRegionInformationEx
+            const u32 need = cls == 7 ? 0x30u : 0x20u;
+            if (len < need) return st::INFO_LENGTH_MISMATCH;
             MemInfo mi;
             if (!as.query(addr, mi) || mi.State == MEM_FREE) return st::INVALID_ADDRESS;
-            std::memset(gp<void>(buf), 0, 0x20);
+            std::memset(gp<void>(buf), 0, need);
             *gp<u64>(buf + 0) = mi.AllocationBase;
             *gp<u32>(buf + 8) = mi.AllocationProtect;
             *gp<u32>(buf + 12) = mi.Type == MEM_PRIVATE ? 1 : mi.Type == MEM_MAPPED ? 2 : 4;  // Private/MappedDataFile/MappedImage
-            MemInfo whole;
-            as.query(mi.AllocationBase, whole);
             u64 size = 0;
+            u64 committed = 0;
             for (u64 a = mi.AllocationBase;;) {
                 MemInfo r;
-                if (!as.query(a, r) || r.AllocationBase != mi.AllocationBase) break;
+                if (!as.query(a, r) || r.AllocationBase != mi.AllocationBase || r.RegionSize == 0) break;
                 size += r.RegionSize;
+                if (r.State == MEM_COMMIT) committed += r.RegionSize;
+                if (a > ~0ull - r.RegionSize) break;
                 a += r.RegionSize;
             }
             *gp<u64>(buf + 16) = size;
-            *gp<u64>(buf + 24) = size;  // CommitSize, approximate
-            if (ret) *ret = 0x20;
+            *gp<u64>(buf + 24) = committed;
+            if (ret) *ret = need;
             return st::SUCCESS;
         }
         case 4: {  // MemoryWorkingSetExInformation: an array of {VirtualAddress, Attributes}
-            for (u64 at = buf; at + 16 <= buf + len; at += 16) {
+            if (len < 16) return st::INFO_LENGTH_MISMATCH;
+            u64 processed = (len / 16) * 16;
+            for (u64 at = buf; at < buf + processed; at += 16) {
                 MemInfo mi;
                 u64 attrs = 0;
                 if (as.query(*gp<u64>(at), mi) && mi.State == MEM_COMMIT)
                     attrs = 1 | (static_cast<u64>(mi.Protect & 0x7FF) << 4) | (mi.Type != MEM_PRIVATE ? (1ull << 15) : 0);
                 *gp<u64>(at + 8) = attrs;
             }
-            if (ret) *ret = len;
+            if (ret) *ret = processed;
             return st::SUCCESS;
         }
         case 14: {  // MemoryImageExtensionInformation {Type, Flags, Rva, Size}: no extensions

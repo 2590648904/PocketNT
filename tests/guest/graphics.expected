@@ -12,6 +12,7 @@ Direct2D: client area 320x240
   pixel 160,150 is ff0000
   pixel 85,105 is ffffff
   the text has a plausible amount of ink
+  on a bitmap of GDI's: text
 DirectComposition: client area 320x240
   five frames shown
 exit code 0
@@ -29,6 +30,7 @@ Direct2D: client area 320x240
   pixel 160,150 is ff0000
   pixel 85,105 is ffffff
   the text has a plausible amount of ink
+  on a bitmap of GDI's: text
 DirectComposition: client area 320x240
   five frames shown
 exit code 0

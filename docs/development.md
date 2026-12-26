@@ -188,6 +188,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `changes` | Directory change notifications, file attributes and times |
 | `sharing` | Share modes, and files that are mapped, run or deleted while open |
 | `profile` | `LoadUserProfile` keeps the person's own profile |
+| `answers` | what programs are told about sockets, jobs, processes, memory and window classes; services that share processes |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen |
