@@ -70,6 +70,11 @@ The GPU of more phones.
 - Full storage no longer damages the registry.
 - What users wrote: Chrome and video, Direct3D 11.1, text in Qt programs, gestures with three and four fingers, better reports.
 
+## 0.1.6 (done)
+
+- The log is a file that users attach to an issue. It has the last three starts of Windows.
+- GitHub runs the guest tests for every pull request.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones
