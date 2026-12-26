@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.7
 
-- **Windows keeps the user's own folder.** After a program such as Edge had loaded the profile, Windows went on with a temporary one:
-  File Explorer said that `C:\Users\TEMP\Desktop` is unavailable, and what programs saved could be lost. A Windows that has it is
-  put right at its next start, with what programs have saved in the temporary folders.
+- **Windows keeps the user's own folder**, by [@Alihkhawaher](https://github.com/Alihkhawaher). After a program such as Edge had loaded
+  the profile, Windows went on with a temporary one: File Explorer said that `C:\Users\TEMP\Desktop` is unavailable, and what
+  programs saved could be lost. A Windows that has it is put right at its next start, with what programs have saved in the temporary
+  folders.
+- **Smoother windows**, by [@BaranBey1331](https://github.com/BaranBey1331): transparent windows are put together about three times as
+  fast, and the time that takes counts towards the next picture instead of delaying it.
 
 ## 0.1.6
 
