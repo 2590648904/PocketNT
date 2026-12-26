@@ -1,4 +1,4 @@
-<img src="site/icon.svg" width="96" height="96" alt="The PocketNT icon: the Android robot with a window in its body">
+<img src="site/static/icon.svg" width="96" height="96" alt="The PocketNT icon: the Android robot with a window in its body">
 
 # PocketNT
 
@@ -8,15 +8,15 @@ PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Micr
 into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
 system calls they make. There is no virtual machine, no instruction translation and no JIT.
 
-[![Watch the video on YouTube: PocketNT on a Pixel 10 Pro, from the download of Windows to its programs](site/images/video.jpg)](https://youtu.be/SWrLO1bKi5s)
+[![Watch the video on YouTube: PocketNT on a Pixel 10 Pro, from the download of Windows to its programs](site/static/images/video.jpg)](https://youtu.be/SWrLO1bKi5s)
 
-![Explorer on a Pixel 10 Pro](site/images/explorer.jpg)
+![Explorer on a Pixel 10 Pro](site/static/images/explorer.jpg)
 
 | Start | Window switcher |
 | --- | --- |
-| ![The Start menu](site/images/start.jpg) | ![The window switcher over Task Manager](site/images/switcher.jpg) |
+| ![The Start menu](site/static/images/start.jpg) | ![The window switcher over Task Manager](site/static/images/switcher.jpg) |
 
-![PowerShell on the desktop](site/images/powershell.jpg)
+![PowerShell on the desktop](site/static/images/powershell.jpg)
 
 [Website](https://pocketnt.com) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
 
@@ -36,8 +36,8 @@ and 24H2 (build 26100.4349), in English and in Simplified Chinese. We have no ot
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
-| Programs | Notepad, Registry Editor, Task Manager, Character Map, 7-Zip, PuTTY, Notepad++, Microsoft Edge |
-| Frameworks | .NET Framework 4.8 with WinForms and WPF, PowerShell 5, management consoles such as Services and Event Viewer |
+| Programs | Microsoft Edge, Firefox, Visual Studio Code, LibreOffice, Paint.NET, VLC, 7-Zip, Notepad++, Git, Node.js, Python and [more](docs/programs.md); Windows' own Notepad, Registry Editor and Task Manager |
+| Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; management consoles such as Services and Event Viewer |
 | Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
 | System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
@@ -46,7 +46,8 @@ and 24H2 (build 26100.4349), in English and in Simplified Chinese. We have no ot
 | Sound | Programs play and record through Android's audio |
 
 PocketNT runs ARM64 programs only, by design: x86 and x64 programs are not a goal. Many programs
-have an ARM64 version to download.
+have an ARM64 version to download, though its installer is often an x86 program. [Programs that work](docs/programs.md) says what to
+get instead.
 
 Not supported yet: Store and other packaged apps (the Windows 11 Start menu, taskbar and Settings are
 such apps), printing, AAC sound, and Windows' own firewall and task scheduler. The
@@ -59,46 +60,21 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free space, and a license for Windows 11. Android's
-settings say which version it is, under *About phone*. Phones with memory pages of 16 KB cannot run Windows; the app says so when it starts.
-The app contains no Windows files; it gets them from Microsoft.
+You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free space, and a license for Windows 11. No computer, no root.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
-   Android asks first whether your browser may install apps.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.
-3. Tap *Download and install*. The app downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it. You can
-   use other apps meanwhile, and a download that was interrupted goes on where it stopped.
+3. Tap *Download and install*. The app contains no Windows files; it downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it.
 
-If you would rather download on a computer, *Copy link* has the address, and *Choose file* takes the file.
-[The Windows image](docs/windows-image.md) has the details.
-
-The first start of the desktop takes longer, since Windows creates its accounts then.
+[Install](docs/install.md) has the details, and what to do if it does not work.
 
 ## Use
 
-- **Touch.** A tap is a click. One finger scrolls, or drags a title bar. A long press is a right click, and
-  a long press and then a move drags. Two fingers zoom, move the picture, and scroll; two fingers' tap is a right
-  click too.
-- **Keyboard.** It appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
-- **The bar.** The handle at the left edge opens it: the keyboard, a window of its own, a shortcut, the phone's
-  storage, installing Windows again, the log, and help and feedback.
-- **Reports.** *Help and feedback* → *Report a problem* shows a report about the phone and the last start of Windows, to copy
-  into an issue. Nothing is sent by itself.
-- **New versions.** Once a day the app asks GitHub whether there is a new PocketNT. GitHub sees that request like a visit to its
-  website; nothing about you or the phone is added to it. *Help and feedback* → *Check for a new version* turns it off.
-- **Windows of their own.** *Window of its own* turns a program's window into an Android window, with its own card
-  among the recent apps. *Add to Home screen* makes an icon that starts the program that way.
-- **Files.** *Phone storage* asks Android for access and gives Windows the phone's files as drive D:. Without it,
-  files can be opened in PocketNT from other apps, and handed to them with *Open in Android* and
-  *Share with Android* in Explorer's menu.
-- **Displays, mouse, keyboard.** The desktop takes the size of its window, also on another display. With a
-  keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E, R, D, M, S, N, Tab and the arrows. Android may
-  keep the Windows key for itself.
-- **Start** searches: type a program's name, in English or in the language of Windows. Its power button shuts
-  Windows down or restarts it.
-- **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in
-  Documents, Downloads, Pictures, Music and Videos stays; programs and settings go.
-- Windows keeps running when you leave the app. The notification leads back to it, or turns it off.
+A tap is a click, a long press a right click. One finger scrolls, two zoom. The keyboard appears when you tap where text goes. The handle
+at the left edge opens a bar with everything else: a window of its own for a program, the phone's storage as a drive, a report
+to copy when something fails.
+
+[Use](docs/use.md) goes through it, with files, displays, keyboards, and what the app asks of the network.
 
 ## How it works
 
@@ -120,6 +96,10 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 
 ## Documentation
 
+Also on [pocketnt.com](https://pocketnt.com/docs/install), with a [blog](https://pocketnt.com/blog).
+
+- [Install](docs/install.md) and [use](docs/use.md)
+- [Programs that work](docs/programs.md): what was tried, where to get it, how to install it
 - [The Windows image](docs/windows-image.md): where to get it, which files work
 - [Architecture](docs/architecture.md): how each part works
 - [Development](docs/development.md): build, run from a shell, debug, test
