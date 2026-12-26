@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs what build_apk.sh made with the key of the releases. It asks for the password; nothing is stored.
+# Signs what build_apk.sh made with the key of the releases. It asks for the password, unless POCKETNT_KS_PASS has it.
 #
 #   POCKETNT_RELEASE=1 scripts/build_apk.sh
 #   scripts/sign_apk.sh ~/pocketnt-release.jks
@@ -19,6 +19,6 @@ if "$BT/aapt2" dump badging "$IN" | grep -q application-debuggable; then
   echo "This is a debug build. Build it with POCKETNT_RELEASE=1." >&2
   exit 1
 fi
-"$BT/apksigner" sign --ks "$1" --out "$OUT" "$IN"
+"$BT/apksigner" sign --ks "$1" ${POCKETNT_KS_PASS:+--ks-pass env:POCKETNT_KS_PASS} --out "$OUT" "$IN"
 "$BT/apksigner" verify --print-certs "$OUT" | grep -E "certificate (DN|SHA-256)"
 echo "[apk] $OUT"
