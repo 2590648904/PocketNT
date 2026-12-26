@@ -325,6 +325,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
         case 0x6A:   // SystemManufacturingInformation-ish probes
         case 0x7E:
         case 0x8C:
+        case 0x8F:   // SystemSecureBootPolicyInformation (called by wldp.dll)
         case 0xA6:   // SystemFlags2 and friends
         case 0xC5:   // SystemHypervisorSharedPageInformation (no hypervisor)
             return st::INVALID_INFO_CLASS;
