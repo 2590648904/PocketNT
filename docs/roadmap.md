@@ -57,13 +57,15 @@ Easy to read, easy to type.
 - Programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI, wherever the GPU can be used.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
 
+## 0.1.5 (done)
+
+Faster, and lighter on the phone.
+
+- PowerShell starts within 2 seconds on the Pixel, instead of 9: the shell has Windows compile .NET's libraries once.
+- Less power when nothing happens, above all while the desktop is not on the screen.
+- Edge does not stay in memory after its last window closed.
+
 The next versions stay small, and each does one thing. Fixes for what users report go into whichever comes next.
-
-## 0.1.5: Faster
-
-- .NET programs start faster. PowerShell takes about 9 seconds on the Pixel; the aim is 3.
-- Less memory, and less power when nothing happens.
-- **Done when** PowerShell starts within 3 seconds.
 
 ## 0.1.6: More programs
 
@@ -114,8 +116,7 @@ Apart from what the next versions are about:
 - Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
   leaves them out. Device Manager ends when it shows its tree. Local Users and Groups and `net user`
   need services that are not started.
-- .NET programs start slowly: their assemblies are compiled at each start, since the image has no
-  native images for ARM64. PowerShell takes about 9 seconds on the Pixel.
+- .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.
 - AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
 - Where a program draws its caret itself, PocketNT looks for it in the picture after a tap. A caret that does not blink, or
   fades, is not found; then the keyboard has to be opened from the bar.

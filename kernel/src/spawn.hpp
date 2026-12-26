@@ -110,4 +110,8 @@ struct ExitMsg {
     int32_t cursor_x = -1, cursor_y = -1;
 };
 
+// A process' priority class: 1 idle, 5 below normal, 2 normal (nt/process.cpp).
+u8 priority_class(int host_pid);
+void set_priority_class(int host_pid, u8 cls);
+
 }  // namespace pn

@@ -34,6 +34,6 @@ std::shared_ptr<Section> open_image_section(const std::u16string& nt_path, NTSTA
 u64 system_time_100ns();
 u64 interrupt_time_100ns();
 // In the session's host: keeps the time that programs read from memory. busy: something is going on.
-[[noreturn]] void keep_time(const std::atomic<bool>& busy);
+[[noreturn]] void keep_time(const std::atomic<u32>& microseconds);
 
 }  // namespace pn

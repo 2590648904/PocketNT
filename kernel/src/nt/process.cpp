@@ -1,6 +1,7 @@
 // Process, thread, context and token services.
 #include <sched.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "../boot.hpp"
@@ -9,6 +10,7 @@
 #include "../fs.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
+#include "../spawn.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 
@@ -83,6 +85,20 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
 
 static bool is_usage(u32 cls) { return cls == 1 || cls == 3 || cls == 4 || cls == 0x13 || cls == 0x26; }
 
+constexpr int kNiceIdle = 15, kNiceBelow = 7;  // what the priority classes are to Linux
+
+u8 priority_class(int pid) {
+    const int nice = getpriority(PRIO_PROCESS, static_cast<id_t>(pid));
+    return nice >= kNiceIdle ? 1 : nice >= kNiceBelow ? 5 : 2;
+}
+
+// Programs may ask to stay behind the others: idle 1, below normal 5. Android does not let an app go ahead of them.
+void set_priority_class(int pid, u8 cls) {
+    HostProcess h;
+    if (!host_process(pid, h, true)) return;
+    for (const HostThread& t : h.threads) setpriority(PRIO_PROCESS, static_cast<id_t>(t.tid / 8), cls == 1 ? kNiceIdle : cls == 5 ? kNiceBelow : 0);
+}
+
 static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32* ret) {
     std::unique_lock lk(wait_mutex());
     u32 status = p.status();
@@ -107,7 +123,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
         case 0x25: return put_fixed(buf, len, ret, p.image);  // ProcessImageInformation
         case 0x3C: return put_ustring_info(buf, len, ret, p.command_line);  // ProcessCommandLineInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, 0);   // ProcessWow64Information
-        case 0x12: return put_fixed<u16>(buf, len, ret, 0x0200);
+        case 0x12: return put_fixed<u16>(buf, len, ret, u16(priority_class(p.host_pid) << 8));
         case 0x18: return put_fixed<u32>(buf, len, ret, p.session);  // ProcessSessionInformation
         case 0x14: return put_fixed<u32>(buf, len, ret, 32);
         case 0x3D: return put_fixed<u8>(buf, len, ret, 0);
@@ -216,8 +232,7 @@ NTSYS(NtQueryInformationProcess) {
             return put_ustring_info(buf, len, ret, read_ustr(pp + 0x70));
         }
         case 0x12: {  // ProcessPriorityClass {Foreground u8, PriorityClass u8}
-            u16 v = 0x0200;  // normal
-            return put_fixed(buf, len, ret, v);
+            return put_fixed<u16>(buf, len, ret, u16(priority_class(getpid()) << 8));
         }
         case 0x31: return put_fixed<u64>(buf, len, ret, 0);         // ProcessConsoleHostProcess
         case 0x2D: return put_fixed<u32>(buf, len, ret, 0);         // ProcessCookie-like flags (ProcessTlsInformation etc.)
@@ -265,6 +280,15 @@ static NTSTATUS replace_tls(u64 buf, u32 len) {
 
 NTSYS(NtSetInformationProcess) {
     if (c.arg32(1) == 0x23 && is_self_process(c.arg(0))) return replace_tls(c.arg(2), c.arg32(3));
+    // ProcessPriorityClass {Foreground u8, PriorityClass u8} and ProcessPriorityClassEx {valid u16: 2 the class,
+    // PriorityClass u8, Foreground u8}
+    if (const bool ex = c.arg32(1) == 0x6C; (ex && c.arg32(3) >= 4) || (c.arg32(1) == 0x12 && c.arg32(3) >= 2)) {
+        if (ex && !(*gp<u16>(c.arg(2)) & 2)) return st::SUCCESS;
+        auto rp = remote_process(c.arg(0));
+        if (!rp && !is_self_process(c.arg(0))) return st::INVALID_HANDLE;
+        set_priority_class(rp ? rp->host_pid : getpid(), gp<u8>(c.arg(2))[ex ? 2 : 1]);
+        return st::SUCCESS;
+    }
     PN_INFO("[process] NtSetInformationProcess class 0x%x accepted", c.arg32(1));
     return st::SUCCESS;
 }

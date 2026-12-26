@@ -612,6 +612,39 @@ NTSYS(NtQueryInformationFile) {
     return s;
 }
 
+// A second name for a file. Android does not let apps have hard links, so there it becomes a copy.
+static NTSTATUS another_name(const std::string& from, const std::string& to) {
+    struct stat sb;
+    if (stat(from.c_str(), &sb) != 0) return errno_status(errno);
+    if (S_ISDIR(sb.st_mode)) return st::FILE_IS_A_DIRECTORY;
+    const std::string temp = to + ".pnt-link";
+    ::unlink(temp.c_str());
+    if (::link(from.c_str(), temp.c_str()) != 0) {
+        const int in = ::open(from.c_str(), O_RDONLY | O_CLOEXEC);
+        if (in < 0) return errno_status(errno);
+        const int out = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, sb.st_mode & 0777);
+        bool ok = out >= 0;
+        std::vector<char> part(1 << 20);
+        for (ssize_t n; ok && (n = ::read(in, part.data(), part.size())) != 0;) ok = n > 0 && ::write(out, part.data(), n) == n;
+        const int e = errno;
+        const timespec times[2] = {sb.st_atim, sb.st_mtim};
+        if (ok) ::futimens(out, times);
+        ::close(in);
+        if (out >= 0) ::close(out);
+        if (!ok) {
+            ::unlink(temp.c_str());
+            return errno_status(e);
+        }
+    }
+    if (::rename(temp.c_str(), to.c_str()) != 0) {
+        const int e = errno;
+        ::unlink(temp.c_str());
+        return errno_status(e);
+    }
+    ::unlink(temp.c_str());  // renaming one name of a file to another does nothing
+    return st::SUCCESS;
+}
+
 NTSYS(NtSetInformationFile) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
@@ -683,9 +716,12 @@ NTSYS(NtSetInformationFile) {
             if (ftruncate(f->fd, *gp<int64_t>(buf)) != 0) return errno_status(errno);
             break;
         case 10:
-        case 65: {  // FileRenameInformation(Ex)
-            u32 flags = cls == 65 ? *gp<u32>(buf) : gp<u8>(buf)[0];
-            bool replace = cls == 65 ? (flags & 1) : flags != 0;
+        case 65:    // FileRenameInformation(Ex)
+        case 11:
+        case 72: {  // FileLinkInformation(Ex)
+            const bool link = cls == 11 || cls == 72, ex = cls == 65 || cls == 72;
+            u32 flags = ex ? *gp<u32>(buf) : gp<u8>(buf)[0];
+            bool replace = ex ? (flags & 1) : flags != 0;
             u64 root = *gp<u64>(buf + 8);
             u32 nlen = *gp<u32>(buf + 16);
             std::u16string name(gp<char16_t>(buf + 20), nlen / 2);
@@ -699,6 +735,11 @@ NTSYS(NtSetInformationFile) {
             if (!nt_success(s)) return s;
             if (rp.exists && !replace) return st::OBJECT_NAME_COLLISION;
             if (rp.exists && rp.host != f->host_path && !file_can_be_replaced(rp.host)) return st::ACCESS_DENIED;
+            if (link) {
+                s = rp.exists && rp.host == f->host_path ? st::SUCCESS : another_name(f->host_path, rp.host);
+                if (!nt_success(s)) return s;
+                break;
+            }
             if (rename(f->host_path.c_str(), rp.host.c_str()) != 0) return errno_status(errno);
             f->host_path = rp.host;
             f->nt_path = name;

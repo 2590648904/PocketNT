@@ -52,7 +52,7 @@ USB cable.
 ## Space
 
 6.4 GB for the image (4.5 GB for 24H2) and 5 GB for what the app takes from it, Microsoft Edge included. As programs are used, the app adds
-up to a few hundred megabytes of prepared copies of their DLLs.
+up to a few hundred megabytes of prepared copies of their DLLs, and 220 MB of .NET's libraries compiled for the processor.
 
 ## Languages
 

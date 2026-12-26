@@ -202,7 +202,10 @@ void finish(Request& r, NTSTATUS s, u64 info) {  // net_mutex may be held, wait_
     }
     r.done = true;
     r.result = s;
-    wake_waiters();
+    if (r.apc) return wake_waiters();
+    // The event and the port have woken theirs. Not everyone: a service's threads all wait, and its sockets are busy.
+    if (f) wake_object(*f);
+    wait_cv().notify_all();
 }
 
 // ---- state of a socket as events ------------------------------------------------------------

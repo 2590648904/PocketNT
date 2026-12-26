@@ -36,7 +36,7 @@ constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
 constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
 
 // PS_ATTRIBUTE numbers (the low 16 bits of the attribute value).
-constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributeHandleList = 11, PsAttributeJobList = 19;
+constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeHandleList = 11, PsAttributeJobList = 19;
 
 // PS_CREATE_INFO
 constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
@@ -220,6 +220,8 @@ NTSYS(NtCreateUserProcess) {
     std::vector<u64> list;  // the handles to inherit, if not all that can be
     bool listed = false;
     std::vector<std::shared_ptr<Object>> jobs;
+    u8 priority = priority_class(getpid());
+    if (priority == 2) priority = 0;  // only what stays behind passes that on
     if (al) {
         u64 total = *gp<u64>(al);
         for (u64 a = al + 8; a + 32 <= al + total; a += 32) {
@@ -240,6 +242,9 @@ NTSYS(NtCreateUserProcess) {
                     break;
                 case PsAttributeTebAddress:
                     if (size >= 8) teb_out = val;
+                    break;
+                case PsAttributePriorityClass:
+                    if (size) priority = *gp<u8>(val);
                     break;
                 case PsAttributeHandleList:
                     listed = true;
@@ -358,6 +363,7 @@ NTSYS(NtCreateUserProcess) {
     std::shared_ptr<Thread> th;
     s = start_child(spec, fds, owned, image_nt, *sec, proc, th);
     if (!nt_success(s)) return s;
+    if (priority) set_priority_class(proc->host_pid, priority);
     if (proc->cell) {
         ke::Guard g;
         ke::Job* mine = process().cell->job;

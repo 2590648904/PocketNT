@@ -55,6 +55,7 @@ struct State {
 State& state() { return shared_state<State>(SLOT_KE); }
 
 int g_slot = -1;
+bool g_detached = false;  // this process has given its slot back: it may not touch the cells any longer
 // This process's proxies. Guarded by the lock.
 std::unordered_map<Cell*, std::weak_ptr<Object>>& proxies() {
     static auto* m = new std::unordered_map<Cell*, std::weak_ptr<Object>>;
@@ -356,11 +357,10 @@ std::vector<std::shared_ptr<Object>> local_ports() {
 void release(Cell* c) {
     Guard g;
     auto it = proxies().find(c);
-    // Another thread may have made a new proxy while the last one was going.
-    if (it != proxies().end()) {
-        if (!it->second.expired()) return;
-        proxies().erase(it);
-    }
+    // Another thread may have made a new proxy while the last one was going; that one releases it. If it has done so
+    // already, the cell is gone, or belongs to others by now.
+    if (g_detached || it == proxies().end() || !it->second.expired()) return;
+    proxies().erase(it);
     drop(c, my_slot_bit());
 }
 
@@ -463,6 +463,7 @@ void detach(u32 status) {
     me.process = nullptr;
     me.host_pid = 0;
     g_slot = -1;
+    g_detached = true;
     wake_holders(wake & ~bit);
 }
 

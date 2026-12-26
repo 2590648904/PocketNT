@@ -514,6 +514,8 @@ struct SoundProcess {
     pid_t pid = -1;
     u64 started = 0;
 
+    bool playing() const { return pid > 0; }
+
     void look(u64 now) {
         if (!shared) {
             void* p = mmap(nullptr, sound::kHeader, PROT_READ | PROT_WRITE, MAP_SHARED, kSoundFd, 0);
@@ -550,7 +552,10 @@ struct SoundProcess {
     }
 };
 
-std::atomic<bool> g_busy{true};  // something was drawn within the last two seconds
+// How often the time that programs read goes on. Each time wakes the phone's processor: every 4 ms only while there is
+// something to draw, as often as Windows does (64 times a second) while nothing happens, and less when nobody looks.
+constexpr u32 kTimeBusy = 4000, kTimeIdle = 15625, kTimeUnseen = 62500;
+std::atomic<u32> g_time_step{kTimeBusy};
 
 bool signalled(const char16_t* event) {
     std::lock_guard lk(wait_mutex());
@@ -660,8 +665,10 @@ bool signalled(const char16_t* event) {
             unwritten = false;
         }
         if (!dirty.empty()) last_drawn = t;
-        g_busy = t - last_drawn < 2000;
-        if (t - last_reap >= 500) {
+        const bool asleep = !all.empty() && std::all_of(all.begin(), all.end(), [](auto& c) { return c->hidden; }) && !sounds.playing() &&
+                            display().services == 3 && t - last_drawn >= 2000;
+        g_time_step = asleep ? kTimeUnseen : t - last_drawn < 2000 ? kTimeBusy : kTimeIdle;
+        if (t - last_reap >= (asleep ? 2000 : 500)) {
             last_reap = t;
             ke::reap_dead();
             if (ready()) {
@@ -708,7 +715,7 @@ bool signalled(const char16_t* event) {
         }
         // At most about 120 frames a second.
         if (!dirty.empty()) ::usleep(6000);
-        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 ? 10 : unwritten && path ? 50 : 250);
+        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
     }
 }
 
@@ -965,7 +972,7 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
     fh->width = static_cast<u32>(w);
     fh->height = static_cast<u32>(h);
     fh->stride = static_cast<u32>(w * 4);
-    std::thread([] { keep_time(g_busy); }).detach();
+    std::thread([] { keep_time(g_time_step); }).detach();
     if (!socket.empty()) {
         // Programs inherit the write end of the liveness pipe; this host stays for the display.
         if (liveness_write != kLivenessFd) {

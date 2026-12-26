@@ -88,12 +88,11 @@ static void map_kusd() {
     g_kusd_rw = static_cast<u8*>(p);
 }
 
-void keep_time(const std::atomic<bool>& busy) {
+void keep_time(const std::atomic<u32>& microseconds) {
     map_kusd();
     for (;;) {
         update_kusd();
-        // As often as Windows does (64 times a second) while nothing happens: each time wakes the phone's processor.
-        usleep(busy ? 4000 : 15625);
+        usleep(microseconds);
     }
 }
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5
+
+Faster, and lighter on the phone.
+
+- **PowerShell starts in 2 seconds** on a Pixel 10 Pro instead of 9, and other .NET programs start faster too. Windows has the
+  libraries of .NET compiled for the phone's processor once after its setup; PocketNT now lets it do that. It
+  happens in the background, behind everything else, some minutes after the desktop first came, and takes 220 MB. A Windows that is
+  installed gets it with the update.
+- **Less power** while nothing happens, and much less while the desktop is not on the screen.
+- **Edge ends when its last window closes**, instead of leaving some forty processes in memory.
+- Programs that ask to run behind the others (idle and below normal priority) do.
+- Files can have a second name (hard links); Android does not let apps make them, so there it is a copy.
+- Fixed: a program could now and then hang, and hold up all others, when two of its threads closed the same shared object.
+
 ## 0.1.4
 
 Easy to read, easy to type.

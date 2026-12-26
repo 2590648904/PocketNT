@@ -205,6 +205,11 @@ rest itself:
 | The wallpaper | `wallpaper.cpp` |
 | Making and logging on the user | `logon.cpp` |
 
+Some time after the desktop first came, it has Windows' own `ngen.exe` compile the libraries that PowerShell, the management
+console, Windows Forms and WPF load (`shell/native.cpp`), as Windows does after its setup. The images it is
+installed from have native code of three libraries only, and .NET would compile the others at every start. The programs run in the
+idle class, which the kernel makes a nice value of 15. `pntshell.exe native` does it at once.
+
 It learns about other programs' windows as any shell does, through a shell hook. Start lists the
 shortcuts of the Start menu's folders and leaves out those whose programs cannot run here yet
 (`programs.cpp` has the list). Folder windows and the Control Panel are `explorer.exe`'s; it runs

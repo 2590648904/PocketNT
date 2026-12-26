@@ -47,8 +47,9 @@ static void suspend(const char *name, LPTHREAD_START_ROUTINE fn) {
     g_count = 0;
 }
 
-int main() {
+int main(int count, char **) {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    if (count > 1) return printf("started with class %lx\n", GetPriorityClass(GetCurrentProcess())), 0;
     suspend("spinning", spin);
     suspend("calling", spin_with_calls);
 
@@ -68,6 +69,13 @@ int main() {
     DWORD wait = WaitForSingleObject(t, 5000), code = 0;
     GetExitCodeThread(t, &code);
     printf("waiting: ended %lu with %lu\n", wait, code);
+
+    // Behind the other programs, and back.
+    printf("priority class: %lx", GetPriorityClass(GetCurrentProcess()));
+    const DWORD classes[] = {IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
+    for (DWORD cls : classes)
+        SetPriorityClass(GetCurrentProcess(), cls), printf(" %lx", GetPriorityClass(GetCurrentProcess()));
+    printf("\n");
 
     t = CreateThread(nullptr, 0, spin, nullptr, 0, nullptr);
     while (!g_count) Sleep(1);
