@@ -62,7 +62,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected void onStart() {
         super.onStart();
         shown = true;
-        if (panel != null) panel.post(this::onSize);
+        if (panel != null) {
+            panel.setSmoothWhenZoomed(savedSmoothZoom());
+            panel.post(this::onSize);
+        }
     }
 
     @Override
@@ -92,23 +95,61 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (link() != null) link().focus();
     }
 
+    protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
+    protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom";
+    protected static final int MIN_SCALE_PERCENT = 100;
+    protected static final int MAX_SCALE_PERCENT = 350;
+    private static volatile boolean sessionCustomScale;
+
+    protected boolean sessionUsedCustomScale() {
+        return sessionCustomScale;
+    }
+
+    /** Saved display scale percent (0 = Auto, or 100..350). */
+    protected int savedDisplayScale() {
+        int pct = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_DISPLAY_SCALE, 0);
+        if (pct <= 0) return 0;
+        return Math.max(MIN_SCALE_PERCENT, Math.min(MAX_SCALE_PERCENT, pct));
+    }
+
+    /** Whether zoomed/scaled frames use bilinear filtering (1:1 frames always stay crisp). */
+    protected boolean savedSmoothZoom() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_SMOOTH_ZOOM, true);
+    }
+
     /** How large Windows shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */
     private float scale() {
         if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK) return 1;
         return Math.max(1, getResources().getDisplayMetrics().density / 1.4f);
     }
 
+    /** Automatic DPI for this screen when no custom display scale is chosen. */
+    protected int autoDpi() {
+        if (Gpu.unfit()) return 96;  // the CPU draws everything: fewer pixels matter more than sharp ones
+        return Math.min(480, 24 * (int) (4 * scale() + 0.25f));
+    }
+
+    /** The DPI that will be used for the next (or new) Windows session. */
+    protected int configuredDpi() {
+        int pct = savedDisplayScale();
+        if (pct > 0) return Math.max(96, Math.min(480, Math.round(96f * pct / 100f)));
+        return autoDpi();
+    }
+
     /** The DPI for Windows, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
     protected int desktopDpi() {
         int running = session.dpi();
-        if (running <= 0 && Gpu.unfit()) return 96;  // the CPU draws everything: fewer pixels matter more than sharp ones
-        return running > 0 ? running : Math.min(480, 24 * (int) (4 * scale() + 0.25f));
+        if (running > 0) return running;
+        sessionCustomScale = savedDisplayScale() > 0;
+        return configuredDpi();
     }
 
     /** Windows' pixels for the panel. */
     protected int[] desktopSize() {
         int w = panel.getWidth(), h = panel.getHeight();
         if (w <= 0 || h <= 0) return new int[] {0, 0};
+        boolean custom = session.running() ? sessionCustomScale : savedDisplayScale() > 0;
+        if (custom) return new int[] {Math.max(320, w), Math.max(320, h)};
         float each = Math.max(1, scale() * 96 / desktopDpi());
         if (each < 1.2f) each = 1;  // things are a little larger or smaller, but sharp
         return new int[] {Math.max(320, Math.round(w / each)), Math.max(320, Math.round(h / each))};
@@ -139,6 +180,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
+        panel.setSmoothWhenZoomed(savedSmoothZoom());
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) onSize();

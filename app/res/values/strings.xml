@@ -94,6 +94,15 @@
     <!-- The bar -->
     <string name="bar_handle">Show or hide the bar</string>
     <string name="bar_keyboard">Keyboard</string>
+    <string name="bar_display">Display</string>
+    <string name="display_auto">Auto</string>
+    <string name="display_presets">Presets</string>
+    <string name="display_scale_auto_value">Scale: Auto (%1$d%% · %2$d DPI)</string>
+    <string name="display_scale_custom_value">Scale: %1$d%% (%2$d DPI)</string>
+    <string name="display_smooth_zoom">Smooth scaling when zoomed</string>
+    <string name="display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>
+    <string name="display_apply">Apply</string>
+    <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_storage">Phone storage</string>
