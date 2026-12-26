@@ -34,8 +34,9 @@ the log, and help and feedback.
   PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
 - **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in Documents,
   Downloads, Pictures, Music and Videos stays; programs and settings go.
-- **Help and feedback** → *Report a problem* shows a report about the phone and the last start of Windows, to copy into an issue.
-  Nothing is sent by itself.
+- **Help and feedback** → *Report a problem* shows a report about the phone and the last start of Windows. *Save and open GitHub* puts
+  it into a text file in the phone's `Download/PocketNT` folder, together with the whole logs of the last three starts, to attach to an
+  issue; *Share* hands the file to another app. Names of your files and web addresses are taken out, and nothing is sent by itself.
 
 ## Start and the taskbar
 

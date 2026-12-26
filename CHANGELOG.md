@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The log is a file now**: *Help and feedback* → *Report a problem* saves it in `Download/PocketNT`, to attach to an issue or to share.
+  It has the whole logs of the last three starts of Windows with the time of each line, so a crash is still in it after Windows
+  was started again.
+- For developers: GitHub installs Windows and runs the guest tests for every pull request.
+
 ## 0.1.5
 
 More phones reach the desktop, and what users of PocketNT wrote for it.

@@ -128,6 +128,8 @@ result "Windows is killed" "$r"
 start
 wait_for 'shell$' 40 && r= || r="no desktop"
 result "and starts again" "$r"
+adb shell "run-as $ID grep -a '^.app. .*ended with 137' files/pocketnt.1.log" | grep -q . && r= || r="not in the log before"
+result "the log of the killed one stays" "$r"
 result "no faults then" "$(faults)"
 
 adb shell am force-stop "$ID"
