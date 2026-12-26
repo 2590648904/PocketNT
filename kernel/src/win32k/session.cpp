@@ -34,10 +34,8 @@ constexpr int kBins = 176;
 
 struct Root {
     u64 magic;
-    std::atomic<u32> lock_word;  // 0 free, 1 held, 2 held with waiters
-    std::atomic<u32> owner;      // host thread id
-    u32 depth;
-    u32 service;                 // what the holder is doing, for the log
+    ShmLock user;
+    u32 service;  // what the holder of the user lock is doing, for the log
     ShmLock heap;
     u64 id;
     u64 bump;
@@ -114,97 +112,52 @@ void leaving() { g_leaving = self_tid(); }
     for (;;) ::pause();
 }
 
-void user_lock() {
-    Root* r = root();
-    u32 me = self_tid();
-    if (r->owner.load(std::memory_order_relaxed) == me) {
-        ++r->depth;
-        return;
-    }
-    u32 free = 0, waited = 0, holder = 0;
-    if (!r->lock_word.compare_exchange_strong(free, 1, std::memory_order_acquire)) {
-        while (r->lock_word.exchange(2, std::memory_order_acquire) != 0) {
-            timespec ts{0, 200 * 1000000};
-            if (futex(&r->lock_word, FUTEX_WAIT, 2, &ts) == 0 || errno != ETIMEDOUT) continue;
-            // A holder that was killed never lets go. What it was changing may be half
-            // done; that is still better than a desktop that never moves again.
-            u32 o = r->owner.load();
-            if (o && thread_dead(o) && r->owner.compare_exchange_strong(o, me)) {
-                logf("[session] took the user lock from dead thread %u", o);
-                r->depth = 1;
-                return;
-            }
-            // Only time without any change of hands counts: under load others get the lock first.
-            if (o != holder) holder = o, waited = 0;
-            if (++waited == 10 && o) {
-                logf("[session] thread %u has waited 2 s for the user lock, which %u holds (depth %u) in %s", me, o,
-                     r->depth, syscall_name(r->service));
-                syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
-            }
+constexpr u32 kWaiters = 0x80000000;
+
+// Waits until the lock is this thread's.
+static void take(ShmLock& l, u32 me) {
+    u32 w = 0, waited = 0, holder = 0;
+    if (l.word.compare_exchange_strong(w, me, std::memory_order_acquire)) return;
+    for (;;) {
+        w = l.word.load(std::memory_order_relaxed);
+        if (!w) {  // others may wait too, so whoever has waited says so
+            if (l.word.compare_exchange_strong(w, me | kWaiters, std::memory_order_acquire)) return;
+            continue;
+        }
+        if (!(w & kWaiters)) {
+            if (!l.word.compare_exchange_strong(w, w | kWaiters, std::memory_order_relaxed)) continue;
+            w |= kWaiters;
+        }
+        timespec ts{0, 200 * 1000000};
+        if (futex(&l.word, FUTEX_WAIT, w, &ts) == 0 || errno != ETIMEDOUT) continue;
+        // A holder that was killed never lets go. What it was changing may be half
+        // done; that is still better than a desktop that never moves again.
+        const u32 o = w & ~kWaiters;
+        const bool user = &l == &root()->user;
+        if (thread_dead(o)) {
+            if (!l.word.compare_exchange_strong(w, me | kWaiters, std::memory_order_acquire)) continue;
+            logf("[session] took %s from dead thread %u", user ? "the user lock" : "a lock", o);
+            return;
+        }
+        // Only time without any change of hands counts: under load others get the lock first.
+        if (o != holder) holder = o, waited = 0;
+        if (++waited == 10) {
+            logf("[session] thread %u has waited 2 s for %s, which %u holds (depth %u)%s%s", me, user ? "the user lock" : "a lock",
+                 o, l.depth, user ? " in " : "", user ? syscall_name(root()->service) : "");
+            syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
         }
     }
-    r->owner.store(me, std::memory_order_relaxed);
-    r->depth = 1;
-    if (const u32 last = g_leaving.load(); too_late(me) || (last && last != me)) {
-        user_unlock();
-        park();
-    }
 }
 
-void user_lock_for(u32 service) {
-    user_lock();
-    root()->service = service;
-}
-
-void user_unlock() {
-    Root* r = root();
-    if (--r->depth) return;
-    r->owner.store(0, std::memory_order_relaxed);
-    if (r->lock_word.exchange(0, std::memory_order_release) == 2) futex(&r->lock_word, FUTEX_WAKE, 1);
-}
-
-bool user_lock_held() { return root()->owner.load(std::memory_order_relaxed) == self_tid(); }
-
-u32 user_unlock_all() {
-    Root* r = root();
-    if (r->owner.load(std::memory_order_relaxed) != self_tid()) return 0;
-    u32 d = r->depth;
-    r->depth = 1;
-    user_unlock();
-    return d;
-}
-
-void user_relock(u32 depth) {
-    if (!depth) return;
-    user_lock();
-    root()->depth = depth;
-}
-
-bool ShmLock::mine() const { return owner.load(std::memory_order_relaxed) == self_tid(); }
+bool ShmLock::mine() const { return (word.load(std::memory_order_relaxed) & ~kWaiters) == self_tid(); }
 
 void ShmLock::lock() {
-    u32 me = self_tid();
-    if (owner.load(std::memory_order_relaxed) == me) {
+    if (mine()) {
         ++depth;
         return;
     }
-    u32 free = 0, waited = 0;
-    if (!word.compare_exchange_strong(free, 1, std::memory_order_acquire)) {
-        while (word.exchange(2, std::memory_order_acquire) != 0) {
-            timespec ts{0, 200 * 1000000};
-            if (futex(&word, FUTEX_WAIT, 2, &ts) == 0 || errno != ETIMEDOUT) continue;
-            u32 o = owner.load();
-            if (++waited == 10) {
-                logf("[session] thread %u has waited 2 s for a lock that %u holds (depth %u)", me, o, depth);
-                syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
-            }
-            if (o && thread_dead(o) && owner.compare_exchange_strong(o, me)) {
-                logf("[session] took a lock from dead thread %u", o);
-                break;
-            }
-        }
-    }
-    owner.store(me, std::memory_order_relaxed);
+    const u32 me = self_tid();
+    take(*this, me);
     depth = 1;
     if (too_late(me)) {
         unlock();
@@ -214,8 +167,40 @@ void ShmLock::lock() {
 
 void ShmLock::unlock() {
     if (--depth) return;
-    owner.store(0, std::memory_order_relaxed);
-    if (word.exchange(0, std::memory_order_release) == 2) futex(&word, FUTEX_WAKE, 1);
+    if (word.exchange(0, std::memory_order_release) & kWaiters) futex(&word, FUTEX_WAKE, 1);
+}
+
+void user_lock() {
+    ShmLock& l = root()->user;
+    l.lock();
+    if (const u32 last = g_leaving.load(); l.depth == 1 && last && last != self_tid()) {
+        l.unlock();
+        park();
+    }
+}
+
+void user_lock_for(u32 service) {
+    user_lock();
+    root()->service = service;
+}
+
+void user_unlock() { root()->user.unlock(); }
+
+bool user_lock_held() { return root()->user.mine(); }
+
+u32 user_unlock_all() {
+    ShmLock& l = root()->user;
+    if (!l.mine()) return 0;
+    const u32 d = l.depth;
+    l.depth = 1;
+    l.unlock();
+    return d;
+}
+
+void user_relock(u32 depth) {
+    if (!depth) return;
+    user_lock();
+    root()->user.depth = depth;
 }
 
 void last_thread() {

@@ -43,35 +43,18 @@ Everybody can install the app, or is told why Windows cannot run; and the tests 
 
 ## 0.1.3 (done)
 
-PocketNT no longer depends on an image that Microsoft may stop offering.
+The current Windows, more programs, sharp text, and less waiting.
 
-- The app installs the Windows that Microsoft offers now, 26H2, in English or Simplified Chinese.
-- 24H2 was the other choice until 0.1.6, and a Windows that is installed goes on working.
-- Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
-  emulator with Android 12 is the third Android to test on.
-
-## 0.1.4 (done)
-
-Easy to read, easy to type.
-
+- The app installs the Windows that Microsoft offers now, 26H2, in English or Simplified Chinese, and only that is tested.
+  A 24H2 that is installed goes on working.
+- [A list of programs](programs.md) with 19 native ARM64 ones to begin with, each with a smoke test on the device. Among them
+  are an Electron program, current .NET, and a browser that is not Windows' own.
 - Programs draw at the DPI of the screen, instead of a scaled picture of 96 DPI, wherever the GPU can be used.
 - The keyboard comes by itself in programs that draw their own caret, such as Edge.
-
-## 0.1.5 (done)
-
-Faster, and lighter on the phone.
-
 - PowerShell starts within 2 seconds on the Pixel, instead of 9: the shell has Windows compile .NET's libraries once.
-- Less power when nothing happens, above all while the desktop is not on the screen.
-- Edge does not stay in memory after its last window closed.
-
-## 0.1.6 (done)
-
-It is known which programs work, and more of them do.
-
-- The app installs Windows 11 26H2 only, and only that is tested from now on.
-- [A list of programs](programs.md) with 19 native ARM64 ones to begin with, each with a smoke test on the device.
-- Among them are an Electron program, current .NET, and a browser that is not Windows' own.
+- Less power when nothing happens, and Edge does not stay in memory after its last window closed.
+- Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
+  emulator with Android 12 is the third Android to test on.
 
 What comes next is decided by what users report. Fixes go into small versions of their own.
 

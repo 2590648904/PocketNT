@@ -75,8 +75,9 @@ void shm_delete(T* p) {
 
 // A recursive lock in shared memory that survives the death of the thread that holds it.
 struct ShmLock {
-    std::atomic<u32> word{0};   // 0 free, 1 held, 2 held with waiters
-    std::atomic<u32> owner{0};  // host thread id
+    // The host thread that holds it, in the top bit whether others wait, 0 if it is free. All in one word: a thread that
+    // is killed at any moment has either not taken the lock, or is known to have it.
+    std::atomic<u32> word{0};
     u32 depth = 0;
     void lock();
     void unlock();

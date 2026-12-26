@@ -128,19 +128,15 @@ Windows expects a mouse, a keyboard and a large screen. Some of what we did abou
 
 ## Since the release
 
-The work went on in small versions with one aim each. Those up to 0.1.2 are
-[released](https://github.com/everettjf/PocketNT/releases); the later ones are in the source, and come with the next release.
+The work went on, and came out in [three releases](https://github.com/everettjf/PocketNT/releases):
 
 | Version | What it is about |
 | --- | --- |
 | 0.1.1 | **Phones that are not ours.** The app tries the GPU before Windows starts, and draws with the processor if it does not fit. It says why something failed, and prepares a report. |
 | 0.1.2 | **Everybody can install it**, or is told why Windows cannot run there. The tests now watch the app too. |
-| 0.1.3 | **Windows 11 26H2**, the current one, and Android 12 with its older Linux. |
-| 0.1.4 | **Easy to read and to type**: the screen's DPI, and the search for the caret. |
-| 0.1.5 | **Faster**: PowerShell starts in 2 seconds instead of 9, because .NET's libraries are compiled once in the background. |
-| 0.1.6 | **More programs**: 19 are now tested with every version, among them Firefox, Visual Studio Code and LibreOffice. |
+| 0.1.3 | **More programs**: 19 are now tested with every version, among them Firefox, Visual Studio Code and LibreOffice. Windows 11 26H2, the current one. Text at the screen's DPI, a keyboard that finds the caret, PowerShell in 2 seconds instead of 9, and Android 12 with its older Linux. |
 
-For the last one we took programs that we had not tried before. Each that failed showed something our kernel did not know:
+For 0.1.3 we took programs that we had not tried before. Each that failed showed something our kernel did not know:
 
 ![Visual Studio Code on PocketNT with a small web server in JavaScript](/images/vscode.jpg)
 
@@ -173,8 +169,8 @@ this kind of observation. There is no Microsoft code in it.
 
 Every change runs against tests on a real phone. Small programs exercise one area each, and what they print is compared, line by
 line. Then there are the whole programs of [the list](/docs/programs), which have to show their windows and stay, or do some
-work and print the right result. Then the app itself, from its start to a window of its own. All that
-as on an older Linux too.
+work and print the right result. Then the app itself, from its start to a window of its own.
+The small programs run a second time as on an older Linux.
 
 ## What does not work
 

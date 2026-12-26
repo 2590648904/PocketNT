@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.1.6
+## 0.1.3
 
-More programs.
+The current Windows, more programs, sharp text, and less waiting.
+
+**Programs**
 
 - **[A list of programs that work](docs/programs.md)**, with where to get each and how to install it. 19 of them are started or used
   with every version from now on. New are Firefox, Visual Studio Code, LibreOffice, Paint.NET, HandBrake, VLC, SumatraPDF,
   WinMerge, Git, Node.js with npm, Python, PowerShell 7, Neovim, Edit and ImageMagick.
-- **Windows 11 26H2 only.** The app no longer offers 24H2, and PocketNT is no longer tested with it. A 24H2 that is installed stays, and
-  *Install Windows again* replaces it with 26H2. If its file is still in Download/PocketNT, you can delete it.
 - What they needed:
   - programs that other programs start are told Windows 10 as well, and what their manifests say of Windows versions they know;
   - programs that bring a newer copy of Windows' core messaging library, such as Firefox, start;
@@ -17,57 +17,53 @@ More programs.
   - sockets sort addresses and say which there are, so that Windows' own HTTP and certificate checks work;
   - window stations and desktops of a program's own;
   - Windows' colour profiles are installed. A Windows that is there already gets them with *Install Windows again*; without them,
-    Paint.NET does not start.
+    Paint.NET does not start;
+  - files can have a second name (hard links); Android does not let apps make them, so there it is a copy.
 - Installers take less time in folders with thousands of files.
-- Fixed: when a program closed a pipe or socket that it was still reading from, the end of that request could be written into memory
-  that was in use for something else by then. Firefox crashed or hung now and then because of it, and others may have.
-- Fixed: programs with a current .NET crashed now and then while it cleaned up memory.
-- Fixed: translucent windows had a yellow tint.
-- Fixed: with 26H2, programs that draw on their window's frame had a black title bar.
-- Fixed: the smoke tests of programs missed a crash of the program itself.
 
-## 0.1.5
+**Windows**
 
-Faster, and lighter on the phone.
+- **Windows 11 26H2** (build 26300.10251) is what the app installs now, in English or Simplified Chinese. 24H2 is no longer offered
+  or tested. One that is installed goes on working, and *Install Windows again* replaces it with 26H2: files in Documents, on the
+  desktop and in the other folders of the user stay, programs have to be installed again. If the file of 24H2 is still in
+  Download/PocketNT, you can delete it.
+- Programs are told the version of the Windows that is installed.
 
-- **PowerShell starts in 2 seconds** on a Pixel 10 Pro instead of 9, and other .NET programs start faster too. Windows has the
-  libraries of .NET compiled for the phone's processor once after its setup; PocketNT now lets it do that. It
-  happens in the background, behind everything else, some minutes after the desktop first came, and takes 220 MB. A Windows that is
-  installed gets it with the update.
-- **Less power** while nothing happens, and much less while the desktop is not on the screen.
-- **Edge ends when its last window closes**, instead of leaving some forty processes in memory.
-- Programs that ask to run behind the others (idle and below normal priority) do.
-- Files can have a second name (hard links); Android does not let apps make them, so there it is a copy.
-- Fixed: a program could now and then hang, and hold up all others, when two of its threads closed the same shared object.
-
-## 0.1.4
-
-Easy to read, easy to type.
+**On the phone**
 
 - **Sharp text.** Windows draws at the DPI of the phone's screen, in the steps it has itself (175 % on a Pixel 10 Pro), and a
   pixel of its is one of the screen. Before, the app enlarged a picture of 96 DPI. Programs that do not
   know about DPI draw at it as well, as far as Windows does it for them; their own pictures and distances stay small.
-- Without a GPU that fits, everything stays at 96 DPI, as the processor has to draw every pixel.
+  Without a GPU that fits, everything stays at 96 DPI, as the processor has to draw every pixel.
 - **The keyboard comes by itself in Edge** and other programs that draw their own caret: PocketNT looks for it in the picture
   after a tap. It goes again when the caret does.
-- Fixed: the app could close by itself when a finger was already down as the desktop appeared (reported on a Xiaomi 14).
-- Fixed: Edge's window could have black sides.
-- The tests run a program at 200 % too, and tap into a field whose caret the program draws.
+- **PowerShell starts in 2 seconds** on a Pixel 10 Pro instead of 9, and other .NET programs start faster too. Windows has the
+  libraries of .NET compiled for the phone's processor once after its setup; PocketNT now lets it do that. It
+  happens in the background, behind everything else, some minutes after the desktop first came, and takes 220 MB.
+- **Less power** while nothing happens, and much less while the desktop is not on the screen.
+- **Edge ends when its last window closes**, instead of leaving some forty processes in memory.
+- Programs that ask to run behind the others (idle and below normal priority) do.
 
-## 0.1.3
+**Fixed**
 
-The current Windows.
-
-- **Windows 11 26H2** (build 26300.10251) is what the app installs now, in English or Simplified Chinese. 24H2, which Microsoft
-  no longer updates, is the other choice, and smaller to download.
-- A Windows 24H2 that is installed goes on working. To move to 26H2, use *Install Windows again*: files in Documents, on the
-  desktop and in the other folders of the user stay, programs have to be installed again.
-- Programs are told the version of the Windows that is installed.
-- Fixed: a program that shows an animation through DirectComposition could stop for good.
-- Fixed: on **Android 12** the app closed by itself when Windows was to start. The build now checks that the app calls
+- On **Android 12** the app closed by itself when Windows was to start. The build now checks that the app calls
   nothing that Android 12 does not have.
-- Fixed: on phones with **Linux 4.14 to 4.16** (many with Android 12) no program could start, with `status 0xc0000145,
-  parameters ffffffffc0000017` in PocketNT's log. The tests can run as on such a phone: `OLD_LINUX=1 scripts/test_device.sh`.
+- On phones with **Linux 4.14 to 4.16** (many with Android 12) no program could start, with `status 0xc0000145,
+  parameters ffffffffc0000017` in PocketNT's log.
+- The app could close by itself when a finger was already down as the desktop appeared (reported on a Xiaomi 14).
+- A program, or all of them, could stop for good when a process ended at the wrong moment. A lock that processes share was taken
+  and its holder noted in two steps; whoever was killed in between left it locked by nobody.
+- A program could now and then hang, and hold up all others, when two of its threads closed the same shared object.
+- When a program closed a pipe or socket that it was still reading from, the end of that request could be written into memory
+  that was in use for something else by then.
+- Programs with a current .NET crashed now and then while it cleaned up memory.
+- A program that shows an animation through DirectComposition could stop for good.
+- Edge's window could have black sides, and translucent windows had a yellow tint.
+
+**Tests**
+
+- They can run as on a phone with an older Linux (`OLD_LINUX=1 scripts/test_device.sh`), run a program at 200 %, tap into a field
+  whose caret the program draws, and see a crash of the program itself.
 - Installed and tested on a third Android: version 12, in an emulator.
 
 ## 0.1.2

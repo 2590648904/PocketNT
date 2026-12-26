@@ -5,8 +5,7 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.1.6 and Windows 11 26H2 (English). 0.1.6 is in the source and not released yet; with 0.1.2, only 7-Zip, Notepad++,
-PuTTY and Edge were tested.
+Last tested with PocketNT 0.1.3 and Windows 11 26H2 (English).
 
 ## With windows
 
