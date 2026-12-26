@@ -16,6 +16,7 @@ cleared 1
 cleared twice: nothing
 set again: display
 closed: nothing
+it asked: yes
 another process: display
 after the process: nothing
 exit code 0

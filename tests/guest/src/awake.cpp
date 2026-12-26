@@ -19,10 +19,11 @@ static DWORD WINAPI brief(void*) {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 1) {  // the other process: ends without saying so
+    if (argc > 1) {  // the other process: asks, and is ended from outside
         SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED);
-        state("another process");
-        TerminateProcess(GetCurrentProcess(), 0);
+        SetEvent(OpenEventA(EVENT_MODIFY_STATE, FALSE, "awake asked"));
+        Sleep(20000);
+        return 0;
     }
     state("at first");
     printf("before %lx\n", SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED));
@@ -61,8 +62,11 @@ int main(int argc, char** argv) {
     strcat(self, " other");
     STARTUPINFOA si{sizeof si};
     PROCESS_INFORMATION pi{};
-    fflush(stdout);
+    HANDLE asked = CreateEventA(nullptr, FALSE, FALSE, "awake asked");
     if (!CreateProcessA(nullptr, self, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return printf("no process\n"), 1;
+    printf("it asked: %s\n", WaitForSingleObject(asked, 10000) ? "no" : "yes");
+    state("another process");
+    TerminateProcess(pi.hProcess, 0);
     WaitForSingleObject(pi.hProcess, INFINITE);
     for (int i = 0; i < 40; i++) {  // the session looks for processes that died now and then
         ULONG now = 0;
