@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <map>
 #include <set>
 #include <unordered_map>
 
@@ -921,7 +923,79 @@ NTSTATUS reg_delete_value(RegNode& n, const std::u16string& name) {
     return 0xC0000034;
 }
 
+namespace {
+
+std::u16string g_user_sid;
+constexpr const char16_t* kUserFolder = u"C:\\Users\\user";
+
+// Copies what is missing in a folder from another one. Nothing there is replaced.
+void copy_missing(const std::filesystem::path& from, const std::filesystem::path& to, bool top) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::map<std::u16string, fs::path> have;
+    for (fs::directory_iterator i(to, ec), end; !ec && i != end; i.increment(ec)) have[upcase(widen(i->path().filename().string()))] = i->path();
+    ec.clear();
+    for (fs::directory_iterator i(from, ec), end; !ec && i != end; i.increment(ec)) {
+        const std::string name = i->path().filename().string();
+        const std::u16string up = upcase(widen(name));
+        if (top && up.starts_with(u"NTUSER")) continue;
+        std::error_code e;
+        const fs::file_status kind = i->symlink_status(e);
+        const auto old = have.find(up);
+        const fs::path target = old == have.end() ? to / name : old->second;
+        if (fs::is_directory(kind)) {
+            if (old == have.end()) fs::create_directory(target, e);
+            if (fs::is_directory(target, e)) copy_missing(i->path(), target, false);
+        } else if (fs::is_regular_file(kind) && old == have.end()) {
+            if (!fs::copy_file(i->path(), target, e) || e) fs::remove(target, e);
+            else fs::last_write_time(target, fs::last_write_time(i->path(), e), e);
+        }
+    }
+}
+
+// Versions up to 0.1.6 could not tell the profile service that the person's registry is loaded. It then made a temporary
+// profile each time a program loaded the profile, and left it registered as the person's. Programs have kept their settings
+// there since, and Windows the keys it encrypts passwords with: they go to the person's folder, and that is registered again.
+void leave_temporary_profile(const std::string& root) {
+    RegNode* n = nullptr;
+    const auto parts = split(u"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + g_user_sid);
+    if (!nt_success(walk(parts, parts.size(), false, n))) return;
+    const RegValue* v = reg_value(*n, u"ProfileImagePath");
+    std::u16string path;
+    for (size_t i = 0; v && i + 1 < v->data.size() && (v->data[i] | v->data[i + 1]); i += 2)
+        path += static_cast<char16_t>(v->data[i] | v->data[i + 1] << 8);
+    if (upcase(path) == upcase(kUserFolder)) return;
+    PN_INFO("[registry] the profile was %s", narrow(path).c_str());
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::vector<std::pair<fs::file_time_type, fs::path>> temporary;  // the newest first, and before them the one in use
+    for (fs::directory_iterator i(root + "/Users", ec), end; !ec && i != end; i.increment(ec)) {
+        const std::u16string name = upcase(widen(i->path().filename().string()));
+        std::error_code e;
+        if ((name != u"TEMP" && !name.starts_with(u"TEMP.")) || !fs::exists(i->path() / "NTUSER.DAT", e)) continue;
+        const bool in_use = upcase(path).ends_with(u"\\" + name);
+        temporary.emplace_back(in_use ? fs::file_time_type::max() : i->last_write_time(e), i->path());
+    }
+    std::sort(temporary.begin(), temporary.end(), [](auto& a, auto& b) { return a.first > b.first; });
+    for (auto& t : temporary) copy_missing(t.second, root + "/Users/user", true);
+
+    const std::u16string folder = std::u16string(kUserFolder) + u'\0';
+    reg_set_value(*n, u"ProfileImagePath", reg::REG_EXPAND_SZ, reinterpret_cast<const u8*>(folder.data()), folder.size() * 2);
+    const u32 state = 0;
+    reg_set_value(*n, u"State", reg::REG_DWORD, reinterpret_cast<const u8*>(&state), sizeof state);
+}
+
+}  // namespace
+
+bool reg_is_users(const RegNode& n) {
+    if (!n.parent || !n.parent->parent || n.parent->parent->parent || upcase(n.parent->name) != u"USER") return false;
+    const std::u16string name = upcase(n.name), own = upcase(g_user_sid);
+    return name == own || name == own + u"_CLASSES";
+}
+
 void registry_init(const std::string& root, const std::u16string& user_sid) {
+    g_user_sid = user_sid;
     std::lock_guard lk(registry_mutex());
     g_root = make_node(u"REGISTRY", false);
     RegNode& machine = ensure(*g_root, u"MACHINE", false);
@@ -958,8 +1032,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     // found through it.
     RegNode* pl = &machine;
     for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows NT", u"CurrentVersion", u"ProfileList"}) pl = &ensure(*pl, k, false);
-    RegNode& prof = ensure(*pl, user_sid, true);
-    set_sz(prof, u"ProfileImagePath", u"C:\\Users\\user", reg::REG_EXPAND_SZ);
+    RegNode& prof = ensure(*pl, user_sid, false);
+    set_sz(prof, u"ProfileImagePath", kUserFolder, reg::REG_EXPAND_SZ);
     set_dword(prof, u"Flags", 0);
     set_dword(prof, u"State", 0);
 
@@ -1106,6 +1180,7 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     if (first) sh.session_start = sh.end = static_cast<u64>(lseek(g_journal, 0, SEEK_END));
     replay();
     sh.lock.unlock();
+    if (first) leave_temporary_profile(root);
 }
 
 u32 installed_build() {

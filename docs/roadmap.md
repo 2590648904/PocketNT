@@ -75,6 +75,11 @@ The GPU of more phones.
 - The log is a file that users attach to an issue. It has the last three starts of Windows.
 - GitHub runs the guest tests for every pull request.
 
+## 0.1.7 (done)
+
+- Windows keeps the user's own folder when a program loads the profile, and gets it back where it had lost it.
+- Transparent windows are put together faster.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones
