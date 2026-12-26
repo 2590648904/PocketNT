@@ -127,6 +127,7 @@ public:
     // Puts an object at a given handle value (inherited handles keep their values). False if taken.
     bool insert_at(u64 handle, std::shared_ptr<Object> obj, u32 access, u32 attributes);
     bool set_attributes(u64 handle, u32 attributes);
+    size_t count();
     std::vector<std::pair<u64, HandleEntry>> snapshot();
     std::shared_ptr<Object> get(u64 handle);
     bool entry(u64 handle, HandleEntry& out);
