@@ -3,6 +3,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <strings.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -493,8 +494,7 @@ std::shared_ptr<FontFile> load(const char* file, u32 index) {
     std::shared_ptr<FontFile> f;
     for (auto& have : all_fonts()) {
         std::string base = have->path.substr(have->path.rfind('/') + 1);
-        for (auto& ch : base) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (base == file && have->index == index) f = have;
+        if (!strcasecmp(base.c_str(), file) && have->index == index) f = have;
     }
     if (!f) PN_INFO("[font] cannot load %s", file);
     g_files[key] = f;

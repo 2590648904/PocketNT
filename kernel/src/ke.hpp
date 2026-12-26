@@ -96,7 +96,6 @@ void attach(u64 parent_pid);
 void start();
 // It ends: what it held goes. The host does the same for processes that died.
 void detach(u32 status);
-void last_thread();  // waits until none of this process' threads holds the lock (win32k::last_thread)
 void reap_dead();
 void kill_all();  // ends every process of the session at once
 std::vector<u32> user_programs();  // the ids of the processes that run as the user

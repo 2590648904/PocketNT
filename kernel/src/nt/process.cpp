@@ -541,14 +541,13 @@ NTSYS(NtTerminateProcess) {
     }
     if (auto rp = remote_process(h)) {
         if (rp->stand_in) return st::ACCESS_DENIED;
+        win32k::UserGuard user;
         std::lock_guard lk(wait_mutex());
         if (rp->exit_status == st::PENDING) {
             rp->exit_status = status;  // the reaper sees the socket close and keeps this status
-            if (rp->cell) {
-                ke::Guard g;
-                if (rp->cell->exit_status == st::PENDING) rp->cell->exit_status = status;
-            }
-            ::kill(rp->host_pid, SIGKILL);
+            ke::Guard g;
+            if (rp->cell && rp->cell->exit_status == st::PENDING) rp->cell->exit_status = status;
+            win32k::kill_process(rp->host_pid);
         }
         return st::SUCCESS;
     }

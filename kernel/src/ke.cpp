@@ -172,7 +172,7 @@ void end_members(Job* job, u32 status, i32 but) {
         if (!in_job(p, job) || p->host_pid == but) continue;
         if (p->exit_status == st::PENDING) p->exit_status = status;
         ++job->terminated;
-        kill(p->host_pid, SIGKILL);
+        win32k::kill_process(p->host_pid);
     }
 }
 
@@ -465,10 +465,6 @@ void detach(u32 status) {
     g_slot = -1;
     g_detached = true;
     wake_holders(wake & ~bit);
-}
-
-void last_thread() {
-    if (session_has(SLOT_KE)) Guard g;
 }
 
 void kill_all() {
