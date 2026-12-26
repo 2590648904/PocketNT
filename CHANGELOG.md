@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Windows keeps the user's own folder.** After a program such as Edge had loaded the profile, Windows went on with a temporary one:
+  File Explorer said that `C:\Users\TEMP\Desktop` is unavailable, and what programs saved could be lost. A Windows that has it is
+  put right at its next start, with what programs have saved in the temporary folders.
+
 ## 0.1.6
 
 - **The log is a file now**: *Help and feedback* → *Report a problem* saves it in `Download/PocketNT`, to attach to an issue or to share.
