@@ -26,8 +26,8 @@ These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
 PocketNT is young: 0.1.0 was its first public version, and many programs will not start yet.
 
-It has been tested on one device, a Pixel 10 Pro, with Windows 11 Pro 26H2 (build 26300.10251)
-and 24H2 (build 26100.4349), in English and in Simplified Chinese. We have no other phones to try it on, so this is where
+It has been tested on one device, a Pixel 10 Pro, with Windows 11 Pro 26H2 (build 26300.10251),
+in English and in Simplified Chinese. We have no other phones to try it on, so this is where
 [your report](https://github.com/everettjf/PocketNT/issues) helps most.
 
 | Area | Works today |

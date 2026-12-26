@@ -29,22 +29,17 @@ import java.security.NoSuchAlgorithmException;
  * keeps its copy in the phone's Download/PocketNT, where the user sees it and where it outlives the app.
  */
 final class WindowsImage {
-    static final String NEWEST = "26H2", OLDER = "24H2", EDITION = "Professional";
+    static final String VERSION = "26H2", EDITION = "Professional";
     static final String FOLDER = Environment.DIRECTORY_DOWNLOADS + "/PocketNT";
     private static final String SERVER = "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/",
-            BUILD_26H2 = "26300.10251.261209-2346.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_",
-            BUILD_24H2 = "26100.4349.250607-1500.ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_";
+            BUILD_26H2 = "26300.10251.261209-2346.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_";
 
     /** Another one takes a line here, and all of the tests with it. */
     static final WindowsImage[] ALL = {
-            new WindowsImage(NEWEST, BUILD_26H2, "en", "a59019b7-e04b-4a43-8182-4b30dbd9e1f2", "en-us", 6439436127L,
+            new WindowsImage(VERSION, BUILD_26H2, "en", "a59019b7-e04b-4a43-8182-4b30dbd9e1f2", "en-us", 6439436127L,
                     "72a1aa95966f4b077f97a048dcdbdc09166a9bb0b8a43effd384f3976783c77a"),
-            new WindowsImage(NEWEST, BUILD_26H2, "zh", "46ffa33a-ee7f-4ca7-83c8-1505e8816c76", "zh-cn", 6661209114L,
+            new WindowsImage(VERSION, BUILD_26H2, "zh", "46ffa33a-ee7f-4ca7-83c8-1505e8816c76", "zh-cn", 6661209114L,
                     "b67c917daca0104ec1c01e35048f569026539d7f4ed082997d9200b7b055a795"),
-            new WindowsImage(OLDER, BUILD_24H2, "en", "37acc189-7f4f-4e07-976c-1cf0a099ec79", "en-us", 4527171158L,
-                    "c01b6f474c772093159b63fb3a168d2666556b223d288f67efc37c4fbaeddd25"),
-            new WindowsImage(OLDER, BUILD_24H2, "zh", "e8cb0820-53b3-437e-b13d-e4f133a4a686", "zh-cn", 4734426500L,
-                    "4b6ba0b441faf2efc0424497714482167f77e3c87d5a53713e262ef0d83c6926"),
     };
 
     final String version;   // as Microsoft calls it
@@ -71,14 +66,10 @@ final class WindowsImage {
         return null;
     }
 
-    static WindowsImage of(String version, String language) {
-        for (WindowsImage i : ALL) if (i.version.equals(version) && i.language.equals(language)) return i;
-        return language.equals("en") ? ALL[0] : of(version, "en");
-    }
-
-    /** The same language in the other version. */
-    WindowsImage other() {
-        return of(version.equals(NEWEST) ? OLDER : NEWEST, language);
+    /** The one in this language, or else the English one. */
+    static WindowsImage of(String language) {
+        for (WindowsImage i : ALL) if (i.language.equals(language)) return i;
+        return ALL[0];
     }
 
     /** For the user: "26H2, English". */

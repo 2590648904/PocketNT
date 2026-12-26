@@ -23,10 +23,7 @@
     <string name="agree_read">查看条款</string>
 
     <string name="get_title">获取 Windows 11</string>
-    <string name="get_about">Windows 11 专业版 %1$s（Arm），%2$s。</string>
-    <string name="get_newest">这是当前版本，也是 PocketNT 主要支持的版本。</string>
-    <string name="get_older">这是较旧的版本：下载更小，但微软不再为它提供更新。</string>
-    <string name="get_other">改用 %1$s（%2$s）</string>
+    <string name="get_about">Windows 11 专业版 %1$s（Arm），%2$s。这是 PocketNT 支持的版本。</string>
     <string name="get_change">更改语言</string>
     <string name="get_download">从微软下载</string>
     <string name="get_download_about">%1$s，建议使用 Wi-Fi</string>
@@ -72,10 +69,10 @@
     <string name="ready_open">打开桌面</string>
 
     <string name="error_connection">无法连接微软的服务器。已下载的部分会保留。</string>
-    <string name="error_gone">微软不再提供这个文件。可以在下面改用另一个版本；如果您有 ESD 文件，也可以直接使用。</string>
+    <string name="error_gone">微软不再提供这个文件。新版 PocketNT 可能提供其他文件；如果您有这个 ESD 文件，也可以直接使用。</string>
     <string name="error_space">空间不足：需要 %1$s，可用 %2$s。</string>
     <string name="error_space_button">存储设置</string>
-    <string name="error_other_file">PocketNT 不能使用这个文件。需要 Windows 11 %1$s 或 %2$s（Arm）的 ESD 文件，英文或简体中文版；点“复制链接”可以得到下载地址。</string>
+    <string name="error_other_file">PocketNT 不能使用这个文件。需要 Windows 11 %1$s（Arm）的 ESD 文件，英文或简体中文版；点“复制链接”可以得到下载地址。</string>
     <string name="error_damaged">文件已损坏，请重新下载。</string>
     <string name="error_open">无法打开这个文件。</string>
     <string name="error_no_chooser">这台手机上没有可以选择文件的应用。</string>

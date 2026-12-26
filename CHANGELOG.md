@@ -7,6 +7,8 @@ More programs.
 - **[A list of programs that work](docs/programs.md)**, with where to get each and how to install it. 19 of them are started or used
   with every version from now on. New are Firefox, Visual Studio Code, LibreOffice, Paint.NET, HandBrake, VLC, SumatraPDF,
   WinMerge, Git, Node.js with npm, Python, PowerShell 7, Neovim, Edit and ImageMagick.
+- **Windows 11 26H2 only.** The app no longer offers 24H2, and PocketNT is no longer tested with it. A 24H2 that is installed stays, and
+  *Install Windows again* replaces it with 26H2. If its file is still in Download/PocketNT, you can delete it.
 - What they needed:
   - programs that other programs start are told Windows 10 as well, and what their manifests say of Windows versions they know;
   - programs that bring a newer copy of Windows' core messaging library, such as Firefox, start;
@@ -19,6 +21,7 @@ More programs.
 - Installers take less time in folders with thousands of files.
 - Fixed: when a program closed a pipe or socket that it was still reading from, the end of that request could be written into memory
   that was in use for something else by then. Firefox crashed or hung now and then because of it, and others may have.
+- Fixed: programs with a current .NET crashed now and then while it cleaned up memory.
 - Fixed: translucent windows had a yellow tint.
 - Fixed: with 26H2, programs that draw on their window's frame had a black title bar.
 - Fixed: the smoke tests of programs missed a crash of the program itself.

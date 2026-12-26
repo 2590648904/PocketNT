@@ -101,7 +101,7 @@ final class Report {
         line(b, "Memory", gb(memory.availMem) + " free of " + gb(memory.totalMem) + (memory.lowMemory ? ", low" : ""));
         line(b, "Storage", gb(a.getFilesDir().getUsableSpace()) + " free");
         line(b, "Screen", m.widthPixels + " x " + m.heightPixels + ", " + m.densityDpi + " dpi");
-        line(b, "Windows", !kernel.installed() ? "not installed" : prefs.getString("windows version", WindowsImage.OLDER) + ", "
+        line(b, "Windows", !kernel.installed() ? "not installed" : prefs.getString("windows version", "24H2") + ", "
                 + prefs.getString("windows language", "?")
                 + (kernel.hasDriveD() ? ", with drive D:" : ""));
         line(b, "Session", kernel.story());

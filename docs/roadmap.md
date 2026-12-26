@@ -46,7 +46,7 @@ Everybody can install the app, or is told why Windows cannot run; and the tests 
 PocketNT no longer depends on an image that Microsoft may stop offering.
 
 - The app installs the Windows that Microsoft offers now, 26H2, in English or Simplified Chinese.
-- 24H2 is the other choice for as long as it can be downloaded, and a Windows that is installed goes on working.
+- 24H2 was the other choice until 0.1.6, and a Windows that is installed goes on working.
 - Android 12 works, also with the older Linux many phones have there. The build looks for calls Android 12 lacks, and an
   emulator with Android 12 is the third Android to test on.
 
@@ -69,6 +69,7 @@ Faster, and lighter on the phone.
 
 It is known which programs work, and more of them do.
 
+- The app installs Windows 11 26H2 only, and only that is tested from now on.
 - [A list of programs](programs.md) with 19 native ARM64 ones to begin with, each with a smoke test on the device.
 - Among them are an Electron program, current .NET, and a browser that is not Windows' own.
 
