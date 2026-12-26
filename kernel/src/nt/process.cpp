@@ -55,7 +55,10 @@ static NTSTATUS put_fixed(u64 buf, u32 len, u32* ret, const T& v) {
 // What the phone accounts for a process: the same for this one and others.
 static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
     HostProcess h;
-    if (host_pid) host_process(host_pid, h, false);
+    if (host_pid) {
+        u32 fields = cls == 1 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
+        if (fields) host_process(host_pid, h, false, fields);
+    }
     switch (cls) {
         case 1: {  // ProcessIoCounters {read, write, other operations; the bytes of each}
             u64 v[6] = {h.read_ops, h.write_ops, 0, h.read_bytes, h.write_bytes, 0};
@@ -94,9 +97,7 @@ u8 priority_class(int pid) {
 
 // Programs may ask to stay behind the others: idle 1, below normal 5. Android does not let an app go ahead of them.
 void set_priority_class(int pid, u8 cls) {
-    HostProcess h;
-    if (!host_process(pid, h, true)) return;
-    for (const HostThread& t : h.threads) setpriority(PRIO_PROCESS, static_cast<id_t>(t.tid / 8), cls == 1 ? kNiceIdle : cls == 5 ? kNiceBelow : 0);
+    for (int tid : host_thread_ids(pid)) setpriority(PRIO_PROCESS, static_cast<id_t>(tid), cls == 1 ? kNiceIdle : cls == 5 ? kNiceBelow : 0);
 }
 
 static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32* ret) {
@@ -172,7 +173,7 @@ NTSYS(NtQueryInformationProcess) {
             return put_fixed(buf, len, ret, dm);
         }
         case 0x0C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessDefaultHardErrorMode
-        case 0x14: return put_fixed<u32>(buf, len, ret, static_cast<u32>(handles().snapshot().size()));  // ProcessHandleCount
+        case 0x14: return put_fixed<u32>(buf, len, ret, static_cast<u32>(handles().count()));  // ProcessHandleCount
         case 0x33: {  // ProcessHandleInformation
             auto all = handles().snapshot();
             u64 need = 16 + 40 * all.size();
@@ -325,18 +326,16 @@ NTSYS(NtQueryInformationThread) {
         }
         case 1: {  // ThreadTimes {created, exited, kernel, user}
             u64 v[4] = {};
-            HostProcess h;
-            host_process(th->remote ? th->remote->host_pid : getpid(), h, true);
-            for (const HostThread& t : h.threads)
-                if (t.tid == th->tid) v[0] = t.created, v[2] = t.kernel, v[3] = t.user;
+            HostThread t;
+            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
+                v[0] = t.created, v[2] = t.kernel, v[3] = t.user;
             return put_fixed(buf, len, ret, v);
         }
         case 0x17: {  // ThreadCycleTime {accumulated, current}
             u64 v[2] = {};
-            HostProcess h;
-            host_process(th->remote ? th->remote->host_pid : getpid(), h, true);
-            for (const HostThread& t : h.threads)
-                if (t.tid == th->tid) v[0] = (t.kernel + t.user) * 200;
+            HostThread t;
+            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
+                v[0] = (t.kernel + t.user) * 200;
             return put_fixed(buf, len, ret, v);
         }
         case 9: return put_fixed<u64>(buf, len, ret, th->start);  // ThreadQuerySetWin32StartAddress

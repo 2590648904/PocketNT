@@ -34,17 +34,34 @@ std::string slurpf(const char* format, A... a) {
     return slurp(path);
 }
 
+// Single-read helper for small /proc files: avoids heap allocation and the extra EOF read().
+ssize_t slurp_buf(const char* path, char* buf, size_t cap) {
+    int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    ssize_t total = 0;
+    while (static_cast<size_t>(total) + 1 < cap) {
+        ssize_t n = ::read(fd, buf + total, cap - 1 - static_cast<size_t>(total));
+        if (n <= 0) break;
+        total += n;
+        if (static_cast<size_t>(total) + 1 < cap) break;
+    }
+    ::close(fd);
+    buf[total] = '\0';
+    return total;
+}
+
 u64 ticks(u64 n) {
     static const u64 hz = static_cast<u64>(sysconf(_SC_CLK_TCK));
     return n * (10'000'000 / hz);
 }
 
 // The numbers of a stat line from the state on, which is field 3.
-bool stat_fields(const std::string& s, char& state, u64 (&f)[53]) {
-    size_t p = s.rfind(')');
-    if (p == std::string::npos || p + 2 >= s.size()) return false;
-    state = s[p + 2];
-    const char* at = s.c_str() + p + 3;
+bool stat_fields(const char* s, size_t len, char& state, u64 (&f)[53]) {
+    if (!len) return false;
+    const char* p = static_cast<const char*>(memrchr(s, ')', len));
+    if (!p || static_cast<size_t>(p - s) + 2 >= len) return false;
+    state = p[2];
+    const char* at = p + 3;
     for (int i = 4; i < 53; ++i) {
         char* end;
         f[i] = strtoull(at, &end, 10);
@@ -54,9 +71,9 @@ bool stat_fields(const std::string& s, char& state, u64 (&f)[53]) {
     return true;
 }
 
-u64 number_after(const std::string& s, const char* name) {
-    size_t p = s.find(name);
-    return p == std::string::npos ? 0 : strtoull(s.c_str() + p + std::strlen(name), nullptr, 10);
+u64 number_after(const char* s, const char* name) {
+    const char* p = std::strstr(s, name);
+    return p ? strtoull(p + std::strlen(name), nullptr, 10) : 0;
 }
 
 u64 created_at(u64 start_ticks) {
@@ -99,41 +116,84 @@ std::vector<CpuTimes> cpu_times() {
     return out;
 }
 
-bool host_process(int pid, HostProcess& out, bool with_threads) {
+bool host_process(int pid, HostProcess& out, bool with_threads, u32 fields) {
     char state;
-    u64 f[53] = {};
-    if (!stat_fields(slurpf("/proc/%d/stat", pid), state, f)) return false;
-    out.user = ticks(f[14]);
-    out.kernel = ticks(f[15]);
-    out.created = created_at(f[22]);
-    out.virtual_size = f[23];
-    out.faults = static_cast<u32>(f[10] + f[12]);
-    std::string status = slurpf("/proc/%d/status", pid);
-    out.working_set = number_after(status, "VmRSS:") * 1024;
-    out.private_size = number_after(status, "RssAnon:") * 1024 + number_after(status, "VmSwap:") * 1024;
-    std::string io = slurpf("/proc/%d/io", pid);
-    out.read_ops = number_after(io, "syscr:");
-    out.write_ops = number_after(io, "syscw:");
-    out.read_bytes = number_after(io, "rchar:");
-    out.write_bytes = number_after(io, "wchar:");
-    char path[64];
-    std::snprintf(path, sizeof path, "/proc/%d/fd", pid);
-    if (DIR* d = opendir(path)) {
-        while (dirent* e = readdir(d)) out.handles += e->d_name[0] != '.';
-        closedir(d);
+    char path[64], buf[4096];
+    if (fields & HP_STAT) {
+        u64 f[53] = {};
+        std::snprintf(path, sizeof path, "/proc/%d/stat", pid);
+        ssize_t n = slurp_buf(path, buf, sizeof buf);
+        if (n <= 0 || !stat_fields(buf, static_cast<size_t>(n), state, f)) return false;
+        out.user = ticks(f[14]);
+        out.kernel = ticks(f[15]);
+        out.created = created_at(f[22]);
+        out.virtual_size = f[23];
+        out.faults = static_cast<u32>(f[10] + f[12]);
     }
-    if (!with_threads) return true;
+    if (fields & HP_STATUS) {
+        std::snprintf(path, sizeof path, "/proc/%d/status", pid);
+        if (slurp_buf(path, buf, sizeof buf) > 0) {
+            out.working_set = number_after(buf, "VmRSS:") * 1024;
+            out.private_size = number_after(buf, "RssAnon:") * 1024 + number_after(buf, "VmSwap:") * 1024;
+        }
+    }
+    if (fields & HP_IO) {
+        std::snprintf(path, sizeof path, "/proc/%d/io", pid);
+        if (slurp_buf(path, buf, sizeof buf) > 0) {
+            out.read_ops = number_after(buf, "syscr:");
+            out.write_ops = number_after(buf, "syscw:");
+            out.read_bytes = number_after(buf, "rchar:");
+            out.write_bytes = number_after(buf, "wchar:");
+        }
+    }
+    if (fields & HP_FDS) {
+        std::snprintf(path, sizeof path, "/proc/%d/fd", pid);
+        if (DIR* d = opendir(path)) {
+            while (dirent* e = readdir(d)) out.handles += e->d_name[0] != '.';
+            closedir(d);
+        }
+    }
+    if (!with_threads || !(fields & HP_THREADS)) return true;
     std::snprintf(path, sizeof path, "/proc/%d/task", pid);
     if (DIR* d = opendir(path)) {
         while (dirent* e = readdir(d)) {
             int tid = atoi(e->d_name);
+            if (!tid) continue;
             u64 g[53] = {};
-            if (!tid || !stat_fields(slurpf("/proc/%d/task/%d/stat", pid, tid), state, g)) continue;
+            std::snprintf(path, sizeof path, "/proc/%d/task/%d/stat", pid, tid);
+            ssize_t n = slurp_buf(path, buf, sizeof buf);
+            if (n <= 0 || !stat_fields(buf, static_cast<size_t>(n), state, g)) continue;
             out.threads.push_back({static_cast<u64>(tid) * 8 + 4, ticks(g[14]), ticks(g[15]), created_at(g[22]), state == 'R'});
         }
         closedir(d);
     }
     return true;
+}
+
+bool host_thread(int host_pid, u64 win_tid, HostThread& out) {
+    char path[64], buf[1024], state;
+    const int tid = static_cast<int>(win_tid / 8);
+    if (!tid) return false;
+    std::snprintf(path, sizeof path, "/proc/%d/task/%d/stat", host_pid, tid);
+    ssize_t n = slurp_buf(path, buf, sizeof buf);
+    u64 g[53] = {};
+    if (n <= 0 || !stat_fields(buf, static_cast<size_t>(n), state, g)) return false;
+    out = {win_tid, ticks(g[14]), ticks(g[15]), created_at(g[22]), state == 'R'};
+    return true;
+}
+
+std::vector<int> host_thread_ids(int host_pid) {
+    std::vector<int> out;
+    char path[64];
+    std::snprintf(path, sizeof path, "/proc/%d/task", host_pid);
+    if (DIR* d = opendir(path)) {
+        while (dirent* e = readdir(d)) {
+            int tid = atoi(e->d_name);
+            if (tid) out.push_back(tid);
+        }
+        closedir(d);
+    }
+    return out;
 }
 
 u64 available_memory() {
