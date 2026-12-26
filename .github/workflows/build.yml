@@ -118,8 +118,11 @@ jobs:
         with:
           name: kernel
           path: pnt
-      - name: The computer
-        run: uname -a; nproc; free -h; df -h .; grep -m1 Features /proc/cpuinfo
+      - name: Make the computer more like a phone
+        run: |
+          uname -a
+          sudo sysctl kernel.yama.ptrace_scope=0  # Windows' processes read each other's memory
+          sudo scripts/local/tzdata.py /system/usr/share/zoneinfo/tzdata
       - name: Build the shell and the drivers
         run: |
           pip install --break-system-packages ziglang==0.17.0 || pip install --break-system-packages ziglang

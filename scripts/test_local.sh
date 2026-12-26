@@ -4,6 +4,9 @@
 #
 #   PNT_DIR=DIR scripts/test_local.sh [tests]     DIR holds pocketnt and rootfs/, which pntsetup makes
 #
+# It needs two things that a phone has: the time zones (scripts/local/tzdata.py), and
+# "sudo sysctl kernel.yama.ptrace_scope=0", without which no program starts another.
+#
 # Left out is what needs Android itself: its Vulkan driver, its sound, and a network that answers pings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
