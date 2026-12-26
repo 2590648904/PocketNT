@@ -227,6 +227,10 @@ All but `test_gpu.sh` run in the Android emulator too, on a Mac with an Apple ch
   that the kernel answers. In a root only for the emulator, replace these instructions (`0xD53B9D00` with the
   register in the low five bits) in all DLLs and programs by `mrs x, cntvct_el0` (`0xD53BE040`).
 
+Without a phone, `PNT_DIR=… ./scripts/test_local.sh` runs the guest tests on an ARM64 computer with Linux, but for those of the
+GPU, sound and the network. GitHub does that for every pull request, with a Windows that `scripts/get_windows.py` and `pntsetup`
+get from Microsoft and install for the run; nothing of it is kept ([build.yml](../.github/workflows/build.yml) has the steps).
+
 `OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 12
 (`kernel/src/oldlinux.hpp`).
 
