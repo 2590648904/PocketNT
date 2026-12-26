@@ -131,6 +131,11 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 PocketNT is original work, written from public documentation, public structure layouts, and
 observation of what Windows programs ask for at run time. It contains no Microsoft code.
 
+## Thanks
+
+To [iDroid](https://github.com/tiann/iDroid), which runs iOS on Android. It showed that another system's programs can run
+natively on a phone, on a kernel made for them, and gave us the idea for PocketNT. The code here is our own.
+
 ## License
 
 [GPL-3.0](LICENSE). You may use, study, change and share PocketNT; what you distribute that is built on it has to be
