@@ -129,6 +129,13 @@ int main() {
     MSG msg;
     PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
     printf("message to oneself: heard %d, then %d\n", before, heard);
+    // A thread can be interrupted by a call of a function, with its context. Whoever offers it has to do it.
+    auto queue = reinterpret_cast<BOOL(WINAPI *)(PAPCFUNC, HANDLE, ULONG_PTR, DWORD)>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "QueueUserAPC2"));
+    static ULONG_PTR *given;
+    given = nullptr;
+    const BOOL offered = queue([](ULONG_PTR data) { given = reinterpret_cast<ULONG_PTR *>(data); }, GetCurrentThread(), 5, 0x10001);
+    SleepEx(0, TRUE);
+    printf("interrupted by a call: %s\n", !offered ? "not offered" : given ? "done" : "without its data");
     crowd();
     close_waiting();
 

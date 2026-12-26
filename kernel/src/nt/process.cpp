@@ -580,7 +580,13 @@ static NTSTATUS queue_apc(Call& c, u64 h, u64 routine, u64 a1, u64 a2, u64 a3) {
 
 NTSYS(NtQueueApcThread) { return queue_apc(c, c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4)); }
 NTSYS(NtQueueApcThreadEx) { return queue_apc(c, c.arg(0), c.arg(2), c.arg(3), c.arg(4), c.arg(5)); }
-NTSYS(NtQueueApcThreadEx2) { return queue_apc(c, c.arg(0), c.arg(3), c.arg(4), c.arg(5), c.arg(6)); }
+NTSYS(NtQueueApcThreadEx2) {
+    // Special ones interrupt the thread wherever it is, and some get its context. As with a Windows that does not know
+    // them, .NET then suspends the thread instead.
+    constexpr u32 kSpecial = 1, kContext = 0x10000;
+    if (c.arg32(2) & (kSpecial | kContext)) return st::INVALID_PARAMETER;
+    return queue_apc(c, c.arg(0), c.arg(3), c.arg(4), c.arg(5), c.arg(6));
+}
 
 NTSYS(NtTestAlert) {
     {

@@ -5,6 +5,7 @@ ended: opened 1, wait 0, code 7
 pipe: one end reads 1 writes 0, the other 0 1
 processor ARM64
 message to oneself: heard 0, then 1
+interrupted by a call: not offered
 a crowded directory: 0 wrong
 closed while reading: 0 not ended, 0 written to later
 knows 8e0f7a12, type 1
@@ -16,6 +17,7 @@ ended: opened 1, wait 0, code 7
 pipe: one end reads 1 writes 0, the other 0 1
 processor ARM64
 message to oneself: heard 0, then 1
+interrupted by a call: not offered
 a crowded directory: 0 wrong
 closed while reading: 0 not ended, 0 written to later
 knows 8e0f7a12, type 1
