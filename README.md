@@ -6,16 +6,15 @@ PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Micr
 into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
 system calls they make. There is no virtual machine, no instruction translation and no JIT.
 
-![Explorer on a Pixel 10 Pro](docs/images/explorer.jpg)
+![Explorer on a Pixel 10 Pro](site/images/explorer.jpg)
 
 | Start | Window switcher |
 | --- | --- |
-| ![The Start menu](docs/images/start.jpg) | ![The window switcher over Task Manager](docs/images/switcher.jpg) |
+| ![The Start menu](site/images/start.jpg) | ![The window switcher over Task Manager](site/images/switcher.jpg) |
 
-![PowerShell on the desktop](docs/images/powershell.jpg)
+![PowerShell on the desktop](site/images/powershell.jpg)
 
-These pictures are from the app on a Pixel 10 Pro, with a Chinese Windows. The language is that of
-the Windows image you use.
+These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
 ## Status
 

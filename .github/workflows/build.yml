@@ -1,4 +1,5 @@
 # Builds everything there is, up to the APK. The tests need a phone and a Windows image, so they run by hand.
+# Only for a public repository, where the time costs nothing.
 name: Build
 on:
   push:
@@ -8,6 +9,7 @@ permissions:
   contents: read
 jobs:
   apk:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
