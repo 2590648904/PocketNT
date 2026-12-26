@@ -9,6 +9,8 @@
   the display through DXGI and are told when its next picture begins, and windows are put together beside the program that draws.
 - **The time costs little**: programs read the performance counter from the processor, without a system call.
 - The keyboard has more time to come by itself after a tap on a text field, for slower phones.
+- **VLC shows its picture as it comes.** The GPU driver speaks Direct3D 11.1 and has the video interface, which video players ask
+  for. It decodes no video yet, so they do that on the processor.
 
 ## 0.1.4
 
