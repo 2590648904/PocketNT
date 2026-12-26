@@ -147,7 +147,10 @@
     <!-- New versions, and the report -->
     <string name="help_updates">البحث عن إصدار جديد (هذا %1$s)</string>
     <string name="report_title">راجعه ثم أرسله</string>
-    <string name="report_github">نسخ وفتح GitHub</string>
+    <string name="report_github">حفظ وفتح GitHub</string>
+    <string name="report_saved">حُفظ السجل</string>
+    <string name="report_attach">هو ملف نصي على جوالك:\n\n%1$s\n\nأرفقه في الحقل الأخير من النموذج على GitHub: المس الحقل، ثم \"Paste, drop, or click to add files\". أُزيلت منه أسماء ملفاتك وعناوين الويب، ويمكنك فتحه قبل إرساله.</string>
+    <string name="report_open">فتح GitHub</string>
     <string name="report_share">مشاركة</string>
     <string name="report_copied">نُسخ التقرير. الصقه في الحقل الأخير من النموذج.</string>
     <string name="update_title">صدر PocketNT %1$s</string>

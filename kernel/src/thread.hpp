@@ -58,6 +58,7 @@ struct Thread : Object {
     bool exited = false;
     bool alerted = false;        // NtAlertThread
     bool id_alert = false;       // NtAlertThreadByThreadId
+    std::u16string name;         // ThreadNameInformation (Set/GetThreadDescription), guarded by wait_mutex()
     std::deque<Apc> apcs;  // user APCs, guarded by wait_mutex()
     // Control by other threads (trap.cpp). `control` is not zero while there is something to look at
     // before the thread goes back to its program; the rest is under wait_mutex().
@@ -86,6 +87,7 @@ struct Thread : Object {
     std::shared_ptr<Object> token;  // set while it impersonates
     std::shared_ptr<Process> remote;  // the initial thread of a child process
     bool remote_started = false;
+    std::shared_ptr<Semaphore> frame_slot;  // DXGI's, that this thread took last: its next present gives it back
 };
 
 Process& process();

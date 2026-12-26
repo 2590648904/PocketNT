@@ -325,7 +325,9 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
         case 0x6A:   // SystemManufacturingInformation-ish probes
         case 0x7E:
         case 0x8C:
+        case 0x8F:   // SystemSecureBootPolicyInformation (called by wldp.dll)
         case 0xA6:   // SystemFlags2 and friends
+        case 0xC5:   // SystemHypervisorSharedPageInformation (no hypervisor)
             return st::INVALID_INFO_CLASS;
     }
     PN_INFO("[system] NtQuerySystemInformation class 0x%x not supported", cls);
@@ -409,8 +411,8 @@ NTSYS(NtQuerySystemTime) {
 }
 
 NTSYS(NtQueryPerformanceCounter) {
-    *gp<u64>(c.arg(0)) = interrupt_time_100ns();
-    if (c.arg(1)) *gp<u64>(c.arg(1)) = 10000000;
+    *gp<u64>(c.arg(0)) = performance_counter();
+    if (c.arg(1)) *gp<u64>(c.arg(1)) = performance_frequency();
     return st::SUCCESS;
 }
 
