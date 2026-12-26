@@ -339,8 +339,24 @@ NTSYS(NtQueryInformationThread) {
         case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
         case 0x19: return put_fixed<u32>(buf, len, ret, 8);  // ThreadActualBasePriority
+        case 0x23: {  // ThreadIdealProcessorEx: PROCESSOR_NUMBER {Group, Number, Reserved}
+            u32 pn = 0;
+            return put_fixed(buf, len, ret, pn);
+        }
         case 0x26: {  // ThreadNameInformation
-            return put_ustring_info(buf, len, ret, u"");
+            std::u16string name;
+            {
+                std::lock_guard lk(wait_mutex());
+                name = th->name;
+            }
+            return put_ustring_info(buf, len, ret, name);
+        }
+        case 0x29: {  // ThreadActualGroupAffinity: GROUP_AFFINITY {Mask, Group, Reserved[3]}
+            struct {
+                u64 Mask;
+                u16 Group, Reserved[3];
+            } ga{(1ull << g_config.cpus) - 1, 0, {0, 0, 0}};
+            return put_fixed(buf, len, ret, ga);
         }
         case 0x1E: return put_fixed<u32>(buf, len, ret, 0);  // ThreadDynamicCodePolicyInfo
     }
@@ -366,7 +382,14 @@ NTSYS(NtSetInformationThread) {
             if (cells) *gp<u64>(cells + u64(i) * 8) = 0;
         }
     }
-    return st::SUCCESS;  // priority, name, affinity, ...
+    if (c.arg32(1) == 0x26) {  // ThreadNameInformation (SetThreadDescription)
+        if (c.arg32(3) < sizeof(UnicodeString)) return st::INFO_LENGTH_MISMATCH;
+        std::u16string name = read_ustr(c.arg(2));
+        std::lock_guard lk(wait_mutex());
+        th->name = std::move(name);
+        return st::SUCCESS;
+    }
+    return st::SUCCESS;  // priority, affinity, ...
 }
 
 // ---- contexts and exceptions ----------------------------------------------------------------
