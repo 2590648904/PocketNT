@@ -59,7 +59,7 @@ final class Setup {
     static final int PICK = 2;  // the request code of the file chooser
     private static final String TERMS = "https://www.microsoft.com/useterms";
     private static final long ROOT = 6_500_000_000L;  // the files of Windows, with some room to start
-    private static final int LIGHT = 0xFFB0BEC5, ACCENT = 0xFF4CC2FF, WARNING = 0xFFF2A541;
+    private static final int LIGHT = 0xFFB4C2DC, ACCENT = 0xFF4CC2FF, WARNING = 0xFFF2A541;
 
     private enum Page { LANGUAGE, AGREE, GET, WORK, READY }
 
@@ -105,7 +105,7 @@ final class Setup {
     View view() {
         scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF101820);
+        scroll.setBackgroundColor(0xFF0A1530);
         scroll.setFitsSystemWindows(true);
         // After an interrupted download the user has been through the first pages.
         boolean goOn = back == null && prefs.getBoolean("terms accepted", false) && image.part(activity) > 0;
@@ -628,7 +628,7 @@ final class Setup {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(12), dp(16), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1B2630);
+        bg.setColor(0xFF14234A);
         bg.setCornerRadius(dp(12));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -679,7 +679,7 @@ final class Setup {
         b.setText(string(label));
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(ColorStateList.valueOf(0xFF33424F));
+        b.setBackgroundTintList(ColorStateList.valueOf(0xFF2A3D6B));
         b.setOnClickListener(l);
         return b;
     }

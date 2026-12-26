@@ -109,6 +109,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 4 && !wcscmp(args[1], L"android")) return to_android(args[2], args[3]);
     if (args && count == 3 && !wcscmp(args[1], L"run")) return run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"show")) return show(args[2]);
+    // edge PIXELS: how much of the left and the right is lost to the round corners of the screen.
+    if (args && count == 3 && !wcscmp(args[1], L"edge")) {
+        int edge = std::max(0, _wtoi(args[2]));
+        if (HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr)) {
+            SendMessageW(bar, taskbar::edge_message(), edge, 0);
+            return 0;
+        }
+        taskbar::set_edge(edge);
+    }
     // One shell per session.
     if (GetShellWindow()) return 1;
     SetProcessDPIAware();

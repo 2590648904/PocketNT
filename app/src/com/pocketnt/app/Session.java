@@ -63,6 +63,7 @@ final class Session implements Link.Listener {
     private final Map<ProgramActivity, String> starting = new LinkedHashMap<>();  // whose window is still to come
     private final Map<Long, Bitmap> icons = new HashMap<>();
     private long frontWindow;
+    private int edge, toldEdge;           // see PanelActivity.edge(), and what the shell knows of it
 
     private Session(Context app) {
         this.app = app;
@@ -89,7 +90,12 @@ final class Session implements Link.Listener {
         shared = null;
         sendClipboard();
         SessionService.start(app);
-        link.start(shell());
+        toldEdge = edge;
+        link.start(shell() + (hasShell() ? "\tedge\t" + edge : ""));
+    }
+
+    private boolean hasShell() {
+        return shell().equals("pntshell.exe");
     }
 
     /** Our shell, or Notepad with a root filesystem that was made without it. */
@@ -124,7 +130,7 @@ final class Session implements Link.Listener {
     void detach(MainActivity a) {
         if (desktop != a) return;
         desktop = null;
-        showDesktop(0, 0);
+        showDesktop(0, 0, 0);
         if (front == a) front = null;
         // Without the desktop and without a window there is nothing to come back to.
         if (programs.isEmpty()) stop();
@@ -146,10 +152,15 @@ final class Session implements Link.Listener {
     }
 
     /** The desktop has this size on the display, 0 while it is not on it. */
-    void showDesktop(int width, int height) {
+    void showDesktop(int width, int height, int edge) {
         shownWidth = width;
         shownHeight = height;
-        if (link != null) link.size(width, height);
+        if (width > 0) this.edge = edge;
+        if (link == null) return;
+        link.size(width, height);
+        if (this.edge == toldEdge || !hasShell()) return;
+        toldEdge = this.edge;
+        link.start("pntshell.exe\tedge\t" + toldEdge);
     }
 
     // ---- Programs and their windows ----

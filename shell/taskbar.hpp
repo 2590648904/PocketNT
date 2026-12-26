@@ -6,6 +6,8 @@ bool start();       // makes the taskbar on its own thread; true once its window
 HWND window();
 void set_desktop(HWND desktop);
 HWND desktop();     // null until shell32 has made it
+void set_edge(int edge);  // what to leave free at both sides, before start()
+UINT edge_message();      // to its window later on; wParam: as many pixels
 
 // For the shell's other windows, on the same thread.
 bool on_taskbar(HWND w);  // whether it has a button

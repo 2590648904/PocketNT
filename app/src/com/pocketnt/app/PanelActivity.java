@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -97,6 +98,25 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return new int[] {Math.max(320, Math.round(w / scale)), Math.max(320, Math.round(h / scale))};
     }
 
+    /**
+     * How far from the sides things have to stay, in Windows' pixels, so that the round corners of the screen do not
+     * cut the clock, Start or a window's buttons. 0 on a screen, or in a part of it, that has none.
+     */
+    protected int edge() {
+        WindowInsets in = panel.getRootWindowInsets();
+        int[] size = desktopSize();
+        if (in == null || size[0] <= 0) return 0;
+        double r = 0, scale = panel.getWidth() / (double) size[0];
+        for (int at : new int[] {RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT,
+                RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT}) {
+            RoundedCorner c = in.getRoundedCorner(at);
+            if (c != null) r = Math.max(r, c.getRadius() / scale);
+        }
+        // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway.
+        double up = Math.max(0, r - 8);
+        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - 12));
+    }
+
     // ---- The panel ----
 
     protected void showPanel() {
@@ -112,7 +132,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xD0101820);
+        bg.setColor(0xD00A1530);
         bg.setCornerRadius(dp(12));
         bar.setBackground(bg);
         bar.setVisibility(View.GONE);
@@ -202,7 +222,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         t.setTypeface(android.graphics.Typeface.MONOSPACE);
         t.setTextIsSelectable(true);
         ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(0xFF101820);
+        s.setBackgroundColor(0xFF0A1530);
         s.addView(t);
         new AlertDialog.Builder(this).setTitle(R.string.log_title).setView(s)
                 .setNeutralButton(R.string.help_report, (d, w) -> Help.report(this))

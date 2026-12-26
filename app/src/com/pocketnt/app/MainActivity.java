@@ -155,7 +155,7 @@ public final class MainActivity extends PanelActivity {
     protected void onSize() {
         if (panel == null) return;
         int[] size = isShown() ? desktopSize() : new int[] {0, 0};
-        session.showDesktop(size[0], size[1]);
+        session.showDesktop(size[0], size[1], edge());
     }
 
     /** Has Windows run, and starts a program if there is one to start. */

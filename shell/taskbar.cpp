@@ -32,6 +32,7 @@ static std::vector<Button> g_buttons;
 static std::vector<HWND> g_put_away;  // by Show desktop, to come back
 static HANDLE g_ready;
 static UINT g_shell_hook;
+static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
 enum class Part { None, Start, Tasks, Window, Tray, Clock, Desktop };
@@ -51,10 +52,11 @@ static RECT bar() {
 static RECT rect_of(Place p) {
     RECT all = bar();
     int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::count() * icon;
+    all.right -= g_edge;
     int right = all.right - end - clock - tray - px(4);
     switch (p.part) {
-        case Part::Start: return {0, 0, button, all.bottom};
-        case Part::Tasks: return {button, 0, 2 * button, all.bottom};
+        case Part::Start: return {g_edge, 0, g_edge + button, all.bottom};
+        case Part::Tasks: return {g_edge + button, 0, g_edge + 2 * button, all.bottom};
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Tray: {
@@ -62,7 +64,7 @@ static RECT rect_of(Place p) {
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
-            int n = static_cast<int>(g_buttons.size()), left = 2 * button + px(4), room = right - left;
+            int n = static_cast<int>(g_buttons.size()), left = g_edge + 2 * button + px(4), room = right - left;
             int each = std::min(px(172), n ? room / n : room);
             return {left + p.index * each, 0, left + (p.index + 1) * each, all.bottom};
         }
@@ -71,6 +73,7 @@ static RECT rect_of(Place p) {
 }
 
 static Place place_at(int x) {
+    x = std::clamp<int>(x, g_edge, std::max<int>(g_edge, bar().right - g_edge - 1));  // the very corners count too
     auto in = [&](Place p) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
@@ -262,12 +265,19 @@ static void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
 
 // ---- windows ------------------------------------------------------------------------------------
 
-// Along the bottom of the screen; maximized windows stay above it.
+// Along the bottom of the screen; maximized windows stay above it, and off the round corners.
 static void place() {
     int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(44);
-    RECT work{0, 0, w, h - tall};
+    RECT work{g_edge, 0, w - g_edge, h - tall};
     SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, SPIF_SENDCHANGE);
     SetWindowPos(g_window, HWND_TOPMOST, 0, h - tall, w, tall, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void set_edge(int edge) { g_edge = edge; }
+
+UINT edge_message() {
+    static const UINT message = RegisterWindowMessageW(L"PntEdge");
+    return message;
 }
 
 void bring(HWND w) {
@@ -424,6 +434,12 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (b.window == reinterpret_cast<HWND>(lp) && b.window != g_active) b.alert = true;
         }
         refresh();
+        changed();
+        return 0;
+    }
+    if (msg == edge_message()) {
+        g_edge = static_cast<int>(wp);
+        place();
         changed();
         return 0;
     }

@@ -30,7 +30,7 @@ void paint_background(i32 w, i32 h) {
     }
     for (i32 y = 0; y < h; ++y) {
         u32 k = static_cast<u32>(y * 40 / h);
-        std::fill_n(gp<u32>(d.background) + size_t(y) * w, w, 0x00003B6E - 0x000100 * (k / 2) - k / 2 + 0x001800);
+        std::fill_n(gp<u32>(d.background) + size_t(y) * w, w, 0x000A3A8A - 0x000100 * (k / 2) - k);
     }
 }
 
