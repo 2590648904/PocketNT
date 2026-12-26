@@ -53,7 +53,8 @@ exports, and later those of `win32u`, and binds them to handlers registered by n
 `NTSYS(NtSomething)`. A call with no handler is logged with its first arguments.
 
 The same handler deals with what Linux keeps from user mode but Windows allows, such as
-reading some system registers with `MRS`.
+reading some system registers with `MRS`. On processors of ARMv8.0 it also does the work of the
+atomic instructions of ARMv8.1, which Windows 11 uses everywhere (`oldcpu.cpp`).
 
 ## The NT side
 
@@ -104,7 +105,8 @@ code, also from within a system call. This is what debuggers, garbage collectors
 handlers build on.
 
 **The registry's journal.** Every process reads it at its start. The first one of a session writes it anew when it has
-doubled, without what later records replace.
+doubled, without what later records replace. A record that cannot be written whole, because the storage is full, is taken back:
+half a one would hide all that follow.
 
 **Address space.** Windows gives programs 47 bits of addresses, the phone's kernel 39. Programs are told
 the Windows limits, since some check them, and what they reserve at an address of their own choosing

@@ -230,6 +230,10 @@ All but `test_gpu.sh` run in the Android emulator too, on a Mac with an Apple ch
 `OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 12
 (`kernel/src/oldlinux.hpp`).
 
+`OLD_CPU=1 ./scripts/test_device.sh` runs them as on a processor of ARMv8.0, which most budget phones up to the Snapdragon 680
+have: the atomic instructions of ARMv8.1 in Windows and in programs are made illegal, and the kernel does their work
+(`kernel/src/oldcpu.hpp`). It uses about 100 MB for libraries of its own in `rootfs.images-old-cpu`.
+
 ```bash
 ./scripts/check_images.py
 ```

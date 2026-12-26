@@ -7,6 +7,7 @@
 #   scripts/test_device.sh --update   record the current output as expected (check it first!)
 #   NO_BUILD=1 REPEAT=5 scripts/test_device.sh
 #   OLD_LINUX=1 scripts/test_device.sh   as on a phone with Android 12 and Linux 4.14 (kernel/src/oldlinux.hpp)
+#   OLD_CPU=1 scripts/test_device.sh     as with a processor of ARMv8.0 (kernel/src/oldcpu.hpp)
 #
 # The device needs the kernel's directory with a root filesystem (scripts/make_rootfs.py):
 # PNT_DIR (default /data/local/tmp/pnt) holding pocketnt and rootfs/.
@@ -81,6 +82,7 @@ pass=0 fail=0
 for n in "${names[@]}"; do
     for ((r = 1; r <= REPEAT; r++)); do
         env=${OLD_LINUX:+POCKETNT_OLD_LINUX=1}
+        [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.

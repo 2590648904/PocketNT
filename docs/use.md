@@ -9,6 +9,15 @@
 | one finger moves | scrolling, or a title bar that is dragged |
 | long press, then move | a drag with the left button |
 | two fingers | zoom, moving the picture, and scrolling |
+| three fingers, up or down | all windows, or the desktop |
+| three fingers, left or right | the next window, or the one before |
+| tap with three fingers | Start |
+| four fingers, left or right | the window to that side of the screen |
+| four fingers, up or down | the window larger or smaller |
+| tap with four fingers | the notification area |
+
+Three and four fingers work while the picture is not zoomed, and only where Android does not take them for itself: many phones
+make a screenshot with three. Their settings can turn that off.
 
 The **keyboard** appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 

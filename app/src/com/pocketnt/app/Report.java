@@ -284,10 +284,6 @@ final class Report {
         return out.toString().trim();
     }
 
-    private static String part(RandomAccessFile in, long at, int n) throws IOException {
-        return new String(readBytes(in, at, n), StandardCharsets.UTF_8);
-    }
-
     /** Without the names of the user's files, web addresses and mail addresses. */
     static String clean(String s) {
         String rest = "[^\"'<>|\\r\\n]*";

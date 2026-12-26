@@ -64,6 +64,12 @@ The GPU of more phones.
 - One phone stands in for the others in a test of its own; what their drivers do shows only on them.
 - Where a GPU draws something wrong, the user can do without it.
 
+## 0.1.5 (done)
+
+- Processors of ARMv8.0: the kernel does the work of the atomic instructions they lack.
+- Full storage no longer damages the registry.
+- What users wrote: Chrome and video, Direct3D 11.1, text in Qt programs, gestures with three and four fingers, better reports.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones

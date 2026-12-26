@@ -1,19 +1,42 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
 
-- **Google Chrome starts maximized**, and on processors before ARMv8.3 JavaScript no longer crashes. Without a GPU it drew one
+More phones reach the desktop, and what users of PocketNT wrote for it.
+
+**Fixed**
+
+- **The desktop appears on phones with older processors**, such as the Snapdragon 680 (SM6225): ARMv8.0, with Cortex-A53, A57,
+  A72 or A73. Windows 11 uses instructions that came with ARMv8.1, and they stopped it without a word. PocketNT does their
+  work there now, which is slower than on newer phones. We have no such phone: it was tried on a Pixel that does without
+  them.
+- **When the phone's storage was full once**, Windows forgot every later change to its registry, also after there was space
+  again: settings and installed programs did not stay. That no longer happens, and a registry that has it already is mended
+  at the next start.
+
+**Google Chrome and video**, by [@Alihkhawaher](https://github.com/Alihkhawaher)
+
+- Google Chrome starts maximized, and on processors before ARMv8.3 JavaScript no longer crashes. Without a GPU it drew one
   picture in two seconds; now a composed frame gives its place in the queue back.
+- Video is smoother: programs find the display through DXGI and are told when its next picture begins, and windows are put
+  together beside the program that draws.
+- VLC shows its picture as it comes: the GPU driver speaks Direct3D 11.1 and has the video interface, which video players ask
+  for. It decodes no video yet, so they do that on the processor. VLC's window opens to the size of the video.
 - The taskbar goes away while a program fills the whole screen, as a video in full screen does.
-- **Video is smoother**: with the GPU, YouTube in Chrome shows 27 to 30 of 30 pictures a second at 480p on a Galaxy A71 5G (24H2). Programs find
-  the display through DXGI and are told when its next picture begins, and windows are put together beside the program that draws.
-- **The time costs little**: programs read the performance counter from the processor, without a system call.
-- The keyboard has more time to come by itself after a tap on a text field, for slower phones.
-- **VLC shows its picture as it comes.** The GPU driver speaks Direct3D 11.1 and has the video interface, which video players ask
-  for. It decodes no video yet, so they do that on the processor.
-- VLC's window opens to the size of the video.
 - Programs made with Qt, VLC among them, no longer show half-size letters with wide gaps.
+- Programs read the performance counter from the processor, without a system call.
+- The keyboard has more time to come by itself after a tap on a text field, for slower phones.
 - The services for printing and for finding devices on the network start. Windows' printers are not there yet.
+
+**Touch**, by [@delusional-png](https://github.com/delusional-png)
+
+- Three and four fingers do what they do on a Windows touchpad: all windows, the desktop, the next window, a window to one side
+  ([list](docs/use.md)). Android's own gestures with three fingers have to be off for that.
+
+**For programs and reports**, by [@BaranBey1331](https://github.com/BaranBey1331)
+
+- Threads keep their names, and more of what .NET, Electron and tools for measuring ask Windows and the processor is answered.
+- A report keeps the lines about errors from the middle of a long log.
 
 ## 0.1.4
 
