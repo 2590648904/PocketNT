@@ -105,6 +105,7 @@ NTSYS(NtUserCreateDesktopEx) { return make_place(last_name(c.arg(0)), false); }
 NTSYS(NtUserOpenWindowStation) { return kWinStaHandle; }
 NTSYS(NtUserCloseWindowStation) { return close_place(c.arg(0), true); }
 NTSYS(NtUserOpenDesktop) { return kDesktopHandle; }
+NTSYS(NtUserOpenInputDesktop) { return kDesktopHandle; }  // the one the person sees
 NTSYS(NtUserCloseDesktop) { return close_place(c.arg(0), false); }
 // Windows shows a ghost in place of one that no longer answers. There are none here.
 NTSYS(NtUserHungWindowFromGhostWindow) { return 0; }
