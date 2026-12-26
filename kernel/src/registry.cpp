@@ -1,5 +1,6 @@
 #include <unordered_set>
 #include "nt/nsi.hpp"
+#include "fs.hpp"
 #include "registry.hpp"
 
 #include "roots.hpp"
@@ -531,6 +532,41 @@ void set_sz(RegNode& n, const std::u16string& name, const std::u16string& s, u32
     reg_set_value(n, name, type, reinterpret_cast<const u8*>(z.data()), z.size() * 2);
 }
 
+void drop_value(RegNode& n, const std::u16string& name) {
+    reg_load(n);
+    std::erase_if(n.values, [&](auto& v) { return upcase(v.name) == upcase(name); });
+}
+
+void drop_key(RegNode& n, const std::u16string& name) {
+    reg_load(n);
+    std::erase_if(n.kids, [&](auto& k) { return upcase(k->name) == upcase(name); });
+}
+
+std::u16string sz_of(RegNode& n, const std::u16string& name) {
+    const RegValue* v = reg_value(n, name);
+    if (!v || (v->type != reg::REG_SZ && v->type != reg::REG_EXPAND_SZ)) return {};
+    std::u16string s(v->data.size() / 2, 0);
+    std::memcpy(s.data(), v->data.data(), s.size() * 2);
+    return s.substr(0, s.find(u'\0'));
+}
+
+// Whether the program a command starts is in the image.
+bool program_there(std::u16string command) {
+    const std::pair<const char16_t*, const char16_t*> folders[] = {
+        {u"%SYSTEMROOT%", u"C:\\Windows"}, {u"%WINDIR%", u"C:\\Windows"}, {u"%PROGRAMFILES%", u"C:\\Program Files"},
+        {u"%PROGRAMFILES(X86)%", u"C:\\Program Files (x86)"}, {u"%PROGRAMW6432%", u"C:\\Program Files"}};
+    for (auto& [name, folder] : folders)
+        for (size_t at; (at = upcase(command).find(name)) != std::u16string::npos;)
+            command.replace(at, std::u16string(name).size(), folder);
+    std::u16string file;
+    if (command.starts_with(u'"')) file = command.substr(1, command.find(u'"', 1) - 1);
+    else if (size_t end = upcase(command).find(u".EXE"); end != std::u16string::npos) file = command.substr(0, end + 4);
+    if (file.empty()) return false;
+    if (file.find(u'\\') == std::u16string::npos) file = u"C:\\Windows\\System32\\" + file;
+    ResolvedPath rp;
+    return nt_success(resolve_nt_path(dos_to_nt(file), rp)) && rp.exists;
+}
+
 void set_dword(RegNode& n, const std::u16string& name, u32 v) {
     reg_set_value(n, name, reg::REG_DWORD, reinterpret_cast<const u8*>(&v), 4);
 }
@@ -1003,12 +1039,102 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     RegNode& all = ensure(*classes, u"*", false);
     to_android(all, u"PocketNT.Open", u"open", chinese ? u"用 Android 应用打开" : u"Open in Android");
     to_android(all, u"PocketNT.Share", u"share", chinese ? u"用 Android 分享" : u"Share with Android");
-    set_sz(to_android(ensure(*classes, u"Unknown", false), u"PocketNT.Open", u"open", nullptr), u"", u"PocketNT.Open");
-    // Without Edge, Android's browser has the web's pages.
+    const std::u16string ours = u"\"C:\\Windows\\System32\\pntshell.exe\" ";
+    auto command = [&](RegNode& verb, const char16_t* does) {
+        RegNode& c = ensure(verb, u"command", false);
+        drop_value(c, u"DelegateExecute");
+        set_sz(c, u"", ours + does + u" \"%1\"");
+    };
+    // What no program of the image opens, our shell finds one for (shell/files.cpp), or Android has it.
+    RegNode& unknown = ensure(ensure(*classes, u"Unknown", false), u"shell", false);
+    RegNode& open = ensure(unknown, u"PocketNT.File", false);
+    set_sz(open, u"MUIVerb", chinese ? u"打开" : u"Open");
+    command(open, u"open");
+    set_sz(unknown, u"", u"PocketNT.File");
+    // "Open with": Windows' own is made of XAML, and ends at once.
+    RegNode& every = ensure(all, u"shell", false);
+    for (RegNode* shell : {&unknown, &every}) {
+        RegNode& with = ensure(*shell, u"openas", false);
+        set_sz(with, u"", u"@%SystemRoot%\\system32\\shell32.dll,-5376", reg::REG_EXPAND_SZ);
+        set_sz(with, u"MultiSelectModel", u"Single");
+        command(with, u"with");
+    }
+    drop_key(ensure(ensure(all, u"shellex", false), u"ContextMenuHandlers", false), u"Open With");
+    // These have a type with a program that is not in the image, such as Media Player, or with none at all: then the
+    // first verb there is would run, which is to print a picture.
+    const bool viewer = program_there(u"\"%ProgramFiles%\\Windows Photo Viewer\\PhotoViewer.dll\"");
+    std::set<std::u16string> gone;
+    for (const char16_t* ext : {u".jpg", u".jpeg", u".jpe", u".jfif", u".png", u".gif", u".bmp", u".dib", u".ico", u".tif", u".tiff", u".wdp", u".jxr",
+                                u".svg", u".heic", u".avif", u".webp", u".mp4", u".m4v", u".mp4v", u".mov", u".mkv", u".avi", u".wmv", u".asf", u".mpg",
+                                u".mpeg", u".mpe", u".m2v", u".mod", u".vob", u".ts", u".tts", u".m2t", u".m2ts", u".mts", u".3gp", u".3gpp", u".3g2",
+                                u".webm", u".mp3", u".mp2", u".m4a", u".aac", u".adt", u".adts", u".flac", u".wav", u".wma", u".aif", u".aiff", u".aifc",
+                                u".au", u".snd", u".mid", u".midi", u".rmi", u".mka", u".ogg", u".oga", u".opus", u".m3u", u".m3u8", u".wpl", u".zpl",
+                                u".htm", u".html", u".xhtml", u".xht", u".shtml", u".mht", u".mhtml", u".pdf", u".rtf", u".xml", u".ini", u".inf", u".log"}) {
+        RegNode* e = reg_child(*classes, ext);
+        const std::u16string id = e ? sz_of(*e, u"") : u"";
+        RegNode* type = id.empty() ? nullptr : reg_child(*classes, id);
+        if (!type) continue;
+        RegNode& shell = ensure(*type, u"shell", false);
+        RegNode& verb = ensure(shell, u"open", false);
+        RegNode& how = ensure(verb, u"command", false);
+        const std::u16string now = sz_of(how, u"");
+        const bool photo = upcase(now).find(u"PHOTOVIEWER.DLL") != std::u16string::npos;  // by way of rundll32
+        if (reg_value(how, u"DelegateExecute") ? now.empty() : photo ? viewer : program_there(now)) continue;
+        // The type of a program that is not there, such as Media Player: as long as it is known, Windows asks which one to use.
+        if (!now.empty()) {
+            RegNode& mine = ensure(*classes, std::u16string(u"PocketNT") + ext, false);
+            for (const char16_t* v : {u"", u"FriendlyTypeName"}) set_sz(mine, v, sz_of(*type, v), reg::REG_EXPAND_SZ);
+            if (RegNode* icon = reg_child(*type, u"DefaultIcon")) set_sz(ensure(mine, u"DefaultIcon", false), u"", sz_of(*icon, u""), reg::REG_EXPAND_SZ);
+            command(ensure(ensure(mine, u"shell", false), u"open", false), u"open");
+            set_sz(*e, u"", mine.name);
+            drop_key(*e, u"OpenWithProgIds");
+            if (upcase(id).starts_with(u"WMP11.")) gone.insert(id);
+            continue;
+        }
+        command(verb, u"open");
+        for (const char16_t* v : {u"LegacyDisable", u"ProgrammaticAccessOnly", u"NeverDefault"}) drop_value(verb, v);
+        drop_key(verb, u"ddeexec");
+        drop_key(verb, u"DropTarget");
+        for (const char16_t* v : {u"Play", u"Enqueue"}) drop_key(shell, v);
+        set_sz(shell, u"", u"open");
+    }
+    RegNode& kinds = ensure(*classes, u"SystemFileAssociations", false);
+    if (!program_there(u"\"%ProgramFiles%\\Windows Media Player\\wmplayer.exe\"") && !program_there(u"\"%ProgramFiles(x86)%\\Windows Media Player\\wmplayer.exe\""))
+    {
+        for (const char16_t* kind : {u"audio", u"video", u"Directory.Audio", u"Directory.Video"})
+            for (const char16_t* v : {u"Play", u"Enqueue"}) drop_key(ensure(ensure(kinds, kind, false), u"shell", false), v);
+        for (const std::u16string& id : gone) drop_key(*classes, id);
+        drop_key(ensure(*classes, u"Applications", false), u"wmplayer.exe");
+        drop_value(ensure(ensure(machine, u"SOFTWARE", false), u"RegisteredApplications", false), u"Windows Media Player");
+    }
+    // "Set as desktop background" asks Explorer's desktop, which does not run here.
+    for (const char16_t* ext : {u".jpg", u".jpeg", u".jpe", u".jfif", u".png", u".gif", u".bmp", u".dib", u".tif", u".tiff", u".wdp"})
+        if (RegNode* kind = reg_child(kinds, ext))
+            if (RegNode* shell = reg_child(*kind, u"shell"))
+                if (RegNode* verb = reg_child(*shell, u"setdesktopwallpaper")) command(*verb, u"background");
+    // Printing pictures is Photo Viewer's, too.
+    if (!viewer) drop_key(ensure(ensure(kinds, u"image", false), u"shell", false), u"print");
+    // The Settings app needs the app platform. Its links open what the Control Panel has for them, or the menu of PocketNT.
+    RegNode& settings = ensure(*classes, u"ms-settings", false);
+    set_sz(settings, u"URL Protocol", u"");
+    RegNode& link = ensure(ensure(settings, u"shell", false), u"open", false);
+    reg_load(link);
+    link.values.clear();
+    command(link, u"settings");
+    for (const char16_t* v : {u"Display", u"Personalize"}) {
+        RegNode& item = ensure(ensure(ensure(*classes, u"DesktopBackground", false), u"Shell", false), v, false);
+        RegNode& c = ensure(item, u"command", false);
+        drop_value(item, u"SettingsUri");
+        drop_value(c, u"DelegateExecute");
+        set_sz(c, u"", ours + u"settings " + (v[0] == u'D' ? u"ms-settings:display" : u"ms-settings:personalization"));
+    }
+    to_android(ensure(*classes, u"mailto", false), u"open", u"open", nullptr);
+    set_sz(ensure(*classes, u"mailto", false), u"URL Protocol", u"");
+    // Without Edge, the web's pages go to another browser that is there, or to Android's.
     if (access((root + "/Program Files (x86)/Microsoft/Edge/Application/msedge.exe").c_str(), F_OK) != 0)
         for (const char16_t* scheme : {u"http", u"https"}) {
             set_sz(ensure(*classes, scheme, false), u"URL Protocol", u"");
-            to_android(ensure(*classes, scheme, false), u"open", u"open", nullptr);
+            command(ensure(ensure(ensure(*classes, scheme, false), u"shell", false), u"open", false), u"open");
         }
 
     // The image's own name is the one of the machine it was made on.
@@ -1039,6 +1165,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(ensure(ensure(*edge, u"WebView2", false), u"AdditionalBrowserArguments", false), u"*", u"--disable-features=RendererAppContainer");
     RegNode* chrome = &machine;
     for (const char16_t* k : {u"SOFTWARE", u"Policies", u"Google", u"Chrome"}) chrome = &ensure(*chrome, k, false);
+    // It asks to be the default browser, and then for the Settings app. It has the pages as it is (shell/files.cpp).
+    set_dword(*chrome, u"DefaultBrowserSettingEnabled", 0);
     set_dword(*chrome, u"RendererAppContainerEnabled", 0);
     set_dword(*chrome, u"BackgroundModeEnabled", 0);
 

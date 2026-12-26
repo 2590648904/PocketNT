@@ -7,6 +7,13 @@
 - **Keep the screen on** in the menu does the same for as long as you like.
 - **The menu is easier to find**: a button in the taskbar, beside the task switcher, opens it. The handle at the left edge is larger and
   can be drawn out as well as tapped, and at first a note points at it.
+- **Files open**: a double tap on a video, a song, a picture, a page or a PDF opens it, in VLC, Chrome, Notepad++ or what else is installed,
+  and in an Android app when nothing here can. Before, videos gave an error and a picture was sent to a printer that is not there.
+- **A picture viewer**: the folder's pictures one after another, by swiping, with the arrows or the keys; a double tap enlarges.
+- **Open with** works, and can remember the program for a type.
+- *Set as desktop background* and *Personalize* change the picture of the desktop, and *Display settings* opens PocketNT's menu.
+- When the desktop's process ends, it comes back by itself.
+- Google Chrome no longer asks to be the default browser, which it could not become.
 - The phone's keyboard comes in Start only when its search box is tapped. It covered the menu of the power button.
 
 ## 0.1.6

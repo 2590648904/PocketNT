@@ -25,8 +25,8 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 
 ## The menu
 
-The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, a window of its own, a shortcut, the phone's storage, installing Windows again,
-the log, and help and feedback.
+The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, a window of
+its own, a shortcut, the phone's storage, installing Windows again, the log, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
@@ -38,6 +38,12 @@ the log, and help and feedback.
 - **Help and feedback** → *Report a problem* shows a report about the phone and the last start of Windows. *Save and open GitHub* puts
   it into a text file in the phone's `Download/PocketNT` folder, together with the whole logs of the last three starts, to attach to an
   issue; *Share* hands the file to another app. Names of your files and web addresses are taken out, and nothing is sent by itself.
+
+## Files
+
+A double tap opens a file in the best program that is installed: videos and music in VLC, pages and PDFs in Chrome, text in Notepad++ or
+Notepad, pictures in PocketNT's own viewer. What nothing here opens goes to Android's apps. **Open with** in the menu of a file lists the
+programs, and *Always use it* keeps the choice for the type. An installer that registers its own program for a type is respected.
 
 ## Start and the taskbar
 

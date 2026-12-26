@@ -4,6 +4,7 @@
 
 #include "../boot.hpp"
 #include "../log.hpp"
+#include "../registry.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "window.hpp"
@@ -11,6 +12,8 @@
 namespace pn::win32k {
 
 namespace {
+
+constexpr char16_t kDesktopKey[] = u"\\REGISTRY\\USER\\S-1-5-21-1385281523-3014575127-2380912836-1000\\Control Panel\\Desktop";
 
 // Defaults of Windows 10/11 at 96 DPI (COLORREF).
 constexpr u32 kColors[31] = {
@@ -179,7 +182,26 @@ static u64 parameters(Call& c, u32 dpi) {
         work_area() = r;
         if (c.arg32(3) & 2)  // SPIF_SENDCHANGE
             for (Window* w = desktop()->first_child(); w; w = w->next())
-                if (!w->server_proc) post_message(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);
+                if (!w->server_proc) send_notify(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);
+        return 1;
+    }
+    case 0x14: {  // SPI_SETDESKWALLPAPER: a UNICODE_STRING; none or an empty one is no picture. Our shell paints it (shell/wallpaper.cpp).
+        std::shared_ptr<RegNode> key;
+        if (!nt_success(reg_open(kDesktopKey, false, key)) || !key) return 0;
+        std::u16string file = pv ? read_ustr(pv) : u"";
+        file.push_back(0);
+        reg_set_value(*key, u"WallPaper", reg::REG_SZ, reinterpret_cast<const u8*>(file.data()), file.size() * 2);
+        for (Window* w = desktop()->first_child(); w; w = w->next())
+            if (!w->server_proc) send_notify(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);
+        return 1;
+    }
+    case 0x73: {  // SPI_GETDESKWALLPAPER: into a buffer of ui characters
+        std::shared_ptr<RegNode> key;
+        if (!pv || !ui) return 0;
+        const RegValue* v = nt_success(reg_open(kDesktopKey, false, key)) && key ? reg_value(*key, u"WallPaper") : nullptr;
+        const u64 n = v ? std::min<u64>(v->data.size() / 2, ui - 1) : 0;
+        if (n) std::memcpy(gp<void>(pv), v->data.data(), n * 2);
+        gp<char16_t>(pv)[n] = 0;
         return 1;
     }
     case 0x26: case 0x0d: case 0x18:  // SPI_GETICONMETRICS-ish / ICONHORIZONTALSPACING / VERTICAL

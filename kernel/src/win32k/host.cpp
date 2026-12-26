@@ -563,6 +563,27 @@ bool signalled(const char16_t* event) {
     return cell && cell->state;
 }
 
+// The desktop's process is a program like others, and can crash; Windows starts it again, too. Not when it fails at once.
+std::atomic<int> g_edge{0};  // what it was told last of the screen's round corners
+
+struct ShellKeeper {
+    u32 pid = 0;
+    u64 since = 0;
+    int left = 5;
+
+    bool look(u64 now) {
+        const u32 now_there = shell_pid();
+        if (now_there && now_there != pid) {
+            pid = now_there;
+            since = now;
+        }
+        if (now_there && now - since > 60000) left = 5;
+        if (!pid || now_there || process_alive(pid)) return false;
+        pid = 0;
+        return left-- > 0;
+    }
+};
+
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
@@ -570,6 +591,7 @@ bool signalled(const char16_t* event) {
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
     Outside outside;
+    ShellKeeper keeper;
     Client* desk = nullptr;
     u64 front = 0;
     Rect unseen;
@@ -676,6 +698,7 @@ bool signalled(const char16_t* event) {
             last_reap = t;
             ke::reap_dead();
             power_reap();
+            bool again = false;
             if (ready()) {
                 UserGuard g;
                 for (u32 pid : gui_processes())
@@ -683,6 +706,11 @@ bool signalled(const char16_t* event) {
                         logf("[session] process %u died", pid);
                         process_gone(pid);
                     }
+                again = keeper.look(t);
+            }
+            if (again) {
+                logf("[session] the desktop ended, starting it again");
+                run_program(g_edge ? "r\tpntshell.exe\tedge\t" + std::to_string(g_edge) : "r\tpntshell.exe");
             }
         }
         if (display().services == 1) {
@@ -755,6 +783,8 @@ pid_t run_program(const std::string& line, bool service) {
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
     if (line[0] == 'r') {
+        int edge = 0;
+        if (std::sscanf(line.c_str(), "r\tpntshell.exe\tedge\t%d", &edge) == 1) g_edge = edge;
         run_program(line);
         return;
     }

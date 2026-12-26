@@ -793,6 +793,8 @@ NTSYS(NtUserSetShellChangeNotifyHWND) {
     return 1;
 }
 
+u32 shell_pid() { return state().shell ? state().shell->pid : 0; }
+
 bool shell_shown() {
     for (u64 h : state().shell_hooks)
         if (Window* w = window(h); w && w->visible()) return true;

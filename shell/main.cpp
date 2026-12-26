@@ -1,8 +1,10 @@
 // PocketNT's shell: the desktop that shell32 provides, and a taskbar. The taskbar of Windows 11 is an
 // app package that needs the whole app platform, and Explorer does not start as the shell without it.
+#include "files.hpp"
 #include "logon.hpp"
 #include "native.hpp"
 #include "taskbar.hpp"
+#include "viewer.hpp"
 #include "wallpaper.hpp"
 
 #include <objbase.h>
@@ -123,6 +125,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 4 && !wcscmp(args[1], L"android")) return ui::to_android(args[2], args[3]) ? 0 : 1;  // open|share PATH
     if (args && count == 3 && !wcscmp(args[1], L"run")) return run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"show")) return show(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"view")) return viewer::run(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"background")) return files::background(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"settings")) return files::settings(args[2]);
     // edge PIXELS: how much of the left and the right is lost to the round corners of the screen.
     if (args && count == 3 && !wcscmp(args[1], L"edge")) {
         int edge = std::max(0, _wtoi(args[2]));
