@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Google Chrome starts maximized**, and on processors before ARMv8.3 JavaScript no longer crashes. Without a GPU it drew one
+  picture in two seconds; now a composed frame gives its place in the queue back.
+- The taskbar goes away while a program fills the whole screen, as a video in full screen does.
+
 ## 0.1.4
 
 The GPU of more phones. Until now Direct3D 11 was drawn by the GPU only on phones with a PowerVR like the Pixel 10's; on others the
