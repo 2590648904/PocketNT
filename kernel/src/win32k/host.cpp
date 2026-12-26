@@ -597,6 +597,12 @@ bool signalled(const char16_t* event) {
     return cell && cell->state;
 }
 
+i64 now_us() {
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return i64{t.tv_sec} * 1000000 + t.tv_nsec / 1000;
+}
+
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
@@ -614,6 +620,7 @@ bool signalled(const char16_t* event) {
         ev = &display().ev;
     }
     for (;;) {
+        const i64 began = now_us();
         u32 seen = ev->seq.load();
         Rect dirty;
         std::vector<std::string> lines;
@@ -746,12 +753,8 @@ bool signalled(const char16_t* event) {
         } else if (display().theme == 2 && (loader < 0 || kill(loader, 0) != 0)) {
             display().theme = 3;
         }
-        // At most about 120 frames a second: only sleep the time left in the 8 ms frame budget so
-        // heavy frames do not stall after composing.
-        if (!dirty.empty()) {
-            const i64 elapsed_ms = static_cast<i64>(now_ms() - t);
-            if (elapsed_ms < 8) ::usleep(static_cast<useconds_t>((8 - elapsed_ms) * 1000));
-        }
+        // At most about 120 frames a second. What composing took is part of the time, but programs always get a moment to draw.
+        if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
         ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
     }
 }

@@ -286,16 +286,8 @@ final class Link {
     /** Copies a part of the shared frame into the bitmap. The view draws under the same lock. */
     private void copy(int x, int y, int w, int h) {
         if (shared == null || frame == null || w <= 0 || h <= 0) return;
-        // Full-frame fast path: single native copy from the mapped shared buffer without a Java int[]
-        // round-trip. frame.setHasAlpha(false) makes Android ignore the alpha channel when drawing.
-        if (x == 0 && y == 0 && w == frame.getWidth() && h == frame.getHeight() && stride == w) {
-            shared.position(0);
-            synchronized (frame) {
-                frame.copyPixelsFromBuffer(shared);
-            }
-            listener.onFrame(frame);
-            return;
-        }
+        // Not copyPixelsFromBuffer: Windows has blue in the lowest byte, a bitmap red, and setPixels swaps them. The highest
+        // byte may be anything, since the bitmap has no alpha.
         int needed = w * h;
         if (row.length < needed) row = new int[needed];
         for (int j = 0; j < h; j++) {
