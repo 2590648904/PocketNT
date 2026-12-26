@@ -8,6 +8,7 @@ image: /images/firefox.jpg
 ---
 
 import Video from '@site/src/components/Video';
+import Diagram from '@site/src/components/Diagram';
 
 Yesterday we [released PocketNT](/blog/merry-christmas), which runs Windows on ARM64 programs on Android without a virtual
 machine. How can that work? This post opens the box: the idea, the designs that carry it, and what we found out since.
@@ -32,7 +33,7 @@ the libraries with it, cannot tell the difference.
 So we did not write new versions of Windows' libraries. We use Microsoft's own, which users download from Microsoft, and wrote what is below
 them: a kernel. It is an ordinary Android program, without root and without special rights.
 
-![PocketNT's architecture, from top to bottom: programs; Windows' own DLLs; system calls; PocketNT; Android](../../../docs/images/architecture.svg)
+<Diagram name="architecture" alt="PocketNT's architecture, from top to bottom: programs; Windows' own DLLs; system calls; PocketNT; Android" />
 
 That line, high enough to be small and low enough to be exact, decides everything else. There are
 [hundreds of system calls](/docs/architecture) to answer, but only one set of them, instead of tens of thousands of functions in thousands of
@@ -47,7 +48,7 @@ Windows call number would reach the phone's Linux kernel, which would do somethi
 Linux has the help we need: *seccomp*, a filter that browsers use for their sandboxes. Ours says that an `svc` from
 PocketNT's own code goes through, and any other raises a signal instead. The handler of that signal is our kernel's door.
 
-![The way of a system call: from Notepad through kernel32 and ntdll to svc; seccomp turns it into a signal; PocketNT answers it with calls to Linux](/images/syscall.svg)
+<Diagram name="syscall" alt="The way of a system call: from Notepad through kernel32 and ntdll to svc; seccomp turns it into a signal; PocketNT answers it with calls to Linux" />
 
 Two details matter here:
 
@@ -72,7 +73,7 @@ to copy each DLL into each process. With 13 processes on an idle desktop, that i
 each DLL to storage, laid out as it has to be in memory and moved to an address of its own that is the same in every process.
 Now all of them can map one file, and Android can drop its pages when it needs the space.
 
-![Without shared images each process has its own copy of user32.dll and the desktop takes 620 MB; with one copy that all map it takes 255 MB](/images/shared-images.svg)
+<Diagram name="shared-images" alt="Without shared images each process has its own copy of user32.dll and the desktop takes 620 MB; with one copy that all map it takes 255 MB" />
 
 ## Windows on the screen
 
@@ -82,7 +83,7 @@ Each window has a surface in the shared memory, and its program draws there. One
 code. It puts the surfaces together to a picture, gives it to the app, and takes touches and keys back. If a program hangs, its
 window stands still, and nothing else does.
 
-![Programs draw into surfaces in shared memory; the session host puts them together; the app shows the picture and hands back touch and keys](/images/windows.svg)
+<Diagram name="windows" alt="Programs draw into surfaces in shared memory; the session host puts them together; the app shows the picture and hands back touch and keys" />
 
 A kernel also has to call *back*. When a message arrives for a window, win32k calls the program's window procedure, which makes
 system calls, which may send more messages. These calls nest on one stack, and any of them can end in an exception that unwinds through
@@ -99,7 +100,7 @@ the windows that are open, as any alternative shell does on Windows, and draws t
 Direct3D is Microsoft's, down to the point where a graphics card's maker takes over. There, Windows loads a *display driver*. Ours is called
 `pntd3d.dll`, and its graphics card is Vulkan.
 
-![Direct3D's way: the program, Microsoft's d3d11.dll, our display driver, a ring in shared memory, our Android process that speaks Vulkan, the phone's driver and GPU](/images/graphics.svg)
+<Diagram name="graphics" alt="Direct3D's way: the program, Microsoft's d3d11.dll, our display driver, a ring in shared memory, our Android process that speaks Vulkan, the phone's driver and GPU" />
 
 Why two processes? The phone's Vulkan driver is an Android library and expects Android's C library around it, which cannot live in a process laid out
 for Windows. So the driver writes commands into a ring in shared memory, and an Android process next door reads them and draws.
@@ -108,9 +109,9 @@ For one textured triangle that is about ten times as fast as drawing with the pr
 
 | Direct3D 11, 1280×720, on a Pixel 10 Pro | Processor | GPU |
 | --- | --- | --- |
-| one textured triangle | 16–19 ms | 1.4–2.2 ms |
-| 100 cubes, new constants for each | 172–182 ms | 3.8–4.4 ms |
-| the whole screen, 50 steps a pixel | 141–145 ms | 17–19 ms |
+| one textured triangle | 16⁠–⁠19 ms | 1.4⁠–⁠2.2 ms |
+| 100 cubes, new constants for each | 172⁠–⁠182 ms | 3.8⁠–⁠4.4 ms |
+| the whole screen, 50 steps a pixel | 141⁠–⁠145 ms | 17⁠–⁠19 ms |
 
 If the phone's driver lacks something, Microsoft's software renderer takes over, and everything still works, more slowly.
 
@@ -172,7 +173,7 @@ this kind of observation. There is no Microsoft code in it.
 
 Every change runs against tests on a real phone. Small programs exercise one area each, and what they print is compared, line by
 line. Then there are the whole programs of [the list](/docs/programs), which have to show their windows and stay, or do some
-work and print the right result. Then the app itself, from its start to a window of its own. All that on two versions of Windows, and
+work and print the right result. Then the app itself, from its start to a window of its own. All that
 as on an older Linux too.
 
 ## What does not work

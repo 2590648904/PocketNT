@@ -10,33 +10,33 @@ PuTTY and Edge were tested.
 
 ## With windows
 
-| Program | Version | What to get | Notes |
-| --- | --- | --- | --- |
-| [7-Zip](https://www.7-zip.org/) | 26.06 | the ARM64 installer | |
-| [Notepad++](https://notepad-plus-plus.org/) | 8.9.9.1 | the ARM64 zip | |
-| [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) | 0.85 | the ARM64 `putty.exe` or MSI | |
-| [WinMerge](https://winmerge.org/) | 2.16.60.2 | the ARM64 zip | the installer is an x86 program |
-| [SumatraPDF](https://www.sumatrapdfreader.org/) | 3.6.1 | the ARM64 installer or zip | |
-| [VLC](https://www.videolan.org/) | 3.0.24 | the ARM64 7z, with 7-Zip | the installer is an x86 program |
-| [Visual Studio Code](https://code.visualstudio.com/) | 1.151.1 | the ARM64 zip | Electron. The installer is an x86 program |
-| [Paint.NET](https://www.getpaint.net/) | 5.2.1 | the portable ARM64 zip | brings its own .NET |
-| [HandBrake](https://handbrake.fr/) | 1.12.0 | the ARM64 zip | needs [.NET 10](#net) |
-| [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer, with 7-Zip | see [below](#firefox). Windows' H.264 decoder does not run in it |
-| [LibreOffice](https://www.libreoffice.org/) | 26.8.4 | the ARM64 MSI | takes about 15 minutes to install |
-| Microsoft Edge | 158 | comes with Windows | |
+| Program | Version | What to get |
+| --- | --- | --- |
+| [7-Zip](https://www.7-zip.org/) | 26.06 | the ARM64 installer |
+| [Notepad++](https://notepad-plus-plus.org/) | 8.9.9.1 | the ARM64 zip |
+| [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) | 0.85 | the ARM64 `putty.exe` or MSI |
+| [WinMerge](https://winmerge.org/) | 2.16.60.2 | the ARM64 zip. The installer is an x86 program |
+| [SumatraPDF](https://www.sumatrapdfreader.org/) | 3.6.1 | the ARM64 installer or zip |
+| [VLC](https://www.videolan.org/) | 3.0.24 | the ARM64 7z, with 7-Zip. The installer is an x86 program |
+| [Visual Studio Code](https://code.visualstudio.com/) | 1.151.1 | the ARM64 zip. The installer is an x86 program |
+| [Paint.NET](https://www.getpaint.net/) | 5.2.1 | the portable ARM64 zip. Brings its own .NET |
+| [HandBrake](https://handbrake.fr/) | 1.12.0 | the ARM64 zip. Needs [.NET 10](#net) |
+| [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer, with 7-Zip. See [below](#firefox). Windows' H.264 decoder does not run in it |
+| [LibreOffice](https://www.libreoffice.org/) | 26.8.4 | the ARM64 MSI. Takes about 15 minutes to install |
+| Microsoft Edge | 158 | comes with Windows |
 
 ## For the console
 
-| Program | Version | What to get | Tested |
-| --- | --- | --- | --- |
-| [Git](https://git-scm.com/) | 2.56.1.2 | MinGit, the ARM64 zip | a repository with a commit; a clone over HTTPS |
-| [Node.js](https://nodejs.org/) and npm | 26.15.1 | the ARM64 zip | a web server that asks itself, a child process, `npm install` |
-| [Python](https://www.python.org/) | 3.15.3 | the embeddable ARM64 zip | SQLite, a child process |
-| [PowerShell](https://github.com/PowerShell/PowerShell) | 7.7.1 | the ARM64 zip | a parallel loop, JSON. Brings its own .NET |
-| [Neovim](https://neovim.io/) | 0.13.0 | the ARM64 MSI | edits a file with a command and with Lua. Needs [`vcruntime140.dll`](#visual-c-libraries) |
-| [Edit](https://github.com/microsoft/edit) | 2.1.0 | the ARM64 zip | its version |
-| [ImageMagick](https://imagemagick.org/) | 7.1.2-39 | the portable ARM64 7z, with 7-Zip | makes and reads a picture. Needs [`vcomp140.dll`](#visual-c-libraries) |
-| 7-Zip | 26.06 | see above | packs and unpacks |
+| Program | What to get | Tested |
+| --- | --- | --- |
+| [Git](https://git-scm.com/) 2.56.1.2 | MinGit, the ARM64 zip | a repository with a commit; a clone over HTTPS |
+| [Node.js](https://nodejs.org/) and npm 26.15.1 | the ARM64 zip | a web server that asks itself, a child process, `npm install` |
+| [Python](https://www.python.org/) 3.15.3 | the embeddable ARM64 zip | SQLite, a child process |
+| [PowerShell](https://github.com/PowerShell/PowerShell) 7.7.1 | the ARM64 zip | a parallel loop, JSON. Brings its own .NET |
+| [Neovim](https://neovim.io/) 0.13.0 | the ARM64 MSI | edits a file with a command and with Lua. Needs [`vcruntime140.dll`](#visual-c-libraries) |
+| [Edit](https://github.com/microsoft/edit) 2.1.0 | the ARM64 zip | its version |
+| [ImageMagick](https://imagemagick.org/) 7.1.2-39 | the portable ARM64 7z, with 7-Zip | makes and reads a picture. Needs [`vcomp140.dll`](#visual-c-libraries) |
+| 7-Zip 26.06 | see above | packs and unpacks |
 
 ## What to know
 

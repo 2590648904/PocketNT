@@ -10,7 +10,9 @@ const github = 'https://github.com/everettjf/PocketNT';
 function Picture({name, alt, children}: {name: string; alt: string; children: React.ReactNode}) {
   return (
     <figure className={styles.figure}>
-      <img loading="lazy" src={`/images/${name}.jpg`} width={1600} height={717} alt={alt} />
+      <a href={`/images/${name}.jpg`} target="_blank">
+        <img loading="lazy" src={`/images/${name}.jpg`} width={1600} height={717} alt={alt} />
+      </a>
       <figcaption>{children}</figcaption>
     </figure>
   );

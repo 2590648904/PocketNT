@@ -5,7 +5,7 @@ const id = 'SWrLO1bKi5s';
 /** YouTube is asked for nothing until somebody wants to see the video. */
 export default function Video({caption}: {caption?: React.ReactNode}) {
   const [plays, setPlays] = useState(false);
-  const style: React.CSSProperties = {display: 'block', width: '100%', aspectRatio: '16 / 9', border: 0, borderRadius: 12};
+  const style: React.CSSProperties = {display: 'block', width: '100%', height: 'auto', aspectRatio: '16 / 9', border: 0, borderRadius: 12};
   return (
     <figure className="blog-figure">
       {plays ? (

@@ -1,10 +1,10 @@
-.wrap { max-width: 1128px; margin: 0 auto; padding: 0 24px 88px; }
-.wrap section { padding-top: 76px; }
+.wrap { max-width: 1128px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 24px) 72px; }
+.wrap section { padding-top: clamp(52px, 7vw, 76px); }
 .wrap h2 { font-size: clamp(27px, 3.4vw, 36px); letter-spacing: -.015em; margin: 0 0 16px; text-wrap: balance; }
 .wrap p { max-width: 64ch; }
 .wrap a:focus-visible { outline: 3px solid var(--ifm-color-primary); outline-offset: 3px; border-radius: 4px; }
 .title { font-size: clamp(38px, 6.4vw, 68px); line-height: 1.06; letter-spacing: -.025em; margin: 56px 0 20px; max-width: 15ch; text-wrap: balance; }
-.lead { font-size: 20px; color: var(--soft); }
+.lead { font-size: clamp(18px, 2.2vw, 20px); text-wrap: balance; color: var(--soft); }
 .go { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 44px; }
 .go a { padding: 12px 22px; border-radius: 6px; font-weight: 600; border: 1px solid var(--line); color: var(--ifm-font-color-base); }
 .go a:hover { text-decoration: none; border-color: var(--ifm-color-primary); }
@@ -12,8 +12,9 @@
 [data-theme='dark'] .go a.main { color: #06223a; }
 .phone { background: #05080b; border-radius: clamp(18px, 4vw, 44px); padding: clamp(7px, 1.3vw, 14px); border: 1px solid var(--line); }
 .phone img { display: block; width: 100%; height: auto; border-radius: clamp(11px, 2.8vw, 31px); }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 40px; align-items: start; margin-bottom: 24px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: clamp(28px, 4vw, 40px); align-items: start; margin-bottom: 24px; }
 .figure { margin: 0; }
+.figure a { display: block; }
 .figure img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
 .figure figcaption { color: var(--soft); font-size: 15px; margin-top: 10px; }
 .stack { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
