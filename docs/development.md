@@ -21,8 +21,9 @@ adb install -r build-apk/PocketNT.apk
 ```
 
 A newer APK brings its own shell, graphics driver and audio library along; the Windows files stay.
-`POCKETNT_RELEASE=1` makes the APK of a release, which cannot be debugged.
-`POCKETNT_APP_ID=dev.pocketnt.app.test` makes an app that can be installed beside the usual one, with a Windows of its own.
+`POCKETNT_RELEASE=1` makes the APK of a release, which cannot be debugged; `scripts/sign_apk.sh` then signs it with the
+releases' key, which only the maintainer has.
+`POCKETNT_APP_ID=com.pocketnt.app.test` makes an app that can be installed beside the usual one, with a Windows of its own.
 
 ## The root filesystem
 
@@ -103,21 +104,21 @@ r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
 window of its own:
 
 ```bash
-adb shell am start -n dev.pocketnt.app/.MainActivity --es run notepad.exe
+adb shell am start -n com.pocketnt.app/.MainActivity --es run notepad.exe
 ```
 
 ```bash
-adb shell "am start -n dev.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
+adb shell "am start -n com.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
 ```
 
 The app can also take a root made on a computer. Push it as an archive and let the app import it:
 
 ```bash
-COPYFILE_DISABLE=1 tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/dev.pocketnt.app/files/
+COPYFILE_DISABLE=1 tar -C rootfs -cf rootfs.tar . && adb push rootfs.tar /sdcard/Android/data/com.pocketnt.app/files/
 ```
 
 ```bash
-adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true
+adb shell am start -S -n com.pocketnt.app/.MainActivity --ez import true
 ```
 
 The desktop takes keys about 14 seconds after its start.

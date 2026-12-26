@@ -1,4 +1,4 @@
-package dev.pocketnt.app;
+package com.pocketnt.app;
 
 import android.content.ContentProvider;
 import android.content.ContentResolver;

@@ -1,4 +1,4 @@
-# Publishes site/ as https://everettjf.github.io/PocketNT/, once the repository is public and its Pages settings say
+# Publishes site/ as https://pocketnt.com/, once the repository is public and its Pages settings say
 # "GitHub Actions".
 name: Site
 on:

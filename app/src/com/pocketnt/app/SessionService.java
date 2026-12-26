@@ -1,4 +1,4 @@
-package dev.pocketnt.app;
+package com.pocketnt.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -13,7 +13,7 @@ import android.os.IBinder;
 
 /** Keeps the app, and so Windows, running while the user is elsewhere; its notification leads back. */
 public final class SessionService extends Service {
-    private static final String CHANNEL = "session", STOP = "dev.pocketnt.app.STOP", SETUP = "dev.pocketnt.app.SETUP";
+    private static final String CHANNEL = "session", STOP = "com.pocketnt.app.STOP", SETUP = "com.pocketnt.app.SETUP";
     private boolean setup;
 
     static void start(Context ctx) {

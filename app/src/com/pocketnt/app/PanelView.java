@@ -1,4 +1,4 @@
-package dev.pocketnt.app;
+package com.pocketnt.app;
 
 import android.content.Context;
 import android.content.res.Configuration;

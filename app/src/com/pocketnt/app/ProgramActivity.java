@@ -1,4 +1,4 @@
-package dev.pocketnt.app;
+package com.pocketnt.app;
 
 import android.app.ActivityManager;
 import android.content.Context;
@@ -23,7 +23,7 @@ import java.io.IOException;
  * shortcuts the user made with it, can have programs started.
  */
 public final class ProgramActivity extends PanelActivity {
-    private static final String RUN = "dev.pocketnt.app.RUN", PROGRAM = "program";
+    private static final String RUN = "com.pocketnt.app.RUN", PROGRAM = "program";
 
     private long hwnd;
     private Link view;

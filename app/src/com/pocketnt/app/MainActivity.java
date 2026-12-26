@@ -1,4 +1,4 @@
-package dev.pocketnt.app;
+package com.pocketnt.app;
 
 import android.Manifest;
 import android.app.AlertDialog;
@@ -27,7 +27,7 @@ public final class MainActivity extends PanelActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         session.attach(this);
-        // `adb shell am start -S -n dev.pocketnt.app/.MainActivity --ez import true`
+        // `adb shell am start -S -n com.pocketnt.app/.MainActivity --ez import true`
         // (re)imports a pushed rootfs.tar, replacing an installed root.
         boolean reimport = getIntent().getBooleanExtra("import", false) && session.kernel.importTar().isFile();
         session.kernel.tidy();
