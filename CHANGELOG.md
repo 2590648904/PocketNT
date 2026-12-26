@@ -11,6 +11,7 @@
   and in an Android app when nothing here can. Before, videos gave an error and a picture was sent to a printer that is not there.
 - **A picture viewer**: the folder's pictures one after another, by swiping, with the arrows or the keys; a double tap enlarges.
 - **Open with** works, and can remember the program for a type.
+- What a program registers for the user only, such as file types, is seen: `HKEY_CLASSES_ROOT` has the user's part too.
 - *Set as desktop background* and *Personalize* change the picture of the desktop, and *Display settings* opens PocketNT's menu.
 - When the desktop's process ends, it comes back by itself.
 - Google Chrome no longer asks to be the default browser, which it could not become.

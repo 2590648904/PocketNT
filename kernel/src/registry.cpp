@@ -430,7 +430,9 @@ void mend_journal(const std::string& path) {
 // Leaves out what later records make pointless: values that are set again, what is below keys that are deleted
 // later, and volatile keys of earlier sessions. Every process reads the journal when it starts. Only for the first
 // process of a session, before there are others.
-void compact_journal(const std::string& path) {
+void compact_journal(const std::string& path, const std::u16string& user_sid) {
+    // Older records have the user's classes by the way of the link (registry_init). They are the same keys.
+    const std::u16string tree = upcase(u"\\REGISTRY\\USER\\" + user_sid), link = tree + u"\\SOFTWARE\\CLASSES";
     struct stat sb;
     int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return;
@@ -472,6 +474,7 @@ void compact_journal(const std::string& path) {
         at = p + 4 + num(p);
         r.size = at - r.at;
         r.key = upcase(r.key);
+        if (r.key.starts_with(link) && (r.key.size() == link.size() || r.key[link.size()] == u'\\')) r.key = tree + u"_CLASSES" + r.key.substr(link.size());
         if (r.op != kRenameKey && r.op != kCreateKey) r.name = upcase(r.name);
         r.keep = !(r.op & kVolatile) && r.op != kCompacted;
         all.push_back(std::move(r));
@@ -965,8 +968,21 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     auto s18 = make_node(u"S-1-5-18", true);
     s18->link = u"\\REGISTRY\\USER\\.DEFAULT";
     insert_kid(user, s18);
-    mount_hive(user, user_sid, root + "/Users/user/NTUSER.DAT");
-    ensure(user, user_sid + u"_Classes", false);
+    // What the user has of HKEY_CLASSES_ROOT is a tree of its own, and Software\Classes a link to it. Windows reads the one and
+    // programs write to the other.
+    auto person = mount_hive(user, user_sid, root + "/Users/user/NTUSER.DAT");
+    auto mine = make_node(user_sid + u"_Classes", false);
+    RegNode& their = ensure(*person, u"Software", false);
+    if (RegNode* c = reg_child(their, u"Classes")) {
+        mine->hive = c->hive;
+        mine->nk = c->nk;
+        mine->loaded = !c->hive;
+        drop_key(their, u"Classes");
+    }
+    insert_kid(user, mine);
+    auto to_mine = make_node(u"Classes", true);
+    to_mine->link = u"\\REGISTRY\\USER\\" + mine->name;
+    insert_kid(their, to_mine);
 
     // The user's profile, as the profile service would have registered it. The known folders are
     // found through it.
@@ -1201,7 +1217,7 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     const bool first = sh.session_start == ~0ull;
     if (first) {
         mend_journal(jpath);
-        compact_journal(jpath);
+        compact_journal(jpath, user_sid);
     }
     g_journal = ::open(jpath.c_str(), O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (g_journal < 0) {
