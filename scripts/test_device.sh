@@ -68,6 +68,8 @@ if command -v zig >/dev/null; then
     guest clock -lapi-ms-win-core-realtime-l1-1-1
     guest display -ldxgi -luser32
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid
+    guest textscale -luser32 -lgdi32
+    guest placement -luser32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"

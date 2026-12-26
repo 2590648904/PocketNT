@@ -11,6 +11,9 @@
 - The keyboard has more time to come by itself after a tap on a text field, for slower phones.
 - **VLC shows its picture as it comes.** The GPU driver speaks Direct3D 11.1 and has the video interface, which video players ask
   for. It decodes no video yet, so they do that on the processor.
+- VLC's window opens to the size of the video.
+- Programs made with Qt, VLC among them, no longer show half-size letters with wide gaps.
+- The services for printing and for finding devices on the network start. Windows' printers are not there yet.
 
 ## 0.1.4
 
