@@ -81,6 +81,7 @@
 
     <string name="bar_handle">显示或隐藏工具栏</string>
     <string name="bar_keyboard">键盘</string>
+    <string name="bar_mouse">鼠标</string>
     <string name="bar_own_window">独立窗口</string>
     <string name="bar_shortcut">添加到主屏幕</string>
     <string name="bar_storage">手机存储</string>
@@ -89,6 +90,11 @@
     <string name="bar_desktop">回到桌面</string>
     <string name="no_window">请先打开一个程序。</string>
     <string name="no_shortcuts">这个主屏幕不支持添加快捷方式。</string>
+
+    <!-- The mouse dock -->
+    <string name="mouse_dock">鼠标按键</string>
+    <string name="mouse_left">左键</string>
+    <string name="mouse_right">右键</string>
 
     <string name="starting">正在启动 %1$s…</string>
     <string name="not_started">Windows 无法启动</string>

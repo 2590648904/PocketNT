@@ -175,6 +175,7 @@ public final class MainActivity extends PanelActivity {
     private void showDesktop() {
         showPanel();
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barButton(R.string.bar_mouse, this::toggleMouseMode);
         barButton(R.string.bar_own_window, this::popOut);
         barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();

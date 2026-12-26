@@ -77,6 +77,7 @@ public final class ProgramActivity extends PanelActivity {
     private void makePanel() {
         showPanel();
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barButton(R.string.bar_mouse, this::toggleMouseMode);
         barButton(R.string.bar_shortcut, this::addShortcut);
         barButton(R.string.bar_desktop, this::toDesktop);
     }

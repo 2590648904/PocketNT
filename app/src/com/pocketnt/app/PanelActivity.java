@@ -37,6 +37,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected Session session;
     protected PanelView panel;
     protected LinearLayout bar;
+    private MouseDock mouseDock;
+    private boolean keyboardShown;
     protected final Handler main = new Handler(Looper.getMainLooper());
     private boolean shown;
     private static boolean keepsCrashes;
@@ -170,11 +172,23 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         KeyRow keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
+
+        MouseDock dock = new MouseDock(this, panel);
+        mouseDock = dock;
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        mp.bottomMargin = dp(12);
+        frame.addView(dock, mp);
+        dock.setVisibility(View.GONE);
+
         panel.onKeyboard(height -> {
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
             keys.setTranslationY(-height);
+            keyboardShown = height > 0;
+            refreshMouseDock();
             return height > 0 ? dp(40) : 0;
         });
+        panel.onMouseMode(this::refreshMouseDock);
+        refreshMouseDock();
 
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(frame);
@@ -187,6 +201,18 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (c == null) return;
         c.hide(WindowInsets.Type.systemBars());
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    /** The bar's mouse button: touches become a trackpad with a pointer, or the desktop is touched directly. */
+    protected void toggleMouseMode() {
+        if (panel == null) return;
+        panel.toggleMouse();
+        refreshMouseDock();
+    }
+
+    private void refreshMouseDock() {
+        if (mouseDock == null || panel == null) return;
+        mouseDock.setVisibility(panel.mouseMode() && !keyboardShown ? View.VISIBLE : View.GONE);
     }
 
     // ---- What the session tells us (on the link's thread) ----
@@ -215,6 +241,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     public void onPointerShape(int shape) {
         main.post(() -> {
             if (panel != null) panel.setPointerShape(shape);
+        });
+    }
+
+    @Override
+    public void onCursor(int x, int y, int buttons) {
+        main.post(() -> {
+            if (panel != null) panel.setCursor(x, y, buttons);
         });
     }
 
