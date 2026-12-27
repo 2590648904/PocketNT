@@ -347,13 +347,23 @@ bool ensure_dir(const std::wstring &path) {
 }
 
 void remove_tree(const std::wstring &dir) {
+    DWORD attrs = GetFileAttributesW(dir.c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        // Remove the symlink/junction itself without descending into its target.
+        RemoveDirectoryW(dir.c_str());
+        DeleteFileW(dir.c_str());
+        return;
+    }
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
             std::wstring full = dir + L"\\" + fd.cFileName;
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryW(full.c_str());
+                else DeleteFileW(full.c_str());
+            } else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 remove_tree(full);
             } else {
                 SetFileAttributesW(full.c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -374,6 +384,8 @@ bool copy_tree(const std::wstring &from, const std::wstring &to, bool skip_insta
     bool ok = true;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        // Never follow symlinks or junctions during installation.
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
         std::wstring low = lower_copy(fd.cFileName);
         if (skip_installer_junk && (low == L"$pluginsdir" || low == L"$temp")) continue;
         std::wstring src = from + L"\\" + fd.cFileName;
@@ -389,8 +401,14 @@ bool copy_tree(const std::wstring &from, const std::wstring &to, bool skip_insta
     return ok;
 }
 
-constexpr ULONGLONG kMaxExtractBytes = 4ull * 1024 * 1024 * 1024;  // 4 GiB total cap
-constexpr size_t kMaxArchiveEntries = 50000;
+constexpr ULONGLONG kMaxExtractBytes = 4ull * 1024 * 1024 * 1024;  // 4 GiB cumulative cap
+constexpr size_t kMaxArchiveEntries = 50000;                       // 50,000 cumulative entries cap
+
+// Holds a read-only handle without write/delete sharing so the archive cannot be swapped or altered
+// between the safety scan (`7z l -slt`) and extraction (`7z x`).
+HANDLE lock_archive_read(const std::wstring &path) {
+    return CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
 
 bool unsafe_archive_path(const std::string &path) {
     if (path.empty()) return false;
@@ -408,9 +426,12 @@ bool unsafe_archive_path(const std::string &path) {
 }
 
 // Inspects an archive via `7z l -slt` before extraction to block path traversal and zip bombs.
+// Enforces both byte and entry budgets cumulatively across recursive archive passes.
 bool check_archive_safe(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &dest_dir,
-                        ULONGLONG budget_left, ULONGLONG &out_bytes, std::wstring &out_reason) {
+                        ULONGLONG budget_left, size_t entries_left, ULONGLONG &out_bytes, size_t &out_entries,
+                        std::wstring &out_reason) {
     out_bytes = 0;
+    out_entries = 0;
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE rpipe = nullptr, wpipe = nullptr;
     if (!CreatePipe(&rpipe, &wpipe, &sa, 0)) {
@@ -437,7 +458,6 @@ bool check_archive_safe(const std::wstring &sevenz, const std::wstring &archive,
     std::string pending;
     char buf[4096];
     DWORD got = 0;
-    size_t entries = 0;
     bool in_entries = false;
     bool safe = true;
     while (safe && ReadFile(rpipe, buf, sizeof buf, &got, nullptr) && got > 0) {
@@ -453,8 +473,8 @@ bool check_archive_safe(const std::wstring &sevenz, const std::wstring &archive,
             }
             if (!in_entries) continue;
             if (line.rfind("Path = ", 0) == 0) {
-                ++entries;
-                if (entries > kMaxArchiveEntries) {
+                ++out_entries;
+                if (out_entries > entries_left) {
                     out_reason = L"This archive contains too many files to extract safely.";
                     safe = false;
                     break;
@@ -671,18 +691,31 @@ int unpack(const wchar_t *installer) {
     remove_tree(staging);
 
     ULONGLONG budget = kMaxExtractBytes;
+    size_t entries_left = kMaxArchiveEntries;
     ULONGLONG used = 0;
+    size_t used_entries = 0;
     std::wstring reason;
-    if (!check_archive_safe(sevenz, installer, staging, budget, used, reason)) {
+    // Lock the outer installer against concurrent writes/deletes between inspection and extraction (TOCTOU).
+    HANDLE lock = lock_archive_read(installer);
+    if (lock == INVALID_HANDLE_VALUE) {
+        MessageBoxW(nullptr, L"Could not open this installer for reading.", L"Extract failed", MB_OK | MB_ICONWARNING);
+        return 1;
+    }
+    const bool outer_safe = check_archive_safe(sevenz, installer, staging, budget, entries_left, used, used_entries, reason);
+    if (!outer_safe) {
+        CloseHandle(lock);
         MessageBoxW(nullptr, reason.c_str(), L"Extract blocked", MB_OK | MB_ICONWARNING);
         return 1;
     }
-    budget -= used;
-    if (!run_7z_extract(sevenz, installer, staging)) {
+    const bool outer_ok = run_7z_extract(sevenz, installer, staging);
+    CloseHandle(lock);
+    if (!outer_ok) {
         MessageBoxW(nullptr, L"7-Zip could not extract this installer.", L"Extract failed", MB_OK | MB_ICONWARNING);
         remove_tree(staging);
         return 1;
     }
+    budget -= used;
+    entries_left -= used_entries;
 
     // Recursively extract embedded archives (e.g. $PLUGINSDIR\app-arm64.7z), prioritizing arm64 names.
     std::vector<std::wstring> seen;
@@ -704,11 +737,17 @@ int unpack(const wchar_t *installer) {
             if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
             seen.push_back(key);
             std::wstring dest = dir_of(arch) + L"\\" + stem_of(arch) + L"_unpacked";
+            HANDLE inner_lock = lock_archive_read(arch);
+            if (inner_lock == INVALID_HANDLE_VALUE) continue;
             ULONGLONG inner_bytes = 0;
+            size_t inner_entries = 0;
             std::wstring inner_reason;
-            if (!check_archive_safe(sevenz, arch, dest, budget, inner_bytes, inner_reason)) continue;
-            if (run_7z_extract(sevenz, arch, dest)) {
+            bool ok = check_archive_safe(sevenz, arch, dest, budget, entries_left, inner_bytes, inner_entries, inner_reason) &&
+                      run_7z_extract(sevenz, arch, dest);
+            CloseHandle(inner_lock);
+            if (ok) {
                 budget -= inner_bytes;
+                entries_left -= inner_entries;
                 ++unpacked;
                 progressed = true;
             }
@@ -738,12 +777,24 @@ int unpack(const wchar_t *installer) {
     const std::wstring exe_name = PathFindFileNameW(best.c_str());
     const std::wstring app_src_dir = dir_of(best);
     const std::wstring install_dir = env_path(L"%LocalAppData%") + L"\\Programs\\" + app_name;
-    remove_tree(install_dir);
-    std::wstring target_exe = best;
+    const std::wstring install_tmp = install_dir + L".installing";
+    remove_tree(install_tmp);
     const bool from_root = lower_copy(app_src_dir) == lower_copy(staging);
-    // Copy the entire app directory recursively (DLLs, resources, locales, runtimes — not just the .exe).
-    if (copy_tree(app_src_dir, install_dir, from_root)) {
-        target_exe = install_dir + L"\\" + exe_name;
+    // Stage the entire app directory (DLLs, resources, locales, runtimes) into a sibling temp folder first;
+    // on failure, remove the partial copy so no broken installation is left behind.
+    if (!copy_tree(app_src_dir, install_tmp, from_root)) {
+        remove_tree(install_tmp);
+        remove_tree(staging);
+        MessageBoxW(nullptr, L"Could not copy all application files. The incomplete installation was removed.",
+                    L"Install failed", MB_OK | MB_ICONWARNING);
+        return 1;
+    }
+    remove_tree(install_dir);
+    std::wstring target_exe = install_dir + L"\\" + exe_name;
+    if (!MoveFileExW(install_tmp.c_str(), install_dir.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        remove_tree(install_tmp);
+        target_exe = best;
+    } else {
         remove_tree(staging);
     }
 
