@@ -118,19 +118,22 @@ Small versions, each released when it is finished and tested. What users report 
 - The groundwork for Vulkan ([#134](https://github.com/everettjf/PocketNT/pull/134), [#135](https://github.com/everettjf/PocketNT/pull/135)), reviewed.
 - The app in Spanish, and its language chosen in the app.
 
-### 0.2.3: Windows' own tools, and shorter starts
+### 0.2.3: PDF files in Edge
 
-- Task Manager: the use of the processor, and the GPU ([#13](https://github.com/everettjf/PocketNT/issues/13),
-  [#75](https://github.com/everettjf/PocketNT/issues/75)); Resource Monitor
-  ([#126](https://github.com/everettjf/PocketNT/issues/126)).
 - Edge's PDF viewer ([#112](https://github.com/everettjf/PocketNT/issues/112)).
-- x64 programs start faster: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
 
 ### 0.2.4: Phones
 
 - Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
   ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
   ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
+
+### After that: Windows' own tools, and shorter starts
+
+- Task Manager: the use of the processor, which it shows as 0 %, and the GPU ([#13](https://github.com/everettjf/PocketNT/issues/13),
+  [#75](https://github.com/everettjf/PocketNT/issues/75)).
+- Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have yet.
+- x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
 
 ### 0.2.5: More languages
 
