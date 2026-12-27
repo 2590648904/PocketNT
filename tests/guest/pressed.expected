@@ -1,0 +1,7 @@
+command f060
+let go in time
+command f070
+scrolled, with steps
+let go in time
+timers ran
+[exit 0]

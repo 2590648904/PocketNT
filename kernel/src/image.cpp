@@ -312,6 +312,7 @@ static void write_base(u8* image, const ImageInfo& img, u64 base) {
 // For POCKETNT_OLD_CPU, in the functions that the exception directory names: between them there is data that looks like
 // any instruction.
 static void without_atomics(u8* image, const ImageInfo& img) {
+    if (img.machine == IMAGE_FILE_MACHINE_AMD64) return;  // its directory names functions of x64 code, in another form
     for (u32 i = 0; i + 8 <= img.functions_size; i += 8) {
         const u32 at = img.functions_rva + i, begin = rd<u32>(image + at), how = rd<u32>(image + at + 4);
         u32 size = (how >> 2 & 0x7FF) * 4;  // packed unwind data has the length, else the record it leads to

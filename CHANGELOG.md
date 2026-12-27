@@ -32,6 +32,8 @@ Ten more ARM64 programs were tried: Everything, KeePassXC, DB Browser for SQLite
 - Videos and pictures with more than 8 bits per color are shown.
 - Programs that cannot be moved in memory start.
 - Batch files (.cmd, .bat) open from the desktop, and from programs.
+- **The screen no longer freezes when a window is closed, minimized or scrolled** at the moment a timer runs out, as in Task Manager ([#105](https://github.com/everettjf/PocketNT/issues/105)).
+- File Explorer opens also when it is the first thing you open, right after Windows has started.
 - The desktop no longer restarts when a program tells all windows of a changed setting, as LibreOffice does at its start.
 - Programs with WPF windows no longer end with an error now and then when they are closed.
 - Programs learn that Windows' H.264 decoder is not available, instead of trying it in vain. Those with a decoder of their own use that.

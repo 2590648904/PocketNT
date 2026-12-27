@@ -703,8 +703,9 @@ NTSYS(NtUserDragDetect) {
     bool drag = false;
     while (window(h) && q.capture == h) {
         Msg m;
+        const u32 seen = q.ev.seq.load();
         if (!next_message(c, q, 0, 0x200, 0x20E, true, m)) {
-            wait_for_message(q);
+            if (!wait_for_mouse(q, seen)) break;
             continue;
         }
         if (m.message == 0x202) {

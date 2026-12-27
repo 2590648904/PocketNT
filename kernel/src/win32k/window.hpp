@@ -243,6 +243,10 @@ void receive_sent(Call& c, Queue& q);
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m);
 // Timers that ran out before `after` do not end the wait.
 void wait_for_message(Queue& q, u64 max_ms = 500, u64 after = 0);
+// Waits until something comes that was not there at `seen`, the queue's ev.seq before it was looked through. For those who
+// want the mouse only: what they leave in the queue, such as a timer that ran out, must not end the wait, as nothing gets into
+// the queue while they have the lock. False: the button is up, and nobody will say so any more.
+bool wait_for_mouse(Queue& q, u32 seen, u64 max_ms = 500);
 u64 dispatch(Call& c, const Msg& m);
 // Makes a top-level window active and foreground, from any thread.
 void activate(Call* c, Window* w, bool mouse = false);

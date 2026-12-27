@@ -821,13 +821,19 @@ bool wait_for_service(const std::u16string& name) {
     if (accounts) wait_for_logon();
     if (port == u"EVENTLOG") win32k::want_event_log();  // not one of those that start by themselves
     // The services are other processes, which wake nobody here when they create a name.
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0, late = 0; i < 1000; ++i) {
         {
             std::lock_guard lk(wait_mutex());
             Guard g;
             // services.exe signals this event when the automatic services run.
             Cell* cell = ke::find_name(com ? u"\\BaseNamedObjects\\SC_AutoStartComplete" : name);
-            if (cell && (!com || cell->state)) return true;
+            if (cell && !com) return true;
+            if (cell && cell->state) {
+                // The one that knows the sessions comes right after them. COM asks it for the user when it has to start a
+                // program, and without an answer the call fails: Explorer, opened that early, ended.
+                Cell* sessions = ke::find_name(u"\\BaseNamedObjects\\TermSrvReadyEvent");
+                if ((sessions && sessions->state) || ++late > 330) return true;
+            }
         }
         ::usleep(15000);
     }

@@ -103,8 +103,9 @@ void track_button(Call& c, Window* w, u32 hit) {
     show();
     while (window(h) && q.capture == h) {
         Msg m;
+        const u32 seen = q.ev.seq.load();
         if (!next_message(c, q, 0, 0x200, 0x20E, true, m)) {
-            wait_for_message(q);
+            if (!wait_for_mouse(q, seen)) break;
             continue;
         }
         bool now = m.x >= b.left && m.x < b.right && m.y >= w->rect().top && m.y < b.bottom;

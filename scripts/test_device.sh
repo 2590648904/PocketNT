@@ -60,6 +60,7 @@ if command -v zig >/dev/null; then
     guest changes
     guest starting
     guest keys -luser32
+    guest pressed -luser32
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc

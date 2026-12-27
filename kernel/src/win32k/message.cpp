@@ -813,6 +813,15 @@ void wait_for_message(Queue& q, u64 max_ms, u64 after) {
     user_relock(depth);
 }
 
+bool wait_for_mouse(Queue& q, u32 seen, u64 max_ms) {
+    q.looked = now_ms();
+    if (q.ev.seq.load() == seen && !(mouse_keys() & 0x13)) return false;  // MK_LBUTTON, MK_RBUTTON, MK_MBUTTON
+    const u32 depth = user_unlock_all();
+    q.ev.wait(seen, max_ms);
+    user_relock(depth);
+    return true;
+}
+
 // ---- the message pump hook ----------------------------------------------------------------
 // DirectUI brings work from other threads to a window's thread inside its message loop. For that it
 // registers a hook: user32 then calls it in place of the services below, those that user32 does not
