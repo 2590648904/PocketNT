@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2
+
+**Keyboard, trackpad and the desktop.**
+
+- **Hardware keyboards**: what is typed is for Windows, also after a button of the app was tapped. Shortcuts no longer go to Android's keyboard
+  first, and on Android 17 the Windows key, Alt+Tab and others come to Windows, too. The number pad works
+  ([#129](https://github.com/everettjf/PocketNT/issues/129)).
+- **Trackpads**: two fingers scroll, and apart or together they zoom, as Ctrl with the wheel does ([#110](https://github.com/everettjf/PocketNT/issues/110)).
+- **Icons on the desktop** go where you drag them, and are there again the next time. When their pictures are lost, they come back.
+- **The app in Spanish**, and **its language can be chosen in it** (from Android 13 on), by [@juliogiraldo](https://github.com/juliogiraldo).
+
 ## 0.2.1
 
 **Windows stays open, and much of what you wrote for PocketNT is in it.**

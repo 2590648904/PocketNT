@@ -42,6 +42,11 @@ scroll or hold it to scroll further, and tap the wheel for the middle button. It
 outside mouse or pen hides the drawn pointer and points for itself. *Mouse* again goes back to touching the desktop
 directly; the choice is remembered. While the mouse is on, the three- and four-finger gestures above do not apply.
 
+## Keyboard, mouse and trackpad
+
+What you connect to the phone works in Windows. On a trackpad two fingers scroll, and moving them apart or together zooms, where the program can
+do that. Android keeps some shortcuts for itself; from Android 17 on, Win and Alt+Tab come to Windows. A keyboard types with the layout chosen in Android.
+
 ## The menu
 
 The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, the mouse, a window of

@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
@@ -590,6 +591,43 @@ final class PanelView extends View {
     }
 
     /** A mouse: its buttons are the desktop's, and it is followed while none is down too. */
+    // Two fingers on a trackpad come as a finger of a mouse that moves with no button down.
+    private float padX, padY, padPinch, wheelUp, wheelRight;
+
+    private boolean onTrackpad(MotionEvent e) {
+        int action = e.getActionMasked(), fingers = e.getPointerCount();
+        boolean moves = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE;
+        if (!moves || e.getButtonState() != 0 || e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false;
+        if (action == MotionEvent.ACTION_DOWN) {
+            padPinch = 0;
+            fling.forceFinished(true);
+        } else if (Build.VERSION.SDK_INT >= 34 && e.getClassification() == MotionEvent.CLASSIFICATION_PINCH) {
+            // Windows' own trackpads turn the wheel with Ctrl for this.
+            for (int i = 0; i < e.getHistorySize(); i++) pinch(e.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR, i));
+            pinch(e.getAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR));
+        } else if (fingers == 1) {
+            float dx = e.getX() - padX, dy = e.getY() - padY;
+            for (int way = 0; way < 2; way++) {
+                sideways = way == 1;
+                scroll(dx, dy);
+            }
+        }
+        padX = e.getX();
+        padY = e.getY();
+        return true;
+    }
+
+    private void pinch(float by) {
+        if (by <= 0) return;
+        padPinch += (float) (Math.log(by) / Math.log(1.1));
+        int steps = (int) padPinch;
+        if (steps == 0) return;
+        padPinch -= steps;
+        link.key(0x11, true);
+        link.wheel(steps * 120);
+        link.key(0x11, false);
+    }
+
     private boolean onMouse(MotionEvent e) {
         if (link == null) return true;
         int action = e.getActionMasked();
@@ -602,12 +640,16 @@ final class PanelView extends View {
             if (mouseMode) invalidate();
         }
         if (action == MotionEvent.ACTION_SCROLL) {
-            int up = Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120);
-            int right = Math.round(e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120);
+            wheelUp += e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120;  // some turn by less than one of these at a time
+            wheelRight += e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120;
+            int up = (int) wheelUp, right = (int) wheelRight;
+            wheelUp -= up;
+            wheelRight -= right;
             if (up != 0) link.wheel(up);
             if (right != 0) link.wheelSideways(right);
             return true;
         }
+        if (onTrackpad(e)) return true;
         int pressed = e.getButtonState(), buttons = 0;
         if ((pressed & MotionEvent.BUTTON_PRIMARY) != 0) buttons |= 1;
         if ((pressed & MotionEvent.BUTTON_SECONDARY) != 0) buttons |= 2;
