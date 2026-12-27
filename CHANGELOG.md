@@ -31,6 +31,7 @@ Ten more ARM64 programs were tried: Everything, KeePassXC, DB Browser for SQLite
 - What a program for the console prints is seen when another program started it.
 - Videos and pictures with more than 8 bits per color are shown.
 - Programs that cannot be moved in memory start.
+- Programs with WPF windows no longer end with an error now and then when they are closed.
 - Programs learn that Windows' H.264 decoder is not available, instead of trying it in vain. Those with a decoder of their own use that.
 
 This is new, and we have one phone, a Pixel 10 Pro: if you have another, please

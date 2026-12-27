@@ -68,7 +68,7 @@ using Clock = std::chrono::steady_clock;
 namespace st2 {
 constexpr NTSTATUS PORT_CONNECTION_REFUSED = 0xC0000041, PORT_DISCONNECTED = 0xC0000037, PORT_CLOSED = 0xC0000700,
                    LPC_REPLY_MISMATCH = 0xC000022F, MESSAGE_NOT_FOUND = 0xC0000109, CONNECTION_INVALID = 0xC000023A,
-                   PORT_MESSAGE_TOO_LONG = 0xC000002F;
+                   PORT_MESSAGE_TOO_LONG = 0xC000002F, REQUEST_CANCELED = 0xC0000703;
 }
 
 // PORT_MESSAGE
@@ -1199,8 +1199,14 @@ NTSYS(NtAlpcCancelMessage) {
     if (!po || !po->port) return s;
     std::lock_guard lk(wait_mutex());
     Guard g;
-    auto it = alpc().messages.find(*gp<u32>(c.arg(2) + 0x14));
-    if (it == alpc().messages.end()) return st2::MESSAGE_NOT_FOUND;
+    const u32 id = *gp<u32>(c.arg(2) + 0x14);
+    auto it = alpc().messages.find(id);
+    // The answer came first, and another thread has just taken it. Of what this can return, rpcrt4 goes on with the answer only
+    // for this status and for STATUS_PENDING; it ends the process, or frees the call twice, for the others.
+    if (it == alpc().messages.end()) {
+        PN_INFO("[alpc] message %x was answered before it was cancelled", id);
+        return id ? st2::REQUEST_CANCELED : st2::MESSAGE_NOT_FOUND;
+    }
     AlpcMessage* m = it->second;
     Port* q = queue_port(m);
     if (q)
