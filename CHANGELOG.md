@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.1.9
+
+Files open, and Windows is more stable.
+
+**Files, pictures and videos**, by [@Alihkhawaher](https://github.com/Alihkhawaher)
+
+- **Files open**: a double tap on a video, a song, a picture, a page or a PDF opens it, in VLC, Chrome, Notepad++ or what else is
+  installed, and in an Android app when nothing here can. Before, videos gave an error and a picture was sent to a printer that is
+  not there. Web addresses open in Edge.
+- **A picture viewer**: the folder's pictures one after another, by swiping, with the arrows or the keys; a double tap enlarges.
+- **Open with** works, and can remember the program for a type.
+- **The screen stays on while a video plays**, as long as PocketNT is in front. *Keep the screen on* in the menu does the same for
+  as long as you like.
+- **The menu is easier to find**: a button in the taskbar opens it, and the handle at the left edge is larger.
+- *Set as desktop background* and *Personalize* change the picture of the desktop.
+- What a program registers for the user only, such as file types, is seen. When the desktop's process ends, it comes back by itself.
+- The phone's keyboard comes in Start only when its search box is tapped. It covered the menu of the power button.
+
+**Display**, by [@delusional-png](https://github.com/delusional-png)
+
+- **Display** in the menu sets how large Windows shows everything, from 100 to 350 %.
+- The picture is sharp where a pixel of Windows is a pixel of the phone, and scrolling follows the finger in finer steps.
+
+**Fixed**
+
+- **A cause of Edge and other large programs closing at random is gone.** When several of their threads started at the same moment,
+  they could break a table that all programs share.
+- **"The remote procedure call failed" (0x800706BF).** Windows' central service, RPCSS, could crash when a program ended in the
+  middle of a call, and everything that needs it failed from then on. A program that was ended could also stop all of Windows.
+- **Programs for Intel and AMD processors get a clear message**, instead of "not a valid application". Many installers that have ARM64 in
+  their name are such programs themselves; the message says what to do then.
+- **Japanese text is no longer boxes**: fonts are found whatever the case of their file's name.
+- Programs that read performance counters get values, where they crashed or saw nothing. Task Manager shows the processors' speed and
+  all processes; its use of the CPU in percent still stays at 0.
+- Reading what processes use costs less, by [@BaranBey1331](https://github.com/BaranBey1331).
+
 ## 0.1.8
 
 Windows stays open.

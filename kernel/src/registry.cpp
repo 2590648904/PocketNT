@@ -1263,12 +1263,13 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     }
     to_android(ensure(*classes, u"mailto", false), u"open", u"open", nullptr);
     set_sz(ensure(*classes, u"mailto", false), u"URL Protocol", u"");
-    // Without Edge, the web's pages go to another browser that is there, or to Android's.
-    if (access((root + "/Program Files (x86)/Microsoft/Edge/Application/msedge.exe").c_str(), F_OK) != 0)
-        for (const char16_t* scheme : {u"http", u"https"}) {
-            set_sz(ensure(*classes, scheme, false), u"URL Protocol", u"");
-            command(ensure(ensure(ensure(*classes, scheme, false), u"shell", false), u"open", false), u"open");
-        }
+    // The web's pages go to Edge, to another browser that is there, or to Android's. The image has nothing for them.
+    for (const char16_t* scheme : {u"http", u"https"}) {
+        set_sz(ensure(*classes, scheme, false), u"URL Protocol", u"");
+        RegNode& verb = ensure(ensure(ensure(*classes, scheme, false), u"shell", false), u"open", false);
+        const std::u16string now = sz_of(ensure(verb, u"command", false), u"");
+        if (now.empty() || !program_there(now)) command(verb, u"open");
+    }
 
     // The image's own name is the one of the machine it was made on.
     for (const char16_t* k : {u"ComputerName", u"ActiveComputerName"}) {

@@ -5,7 +5,7 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.1.8 and Windows 11 26H2 (English).
+Last tested with PocketNT 0.1.9 and Windows 11 26H2 (English).
 
 ## With windows
 
@@ -22,6 +22,7 @@ Last tested with PocketNT 0.1.8 and Windows 11 26H2 (English).
 | [HandBrake](https://handbrake.fr/) | 1.12.0 | the ARM64 zip. Needs [.NET 10](#net) |
 | [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer, with 7-Zip. See [below](#firefox). Windows' H.264 decoder does not run in it |
 | [LibreOffice](https://www.libreoffice.org/) | 26.8.4 | the ARM64 MSI. Takes about 15 minutes to install |
+| [Bandizip](https://www.bandisoft.com/bandizip/) | December 2026 | the ARM64 installer is an x86 program: unpack it with 7-Zip and rename `Bandizip.a64.exe` to `Bandizip.exe` |
 | Microsoft Edge | 158 | comes with Windows |
 
 ## For the console

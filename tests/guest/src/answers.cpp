@@ -2,7 +2,9 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <winternl.h>
+#include <pdh.h>
 #include <stdio.h>
+#include <string>
 #pragma comment(lib, "ws2_32")
 
 typedef NTSTATUS(NTAPI* Query)(HANDLE, ULONG, void*, ULONG, ULONG*);
@@ -99,6 +101,42 @@ static void classes() {
     DestroyWindow(h);
 }
 
+// What Task Manager asks: the counters of the processors, a program's name by its id, when a process began.
+static void numbers() {
+    PDH_HQUERY q = 0;
+    PDH_HCOUNTER c[4] = {};
+    const wchar_t* names[] = {L"% Processor Time", L"% Processor Utility", L"% Processor Performance", L"Actual Frequency"};
+    PdhOpenQueryW(0, 0, &q);
+    for (int i = 0; i < 4; ++i) PdhAddEnglishCounterW(q, (std::wstring(L"\\Processor Information(_Total)\\") + names[i]).c_str(), 0, &c[i]);
+    PDH_STATUS s = PdhCollectQueryData(q);
+    const ULONGLONG until = GetTickCount64() + 600;
+    while (GetTickCount64() < until) {}
+    if (!s) s = PdhCollectQueryData(q);
+    printf("counters: %lx\n", s);
+    for (int i = 0; i < 4; ++i) {
+        PDH_FMT_COUNTERVALUE v{};
+        s = PdhGetFormattedCounterValue(c[i], PDH_FMT_DOUBLE, 0, &v);
+        printf("%ls: %s\n", names[i], s ? "none" : v.doubleValue > 0 && v.doubleValue < (i == 3 ? 10000 : 101) ? "a value" : "wrong");
+    }
+    PdhCloseQuery(q);
+
+    struct { HANDLE id; UNICODE_STRING name; } p{(HANDLE)(ULONG_PTR)GetCurrentProcessId()};
+    wchar_t text[300] = L"";
+    p.name.Buffer = text;
+    p.name.MaximumLength = sizeof text;
+    NTSTATUS r = NtQuerySystemInformation((SYSTEM_INFORMATION_CLASS)0x58, &p, sizeof p, 0);
+    const wchar_t* last = wcsrchr(text, L'\\');
+    printf("name by id: %lx %ls\n", r, last ? last + 1 : text);
+
+    static char list[2][1 << 19];
+    int same = 0, all = 0;
+    for (auto& l : list) NtQuerySystemInformation(SystemProcessInformation, l, sizeof l, 0), Sleep(20);
+    auto each = [](char* b, auto f) { for (char* e = b;; e += *(ULONG*)e) { f(*(ULONGLONG*)(e + 0x50), *(ULONGLONG*)(e + 0x20)); if (!*(ULONG*)e) break; } };
+    each(list[0], [&](ULONGLONG id, ULONGLONG began) {
+        each(list[1], [&](ULONGLONG id2, ULONGLONG began2) { if (id == id2) ++all, same += began == began2; }); });
+    printf("processes keep the time they began: %s\n", all && same == all ? "yes" : "no");
+}
+
 int main() {
     setvbuf(stdout, 0, _IONBF, 0);
     sockets();
@@ -106,5 +144,6 @@ int main() {
     processes();
     memory();
     classes();
+    numbers();
     return 0;
 }
