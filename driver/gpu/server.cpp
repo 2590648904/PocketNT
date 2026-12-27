@@ -703,30 +703,44 @@ Table<SamplerState> g_samplers;
 // ---- submissions ----
 
 enum PoolKind { OcclusionPool, TimestampPool, StreamPool, kPools };
-constexpr u32 kQuerySlots = 4096;
-VkQueryPool g_pools[kPools];
-std::vector<u32> g_free_slots[kPools];
+constexpr u32 kQuerySlots = 4096;  // of one pool
+struct FreeSlot {
+    VkQueryPool in;
+    u32 at;
+};
+bool g_counts[kPools];  // the kinds that this GPU has
+std::vector<FreeSlot> g_free_slots[kPools];
 std::mutex g_slot_mu;
+
+void add_query_pool(PoolKind kind) {
+    static constexpr VkQueryType kTypes[] = {VK_QUERY_TYPE_OCCLUSION, VK_QUERY_TYPE_TIMESTAMP, VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT};
+    VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, kTypes[kind], kQuerySlots, 0};
+    VkQueryPool pool;
+    VK(vkCreateQueryPool(g_dev, &qi, nullptr, &pool));
+    for (u32 i = kQuerySlots; i--;) g_free_slots[kind].push_back({pool, i});
+}
 
 // A query of the GPU's. Those of Direct3D that run at the same time share it: Vulkan has one of a
 // kind at a time, so each stretch between two edges gets its own.
 struct QuerySlot {
     PoolKind pool;
+    VkQueryPool in;
     u32 at;
     explicit QuerySlot(PoolKind p) : pool(p) {
-        for (;; usleep(500)) {
+        {
             std::lock_guard lk(g_slot_mu);
             auto& f = g_free_slots[p];
-            if (f.empty()) continue;
-            at = f.back();
+            // Waiting for one could take forever: only this thread, going on, lets go of those that
+            // the open queries and the earlier submissions have.
+            if (f.empty()) add_query_pool(p);
+            in = f.back().in, at = f.back().at;
             f.pop_back();
-            break;
         }
-        vkResetQueryPool(g_dev, g_pools[p], at, 1);
+        vkResetQueryPool(g_dev, in, at, 1);
     }
     ~QuerySlot() {
         std::lock_guard lk(g_slot_mu);
-        g_free_slots[pool].push_back(at);
+        g_free_slots[pool].push_back({in, at});
     }
 };
 using Slots = std::vector<std::shared_ptr<QuerySlot>>;
@@ -768,7 +782,7 @@ void finish_query(const Finished& q) {
     for (auto& s : q.slots) {
         u64 v[2] = {};
         u32 n = s->pool == StreamPool ? 16 : 8;
-        vkGetQueryPoolResults(g_dev, g_pools[s->pool], s->at, 1, n, v, n, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+        vkGetQueryPoolResults(g_dev, s->in, s->at, 1, n, v, n, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
         sum[0] += v[0], sum[1] += v[1];
     }
     out->value[0] = q.type == QueryType::OcclusionAny ? sum[0] != 0 : sum[0];
@@ -1889,10 +1903,10 @@ void start_queries() {
     for (auto& q : g_queries) {
         auto& s = g_counting[q.pool()];
         if (!s) {
-            if (!g_pools[q.pool()]) continue;
+            if (!g_counts[q.pool()]) continue;
             s = std::make_shared<QuerySlot>(q.pool());
             later([s] {});  // the commands name it, whoever still asks for the result
-            vkCmdBeginQuery(g_cmd, g_pools[s->pool], s->at, s->pool == OcclusionPool ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
+            vkCmdBeginQuery(g_cmd, s->in, s->at, s->pool == OcclusionPool ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
         }
         q.slots.push_back(s);
     }
@@ -2040,7 +2054,7 @@ bool before_dispatch() {
 void split_queries() {
     g_restart = true;
     for (auto& s : g_counting)
-        if (s) vkCmdEndQuery(g_cmd, g_pools[s->pool], s->at), s = nullptr;
+        if (s) vkCmdEndQuery(g_cmd, s->in, s->at), s = nullptr;
 }
 
 void flush(u32 serial) {
@@ -2743,7 +2757,7 @@ void run(const Command* c) {
         Finished f{QueryType(k.type), k.result, {}};
         if (f.type == QueryType::Timestamp) {
             f.slots.push_back(std::make_shared<QuerySlot>(TimestampPool));
-            vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_pools[TimestampPool], f.slots[0]->at);
+            vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f.slots[0]->in, f.slots[0]->at);
         } else {
             flush_clears();
             end_rendering();
@@ -2756,7 +2770,10 @@ void run(const Command* c) {
         g_now->queries.push_back(f);
         break;
     }
-    case Op::Predicate: case Op::CreateQuery: case Op::DestroyQuery: break;
+    case Op::DestroyQuery:  // it may have begun and never ended, and would take a slot of every submission from then on
+        std::erase_if(g_queries, [&](auto& q) { return q.id == as<ObjectCmd>(c).id; });
+        break;
+    case Op::Predicate: case Op::CreateQuery: break;
     }
 }
 
@@ -2939,11 +2956,9 @@ int main(int argc, char** argv) {
     VkDescriptorSetLayoutCreateInfo el{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK(vkCreateDescriptorSetLayout(g_dev, &el, nullptr, &g_empty_set));
     for (int kind = 0; kind < kPools; ++kind) {
-        static constexpr VkQueryType kTypes[] = {VK_QUERY_TYPE_OCCLUSION, VK_QUERY_TYPE_TIMESTAMP, VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT};
         if (kind == StreamPool && !g_stream_queries) continue;
-        VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, kTypes[kind], kQuerySlots, 0};
-        VK(vkCreateQueryPool(g_dev, &qi, nullptr, &g_pools[kind]));
-        for (u32 i = kQuerySlots; i--;) g_free_slots[kind].push_back(i);
+        g_counts[kind] = true;
+        add_query_pool(PoolKind(kind));
     }
     SamplerCmd plain{};
     plain.filter = 0x15;
