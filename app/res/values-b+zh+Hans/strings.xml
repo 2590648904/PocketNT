@@ -170,7 +170,7 @@
 
     <!-- The list of Windows' programs in Android -->
     <string name="no_window_yet">%1$s 还没有打开窗口。</string>
-    <string name="apps_title">Windows 应用</string>
+    <string name="apps_title">开始</string>
     <string name="apps_search">搜索程序</string>
     <string name="apps_pinned">已固定</string>
     <string name="apps_all">全部</string>

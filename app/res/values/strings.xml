@@ -187,7 +187,7 @@
 
     <!-- The list of Windows' programs in Android -->
     <string name="no_window_yet">%1$s has not opened a window yet.</string>
-    <string name="apps_title">Windows apps</string>
+    <string name="apps_title">Start</string>
     <string name="apps_search">Search programs</string>
     <string name="apps_pinned">Pinned</string>
     <string name="apps_all">All</string>

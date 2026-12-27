@@ -214,9 +214,10 @@ final class Link {
             }
         }
         stride = v[2] / 4;
-        frame = Bitmap.createBitmap(v[0], v[1], Bitmap.Config.ARGB_8888);
-        frame.setHasAlpha(false);
-        copy(0, 0, v[0], v[1]);
+        // What is in the memory can be of another size still. All of it is drawn next, and shown then.
+        Bitmap b = Bitmap.createBitmap(v[0], v[1], Bitmap.Config.ARGB_8888);
+        b.setHasAlpha(false);
+        frame = b;
     }
 
     private void take(String line) {
