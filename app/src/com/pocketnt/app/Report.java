@@ -316,6 +316,7 @@ final class Report {
     static boolean isKeyLine(String line) {
         if (line.isEmpty()) return false;
         if (line.contains("[exception]") || line.contains("[crash]") || line.contains("[fastfail]")
+                || line.contains("[hard error]") || line.contains("[display]")
                 || line.contains("terminating with") || line.contains("[gpu]")
                 || line.contains("[log] detail limit reached")
                 || line.contains("is not implemented") || line.contains("not supported")
@@ -365,7 +366,7 @@ final class Report {
         if (lineLen > 0) {
             String line = new String(lineBuf, 0, lineLen, StandardCharsets.UTF_8);
             if (isKeyLine(line)) {
-                String norm = plain(line);
+                String norm = normalizeKey(line);
                 Integer prev = counts.get(norm);
                 if (prev != null) counts.put(norm, prev + 1);
                 else if (counts.size() < MAX_KEY_ENTRIES) counts.put(norm, 1);
