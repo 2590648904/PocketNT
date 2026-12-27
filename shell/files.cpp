@@ -543,6 +543,21 @@ bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, con
     return code == 0 || code == 1;  // 7-Zip exit code 1 is a non-fatal warning
 }
 
+bool has_archive_magic(const std::wstring &full) {
+    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    BYTE head[6] = {};
+    DWORD got = 0;
+    ReadFile(f, head, sizeof head, &got, nullptr);
+    CloseHandle(f);
+    if (got < 4) return false;
+    if (got >= 6 && head[0] == 0x37 && head[1] == 0x7A && head[2] == 0xBC && head[3] == 0xAF && head[4] == 0x27 && head[5] == 0x1C)
+        return true;  // 7z
+    if (head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04) return true;  // zip
+    if (head[0] == 0x4D && head[1] == 0x53 && head[2] == 0x43 && head[3] == 0x46) return true;  // cab
+    return false;
+}
+
 void find_archives(const std::wstring &dir, int depth, std::vector<std::wstring> &out) {
     if (depth > 3) return;
     WIN32_FIND_DATAW fd{};
@@ -550,10 +565,14 @@ void find_archives(const std::wstring &dir, int depth, std::vector<std::wstring>
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
         std::wstring full = dir + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             find_archives(full, depth + 1, out);
         } else if (one_of(fd.cFileName, L".7z .zip .cab .tar .gz .xz ")) {
+            out.push_back(full);
+        } else if (!*PathFindExtensionW(fd.cFileName) && has_archive_magic(full)) {
+            // Extensionless embedded payloads (e.g. Firefox's `[0]` 7-Zip stream).
             out.push_back(full);
         }
     } while (FindNextFileW(h, &fd));
@@ -561,6 +580,7 @@ void find_archives(const std::wstring &dir, int depth, std::vector<std::wstring>
 }
 
 bool is_helper_exe(const std::wstring &low_stem) {
+    if (low_stem == L"setup" || low_stem == L"installer" || low_stem == L"install" || low_stem == L"stub") return true;
     static const wchar_t *const kSkip[] = {L"unins", L"uninstall", L"elevate", L"crashpad", L"update", L"squirrel",
                                            L"helper", L"vcredist", L"dxsetup", L"createdump", L"7z"};
     for (const wchar_t *tok : kSkip)
@@ -581,6 +601,7 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
         std::wstring full = dir + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             find_arm64_exes(full, depth + 1, low_app, out);
@@ -595,6 +616,9 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
         if (low_stem == low_app) score += 1000;
         else if (!low_app.empty() && (low_stem.find(low_app) != std::wstring::npos || low_app.find(low_stem) != std::wstring::npos))
             score += 400;
+        // Prefer Mozilla/Firefox-style payload folders (`[0]\core\firefox.exe`) over sibling stub folders.
+        const std::wstring parent = lower_copy(PathFindFileNameW(dir.c_str()));
+        if (parent == L"core") score += 300;
         if (lower_copy(full).find(L"\\$pluginsdir\\") == std::wstring::npos) score += 100;
         const ULONGLONG bytes = (ULONGLONG(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
         score += static_cast<int>(std::min<ULONGLONG>(bytes / (1024ull * 1024ull), 200));
