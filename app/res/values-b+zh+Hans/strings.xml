@@ -87,7 +87,7 @@
     <string name="bar_hint">点这里打开菜单：键盘、程序等</string>
     <string name="bar_awake">保持屏幕常亮</string>
     <string name="x86_title">这是 32 位程序</string>
-    <string name="x86_about">%1$s 是 32 位（x86）程序。PocketNT 运行 64 位程序：ARM64 的，以及 Intel 和 AMD 的（x64）。\n\n很多 64 位程序的安装包本身是 32 位的。请改下 ZIP、便携版或 MSI，或者用 7-Zip 解开安装包。</string>
+    <string name="x86_about">%1$s 是 32 位（x86）程序。PocketNT 运行 64 位程序：ARM64 的，以及 Intel 和 AMD 的（x64）。\n\n很多时候只有安装包是 32 位的，里面的程序不是。PocketNT 可以把程序提取出来并启动。</string>
     <string name="x86_unpack">提取里面的程序</string>
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
@@ -100,9 +100,15 @@
     <string name="display_smooth_zoom">放大时平滑缩放</string>
     <string name="display_smooth_zoom_about">1:1 视图始终保持清晰。关闭后，放大时也使用锐利的邻近像素显示。</string>
     <string name="display_turn">桌面随手机旋转</string>
+    <string name="display_clear">避开摄像头和手势条</string>
+    <string name="display_gpu">Direct3D 11 由手机 GPU 绘制：%1$s</string>
+    <string name="display_no_gpu">Direct3D 由处理器绘制，没有用手机 GPU</string>
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
+    <string name="bar_capture">鼠标和触控板只给 Windows 用</string>
+    <string name="capture_on">现在触控板的三指、四指手势和屏幕边缘都归 Windows。点一下屏幕，或点任务栏上的菜单按钮，就能拿回指针。</string>
+    <string name="capture_off">鼠标重新和 Android 共用。</string>
     <string name="bar_own_window">独立窗口</string>
     <string name="bar_shortcut">添加到主屏幕</string>
     <string name="bar_storage">手机存储</string>

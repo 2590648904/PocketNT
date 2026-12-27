@@ -96,7 +96,7 @@
     <string name="bar_hint">Toca aquí para ver el menú: teclado, programas y más</string>
     <string name="bar_awake">Mantener la pantalla encendida</string>
     <string name="x86_title">Un programa de 32 bits</string>
-    <string name="x86_about">%1$s es un programa de 32 bits (x86). PocketNT ejecuta programas de 64 bits: para ARM64 y para Intel y AMD (x64).\n\nMuchos programas de 64 bits vienen en un instalador de 32 bits. En ese caso, descarga la versión ZIP, portable o MSI del programa, o descomprime el instalador con 7-Zip.</string>
+    <string name="x86_about">%1$s es un programa de 32 bits (x86). PocketNT ejecuta programas de 64 bits: para ARM64 y para Intel y AMD (x64).\n\nA menudo solo el instalador es de 32 bits, y el programa que contiene no. PocketNT puede extraer el programa e iniciarlo.</string>
     <string name="awake_on">La pantalla sigue encendida mientras PocketNT está abierto.</string>
     <string name="awake_off">La pantalla se apaga según los ajustes de Android, salvo mientras la necesite un programa, como un reproductor de vídeo.</string>
     <string name="bar_keyboard">Teclado</string>
@@ -192,7 +192,13 @@
     <string name="update_turn_on">Activar</string>
     <string name="x86_unpack">Extraer el programa</string>
     <string name="display_turn">Girar el escritorio con el móvil</string>
+    <string name="display_clear">Dejar libres la cámara y la barra de gestos</string>
+    <string name="display_gpu">Direct3D 11 lo dibuja la GPU del móvil: %1$s</string>
+    <string name="display_no_gpu">Direct3D lo dibuja el procesador, sin la GPU del móvil</string>
     <string name="bar_mouse">Ratón</string>
+    <string name="bar_capture">Ratón y panel táctil solo para Windows</string>
+    <string name="capture_on">Los gestos con tres y cuatro dedos en el panel táctil y los bordes de la pantalla ahora son para Windows. Toca la pantalla o el botón de menú de la barra de tareas para recuperar el puntero.</string>
+    <string name="capture_off">El ratón vuelve a compartirse con Android.</string>
     <string name="mouse_dock">Botones del ratón</string>
     <string name="mouse_left">Izquierdo</string>
     <string name="mouse_right">Derecho</string>
