@@ -310,6 +310,39 @@ void VKAPI_CALL pnt_vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice pd
     *pCount = copy;
 }
 
+VkResult VKAPI_CALL pnt_vkCreateDevice(VkPhysicalDevice pd, const void*, const void*, VkInstance* pDevice) {
+    if (!pDevice) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    pntvk::u64 pd_handle = handle_of(pd);
+    pntvk::u64 dev_handle = 0;
+    pntvk::u32 written = 0;
+    if (!c->query(pntvk::Op::CreateDevice, &pd_handle, sizeof(pd_handle), &dev_handle, sizeof(dev_handle), &written) ||
+        written != sizeof(dev_handle) || !dev_handle) {
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    auto* dev = new DispatchableObject{};
+    dev->remote_handle = dev_handle;
+    *pDevice = dev;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyDevice(VkInstance device, const void*) {
+    if (!device) return;
+    auto* obj = reinterpret_cast<DispatchableObject*>(device);
+    if (pntvk::IcdClient* c = get_client()) {
+        pntvk::u64 dh = obj->remote_handle;
+        (void)c->query(pntvk::Op::DestroyDevice, &dh, sizeof(dh), nullptr, 0, nullptr);
+    }
+    delete obj;
+}
+
+PFN_vkVoidFunction lookup_proc(const char* name);
+
+PFN_vkVoidFunction VKAPI_CALL pnt_vkGetDeviceProcAddr(VkInstance, const char* pName) {
+    return lookup_proc(pName);
+}
+
 PFN_vkVoidFunction lookup_proc(const char* name) {
     if (!name) return nullptr;
     if (std::strcmp(name, "vkEnumerateInstanceVersion") == 0)
@@ -320,6 +353,12 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateInstance);
     if (std::strcmp(name, "vkDestroyInstance") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyInstance);
+    if (std::strcmp(name, "vkCreateDevice") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateDevice);
+    if (std::strcmp(name, "vkDestroyDevice") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyDevice);
+    if (std::strcmp(name, "vkGetDeviceProcAddr") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetDeviceProcAddr);
     if (std::strcmp(name, "vkEnumeratePhysicalDevices") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkEnumeratePhysicalDevices);
     if (std::strcmp(name, "vkGetPhysicalDeviceProperties") == 0)

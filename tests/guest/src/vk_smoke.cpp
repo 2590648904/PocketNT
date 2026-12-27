@@ -46,9 +46,12 @@ int main() {
     auto enum_devs = reinterpret_cast<PFN_EnumDevices>(reinterpret_cast<void*>(gipa(nullptr, "vkEnumeratePhysicalDevices")));
     auto get_props = reinterpret_cast<PFN_GetProps>(reinterpret_cast<void*>(gipa(nullptr, "vkGetPhysicalDeviceProperties")));
     auto get_queues = reinterpret_cast<PFN_GetQueues>(reinterpret_cast<void*>(gipa(nullptr, "vkGetPhysicalDeviceQueueFamilyProperties")));
+    auto create_dev = gipa(nullptr, "vkCreateDevice");
+    auto destroy_dev = gipa(nullptr, "vkDestroyDevice");
+    auto gdpa = gipa(nullptr, "vkGetDeviceProcAddr");
 
-    if (!enum_ver || !create_inst || !destroy_inst || !enum_devs || !get_props || !get_queues) {
-        std::puts("missing Phase 1 Vulkan proc addresses");
+    if (!enum_ver || !create_inst || !destroy_inst || !enum_devs || !get_props || !get_queues || !create_dev || !destroy_dev || !gdpa) {
+        std::puts("missing Vulkan proc addresses");
         return 4;
     }
 
