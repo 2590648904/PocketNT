@@ -112,31 +112,39 @@ The GPU of more phones.
 
 Small versions, each released when it is finished and tested. What users report can change the order.
 
-### 0.2.2: More phones, and faster on older ones
+### 0.2.2: Quick improvements
 
-- What users say about 0.2.1 comes first, above all where Android still ends Windows.
-- **Updates in the app**: what is new is shown, and one button downloads the new version and opens Android's installer.
-- **Faster on processors without ARMv8.1's atomic instructions**, such as the Snapdragon 680 and 685: they are replaced, not trapped each time
-  ([#154](https://github.com/everettjf/PocketNT/issues/154)).
-- **Phones that do not start or draw as they should**: white pages in Edge ([#148](https://github.com/everettjf/PocketNT/issues/148)), black borders around
-  windows ([#43](https://github.com/everettjf/PocketNT/issues/43)), the memory of the Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets
-  ([#111](https://github.com/everettjf/PocketNT/issues/111)). Each needs its users' help, so what is not finished does not hold up the release.
+A small version that comes soon. If Android still ends Windows for many with 0.2.1, that goes first.
+
+- **Updates in the app** (done): what is new is shown, and one button downloads the new version and opens Android's installer.
+- **The virtual mouse takes less room** ([#173](https://github.com/everettjf/PocketNT/issues/173)): its buttons can be folded and moved, and gestures work without them.
+- **The GPU can be seen**: the app says whether Windows is drawn with it, and Task Manager shows it ([#75](https://github.com/everettjf/PocketNT/issues/75), [#13](https://github.com/everettjf/PocketNT/issues/13)).
+  Many reports of a GPU that does not work come from phones where it does.
+- **More installers**: programs are taken out of installers such as Firefox's ([#171](https://github.com/everettjf/PocketNT/pull/171)).
 - **Keyboards and trackpads**: what [#155](https://github.com/everettjf/PocketNT/pull/155) has beyond 0.2.1.
 
-### 0.2.3: More languages
+### 0.2.3: Phones, and faster on older ones
+
+- **Faster on processors without ARMv8.1's atomic instructions**, such as the Snapdragon 680 and 685: they are replaced, not trapped each time
+  ([#154](https://github.com/everettjf/PocketNT/issues/154)).
+- **Phones that do not start or draw as they should**: white pages in Edge with the GPU ([#148](https://github.com/everettjf/PocketNT/issues/148)), black borders around
+  windows ([#43](https://github.com/everettjf/PocketNT/issues/43)), the memory of the Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets
+  ([#111](https://github.com/everettjf/PocketNT/issues/111)). Each needs its users' help, so what is not finished does not hold up the release.
+
+### 0.2.4: More languages
 
 - The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese and German first, then Traditional Chinese,
   Korean, French, Portuguese, Russian, Turkish and others. Arabic and Spanish came with 0.2.1.
 - Windows in Japanese and German, each after a pass of all tests: fonts, keyboards and the names of folders differ.
 
-### 0.2.4: Programs and Windows' own tools
+### 0.2.5: Programs and Windows' own tools
 
 - Disc images (ISO) and USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)).
-- Task Manager: the use of the processor, which it shows as 0 %, and the GPU ([#13](https://github.com/everettjf/PocketNT/issues/13),
-  [#75](https://github.com/everettjf/PocketNT/issues/75)).
+- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)).
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
 
-Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have.
+Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
+Linux computers is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games
 
