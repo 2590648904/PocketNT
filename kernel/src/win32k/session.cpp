@@ -277,8 +277,8 @@ void shm_free(u64 p) {
     if (h->magic != kBlockMagic) return;
     h->magic = 0;
     Root* r = root();
-    // Large blocks give their pages back; the header page stays.
-    if (h->size >= (256 << 10)) {
+    // Give interior pages back for medium and large blocks (32 KiB+); the header page and freelist link stay.
+    if (h->size >= (32 << 10)) {
         u64 a = align_up(p + 8, kPage), e = align_down(p - sizeof(Block) + h->size, kPage);
         if (e > a) madvise(reinterpret_cast<void*>(a), e - a, MADV_REMOVE);
     }

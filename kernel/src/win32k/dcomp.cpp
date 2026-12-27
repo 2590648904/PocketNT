@@ -405,12 +405,14 @@ bool Channel::draw() {
     UserGuard user;  // first, as in every service that comes here
     std::lock_guard lk(mu);
     bool moves = false;
+    bool drew = false;
     for (auto& [hwnd, root] : roots) {
         if (!root) continue;
         Window* w = window(hwnd);
         if (!w) continue;
         i32 cx = w->client().width(), cy = w->client().height();
         if (cx <= 0 || cy <= 0 || cx > 8192 || cy > 8192) continue;
+        drew = true;
         bool all = w->over_w != cx || w->over_h != cy || !w->over;
         if (all) {
             if (w->over) shm_free(reinterpret_cast<u64>(w->over));
@@ -439,6 +441,7 @@ bool Channel::draw() {
         }
         if (r.bottom > r.top) damage({w->client().left + r.left, w->client().top + r.top, w->client().left + r.right, w->client().top + r.bottom});
     }
+    if (!drew && !sheet.empty()) std::vector<u32>().swap(sheet);
     return moves;
 }
 
