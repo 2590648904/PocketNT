@@ -127,7 +127,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
     }
 
     ~VulkanDaemon() override {
-        // Logical devices are cleaned up before destroying the VkInstance.
+        // The process ends with it, and the driver frees what programs left behind, devices too.
         instance = VK_NULL_HANDLE;
     }
 

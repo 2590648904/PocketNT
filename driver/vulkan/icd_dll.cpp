@@ -109,17 +109,17 @@ struct VkPhysicalDeviceLimits {
     VkDeviceSize bufferImageGranularity;          // +48
     VkDeviceSize sparseAddressSpaceSize;          // +56
     uint32_t maxBoundDescriptorSets;              // +64
-    uint32_t pad_mid[23];                         // +68 .. +159
-    VkDeviceSize minUniformBufferOffsetAlignment; // +160
-    VkDeviceSize minStorageBufferOffsetAlignment; // +168
-    uint32_t pad_tail[82];                        // +176 .. +503
+    uint32_t pad_mid[63];                         // +68 .. +319
+    VkDeviceSize minUniformBufferOffsetAlignment; // +320
+    VkDeviceSize minStorageBufferOffsetAlignment; // +328
+    uint32_t pad_tail[42];                        // +336 .. +503
 };
 static_assert(sizeof(VkPhysicalDeviceLimits) == 504);
 static_assert(offsetof(VkPhysicalDeviceLimits, maxImageDimension2D) == 4);
 static_assert(offsetof(VkPhysicalDeviceLimits, maxPushConstantsSize) == 32);
 static_assert(offsetof(VkPhysicalDeviceLimits, maxBoundDescriptorSets) == 64);
-static_assert(offsetof(VkPhysicalDeviceLimits, minUniformBufferOffsetAlignment) == 160);
-static_assert(offsetof(VkPhysicalDeviceLimits, minStorageBufferOffsetAlignment) == 168);
+static_assert(offsetof(VkPhysicalDeviceLimits, minUniformBufferOffsetAlignment) == 320);
+static_assert(offsetof(VkPhysicalDeviceLimits, minStorageBufferOffsetAlignment) == 328);
 
 struct VkPhysicalDeviceProperties {
     uint32_t apiVersion;

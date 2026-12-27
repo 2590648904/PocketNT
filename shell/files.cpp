@@ -884,6 +884,19 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 int unpack(const wchar_t *installer) {
     if (!installer || !*installer) return 1;
     SetProcessDPIAware();
+    std::wstring app_name = clean_app_name(installer);
+    const std::wstring low_app = match_app_name(installer);
+    const std::wstring staging = env_path(L"%TEMP%") + L"\\PocketNT-Unpack\\" + app_name;
+    const std::wstring low_staging = lower_copy(staging);
+    remove_tree(staging);
+
+    // Some installers are 64-bit programs that unpack themselves to a folder of their own in the temporary one, and start
+    // a 32-bit setup.exe there: then the program is beside it already.
+    std::vector<Candidate> found;
+    const std::wstring own = dir_of(installer), low_own = lower_copy(own), low_temp = lower_copy(env_path(L"%TEMP%")) + L"\\";
+    if (low_own.rfind(low_temp, 0) == 0) find_arm64_exes(own, low_own, 0, low_app, found);
+    const bool unpacked_there = !found.empty();
+
     const auto find_7zip = [] { return installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip"}); };
     std::wstring sevenz = find_7zip();
     if (sevenz.empty()) {
@@ -900,79 +913,77 @@ int unpack(const wchar_t *installer) {
         }
         sevenz = find_7zip();
     }
-    if (sevenz.empty()) return stop(installer, in_language(kNoZip));
-    const std::wstring app_name = clean_app_name(installer);
-    const std::wstring low_app = match_app_name(installer);
-    const std::wstring staging = env_path(L"%TEMP%") + L"\\PocketNT-Unpack\\" + app_name;
-    const std::wstring low_staging = lower_copy(staging);
-    remove_tree(staging);
-
-    ULONGLONG budget = kMaxExtractBytes;
-    size_t entries_left = kMaxArchiveEntries;
-    ULONGLONG used = 0;
-    size_t used_entries = 0;
-    std::wstring reason;
-    // Lock the outer installer against concurrent writes/deletes between inspection and extraction (TOCTOU).
-    HANDLE lock = lock_archive_read(installer);
-    if (lock == INVALID_HANDLE_VALUE) {
-        return stop(installer, in_language(kNotRead));
-    }
-    const bool outer_safe = check_archive_safe(sevenz, installer, staging, budget, entries_left, used, used_entries, reason);
-    if (!outer_safe) {
-        CloseHandle(lock);
-        return stop(installer, reason.c_str());
-    }
-    const bool outer_ok = run_7z_extract(sevenz, installer, staging);
-    CloseHandle(lock);
-    if (!outer_ok) {
-        remove_tree(staging);
-        return stop(installer, in_language(kNotUnpacked));
-    }
-    budget -= used;
-    entries_left -= used_entries;
-
-    // Recursively extract embedded archives (e.g. $PLUGINSDIR\app-arm64.7z), prioritizing arm64 names.
-    std::vector<std::wstring> seen;
-    int unpacked = 0;
-    for (int pass = 0; pass < 3 && unpacked < 16; ++pass) {
-        std::vector<ArchiveEntry> archives;
-        find_archives(staging, low_staging, 0, archives);
-        std::sort(archives.begin(), archives.end(), archive_better);
-        bool progressed = false;
-        for (const ArchiveEntry &entry : archives) {
-            if (unpacked >= 16) break;
-            if (std::find(seen.begin(), seen.end(), entry.sort_key) != seen.end()) continue;
-            seen.push_back(entry.sort_key);
-            std::wstring dest = dir_of(entry.path) + L"\\" + stem_of(entry.path) + L"_unpacked";
-            HANDLE inner_lock = lock_archive_read(entry.path);
-            if (inner_lock == INVALID_HANDLE_VALUE) continue;
-            ULONGLONG inner_bytes = 0;
-            size_t inner_entries = 0;
-            std::wstring inner_reason;
-            bool ok = check_archive_safe(sevenz, entry.path, dest, budget, entries_left, inner_bytes, inner_entries, inner_reason) &&
-                      run_7z_extract(sevenz, entry.path, dest);
-            CloseHandle(inner_lock);
-            if (ok) {
-                budget -= inner_bytes;
-                entries_left -= inner_entries;
-                ++unpacked;
-                progressed = true;
-            }
+    if (!unpacked_there) {
+        if (sevenz.empty()) return stop(installer, in_language(kNoZip));
+        ULONGLONG budget = kMaxExtractBytes;
+        size_t entries_left = kMaxArchiveEntries;
+        ULONGLONG used = 0;
+        size_t used_entries = 0;
+        std::wstring reason;
+        // Lock the outer installer against concurrent writes/deletes between inspection and extraction (TOCTOU).
+        HANDLE lock = lock_archive_read(installer);
+        if (lock == INVALID_HANDLE_VALUE) {
+            return stop(installer, in_language(kNotRead));
         }
-        if (!progressed) break;
-    }
+        const bool outer_safe = check_archive_safe(sevenz, installer, staging, budget, entries_left, used, used_entries, reason);
+        if (!outer_safe) {
+            CloseHandle(lock);
+            return stop(installer, reason.c_str());
+        }
+        const bool outer_ok = run_7z_extract(sevenz, installer, staging);
+        CloseHandle(lock);
+        if (!outer_ok) {
+            remove_tree(staging);
+            return stop(installer, in_language(kNotUnpacked));
+        }
+        budget -= used;
+        entries_left -= used_entries;
 
-    std::vector<Candidate> found;
-    find_arm64_exes(staging, low_staging, 0, low_app, found);
-    if (found.empty()) {
-        remove_tree(staging);
-        return stop(installer, in_language(kNothing));
+        // Recursively extract embedded archives (e.g. $PLUGINSDIR\app-arm64.7z), prioritizing arm64 names.
+        std::vector<std::wstring> seen;
+        int unpacked = 0;
+        for (int pass = 0; pass < 3 && unpacked < 16; ++pass) {
+            std::vector<ArchiveEntry> archives;
+            find_archives(staging, low_staging, 0, archives);
+            std::sort(archives.begin(), archives.end(), archive_better);
+            bool progressed = false;
+            for (const ArchiveEntry &entry : archives) {
+                if (unpacked >= 16) break;
+                if (std::find(seen.begin(), seen.end(), entry.sort_key) != seen.end()) continue;
+                seen.push_back(entry.sort_key);
+                std::wstring dest = dir_of(entry.path) + L"\\" + stem_of(entry.path) + L"_unpacked";
+                HANDLE inner_lock = lock_archive_read(entry.path);
+                if (inner_lock == INVALID_HANDLE_VALUE) continue;
+                ULONGLONG inner_bytes = 0;
+                size_t inner_entries = 0;
+                std::wstring inner_reason;
+                bool ok = check_archive_safe(sevenz, entry.path, dest, budget, entries_left, inner_bytes, inner_entries, inner_reason) &&
+                          run_7z_extract(sevenz, entry.path, dest);
+                CloseHandle(inner_lock);
+                if (ok) {
+                    budget -= inner_bytes;
+                    entries_left -= inner_entries;
+                    ++unpacked;
+                    progressed = true;
+                }
+            }
+            if (!progressed) break;
+        }
+
+        find_arm64_exes(staging, low_staging, 0, low_app, found);
+        if (found.empty()) {
+            remove_tree(staging);
+            return stop(installer, in_language(kNothing));
+        }
     }
     std::sort(found.begin(), found.end(), candidate_better);
+    // Services and crash reporters are not what anybody looks for, unless there is nothing else.
+    if (found.front().role_tier)
+        found.erase(std::remove_if(found.begin(), found.end(), [](const Candidate &c) { return !c.role_tier; }), found.end());
 
     int chosen = 0;
     if (found.size() > 1) {
-        chosen = pick_candidate(staging, found);
+        chosen = pick_candidate(unpacked_there ? own : staging, found);
         if (chosen < 0 || static_cast<size_t>(chosen) >= found.size()) {
             remove_tree(staging);
             return 0;
@@ -982,6 +993,7 @@ int unpack(const wchar_t *installer) {
     const std::wstring best = found[static_cast<size_t>(chosen)].path;
     const std::wstring exe_name = PathFindFileNameW(best.c_str());
     const std::wstring app_src_dir = dir_of(best);
+    if (is_helper_exe(lower_copy(app_name))) app_name = stem_of(best);  // "setup" says nothing
     const std::wstring programs_root = env_path(L"%LocalAppData%") + L"\\Programs";
     std::wstring install_dir = programs_root + L"\\" + app_name;
     // Never delete an existing %LocalAppData%\Programs\<name> folder — pick a free sibling name instead.
@@ -996,7 +1008,7 @@ int unpack(const wchar_t *installer) {
     }
     const std::wstring install_tmp = install_dir + L".installing";
     remove_tree(install_tmp);
-    const bool from_root = lower_copy(app_src_dir) == lower_copy(staging);
+    const bool from_root = lower_copy(app_src_dir) == (unpacked_there ? low_own : low_staging);
     // Stage the entire app directory (DLLs, resources, locales, runtimes) into a sibling temp folder first;
     // on failure, remove the partial copy so no broken installation is left behind.
     if (!copy_tree(app_src_dir, install_tmp, from_root)) {
