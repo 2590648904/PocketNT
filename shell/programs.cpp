@@ -187,17 +187,20 @@ static std::string pixels_of(HICON icon) {
     return out;
 }
 
-// A line for each: what to open, the program behind it, the name, the icon; with tabs between. Places of the shell
+// A line for each: what to open, the program behind it, the name, the icon, its place among the pinned ones or 0; with tabs between. Places of the shell
 // are left out: they are no programs, and have no window of their own to wait for.
 int list_for_android() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::vector<Program> *all = find();
+    const std::vector<std::wstring> pinned = pins();
     std::string text = "1\n";  // the format
     for (const Program &p : *all) {
         if (!p.place.empty() || p.target.empty()) continue;
         std::wstring name = p.name;
         std::replace_if(name.begin(), name.end(), [](wchar_t c) { return c < L' '; }, L' ');
-        text += utf8(p.path) + "\t" + utf8(p.target) + "\t" + utf8(name) + "\t" + pixels_of(p.icon) + "\n";
+        text += utf8(p.path) + "\t" + utf8(p.target) + "\t" + utf8(name) + "\t" + pixels_of(p.icon);
+        const auto pin = std::find_if(pinned.begin(), pinned.end(), [&](const std::wstring &path) { return same(path, p.path); });
+        text += "\t" + std::to_string(pin == pinned.end() ? 0 : pin - pinned.begin() + 1) + "\n";
     }
     CoUninitialize();
     wchar_t dir[MAX_PATH];

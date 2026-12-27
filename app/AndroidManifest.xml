@@ -79,6 +79,7 @@
             android:name=".AppsActivity"
             android:enabled="@bool/fits"
             android:exported="true"
+            android:icon="@drawable/ic_start"
             android:label="@string/apps_title"
             android:launchMode="singleTask"
             android:taskAffinity="com.pocketnt.app.apps"

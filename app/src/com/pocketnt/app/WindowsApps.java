@@ -20,12 +20,14 @@ final class WindowsApps {
         /** What to open, a shortcut mostly, and the program that shows its window then. */
         final String path, target, name;
         final Bitmap icon;  // null without one
+        final int pinned;   // its place among those pinned in Start, from 1; 0: it is not
 
-        App(String path, String target, String name, Bitmap icon) {
+        App(String path, String target, String name, Bitmap icon, int pinned) {
             this.path = path;
             this.target = target;
             this.name = name;
             this.icon = icon;
+            this.pinned = pinned;
         }
     }
 
@@ -40,7 +42,7 @@ final class WindowsApps {
             if (!"1".equals(in.readLine())) return all;
             for (String line; (line = in.readLine()) != null; ) {
                 String[] v = line.split("\t", -1);
-                if (v.length == 4) all.add(new App(v[0], v[1], v[2], icon(v[3])));
+                if (v.length >= 4) all.add(new App(v[0], v[1], v[2], icon(v[3]), v.length > 4 && v[4].matches("[0-9]{1,4}") ? Integer.parseInt(v[4]) : 0));
             }
         } catch (IOException e) {
             all.clear();

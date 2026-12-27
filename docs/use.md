@@ -41,7 +41,7 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, and
 
 ## Windows apps
 
-A second icon among Android's apps, *Windows apps*, lists the programs of Windows. A tap opens one in an Android window of its own,
+A second icon among Android's apps, *Windows apps*, lists the programs of Windows as Start does, with those pinned there first. A tap opens one in an Android window of its own,
 or goes back to the window it has; Windows starts for it if it does not run, and the desktop is not shown. A long press puts the
 program on the home screen. The list comes from Start: it is there after the desktop has started once.
 

@@ -1,6 +1,7 @@
 package com.pocketnt.app;
 
 import android.app.ActivityManager;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ShortcutInfo;
@@ -29,6 +30,7 @@ public final class ProgramActivity extends PanelActivity {
     private long hwnd;
     private Link view;
     private View waiting;
+    private AlertDialog late;  // no window yet
     private boolean free;  // the window goes on without this activity
 
     /** Shows a window that is there, or goes to where it is shown. */
@@ -73,13 +75,27 @@ public final class ProgramActivity extends PanelActivity {
         panel.post(() -> Gpu.ask(this, () -> {
             if (isDestroyed() || panel == null) return;
             try {
+                boolean ran = session.running();
                 int[] size = desktopSize();
                 session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))), desktopDpi());
                 session.startFor(this, program, target != null ? target : program);
+                main.postDelayed(noWindow, ran ? 20000 : 60000);
             } catch (IOException e) {
                 showLost(R.string.not_started, e.getMessage(), null);
             }
         }));
+    }
+
+    /** A program can fail to start, or go on in a window that was there: then none comes, and nothing tells. */
+    private final Runnable noWindow = this::askToWait;
+
+    private void askToWait() {
+        if (hwnd != 0 || isFinishing() || isDestroyed() || !session.running()) return;
+        String name = getIntent().getStringExtra(NAME), program = getIntent().getStringExtra(PROGRAM);
+        if (name == null) name = program.substring(program.lastIndexOf('\\') + 1);
+        late = new AlertDialog.Builder(this).setMessage(getString(R.string.no_window_yet, name)).setCancelable(false)
+                .setPositiveButton(R.string.slow_wait, (d, w) -> main.postDelayed(noWindow, 20000))
+                .setNegativeButton(R.string.bar_desktop, (d, w) -> toDesktop()).show();
     }
 
     private void makePanel() {
@@ -93,6 +109,8 @@ public final class ProgramActivity extends PanelActivity {
     /** The window is there. */
     void show(Session.Window w) {
         hwnd = w.hwnd;
+        main.removeCallbacks(noWindow);
+        if (late != null) late.dismiss();
         if (waiting != null) waiting.setVisibility(View.GONE);
         describe(w);
         int[] size = desktopSize();
@@ -115,14 +133,22 @@ public final class ProgramActivity extends PanelActivity {
 
     @Override
     protected void onSize() {
-        if (view == null || !isShown()) return;
+        if (view == null) return;
+        if (!isShown()) {  // the desktop, or another program, has the screen for itself
+            view.size(0, 0);
+            return;
+        }
         // The window has buttons in its corners. Beside it the screen stays black.
         int[] size = desktopSize();
         int side = size[0] > 0 ? edge() * panel.getWidth() / size[0] : 0;
         FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) panel.getLayoutParams();
         if (Math.abs(at.leftMargin - side) > 4) {
             at.leftMargin = at.rightMargin = side;
-            panel.setLayoutParams(at);  // and comes back here with the new size
+            // Later: this can be within a layout, as when the phone is turned, which would forget it.
+            panel.post(() -> {
+                panel.setLayoutParams(at);
+                panel.post(this::onSize);
+            });
             return;
         }
         if (size[0] > 0) view.size(size[0], size[1]);
@@ -148,7 +174,7 @@ public final class ProgramActivity extends PanelActivity {
 
     /** The same for one from the list of programs, which the shell opens: a shortcut can have arguments. */
     static Intent starter(Context ctx, WindowsApps.App a) {
-        return starter(ctx, "pntshell.exe\trun\t" + a.path).putExtra(TARGET, a.target).putExtra(NAME, a.name);
+        return starter(ctx, "pntshell.exe\tstart\t" + a.path).putExtra(TARGET, a.target).putExtra(NAME, a.name);
     }
 
     static void makeShortcut(Context ctx, Session.Window w) {
@@ -190,6 +216,8 @@ public final class ProgramActivity extends PanelActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        main.removeCallbacks(noWindow);
+        if (late != null) late.dismiss();
         // Its card was swiped away: the window closes, as with its button.
         if (isFinishing() && !free && hwnd != 0 && session.link() != null) session.link().closeWindow(hwnd);
         if (view != null) view.close();

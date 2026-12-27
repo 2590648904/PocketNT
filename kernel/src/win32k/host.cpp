@@ -99,7 +99,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 // The display connects once for the desktop, and once more for each window it shows alone. It says
 // what it is first:
 //   z <width> <height>          the desktop; 0 0 when nobody sees it at the moment
-//   v <hwnd> <width> <height>   a view of this window
+//   v <hwnd> <width> <height>   a view of this window; 0 0 when nobody sees it, and it keeps its size
 // and again when it has another size. Then it may send what input.cpp describes, and
 //   r<TAB>program<TAB>argument...   starts a program
 //   f                               the input comes from here now
@@ -519,6 +519,9 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             } else if (!w->view_w) {
                 set_view(w, vw, vh);
             }
+            // All share one screen, which has room for what is seen. A program that is upright behind the desktop would
+            // make that as high as it is wide.
+            if (c->hidden) continue;
             sw = std::max(sw, vw);
             sh = std::max(sh, vh);
             continue;
