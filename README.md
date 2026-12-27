@@ -19,7 +19,7 @@ a translator for them, Prism, and PocketNT runs it.
 
 ![PowerShell on the desktop](site/static/images/powershell.jpg)
 
-[Website](https://pocketnt.com) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
+[Website](https://pocketnt.com) · [Software that runs](https://pocketnt.com/software) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
 
 These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 
@@ -103,7 +103,7 @@ to copy when something fails.
 Also on [pocketnt.com](https://pocketnt.com/docs/install), with a [blog](https://pocketnt.com/blog).
 
 - [Install](docs/install.md) and [use](docs/use.md)
-- [Programs that work](docs/programs.md): what was tried, where to get it, how to install it
+- [Programs that work](docs/programs.md): what was tried, where to get it, how to install it; also as [a list to search](https://pocketnt.com/software)
 - [The Windows image](docs/windows-image.md): where to get it, which files work
 - [Architecture](docs/architecture.md): how each part works
 - [Development](docs/development.md): build, run from a shell, debug, test

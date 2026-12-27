@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: PocketNT version and language of Windows
-      placeholder: 0.1.1, English
+      placeholder: 0.2.0, English
     validations: { required: true }
   - type: dropdown
     id: far

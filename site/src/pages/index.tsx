@@ -82,7 +82,7 @@ export default function Home() {
             </div>
             <p>
               Git, Node.js, Python, PowerShell 7, 7-Zip, Notepad++, VLC and others are tested with every version.{' '}
-              <Link to="/docs/programs">The list of programs that work</Link>
+              So are LibreOffice, Audacity, Obsidian and more for x64. <Link to="/software">All tested software</Link>
             </p>
           </section>
 

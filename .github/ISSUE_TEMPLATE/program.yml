@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: PocketNT version, language of Windows, phone
-      placeholder: 0.1.1, English, Pixel 10 Pro
+      placeholder: 0.2.0, English, Pixel 10 Pro
     validations: { required: true }
   - type: textarea
     id: steps

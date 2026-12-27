@@ -1,11 +1,11 @@
 # Programs that work
 
 What was tried with PocketNT, and how each program gets there. Nearly every program in the tables has a smoke test that runs on
-a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windows has to show them and stay without a
+a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windows has to show them (*its window opens*) and stay without a
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.2.0 and Windows 11 26H2.
+Last tested with PocketNT 0.2.0 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
 
 ## With windows
 
@@ -33,20 +33,20 @@ Last tested with PocketNT 0.2.0 and Windows 11 26H2.
 | [Godot](https://godotengine.org/) | 4.8 | the ARM64 zip. Its project manager was tried |
 | [Zen](https://zen-browser.app/) | 1.28b | the ARM64 installer, with 7-Zip, as for [Firefox](#firefox) |
 | [PicView](https://picview.org/) | 5.3.1 | the ARM64 zip. Its window opens, **but the picture stays gray** |
-| Microsoft Edge | 158 | comes with Windows |
+| [Microsoft Edge](https://www.microsoft.com/edge) | 158 | comes with Windows. Its own PDF viewer **stays empty**: use SumatraPDF |
 
 ## For the console
 
 | Program | What to get | Tested |
 | --- | --- | --- |
 | [Git](https://git-scm.com/) 2.56.1.2 | MinGit, the ARM64 zip | a repository with a commit; a clone over HTTPS |
-| [Node.js](https://nodejs.org/) and npm 26.15.1 | the ARM64 zip | a web server that asks itself, a child process, `npm install` |
+| [Node.js](https://nodejs.org/) 26.15.1 | the ARM64 zip | a web server that asks itself, a child process, `npm install` with its npm |
 | [Python](https://www.python.org/) 3.15.3 | the embeddable ARM64 zip | SQLite, a child process |
 | [PowerShell](https://github.com/PowerShell/PowerShell) 7.7.1 | the ARM64 zip | a parallel loop, JSON. Brings its own .NET |
 | [Neovim](https://neovim.io/) 0.13.0 | the ARM64 MSI | edits a file with a command and with Lua. Needs [`vcruntime140.dll`](#visual-c-libraries) |
 | [Edit](https://github.com/microsoft/edit) 2.1.0 | the ARM64 zip | its version |
 | [ImageMagick](https://imagemagick.org/) 7.1.2-39 | the portable ARM64 7z, with 7-Zip | makes and reads a picture. Needs [`vcomp140.dll`](#visual-c-libraries) |
-| 7-Zip 26.06 | see above | packs and unpacks |
+| [7-Zip](https://www.7-zip.org/) 26.06 | the ARM64 installer | packs and unpacks |
 
 ## For x64
 
@@ -55,19 +55,24 @@ version where there is one: it starts faster and needs less memory.
 
 | Program | What to get | Tried |
 | --- | --- | --- |
-| [Chocolate Doom](https://www.chocolate-doom.org/) 3.1.1 | the win64 zip, and a game such as [Freedoom](https://freedoom.github.io/) | plays, with sound |
-| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x64 zip | its window |
 | [LibreOffice](https://www.libreoffice.org/) 26.8.4 | the x64 MSI. Takes about 17 minutes to install | the same test as for ARM64: texts, sheets, slides, drawings |
-| [Audacity](https://www.audacityteam.org/) 4.0.2 | the x64 zip | its window |
-| [Obsidian](https://obsidian.md/) 1.16.2 | the installer, with 7-Zip: `app-64.7z` inside it | its window |
-| [qBittorrent](https://www.qbittorrent.org/) 5.3.2 | the x64 installer, with 7-Zip | its window |
-| [XnView MP](https://www.xnview.com/en/xnviewmp/) 1.12.4 | the x64 zip | its window |
-| [RetroArch](https://www.retroarch.com/) 1.22.2 | the x64 7z | its menu |
-| [ScummVM](https://www.scummvm.org/) 2026.4.0 | the x64 zip | its window |
-| [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window. **No sound**: it wants XAudio2 |
+| [Audacity](https://www.audacityteam.org/) 4.0.2 | the x64 zip | opens and plays a sound file |
+| [Obsidian](https://obsidian.md/) 1.16.2 | the installer, with 7-Zip: `app-64.7z` inside it | opens a vault, notes and the graph |
+| [qBittorrent](https://www.qbittorrent.org/) 5.3.2 | the x64 installer, with 7-Zip | its window opens |
+| [XnView MP](https://www.xnview.com/en/xnviewmp/) 1.12.4 | the x64 zip | its window opens |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x64 zip | its window opens |
 | [FFmpeg](https://ffmpeg.org/) 9.1 | an x64 zip | encodes and decodes H.264 |
-| Notepad++ 8.9.9.1, 7-Zip 26.06, PuTTY 0.85 | the x64 zip, MSI and `.exe` | their windows; 7-Zip's benchmark reaches 80 % of its ARM64 version |
-| Node.js 26.15.1, Python 3.15.3, PowerShell 7.7.1, MinGit 2.56.1.2 | the x64 zips | a script or a commit each |
+| [Notepad++](https://notepad-plus-plus.org/) 8.9.9.1 | the x64 zip | its window opens |
+| [7-Zip](https://www.7-zip.org/) 26.06 | the x64 MSI | its window opens; the benchmark reaches 80 % of the ARM64 version |
+| [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) 0.85 | the x64 `putty.exe` | its window opens |
+| [Node.js](https://nodejs.org/) 26.15.1 | the x64 zip | a script |
+| [Python](https://www.python.org/) 3.15.3 | the x64 zip | a script |
+| [PowerShell](https://github.com/PowerShell/PowerShell) 7.7.1 | the x64 zip | a script |
+| [Git](https://git-scm.com/) 2.56.1.2 | MinGit, the x64 zip | a commit |
+| [Chocolate Doom](https://www.chocolate-doom.org/) 3.1.1 | the win64 zip, and a game such as [Freedoom](https://freedoom.github.io/) | plays, with sound |
+| [RetroArch](https://www.retroarch.com/) 1.22.2 | the x64 7z | its menu opens |
+| [ScummVM](https://www.scummvm.org/) 2026.4.0 | the x64 zip | its window opens |
+| [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window opens. **No sound**: it wants XAudio2 |
 
 More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.
 

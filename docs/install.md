@@ -29,7 +29,8 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 ## Afterwards
 
 - [How to use it](use.md): touch, keyboard, files, windows of their own
-- [Programs that work](programs.md), and how to install each
+- [Programs that work](programs.md), and how to install each. The website has [a list to search](https://pocketnt.com/software)
+- Take a program's ARM64 version where there is one, else the x64 one. 32-bit programs do not run
 
 ## Update
 
@@ -38,6 +39,6 @@ needs *Install Windows again*.
 
 ## If it does not work
 
-*Help and feedback* → *Report a problem* shows a report about the phone and the last start of Windows. Copy it into an
-[issue](https://github.com/everettjf/PocketNT/issues). PocketNT is developed on one phone, a Pixel 10 Pro, so reports from others help most.
+*Help and feedback* → *Report a problem* → *Save and open GitHub* puts a log into the phone's `Download/PocketNT` folder and opens the page for
+a new [issue](https://github.com/everettjf/PocketNT/issues/new/choose): attach the file there. PocketNT is developed on one phone, a Pixel 10 Pro, so reports from others help most.
 Nothing is sent by itself.
