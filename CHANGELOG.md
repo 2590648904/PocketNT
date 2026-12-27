@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.5 (not out yet)
+
+- **A light theme** for the app, Start and the taskbar: *Display*, *Theme*. It follows Android unless you choose one. By [@asidko](https://github.com/asidko) ([#217](https://github.com/everettjf/PocketNT/pull/217)).
+- **The app in Turkish** ([#204](https://github.com/everettjf/PocketNT/issues/204)). By [@BaranBey1331](https://github.com/BaranBey1331) ([#205](https://github.com/everettjf/PocketNT/pull/205)).
+- **Programs start faster**: the registry compares names without copying them. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#211](https://github.com/everettjf/PocketNT/pull/211)).
+- **Take out the program** brings the whole program, also what is beside its folder `bin`, and opens Squirrel's installers. For those made
+  with Inno Setup it says why nothing can be taken out. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#212](https://github.com/everettjf/PocketNT/pull/212), [#201](https://github.com/everettjf/PocketNT/pull/201)).
+- **Installers (.msi) with parts for 32-bit programs**, such as that of Node.js, can go on. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#218](https://github.com/everettjf/PocketNT/pull/218)).
+- **When a DLL is missing, PocketNT says which one**, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#213](https://github.com/everettjf/PocketNT/pull/213)), and the log names it and the place of an exception, by
+  [@BaranBey1331](https://github.com/BaranBey1331) ([#210](https://github.com/everettjf/PocketNT/pull/210)).
+- Direct3D 11 programs with very many queries, or with one that is never ended, no longer freeze. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#203](https://github.com/everettjf/PocketNT/pull/203)).
+- The GPU's process keeps the pipelines it made for the next start, and chooses memory faster on Samsung's Xclipse. By [@BaranBey1331](https://github.com/BaranBey1331) ([#216](https://github.com/everettjf/PocketNT/pull/216)).
+- First steps for Vulkan and OpenGL, which programs cannot use yet: a Windows program draws a triangle with Vulkan and makes buffers, images and fences,
+  and `pntgl` draws one with OpenGL ES. By [@BaranBey1331](https://github.com/BaranBey1331) ([#206](https://github.com/everettjf/PocketNT/pull/206), [#207](https://github.com/everettjf/PocketNT/pull/207), [#185](https://github.com/everettjf/PocketNT/pull/185)).
+
 ## 0.2.3
 
 - **Faster on phones without ARMv8.1's atomic instructions**, such as those with a Snapdragon 680 or 685. Windows uses these instructions
