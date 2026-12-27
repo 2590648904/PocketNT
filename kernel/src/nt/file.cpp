@@ -170,7 +170,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         s = console_enabled() || !g_config.console_windows ? console_open(path, access, options, f)
                                                            : condrv_open(path, attrs, access, options, ea, ea_len, f);
         if (!nt_success(s)) return s;
-        *gp<u64>(handle_out) = handles().insert(f, access, handle_attributes(attrs));
+        put_word(handle_out, handles().insert(f, access, handle_attributes(attrs)));
         put_iosb(iosb, st::SUCCESS, FILE_OPENED);
         return st::SUCCESS;
     }
@@ -230,7 +230,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         }
         f->nt_path = path;
         f->options = options;
-        *gp<u64>(handle_out) = handles().insert(f, access, handle_attributes(attrs));
+        put_word(handle_out, handles().insert(f, access, handle_attributes(attrs)));
         put_iosb(iosb, st::SUCCESS, opened);
         return st::SUCCESS;
     }
@@ -298,7 +298,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     f->access = access;
     f->options = options;
     f->delete_on_close = options & FILE_DELETE_ON_CLOSE;
-    *gp<u64>(handle_out) = handles().insert(f, access, attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0);
+    put_word(handle_out, handles().insert(f, access, attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0));
     put_iosb(iosb, st::SUCCESS, info);
     (void)c;
     return st::SUCCESS;
@@ -1342,7 +1342,7 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
     }
     if (u64 sd = attrs ? gp<ObjectAttributes>(attrs)->SecurityDescriptor : 0; sd && nt_success(result))
         obj->grantable = allowed_access(sd, *effective_token(), kSectionRights);
-    *gp<u64>(handle_out) = handles().insert(obj, access, handle_attributes(attrs));
+    put_word(handle_out, handles().insert(obj, access, handle_attributes(attrs)));
     (void)c;
     return result;
 }
@@ -1368,7 +1368,7 @@ NTSYS(NtOpenSection) {
     }
     if (!o) return st::OBJECT_NAME_NOT_FOUND;
     if (o->type != ObjType::Section) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1), handle_attributes(c.arg(2)));
+    put_word(c.arg(0), handles().insert(o, c.arg32(1), handle_attributes(c.arg(2))));
     return st::SUCCESS;
 }
 

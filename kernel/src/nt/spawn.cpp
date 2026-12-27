@@ -427,8 +427,8 @@ NTSYS(NtCreateUserProcess) {
             if (!ke::in_job(proc->cell, o->cell->job)) ke::join(proc->cell, o->cell->job);
     }
 
-    *gp<u64>(c.arg(0)) = handles().insert(proc, paccess ? paccess : 0x1FFFFF);
-    *gp<u64>(c.arg(1)) = handles().insert(th, taccess ? taccess : 0x1FFFFF);
+    put_word(c.arg(0), handles().insert(proc, paccess ? paccess : 0x1FFFFF));
+    put_word(c.arg(1), handles().insert(th, taccess ? taccess : 0x1FFFFF));
     if (client_id) {
         *gp<u64>(client_id) = proc->pid;
         *gp<u64>(client_id + 8) = th->tid;

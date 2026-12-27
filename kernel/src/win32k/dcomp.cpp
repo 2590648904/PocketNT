@@ -579,7 +579,7 @@ void show_texture(std::shared_ptr<Frame> f) {
 // NtCreateCompositionSurfaceHandle(OBJECT_ATTRIBUTES*, access, handle* out)
 NTSYS(NtCreateCompositionSurfaceHandle) {
     if (!c.arg(2)) return st::INVALID_PARAMETER;
-    *gp<u64>(c.arg(2)) = handles().insert(std::make_shared<Surface>(), c.arg32(1));
+    put_word(c.arg(2), handles().insert(std::make_shared<Surface>(), c.arg32(1)));
     return st::SUCCESS;
 }
 NTSYS(NtBindCompositionSurface) { return object_as<Surface>(c.arg(0)) ? st::SUCCESS : st::INVALID_HANDLE; }
@@ -589,7 +589,7 @@ NTSYS(NtUnBindCompositionSurface) { return object_as<Surface>(c.arg(0)) ? st::SU
 // next goes to that surface. dcomp.dll never asks for the token itself.
 NTSYS(NtTokenManagerCreateCompositionTokenHandle) {
     if (!c.arg(0)) return st::INVALID_PARAMETER;
-    auto s = object_as<Surface>(*gp<u64>(c.arg(0)));
+    auto s = object_as<Surface>(get_word(c.arg(0)));
     if (!s) return st::INVALID_HANDLE;
     std::lock_guard lk(g_mu);
     g_token_surface = s;
@@ -600,16 +600,16 @@ NTSYS(NtTokenManagerCreateCompositionTokenHandle) {
 NTSYS(NtDCompositionCreateChannel) {
     if (!c.arg(0) || !c.arg(1) || !c.arg(2)) return st::INVALID_PARAMETER;
     auto ch = std::make_shared<Channel>();
-    ch->size = std::clamp<u64>(*gp<u64>(c.arg(1)), 0x1000, 0x100000);
+    ch->size = std::clamp<u64>(get_word(c.arg(1)), 0x1000, 0x100000);
     NTSTATUS s = AddressSpace::get().allocate(ch->batch, ch->size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!nt_success(s)) return s;
     {
         std::lock_guard lk(g_mu);
         g_channels.push_back(ch);
     }
-    *gp<u64>(c.arg(1)) = ch->size;
-    *gp<u64>(c.arg(2)) = ch->batch;
-    *gp<u64>(c.arg(0)) = handles().insert(ch, 0x1F0003);
+    put_word(c.arg(1), ch->size);
+    put_word(c.arg(2), ch->batch);
+    put_word(c.arg(0), handles().insert(ch, 0x1F0003));
     return st::SUCCESS;
 }
 NTSYS(NtDCompositionDestroyChannel) {
@@ -656,7 +656,7 @@ NTSYS(NtDCompositionCreateAndBindSharedSection) {
     if (!r) return st::INVALID_PARAMETER;
     r->section = std::move(keep);
     r->section_size = size;
-    *gp<u64>(c.arg(3)) = handles().insert(sec, 0xF001F);
+    put_word(c.arg(3), handles().insert(sec, 0xF001F));
     return st::SUCCESS;
 }
 
@@ -705,7 +705,7 @@ NTSYS(NtUserCreateDCompositionHwndTarget) {
     if (!window(c.arg(0)) || !c.arg(2)) return 0;
     auto t = std::make_shared<Target>();
     t->hwnd = c.arg(0);
-    *gp<u64>(c.arg(2)) = handles().insert(t, 0x1F0003);
+    put_word(c.arg(2), handles().insert(t, 0x1F0003));
     return 1;
 }
 NTSYS(NtUserDestroyDCompositionHwndTarget) { return 1; }

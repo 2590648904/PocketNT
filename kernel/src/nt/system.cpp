@@ -615,7 +615,7 @@ NTSYS(NtOpenDirectoryObject) {
     }
     if (o->type == ObjType::SymbolicLink) o = Namespace::get().lookup(static_cast<SymbolicLink*>(o.get())->target);
     if (!o || o->type != ObjType::Directory) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    put_word(c.arg(0), handles().insert(o, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -625,13 +625,13 @@ NTSYS(NtCreateDirectoryObject) {
     NTSTATUS s = object_path(c.arg(2), path);
     if (!nt_success(s)) return s;
     if (path.empty()) {
-        *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Generic>(ObjType::Directory), c.arg32(1));
+        put_word(c.arg(0), handles().insert(std::make_shared<Generic>(ObjType::Directory), c.arg32(1)));
         return st::SUCCESS;
     }
     bool there = Namespace::get().lookup(path) != nullptr || ke::has_directory(path);
     if (there && !(gp<ObjectAttributes>(c.arg(2))->Attributes & OBJ_OPENIF)) return st::OBJECT_NAME_COLLISION;
     ke::add_directory(path);
-    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    put_word(c.arg(0), handles().insert(directory(path), c.arg32(1)));
     if (there) return st::OBJECT_NAME_EXISTS;
     return st::SUCCESS;
 }
@@ -659,7 +659,7 @@ NTSYS(NtCreatePrivateNamespace) {
     if (path.empty()) return st::INVALID_PARAMETER;
     if (ke::has_directory(path)) return st::OBJECT_NAME_COLLISION;
     ke::add_directory(path);
-    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    put_word(c.arg(0), handles().insert(directory(path), c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -668,7 +668,7 @@ NTSYS(NtOpenPrivateNamespace) {
     std::u16string path = private_namespace(c.arg(3));
     if (path.empty()) return st::INVALID_PARAMETER;
     if (!ke::has_directory(path)) return st::OBJECT_NAME_NOT_FOUND;
-    *gp<u64>(c.arg(0)) = handles().insert(directory(path), c.arg32(1));
+    put_word(c.arg(0), handles().insert(directory(path), c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -688,7 +688,7 @@ NTSYS(NtOpenSymbolicLinkObject) {
     auto o = Namespace::get().lookup(path);
     if (!o) return st::OBJECT_NAME_NOT_FOUND;
     if (o->type != ObjType::SymbolicLink) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    put_word(c.arg(0), handles().insert(o, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -713,7 +713,7 @@ NTSYS(NtCreateSymbolicLinkObject) {
     auto l = std::make_shared<SymbolicLink>(read_ustr(c.arg(3)));
     std::shared_ptr<Object> ex;
     if (!path.empty() && !Namespace::get().insert(path, l, ex)) return st::OBJECT_NAME_COLLISION;
-    *gp<u64>(c.arg(0)) = handles().insert(l, c.arg32(1));
+    put_word(c.arg(0), handles().insert(l, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -1011,11 +1011,11 @@ NTSYS(NtSetSystemEnvironmentValueEx) { return st::NOT_SUPPORTED; }
 
 // Transactions. What is done in one takes effect at once, and cannot be taken back.
 NTSYS(NtCreateTransaction) {
-    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Event>(true, false), c.arg32(1));
+    put_word(c.arg(0), handles().insert(std::make_shared<Event>(true, false), c.arg32(1)));
     return st::SUCCESS;
 }
 NTSYS(NtCreateRegistryTransaction) {
-    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Event>(true, false), c.arg32(1));
+    put_word(c.arg(0), handles().insert(std::make_shared<Event>(true, false), c.arg32(1)));
     return st::SUCCESS;
 }
 NTSYS(NtCommitRegistryTransaction) { return st::SUCCESS; }

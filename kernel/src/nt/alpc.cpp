@@ -375,15 +375,6 @@ struct Attribute {
     }
 };
 
-// Whether a structure is one that wow64.dll made for the call, on the 64-bit stack, or the program's own.
-bool programs_own(u64 p) { return g_wow && !(t_self && p >= t_self->stack_alloc && p < t_self->stack_base); }
-
-// A handle or a size for the caller.
-void put_word(u64 p, u64 v) {
-    if (programs_own(p)) *gp<u32>(p) = static_cast<u32>(v);
-    else *gp<u64>(p) = v;
-}
-
 Attribute attribute(u64 attrs, u32 which) {  // like AlpcGetMessageAttribute
     if (!attrs) return {};
     u32 have = *gp<u32>(attrs);

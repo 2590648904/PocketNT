@@ -343,7 +343,7 @@ NTSYS(NtCreateNamedPipeFile) {
     f->pipe = inst;
     f->access = c.arg32(1);
     u64 attrs = c.arg(2);
-    *gp<u64>(c.arg(0)) = handles().insert(f, c.arg32(1), attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0);
+    put_word(c.arg(0), handles().insert(f, c.arg32(1), attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0));
     put_iosb(c.arg(3), st::SUCCESS, 2 /* FILE_CREATED */);
     PN_TRACE("    pipe %s", narrow(name).c_str());
     return st::SUCCESS;

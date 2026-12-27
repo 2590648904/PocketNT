@@ -174,7 +174,7 @@ NTSTATUS pcw_ioctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u3
             auto object = make_fd_file(-1, false, Device::Pcw);
             attach_endpoint(*object, -1);
             if (code == 0x224003) object->state = std::make_shared<Query>();
-            *gp<u64>(out) = handles().insert(object, 0x1F0003);
+            put_word(out, handles().insert(object, 0x1F0003));
             info = 8;
             break;
         }

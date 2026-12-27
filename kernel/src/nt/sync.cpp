@@ -148,7 +148,7 @@ static NTSTATUS create_named(Call& c, u64 handle_out, u32 access, u64 attrs, Obj
             }
         }
     }
-    *gp<u64>(handle_out) = handles().insert(obj, access, oattr);
+    put_word(handle_out, handles().insert(obj, access, oattr));
     (void)c;
     return result;
 }
@@ -622,7 +622,7 @@ NTSYS(NtDuplicateObject) {
             if (nt_success(result) && out) *gp<u64>(out) = a.a[0];
         }
     } else if (out) {
-        *gp<u64>(out) = handles().insert(obj, access, c.arg32(5));
+        put_word(out, handles().insert(obj, access, c.arg32(5)));
     }
     if ((options & DUPLICATE_CLOSE_SOURCE) && !src_proc) handles().close(src);
     return result;

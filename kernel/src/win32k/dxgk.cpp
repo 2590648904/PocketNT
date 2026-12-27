@@ -496,7 +496,7 @@ NTSYS(NtGdiDdDDIShareObjects) {
         if (it == g_objects.end()) return st::INVALID_PARAMETER;
         o->objects.push_back(it->second);
     }
-    *gp<u64>(c.arg(4)) = handles().insert(o, c.arg32(3));
+    put_word(c.arg(4), handles().insert(o, c.arg32(3)));
     return st::SUCCESS;
 }
 

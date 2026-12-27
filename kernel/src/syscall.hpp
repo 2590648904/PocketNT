@@ -38,6 +38,16 @@ inline void put_iosb(u64 iosb, NTSTATUS s, u64 info) {
     io->Status = s;
     io->Information = info;
 }
+// Whether a structure is one that wow64.dll or wow64win.dll made for the call, on the 64-bit stack, or the program's own.
+inline bool programs_own(u64 p) { return g_wow && !(t_self && p >= t_self->stack_alloc && p < t_self->stack_base); }
+
+// A handle, an address or a size for the caller, whose 32-bit variable may be what the pointer is to.
+inline void put_word(u64 p, u64 v) {
+    if (programs_own(p)) *gp<u32>(p) = static_cast<u32>(v);
+    else *gp<u64>(p) = v;
+}
+inline u64 get_word(u64 p) { return programs_own(p) ? *gp<u32>(p) : *gp<u64>(p); }
+
 // The status block of a request whose call returns before it is done. That of a 32-bit program's call is wow64.dll's, and gone
 // by then: it begins with the address of the program's own, which has two fields of 32 bits.
 struct LateStatus {

@@ -608,7 +608,7 @@ NTSYS(NtCreateThreadEx) {
     std::shared_ptr<Thread> th;
     NTSTATUS s = create_thread(start, param, flags & THREAD_CREATE_FLAGS_CREATE_SUSPENDED, reserve, c.arg(8), th);
     if (!nt_success(s)) return s;
-    *gp<u64>(c.arg(0)) = handles().insert(th, c.arg32(1) ? c.arg32(1) : 0x1FFFFF, handle_attributes(c.arg(2)));
+    put_word(c.arg(0), handles().insert(th, c.arg32(1) ? c.arg32(1) : 0x1FFFFF, handle_attributes(c.arg(2))));
     // PS_ATTRIBUTE_LIST: report the client id and TEB when asked.
     if (u64 al = c.arg(10)) {
         u64 total = *gp<u64>(al);
@@ -710,7 +710,7 @@ NTSYS(NtGetCurrentProcessorNumberEx) {
 NTSYS(NtOpenProcess) {
     u64 cid = c.arg(3);
     if (cid && *gp<u64>(cid) == process().pid) {
-        *gp<u64>(c.arg(0)) = handles().insert(process_ref(), c.arg32(1), handle_attributes(c.arg(2)));
+        put_word(c.arg(0), handles().insert(process_ref(), c.arg32(1), handle_attributes(c.arg(2))));
         return st::SUCCESS;
     }
     if (!cid) return st::INVALID_PARAMETER;
@@ -718,7 +718,7 @@ NTSYS(NtOpenProcess) {
     if (u64 pid = *gp<u64>(cid)) p = ke::open_process(pid, true);
     else if (auto t = open_thread(0, *gp<u64>(cid + 8))) p = t->remote ? t->remote : process_ref();
     if (!p) return st::INVALID_CID;
-    *gp<u64>(c.arg(0)) = handles().insert(p, c.arg32(1), handle_attributes(c.arg(2)));
+    put_word(c.arg(0), handles().insert(p, c.arg32(1), handle_attributes(c.arg(2))));
     return st::SUCCESS;
 }
 
@@ -727,7 +727,7 @@ NTSYS(NtOpenThread) {
     if (!cid) return st::INVALID_PARAMETER;
     auto th = open_thread(*gp<u64>(cid), *gp<u64>(cid + 8));
     if (!th) return st::INVALID_CID;
-    *gp<u64>(c.arg(0)) = handles().insert(th, c.arg32(1), handle_attributes(c.arg(2)));
+    put_word(c.arg(0), handles().insert(th, c.arg32(1), handle_attributes(c.arg(2))));
     return st::SUCCESS;
 }
 
