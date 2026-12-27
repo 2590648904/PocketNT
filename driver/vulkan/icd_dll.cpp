@@ -31,6 +31,7 @@ using VkPhysicalDevice = void*;
 using PFN_vkVoidFunction = void (*)();
 
 constexpr VkResult VK_SUCCESS = 0;
+constexpr VkResult VK_TIMEOUT = 2;
 constexpr VkResult VK_INCOMPLETE = 5;
 constexpr VkResult VK_ERROR_OUT_OF_HOST_MEMORY = -1;
 constexpr VkResult VK_ERROR_INITIALIZATION_FAILED = -3;
@@ -613,18 +614,36 @@ VkResult VKAPI_CALL pnt_vkGetFenceStatus(VkInstance device, uint64_t fence) {
     return c->get_fence_status(dev->remote_handle, fence, res) ? res : VK_ERROR_DEVICE_LOST;
 }
 
+// The daemon answers one question at a time, for all threads, and is given up after 10 seconds. So it never waits long: another
+// thread can submit what a fence is waiting for.
 VkResult VKAPI_CALL pnt_vkWaitForFences(VkInstance device, uint32_t fenceCount, const uint64_t* pFences,
-                                        VkBool32, uint64_t timeout) {
+                                        VkBool32 waitAll, uint64_t timeout) {
     if (!device || !fenceCount || !pFences) return VK_ERROR_INITIALIZATION_FAILED;
     pntvk::IcdClient* c = get_client();
     if (!c) return VK_ERROR_DEVICE_LOST;
     auto* dev = reinterpret_cast<DispatchableObject*>(device);
-    for (uint32_t i = 0; i < fenceCount; ++i) {
-        pntvk::i32 res = VK_ERROR_DEVICE_LOST;
-        if (!c->wait_for_fence(dev->remote_handle, pFences[i], timeout, res)) return VK_ERROR_DEVICE_LOST;
-        if (res != VK_SUCCESS) return res;
+    constexpr uint64_t kSlice = 5'000'000;
+    const ULONGLONG start = GetTickCount64();
+    for (;;) {
+        const uint64_t gone = (GetTickCount64() - start) * 1'000'000;
+        uint64_t slice = gone < timeout ? std::min(timeout - gone, kSlice) : 0;
+        const bool last = !slice;
+        uint32_t signaled = 0;
+        for (uint32_t i = 0; i < fenceCount; ++i) {
+            pntvk::i32 res = VK_ERROR_DEVICE_LOST;
+            if (!c->wait_for_fence(dev->remote_handle, pFences[i], slice, res)) return VK_ERROR_DEVICE_LOST;
+            if (res == VK_SUCCESS) {
+                if (!waitAll) return VK_SUCCESS;
+                ++signaled;
+            } else if (res == VK_TIMEOUT) {
+                slice = 0;  // one wait each round
+            } else {
+                return res;
+            }
+        }
+        if (signaled == fenceCount) return VK_SUCCESS;
+        if (last) return VK_TIMEOUT;
     }
-    return VK_SUCCESS;
 }
 
 VkResult VKAPI_CALL pnt_vkResetFences(VkInstance device, uint32_t fenceCount, const uint64_t* pFences) {
