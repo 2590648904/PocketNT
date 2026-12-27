@@ -127,6 +127,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 3 && !wcscmp(args[1], L"show")) return show(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"unpack")) return files::unpack(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"view")) return viewer::run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"background")) return files::background(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"settings")) return files::settings(args[2]);
