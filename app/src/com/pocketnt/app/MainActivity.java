@@ -144,7 +144,10 @@ public final class MainActivity extends PanelActivity {
         askedForStorage = false;
         if (Environment.isExternalStorageManager() && panel != null && session.running() && !session.kernel.hasDriveD())
             new AlertDialog.Builder(this).setMessage(R.string.drive_about)
-                    .setPositiveButton(R.string.drive_restart, (d, w) -> restart())
+                    .setPositiveButton(R.string.drive_restart, (d, w) -> {
+                        session.stop();
+                        launch(null);
+                    })
                     .setNegativeButton(R.string.later, null).show();
     }
 
@@ -198,7 +201,6 @@ public final class MainActivity extends PanelActivity {
         });
         View storage = barButton(R.string.bar_storage, this::askForStorage);
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
-        barButton(R.string.bar_features, () -> Services.show(this));
         barButton(R.string.bar_again, () -> showSetup(false, true));
         barButton(R.string.bar_log, this::showLog);
         barButton(R.string.help, () -> Help.show(this));
@@ -224,12 +226,6 @@ public final class MainActivity extends PanelActivity {
         if (panel == null) return;
         int[] size = isShown() ? desktopSize() : new int[] {0, 0};
         session.showDesktop(size[0], size[1], edge());
-    }
-
-    /** Ends Windows and starts it again. */
-    void restart() {
-        session.stop();
-        launch(null);
     }
 
     /** An entry of a list: what it is, and below in small letters more about it. */

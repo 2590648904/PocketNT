@@ -168,7 +168,6 @@
     <string name="old_title">PocketNT 需要 Android 12 或更高版本</string>
     <string name="old_about">这台设备是 Android %1$s。升级到 Android 12 或更高版本后，就可以使用 PocketNT。</string>
     <string name="bar_programs">获取程序</string>
-    <string name="bar_features">Windows 功能</string>
     <string name="program_browser">浏览网页</string>
     <string name="program_video">播放视频和音乐</string>
     <string name="program_text">编辑文本</string>
@@ -182,23 +181,4 @@
     <string name="program_space">手机可用空间不足：大约需要 %1$d MB。</string>
     <string name="program_failed">%1$s 未安装</string>
     <string name="program_broken">下载不完整，请重试。</string>
-    <string name="features_keep">保存</string>
-    <string name="features_usual">推荐设置</string>
-    <string name="features_restart">重新启动 Windows 后生效。Windows 中打开的程序将被关闭。</string>
-    <string name="feature_install">安装和卸载程序</string>
-    <string name="feature_install_about">用于 MSI 安装包</string>
-    <string name="feature_packages">新式应用</string>
-    <string name="feature_packages_about">用于 MSIX 或 APPX 应用包</string>
-    <string name="feature_look">窗口外观</string>
-    <string name="feature_look_about">主题和颜色</string>
-    <string name="feature_health">系统信息和事件日志</string>
-    <string name="feature_health_about">用于检查或管理 Windows 的程序</string>
-    <string name="feature_devices">发现网络设备</string>
-    <string name="feature_devices_about">附近的电视、媒体服务器等</string>
-    <string name="feature_reports">错误报告</string>
-    <string name="feature_reports_about">程序崩溃时 Windows 收集详细信息</string>
-    <string name="feature_place">位置和电话</string>
-    <string name="feature_place_about">很少有程序需要；大多数无需开启</string>
-    <string name="feature_fingerprint">指纹和人脸登录</string>
-    <string name="feature_fingerprint_about">仅限 Windows，不使用手机的传感器</string>
 </resources>
