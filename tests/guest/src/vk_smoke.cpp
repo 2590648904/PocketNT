@@ -25,8 +25,11 @@ using PFN_GetProps = void(VKAPI_CALL*)(VkPhysicalDevice, void*);
 using PFN_GetQueues = void(VKAPI_CALL*)(VkPhysicalDevice, uint32_t*, void*);
 
 int main() {
+#ifdef __x86_64__
+    HMODULE icd = LoadLibraryW(L"pntvk64.dll");
+#else
     HMODULE icd = LoadLibraryW(L"pntvk.dll");
-    if (!icd) icd = LoadLibraryW(L"pntvk64.dll");
+#endif
     if (!icd) {
         std::printf("pntvk.dll not found (error %lu)\n", GetLastError());
         return 1;
