@@ -880,6 +880,14 @@ NTSYS(NtUserCreateActivationObject) {
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
 
+// NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): report hardware mouse source.
+NTSYS(NtUserGetCurrentInputMessageSource) {
+    if (!c.arg(0)) return 0;
+    gp<u32>(c.arg(0))[0] = 2;  // IMDT_MOUSE
+    gp<u32>(c.arg(0))[1] = 1;  // IMO_HARDWARE
+    return 1;
+}
+
 // NtUserConsoleControl(what, info, size): what a console host tells of its window: the caret, the foreground,
 // which program the window belongs to. Nothing here depends on it.
 NTSYS(NtUserConsoleControl) { return st::SUCCESS; }
