@@ -303,7 +303,8 @@ static void wow_process(u64 p, u64 pp) {
     put(0x8C, (0x800 - 0x600) / 4), put(0x90, w + 0x600);  // room for the list of heaps
     // As with the 64-bit one, the strings follow: ntdll moves the block as a whole.
     constexpr u32 kSize = 0x300;
-    const u64 q = alloc_guest(kSize + *gp<u32>(pp));
+    const u32 env = *gp<u32>(pp + 0x3F0);
+    const u64 q = alloc_guest(kSize + *gp<u32>(pp) + 64 + env);
     u64 pool = q + kSize;
     auto word = [&](u32 to, u32 from) { *gp<u32>(q + to) = *gp<u32>(pp + from); };
     auto text = [&](u32 to, u32 from) { 
@@ -315,11 +316,15 @@ static void wow_process(u64 p, u64 pp) {
         pool += align_up(us->MaximumLength, 8);
     };
     word(0x8, 0x8), word(0x10, 0x10), word(0x14, 0x18), word(0x18, 0x20), word(0x1C, 0x28), word(0x20, 0x30);
-    text(0x24, 0x38), word(0x2C, 0x48), text(0x30, 0x50), text(0x38, 0x60), text(0x40, 0x70), word(0x48, 0x80);
+    text(0x24, 0x38), word(0x2C, 0x48), text(0x30, 0x50), text(0x38, 0x60), text(0x40, 0x70);
     for (u32 i = 0; i < 9; ++i) word(0x4C + 4 * i, 0x88 + 4 * i);
     text(0x70, 0xB0), text(0x78, 0xC0), text(0x80, 0xD0), text(0x88, 0xE0);
     word(0x290, 0x3F0);
     *gp<u32>(q) = *gp<u32>(q + 4) = static_cast<u32>(pool - q);
+    // An environment of its own: the 64-bit ntdll frees the other when it has its copy.
+    pool = align_up(pool, 16);
+    std::memcpy(gp<void>(pool), gp<void>(*gp<u64>(pp + 0x80)), env);
+    *gp<u32>(q + 0x48) = static_cast<u32>(pool);
     put(0x10, q);
     const u64 info = w + 0x800;  // WOW64INFO: page size, flags of the processor and of the process, machines
     *gp<u32>(info) = kPage;

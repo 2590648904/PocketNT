@@ -104,19 +104,75 @@ struct Entry {
     }
 };
 
-Entry choose(const Node& image, const std::string& lang, bool edge) {
-    Entry root;
-    const Node* system = at(image, "Windows/System32");
-    if (!system) fail("This edition is not a complete Windows.");
-    Entry& sys32 = root.path("Windows/System32");
-    for (auto& f : system->children) {
+// Every program gets version 6 of the common controls, which also does what version 5 did. Their strings belong to the version.
+void common_controls(Entry& root, const Node& image, const std::string& lang, const std::string& cpu, const char* to) {
+    const Node* sxs = at(image, "Windows/WinSxS");
+    if (!sxs) return;
+    // ..._6.0.26100.4202_none_...: the numbers count as numbers.
+    auto version = [](const std::string& name) {
+        std::vector<unsigned long> v;
+        for (size_t i = name.find("_6.0."); i != std::string::npos && i + 1 < name.size() && name[i] != 0;) {
+            char* end;
+            v.push_back(std::strtoul(name.c_str() + i + 1, &end, 10));
+            i = static_cast<size_t>(end - name.c_str());
+            if (name[i] != '.') break;
+        }
+        return v;
+    };
+    auto newest = [&](const std::string& start, const std::string& middle, const char* file) {
+        const Node* best = nullptr;
+        const std::string* name = nullptr;
+        for (auto& d : sxs->children) {
+            const std::string n = lower(d->name);
+            if (n.compare(0, start.size(), start) != 0 || n.find(middle, start.size()) == std::string::npos) continue;
+            const Node* f = d->child(file);
+            if (f && (!name || version(d->name) > version(*name))) best = f, name = &d->name;
+        }
+        return best;
+    };
+    if (const Node* f = newest(cpu + "_microsoft.windows.common-controls_6595b64144ccf1df_6.0.", "", "comctl32.dll"))
+        root.path(to).child("comctl32.dll").put(*f);
+    for (const std::string& l : {lang, std::string("en-US")})
+        if (const Node* f = newest(cpu + "_microsoft.windows.c..-controls.resources_6595b64144ccf1df_6.0.", "_" + lower(l) + "_",
+                                   "comctl32.dll.mui"))
+            root.path(to).child(l).child("comctl32.dll.mui").put(*f);
+}
+
+void files_by_type(Entry& to, const Node& from) {
+    for (auto& f : from.children) {
         if (f->directory()) continue;
         const size_t dot = f->name.rfind('.');
         if (dot == std::string::npos) continue;
         const std::string type = lower(f->name.substr(dot + 1));
-        if (std::any_of(std::begin(kTypes), std::end(kTypes), [&](const char* t) { return type == t; }))
-            sys32.child(f->name).put(*f);
+        if (std::any_of(std::begin(kTypes), std::end(kTypes), [&](const char* t) { return type == t; })) to.child(f->name).put(*f);
     }
+}
+
+void parts(Entry& root, const Node& image, const std::string& lang, std::initializer_list<const char*> which) {
+    for (std::string part : which) {
+        if (const size_t i = part.find("{lang}"); i != std::string::npos) part.replace(i, 6, lang);
+        if (const Node* n = at(image, part)) root.path(part).put(*n);
+    }
+}
+
+// What 32-bit programs need beside the rest. It can be added to a root later.
+Entry choose_x86(const Node& image, const std::string& lang) {
+    Entry root;
+    const Node* system = at(image, "Windows/SysWOW64");
+    if (!system) fail("This edition has no 32-bit part.");
+    files_by_type(root.path("Windows/SysWOW64"), *system);
+    parts(root, image, lang, {"Windows/SysWOW64/en-US", "Windows/SysWOW64/{lang}", "Windows/SysWOW64/WindowsPowerShell", "Windows/SysWOW64/wbem",
+                              "Windows/Microsoft.NET/Framework", "Windows/Microsoft.NET/assembly/GAC_32", "Windows/assembly/GAC_32",
+                              "Program Files (x86)/Common Files"});
+    common_controls(root, image, lang, "x86", "Windows/SysWOW64");
+    return root;
+}
+
+Entry choose(const Node& image, const std::string& lang, bool edge) {
+    Entry root;
+    const Node* system = at(image, "Windows/System32");
+    if (!system) fail("This edition is not a complete Windows.");
+    files_by_type(root.path("Windows/System32"), *system);
     for (std::string part : kParts) {
         if (const size_t i = part.find("{lang}"); i != std::string::npos) part.replace(i, 6, lang);
         if (const Node* n = at(image, part)) root.path(part).put(*n);
@@ -127,38 +183,7 @@ Entry choose(const Node& image, const std::string& lang, bool edge) {
         for (const char* what : {"NTUSER.DAT", "AppData/Roaming/Microsoft"})
             if (const Node* n = at(image, std::string("Users/Default/") + what)) root.path(std::string(user) + what).put(*n);
 
-    // Every program gets version 6 of the common controls, which also does what version 5 did. Their strings
-    // belong to the version.
-    if (const Node* sxs = at(image, "Windows/WinSxS")) {
-        // ..._6.0.26100.4202_none_...: the numbers count as numbers.
-        auto version = [](const std::string& name) {
-            std::vector<unsigned long> v;
-            for (size_t i = name.find("_6.0."); i != std::string::npos && i + 1 < name.size() && name[i] != 0;) {
-                char* end;
-                v.push_back(std::strtoul(name.c_str() + i + 1, &end, 10));
-                i = static_cast<size_t>(end - name.c_str());
-                if (name[i] != '.') break;
-            }
-            return v;
-        };
-        auto newest = [&](const std::string& start, const std::string& middle, const char* file) {
-            const Node* best = nullptr;
-            const std::string* name = nullptr;
-            for (auto& d : sxs->children) {
-                const std::string n = lower(d->name);
-                if (n.compare(0, start.size(), start) != 0 || n.find(middle, start.size()) == std::string::npos) continue;
-                const Node* f = d->child(file);
-                if (f && (!name || version(d->name) > version(*name))) best = f, name = &d->name;
-            }
-            return best;
-        };
-        if (const Node* f = newest("arm64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.", "", "comctl32.dll"))
-            sys32.child("comctl32.dll").put(*f);
-        for (const std::string& l : {lang, std::string("en-US")})
-            if (const Node* f = newest("arm64_microsoft.windows.c..-controls.resources_6595b64144ccf1df_6.0.",
-                                       "_" + lower(l) + "_", "comctl32.dll.mui"))
-                sys32.child(l).child("comctl32.dll.mui").put(*f);
-    }
+    common_controls(root, image, lang, "arm64", "Windows/System32");
     // WPF looks for the lists of fonts that make up its own here on every 64-bit Windows.
     if (const Node* wpf = at(image, "Windows/Microsoft.NET/FrameworkArm64/v4.0.30319/WPF"))
         for (auto& f : wpf->children)
@@ -265,9 +290,11 @@ void install(const Wim& wim, const char* index, const std::string& out, bool edg
     unpack(choose(*image, e.language.empty() ? "en-US" : e.language, edge), wim, out);
 }
 
-// One file or directory of the image, to where it belongs below `out`.
+// The part for 32-bit programs, or one file or directory of the image, to where it belongs below `out`.
 void add(const Wim& wim, const char* index, const std::string& out, const std::string& part) {
-    const std::unique_ptr<Node> image = wim.tree(edition(wim, index).index);
+    const Wim::Edition& e = edition(wim, index);
+    const std::unique_ptr<Node> image = wim.tree(e.index);
+    if (part == "x86") return unpack(choose_x86(*image, e.language.empty() ? "en-US" : e.language), wim, out);
     const Node* n = at(*image, part);
     if (!n) fail("The image has no %s.", part.c_str());
     Entry root;
@@ -349,7 +376,7 @@ void verify(const Wim& wim, const char* index, const std::string& dir) {
 int run(int argc, char** argv) {
     const std::string what = argc > 1 ? argv[1] : "";
     if (!((what == "list" && argc == 3) || (what == "add" && argc == 6) || ((what == "install" || what == "verify") && argc >= 5))) {
-        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n       pntsetup add IMAGE EDITION OUT PART\n"
+        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n       pntsetup add IMAGE EDITION OUT x86|PART\n"
                              "       pntsetup verify IMAGE EDITION DIR\n");
         return 2;
     }

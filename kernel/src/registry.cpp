@@ -897,6 +897,42 @@ static std::shared_ptr<RegNode> shared_of(RegNode* n) {
     return nullptr;
 }
 
+// Whether parts[at..], a path below SOFTWARE\WOW6432Node, is one that 32-bit programs share with the others: the list is
+// Microsoft's, "Registry Keys Affected by WOW64".
+static bool shared_with_wow(const std::vector<std::u16string>& parts, size_t at, size_t count) {
+    static const std::vector<std::vector<std::u16string>> keys = [] {
+        std::vector<std::vector<std::u16string>> k;
+        for (const char16_t* p : {u"COM3", u"Cryptography\\Calais\\Current", u"Cryptography\\Calais\\Readers", u"Cryptography\\Services",
+                                  u"CTF\\SystemShared", u"CTF\\TIP", u"DFS", u"Driver Signing", u"EnterpriseCertificates", u"EventSystem",
+                                  u"MSMQ", u"Non-Driver Signing", u"Notepad\\DefaultFonts", u"OLE", u"RAS", u"RPC",
+                                  u"Shared Tools\\MSInfo", u"SystemCertificates", u"TermServLicensing", u"Transaction Server",
+                                  u"Windows\\CurrentVersion\\Control Panel\\Cursors\\Schemes",
+                                  u"Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", u"Windows\\CurrentVersion\\Explorer\\DriveIcons",
+                                  u"Windows\\CurrentVersion\\Explorer\\KindMap", u"Windows\\CurrentVersion\\Group Policy",
+                                  u"Windows\\CurrentVersion\\Policies", u"Windows\\CurrentVersion\\PreviewHandlers",
+                                  u"Windows\\CurrentVersion\\Setup", u"Windows\\CurrentVersion\\Telephony\\Locations",
+                                  u"Windows NT\\CurrentVersion\\Console", u"Windows NT\\CurrentVersion\\FontDpi",
+                                  u"Windows NT\\CurrentVersion\\FontLink", u"Windows NT\\CurrentVersion\\FontMapper",
+                                  u"Windows NT\\CurrentVersion\\Fonts", u"Windows NT\\CurrentVersion\\FontSubstitutes",
+                                  u"Windows NT\\CurrentVersion\\Gre_Initialize", u"Windows NT\\CurrentVersion\\ICM",
+                                  u"Windows NT\\CurrentVersion\\Image File Execution Options", u"Windows NT\\CurrentVersion\\LanguagePack",
+                                  u"Windows NT\\CurrentVersion\\NetworkCards", u"Windows NT\\CurrentVersion\\Perflib",
+                                  u"Windows NT\\CurrentVersion\\Ports", u"Windows NT\\CurrentVersion\\Print",
+                                  u"Windows NT\\CurrentVersion\\ProfileList", u"Windows NT\\CurrentVersion\\Time Zones"})
+            k.push_back(split(upcase(u"Microsoft\\" + std::u16string(p))));
+        k.push_back({u"POLICIES"});
+        k.push_back({u"REGISTEREDAPPLICATIONS"});
+        return k;
+    }();
+    for (auto& k : keys) {
+        if (k.size() > count - at) continue;
+        size_t i = 0;
+        while (i < k.size() && upcase(parts[at + i]) == k[i]) ++i;
+        if (i == k.size()) return true;
+    }
+    return false;
+}
+
 // Walks parts[0..count) from the root. Links are followed except, when open_link, at the end.
 static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out,
                      int depth = 0) {
@@ -913,6 +949,9 @@ static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, boo
             NTSTATUS s = walk(target, target.size(), false, next, depth + 1);
             if (!nt_success(s)) return s;
         }
+        if (i == 3 && upcase(parts[3]) == u"WOW6432NODE" && upcase(parts[2]) == u"SOFTWARE" && upcase(parts[1]) == u"MACHINE" &&
+            shared_with_wow(parts, 4, parts.size()))
+            continue;  // stays at SOFTWARE
         cur = next;
     }
     out = cur;
