@@ -89,7 +89,7 @@ More programs and games are next. [Tell us](https://github.com/everettjf/PocketN
 
 PocketNT runs 64-bit programs. **The installer of a 64-bit program is often a 32-bit program (x86)**, which does not run; PocketNT says
 so, and offers *Take out the program*: it unpacks the 64-bit program inside and puts it into Start. That is tested with Firefox, Helium and Notepad++.
-Where it finds none, look for:
+It cannot take programs out of installers made with Inno Setup, such as Telegram's, and says so. Where it finds none, look for:
 
 - an **MSI**, such as LibreOffice's, Neovim's and PuTTY's: open it as usual;
 - a **zip or 7z**, often called *portable*: unpack it into `C:\Program Files`, with the folder windows or 7-Zip.
