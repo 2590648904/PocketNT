@@ -498,10 +498,14 @@ static u64 guest_return_stub() {
         while ((*gp<u32>(svc) & 0xFFE0001F) != 0xD4000001) svc += 4;  // in an x64 program the stub makes a frame first
         p[4] = *gp<u32>(svc);  // svc #NtCallbackReturn
         p[5] = 0xD4200000;  // brk #0
+        // An x64 function returns to p[7], with its result in rax. The translator only goes back to what follows a call.
+        p[6] = 0xD63F0200;  // blr x16
+        p[7] = 0xAA0803E0;  // mov x0, x8
+        p[8] = 0x17FFFFF8;  // b to the first
         u32 old = 0;
         as.protect(base, size, PAGE_EXECUTE_READ, old);
         ec_mark(base, size, true);
-        __builtin___clear_cache(gp<char>(base), gp<char>(base + 24));
+        __builtin___clear_cache(gp<char>(base), gp<char>(base + 36));
         return base;
     }();
     return stub;
@@ -532,6 +536,20 @@ u64 guest_call(Call& c, u64 fn, std::initializer_list<u64> args) {
         regs[30] = ret;
         regs[31] = sp;
         regs[32] = fn;
+        if (!ec_native(fn)) {  // the translator goes there, with the first four arguments in the same registers
+            sp -= 0x30;        // room for them on the stack, and the return address
+            *gp<u64>(sp + 8) = ret + 7 * 4;
+            Context ctx;
+            std::memset(&ctx, 0, sizeof ctx);
+            ctx.ContextFlags = CONTEXT_FULL;
+            std::memcpy(ctx.X, regs, sizeof ctx.X);
+            ctx.Sp = sp + 8;
+            ctx.Pc = fn;
+            sp -= sizeof ctx;
+            std::memcpy(gp<void>(sp), &ctx, sizeof ctx);
+            regs[31] = sp;
+            regs[32] = g_ntdll.KiUserEmulationDispatcher;
+        }
         pn_enter(regs);
     }
     ENTER_HOST();

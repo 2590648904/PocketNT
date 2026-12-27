@@ -388,6 +388,7 @@ bool same_origin(const Origin& a, const Origin& b) {
 std::string shared_name(const std::string& path) {
     u64 h = 0xCBF29CE484222325;
     for (unsigned char c : path) h = (h ^ c) * 0x100000001B3;
+    if (g_ec) h = ~h;  // the view for x64 programs is a file of its own
     char name[24];
     std::snprintf(name, sizeof name, "/%016llx", static_cast<unsigned long long>(h));
     return g_images + name;
@@ -454,7 +455,7 @@ int make_shared_image(const Section& sec, const std::string& name, Origin& o) {
 }
 
 int shared_image(const Section& sec, Origin& o) {
-    if (g_ec || g_images.empty() || sec.img.il_only || sec.img.size_of_image < kPage) return -1;
+    if (g_images.empty() || sec.img.il_only || sec.img.size_of_image < kPage) return -1;
     bool installed = false;
     for (auto& d : g_installed) installed |= sec.host_path.compare(0, d.size(), d) == 0;
     if (!installed || !origin_of(sec.fd, sec.host_path, o)) return -1;
@@ -508,6 +509,7 @@ NTSTATUS map_shared_image(const std::shared_ptr<Section>& sec, int fd, u64 made_
     }
     for (auto& sc : img.sections)
         if (!runs_code(sc)) protect_section(at, img, sc, section_protection(sc.chars));
+    if (g_ec) ec_mark_image(at);
     base = at;
     return st::SUCCESS;
 }
