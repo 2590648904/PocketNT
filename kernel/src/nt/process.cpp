@@ -283,18 +283,22 @@ static NTSTATUS replace_tls(u64 buf, u32 len) {
     u32 used = 0;
     for (auto& th : live_threads()) {
         if (used == count) break;
-        u64 vec = th->teb ? *gp<u64>(th->teb + 0x58) : 0;  // ThreadLocalStoragePointer
+        // ThreadLocalStoragePointer. With 32-bit programs it is their loader that asks: ARM64 code has no DLLs with TLS there.
+        const u64 at = th->teb ? th->teb + (g_wow ? kWowTeb + 0x2C : 0x58) : 0, word = g_wow ? 4 : 8;
+        u64 vec = !at ? 0 : g_wow ? *gp<u32>(at) : *gp<u64>(at);
         if (!vec) continue;  // this thread never had TLS: it builds its own when it starts
         u64 e = buf + 16 + 24ull * used++;
         u64 fresh = *gp<u64>(e + 8);
         if (op == 0) {
-            *gp<u64>(e + 8) = gp<u64>(vec)[index];
-            gp<u64>(vec)[index] = fresh;
+            u64 old = 0;
+            std::memcpy(&old, gp<void>(vec + word * index), word);
+            *gp<u64>(e + 8) = old;
+            std::memcpy(gp<void>(vec + word * index), &fresh, word);
         } else {
-            std::memcpy(gp<void>(fresh), gp<void>(vec), 8ull * index);
-            *gp<u64>(th->teb + 0x58) = fresh;
+            std::memcpy(gp<void>(fresh), gp<void>(vec), word * index);
+            std::memcpy(gp<void>(at), &fresh, word);
             // A thread's first vector is empty and lies in its TEB: nothing for the loader to free.
-            *gp<u64>(e + 8) = vec == th->teb + 0x58 ? 0 : vec;
+            *gp<u64>(e + 8) = vec == at ? 0 : vec;
         }
         *gp<u64>(e + 16) = th->tid;
         *gp<u32>(e) = 2;
@@ -428,6 +432,12 @@ NTSYS(NtSetInformationThread) {
         u32 i = *gp<u32>(c.arg(2));
         for (auto& t : live_threads()) {
             if (!t->teb || !AddressSpace::get().readable(t->teb, 0x1788)) continue;
+            if (g_wow) {
+                const u64 w = t->teb + kWowTeb;
+                u64 cells = i < 64 ? w + 0xE10 : *gp<u32>(w + 0xF94);
+                if (cells) *gp<u32>(cells + 4ull * (i < 64 ? i : i - 64)) = 0;
+                continue;
+            }
             u64 cells = t->teb + 0x1480;  // TlsSlots; the rest in TlsExpansionSlots
             if (i >= 64) cells = *gp<u64>(t->teb + 0x1780), cells -= cells ? 64 * 8 : 0;
             if (cells) *gp<u64>(cells + u64(i) * 8) = 0;

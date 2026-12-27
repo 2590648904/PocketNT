@@ -1393,7 +1393,13 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
         debug_image_mapped(narrow(sec->nt_path), base);
         {
             std::u16string up = upcase(sec->nt_path);
-            if (up.size() >= 10 && up.compare(up.size() - 10, 10, u"WIN32U.DLL") == 0) win32k::bind(base);
+            const auto is = [&](std::u16string_view n) { return up.size() >= n.size() && up.compare(up.size() - n.size(), n.size(), n) == 0; };
+            if (is(u"\\SYSTEM32\\WIN32U.DLL")) win32k::bind(base);
+            if (g_wow && is(u"\\WOW64WIN.DLL")) {  // it makes the calls itself; their numbers are in the 64-bit win32u.dll
+                u64 at = 0;
+                auto w = open_image_section(u"\\??\\C:\\Windows\\System32\\win32u.dll", s);
+                if (w && nt_success(map_image(w, at))) win32k::bind(at);
+            }
         }
         return st::SUCCESS;  // wherever it is: it has been relocated, and its header says so
     }

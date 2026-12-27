@@ -8,6 +8,7 @@
 #   NO_BUILD=1 REPEAT=5 scripts/test_device.sh
 #   OLD_LINUX=1 scripts/test_device.sh   as on a phone with Android 12 and Linux 4.14 (kernel/src/oldlinux.hpp)
 #   OLD_CPU=1 scripts/test_device.sh     as with a processor of ARMv8.0 (kernel/src/oldcpu.hpp)
+#   X86=1 scripts/test_device.sh         for x86; the root needs Windows/SysWOW64 (pntsetup add)
 #   X64=1 scripts/test_device.sh         with the programs of the tests built for x64
 #
 # The device needs the kernel's directory with a root filesystem (scripts/make_rootfs.py):
@@ -47,6 +48,7 @@ if command -v zig >/dev/null; then
     [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
     cpu=aarch64 dir=build/guest
     [ -n "${X64:-}" ] && cpu=x86_64 dir=build/guest/x64
+    [ -n "${X86:-}" ] && cpu=x86 dir=build/guest/x86
     guest() {  # name, libraries
         local out=$dir/$1.exe src=tests/guest/src/$1.cpp
         shift
@@ -55,7 +57,7 @@ if command -v zig >/dev/null; then
         fi
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
-    mkdir -p build/guest/x64
+    mkdir -p build/guest/x64 build/guest/x86
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest atomics
     guest changes

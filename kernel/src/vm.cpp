@@ -345,9 +345,14 @@ NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
 
     if (type & MEM_RELEASE) {
         if (alloc.type != MEM_PRIVATE) return st::UNABLE_TO_FREE_VM;
-        if (base != ab || (size && size != alloc.size)) {
-            // Windows only releases whole allocations.
-            return size ? st::UNABLE_TO_FREE_VM : st::FREE_VM_NOT_AT_BASE;
+        if (base != ab && !size) return st::FREE_VM_NOT_AT_BASE;
+        if (const u64 start = align_down(base, kPage), end = align_up(base + size, kPage); size && end - start != alloc.size) {
+            // A part of it, as 32-bit heaps do to have an aligned one: what is before and after stays.
+            if (end > ab + alloc.size) return st::UNABLE_TO_FREE_VM;
+            if (NTSTATUS s = cut_placeholder(start, end - start); !nt_success(s)) return s;
+            base = start;
+            size = 0;
+            return free(base, size, MEM_RELEASE);
         }
         munmap(reinterpret_cast<void*>(ab), alloc.size);
         size = alloc.size;
