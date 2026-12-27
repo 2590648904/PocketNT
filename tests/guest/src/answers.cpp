@@ -1,5 +1,6 @@
 // Questions programs ask Windows about sockets, jobs, processes, memory and window classes, and what they are told.
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <winternl.h>
 #include <pdh.h>
@@ -39,6 +40,22 @@ static void sockets() {
     r = getsockopt(s, SOL_SOCKET, SO_LINGER, (char*)&m, &n);
     printf("linger: %d %d, %d for %d s\n", set, r, m.l_onoff, m.l_linger);
     closesocket(s);
+    // IPv4-mapped IPv6 bind: allowed unless IPV6_V6ONLY was explicitly enabled.
+    SOCKET v6 = socket(AF_INET6, SOCK_STREAM, 0);
+    sockaddr_in6 a6 = {};
+    a6.sin6_family = AF_INET6;
+    a6.sin6_addr.u.Byte[10] = 0xFF;
+    a6.sin6_addr.u.Byte[11] = 0xFF;
+    a6.sin6_addr.u.Byte[12] = 127;
+    a6.sin6_addr.u.Byte[15] = 1;
+    int b_default = bind(v6, (sockaddr*)&a6, sizeof a6);
+    closesocket(v6);
+    v6 = socket(AF_INET6, SOCK_STREAM, 0);
+    DWORD v6only = 1;
+    setsockopt(v6, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&v6only, sizeof v6only);
+    int b_strict = bind(v6, (sockaddr*)&a6, sizeof a6);
+    printf("v6 mapped bind: default %d, strict %s\n", b_default, b_strict != 0 ? "rejected" : "allowed");
+    closesocket(v6);
 }
 
 static void job() {

@@ -1,6 +1,7 @@
 receive timeout: set 0, is 300, receive -1 error 10060, in time
 type: 0, 2
 linger: 0 0, 1 for 7 s
+v6 mapped bind: default 0, strict rejected
 in the job: 1
 accounting: 1, 1 active, it used the processor
 extended basic information: 0, 64 bytes, size 64, id right
