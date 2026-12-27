@@ -3,11 +3,14 @@ package com.pocketnt.app;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,8 +19,16 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.style.RelativeSizeSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
@@ -93,6 +104,7 @@ public final class MainActivity extends PanelActivity {
         start = null;
         main.postDelayed(() -> {
             if (isDestroyed() || panel == null) return;
+            showHint();
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
             if (Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
@@ -158,6 +170,7 @@ public final class MainActivity extends PanelActivity {
         });
         panel = null;
         bar = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(setup.view());
         if (reimport) setup.importTar();
     }
@@ -175,6 +188,8 @@ public final class MainActivity extends PanelActivity {
         showPanel();
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
         barButton(R.string.bar_programs, () -> Programs.show(this, session.kernel.root()));
+        addAwakeButton();
+        barButton(R.string.bar_display, this::showDisplaySettings);
         barButton(R.string.bar_own_window, this::popOut);
         barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();
@@ -389,5 +404,158 @@ public final class MainActivity extends PanelActivity {
                     }
                 })
                 .setNegativeButton(R.string.storage_not_now, null).show();
+    }
+
+    private static final int[] SCALE_PRESETS = {0, 100, 125, 150, 175, 200, 225, 250, 300};
+    private static final int SCALE_STEP = 5;
+
+    private void showDisplaySettings() {
+        final int[] chosen = {savedDisplayScale()};
+        final int autoDpi = autoDpi();
+        final int autoPct = Math.round(autoDpi * 100f / 96f);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        Context dlgCtx = builder.getContext();
+
+        ScrollView scroll = new ScrollView(dlgCtx);
+        LinearLayout root = new LinearLayout(dlgCtx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        root.setPadding(pad, dp(12), pad, dp(8));
+        scroll.addView(root);
+
+        TextView valueLabel = new TextView(dlgCtx);
+        valueLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        root.addView(valueLabel);
+
+        SeekBar slider = new SeekBar(dlgCtx);
+        slider.setMax((MAX_SCALE_PERCENT - MIN_SCALE_PERCENT) / SCALE_STEP);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(8);
+        slp.bottomMargin = dp(12);
+        root.addView(slider, slp);
+
+        TextView presetsLabel = new TextView(dlgCtx);
+        presetsLabel.setText(R.string.display_presets);
+        presetsLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        presetsLabel.setAlpha(0.75f);
+        root.addView(presetsLabel);
+
+        List<TextView> chips = new ArrayList<>();
+        int perRow = 3;
+        LinearLayout row = null;
+        for (int i = 0; i < SCALE_PRESETS.length; i++) {
+            if (i % perRow == 0) {
+                row = new LinearLayout(dlgCtx);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = dp(6);
+                root.addView(row, rlp);
+            }
+            int preset = SCALE_PRESETS[i];
+            TextView chip = new TextView(dlgCtx);
+            chip.setText(preset == 0 ? getString(R.string.display_auto) : preset + "%");
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(8), dp(8), dp(8), dp(8));
+            chip.setTag(preset);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % perRow != 0) clp.leftMargin = dp(6);
+            row.addView(chip, clp);
+            chips.add(chip);
+        }
+
+        final int defaultChipColor = valueLabel.getCurrentTextColor();
+        final boolean[] updatingSlider = {false};
+        Runnable refresh = () -> {
+            int pct = chosen[0];
+            if (pct == 0) {
+                valueLabel.setText(getString(R.string.display_scale_auto_value, autoPct, autoDpi));
+            } else {
+                int dpi = Math.max(96, Math.min(480, Math.round(96f * pct / 100f)));
+                valueLabel.setText(getString(R.string.display_scale_custom_value, pct, dpi));
+            }
+            updatingSlider[0] = true;
+            int sliderPct = pct == 0 ? Math.max(MIN_SCALE_PERCENT, Math.min(MAX_SCALE_PERCENT, autoPct)) : pct;
+            slider.setProgress(Math.round((sliderPct - MIN_SCALE_PERCENT) / (float) SCALE_STEP));
+            updatingSlider[0] = false;
+
+            for (TextView chip : chips) {
+                boolean active = ((Integer) chip.getTag()) == pct;
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(8));
+                bg.setColor(active ? 0xFF1A73E8 : 0x26808080);
+                chip.setBackground(bg);
+                chip.setTextColor(active ? Color.WHITE : defaultChipColor);
+            }
+        };
+
+        for (TextView chip : chips) {
+            chip.setOnClickListener(v -> {
+                chosen[0] = (Integer) v.getTag();
+                refresh.run();
+            });
+        }
+
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (updatingSlider[0] || !fromUser) return;
+                chosen[0] = MIN_SCALE_PERCENT + progress * SCALE_STEP;
+                refresh.run();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) { }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) { }
+        });
+
+        CheckBox smoothBox = new CheckBox(dlgCtx);
+        smoothBox.setText(R.string.display_smooth_zoom);
+        smoothBox.setChecked(savedSmoothZoom());
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(16);
+        root.addView(smoothBox, blp);
+
+        TextView smoothNote = new TextView(dlgCtx);
+        smoothNote.setText(R.string.display_smooth_zoom_about);
+        smoothNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        smoothNote.setAlpha(0.75f);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nlp.topMargin = dp(4);
+        root.addView(smoothNote, nlp);
+
+        refresh.run();
+
+        builder
+                .setTitle(R.string.bar_display)
+                .setView(scroll)
+                .setPositiveButton(R.string.display_apply, (d, w) -> {
+                    boolean smooth = smoothBox.isChecked();
+                    getSharedPreferences("app", MODE_PRIVATE).edit()
+                            .putInt(PREF_DISPLAY_SCALE, chosen[0])
+                            .putBoolean(PREF_SMOOTH_ZOOM, smooth)
+                            .apply();
+                    if (panel != null) panel.setSmoothWhenZoomed(smooth);
+                    boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
+                    if (session.running() && scaleChanged) {
+                        new AlertDialog.Builder(this)
+                                .setMessage(R.string.display_restart_about)
+                                .setPositiveButton(R.string.drive_restart, (d2, w2) -> {
+                                    session.stop();
+                                    launch(null);
+                                })
+                                .setNegativeButton(R.string.later, null)
+                                .show();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 }

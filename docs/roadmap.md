@@ -86,6 +86,13 @@ The GPU of more phones.
 - Windows' message for programs that are not for ARM64 has its text.
 - Sockets, jobs, processes and window classes answer more of what programs ask.
 
+## 0.1.9 (done)
+
+- Files, pictures and web pages open; a picture viewer; the screen stays on while a video plays.
+- Windows' scale can be set, and pixels are sharp.
+- Edge and RPCSS no longer end when many threads start, or programs end, at the same time.
+- Programs for Intel and AMD get a clear message.
+
 What comes next is decided by what users report. Fixes go into small versions of their own.
 
 ## All along: more phones

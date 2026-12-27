@@ -49,6 +49,7 @@ struct Port {
     sdeque<AlpcMessage*> queue;
     u32 arrivals = 0;  // that went into the queue
     u32 answers = 0;   // that a thread was waiting for
+    u32 taken = 0;     // of a client port: what the server took from its queue that came from here
     u64 pid = 0, tid = 0;  // who connected
     u64 token = 0;         // and as whom
     bool dynamic = false;  // no: as whom each message is sent
@@ -141,13 +142,16 @@ void unref(Port* p) {
     shm_delete(p);
 }
 
+Port* queue_port(AlpcMessage* m) { return m->to_server ? m->client->connection : m->client; }
+
 void destroy(AlpcMessage* m) {
+    // Who waited for the answer may give up before the other side took the question.
+    if (Port* q = queue_port(m))
+        if (auto at = std::find(q->queue.begin(), q->queue.end(), m); at != q->queue.end()) q->queue.erase(at);
     alpc().messages.erase(m->id);
     unref(m->client);
     shm_delete(m);
 }
-
-Port* queue_port(AlpcMessage* m) { return m->to_server ? m->client->connection : m->client; }
 
 void wake(Port* p) {
     if (!p || !p->cell) return;
@@ -497,6 +501,7 @@ std::map<u32, std::vector<Received>> g_received;  // by message id
 struct Incoming {  // taken out under the lock, written to the program after it
     std::vector<u8> data;
     u32 id = 0;
+    u32 sequence = 0;
     u64 port_context = 0, context = 0, pid = 0, tid = 0, view = 0, view_size = 0, token = 0;
     std::vector<Attached> attached;
 };
@@ -563,7 +568,7 @@ void give(Port* p, Incoming& in, u64 msg, u64 attrs) {
     if (u64 a = attribute(attrs, ATTR_CONTEXT)) {
         *gp<u64>(a) = in.port_context;
         *gp<u64>(a + 8) = in.context;
-        *gp<u32>(a + 0x10) = 0;
+        *gp<u32>(a + 0x10) = in.sequence;
         *gp<u32>(a + 0x14) = in.id;
         *gp<u32>(a + 0x18) = 0;
         valid |= ATTR_CONTEXT;
@@ -1150,8 +1155,14 @@ NTSYS(NtAlpcSendWaitReceivePort) {
             result = st::BUFFER_TOO_SMALL;
             return true;
         }
-        if (wait_id) m->waited[side] = false;
-        else p->queue.pop_front();
+        if (wait_id) {
+            m->waited[side] = false;
+        } else {
+            p->queue.pop_front();
+            // A server's threads work on messages at the same time. By this number the one that learns that the client is
+            // gone knows how many others it has to wait for, before it frees what it has of the client.
+            if (m->to_server) in.sequence = ++m->client->taken;
+        }
         trace("receives from", p, m->id, m->type, m->data.size());
         take(m, in);
         return true;

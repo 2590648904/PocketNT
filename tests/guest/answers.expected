@@ -12,6 +12,13 @@ region: 0, 100000 reserved, 3000 committed
 extra bytes: 11111111, 33333333, 22222222
 past the end: 1413
 graphics mode: 1, then 2
+counters: 0
+% Processor Time: a value
+% Processor Utility: a value
+% Processor Performance: a value
+Actual Frequency: a value
+name by id: 0 answers.exe
+processes keep the time they began: yes
     ImagePath    REG_EXPAND_SZ    %SystemRoot%\System32\svchost.exe -k LocalService -p
     SvcHostSplitThresholdInKB    REG_DWORD    0x4000000
 [exit 0]

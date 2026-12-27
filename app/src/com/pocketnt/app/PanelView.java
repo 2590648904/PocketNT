@@ -42,8 +42,9 @@ import java.util.function.IntUnaryOperator;
 final class PanelView extends View {
     private Link link;
     private Runnable touched = () -> { };
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint paint = new Paint();
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean smoothWhenZoomed = true;
     private final RectF dst = new RectF();
     private final int slop;
     private volatile Bitmap shown;
@@ -64,6 +65,13 @@ final class PanelView extends View {
     void attach(Link l, int dpi) {
         link = l;
         unit = dpi / 96f;
+    }
+
+    /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
+    void setSmoothWhenZoomed(boolean smooth) {
+        if (smoothWhenZoomed == smooth) return;
+        smoothWhenZoomed = smooth;
+        invalidate();
     }
 
     /** Runs on each touch of the desktop. */
@@ -104,7 +112,7 @@ final class PanelView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         Bitmap b = shown;
-        if (b == null) return;
+        if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
         float scale = zoom * Math.min(getWidth() / (float) b.getWidth(), getHeight() / (float) b.getHeight());
         float w = b.getWidth() * scale, h = b.getHeight() * scale;
         float overX = Math.max(0, (w - getWidth()) / 2f), overY = Math.max(0, (h - getHeight()) / 2f);
@@ -114,7 +122,14 @@ final class PanelView extends View {
         // Above the soft keyboard, enough of the desktop slides up to keep the caret in sight.
         float below = top + (caret.isEmpty() ? 0 : caret.bottom + 24 * unit) * scale - (getHeight() - keyboardHeight);
         if (keyboardHeight > 0 && below > 0) top -= below;
-        dst.set(left, top, left + w, top + h);
+        boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f;
+        if (exactOneToOne) {
+            float rl = Math.round(left), rt = Math.round(top);
+            dst.set(rl, rt, rl + b.getWidth(), rt + b.getHeight());
+        } else {
+            dst.set(left, top, left + w, top + h);
+        }
+        paint.setFilterBitmap(!exactOneToOne && smoothWhenZoomed);
         synchronized (b) {
             canvas.drawBitmap(b, null, dst, paint);
         }
@@ -171,7 +186,8 @@ final class PanelView extends View {
     private final Runnable decide = this::decide;
 
     /** A line of text is about 18 pixels high and scrolls by a third of a notch. */
-    private static final int STEP = 18, STEP_WHEEL = 40;  // of Windows' pixels at 96 DPI
+    private static final float STEP = 4.5f;
+    private static final int STEP_WHEEL = 10;  // smooth sub-notch wheel ticks
 
     void setTouchKind(boolean drags, int x, int y) {
         kindDrags = drags;

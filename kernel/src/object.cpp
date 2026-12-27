@@ -253,6 +253,11 @@ bool HandleTable::set_attributes(u64 handle, u32 attributes) {
     return true;
 }
 
+size_t HandleTable::count() {
+    std::lock_guard lk(mu_);
+    return entries_.size() - free_.size();
+}
+
 std::vector<std::pair<u64, HandleEntry>> HandleTable::snapshot() {
     std::lock_guard lk(mu_);
     std::vector<std::pair<u64, HandleEntry>> out;

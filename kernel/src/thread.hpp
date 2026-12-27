@@ -57,6 +57,7 @@ struct Thread : Object {
     u32 exit_status = st::PENDING;
     bool exited = false;
     bool alerted = false;        // NtAlertThread
+    u32 execution_state = 0;     // SetThreadExecutionState's flags that last
     bool id_alert = false;       // NtAlertThreadByThreadId
     std::u16string name;         // ThreadNameInformation (Set/GetThreadDescription), guarded by wait_mutex()
     std::deque<Apc> apcs;  // user APCs, guarded by wait_mutex()

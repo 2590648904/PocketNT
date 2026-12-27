@@ -47,6 +47,7 @@ public final class WindowsFiles extends ContentProvider {
             else i.setData(Uri.parse(what));
             return i;
         }
+        if (what.startsWith("mailto:")) return new Intent(Intent.ACTION_SENDTO, Uri.parse(what));
         File f = new File(what).getCanonicalFile();
         if (!f.isFile()) throw new IOException(ctx.getString(R.string.file_folder, f.getName()));
         Uri uri = address(ctx, f);

@@ -114,6 +114,10 @@ void leaving() { g_leaving = self_tid(); }
 
 constexpr u32 kWaiters = 0x80000000;
 
+static const char* name_of(const ShmLock& l) {
+    return &l == &root()->user ? "the user lock" : &l == &root()->heap ? "the memory's lock" : "a lock of the kernel's or the registry's";
+}
+
 // Waits until the lock is this thread's.
 static void take(ShmLock& l, u32 me) {
     u32 w = 0, waited = 0, holder = 0;
@@ -136,13 +140,13 @@ static void take(ShmLock& l, u32 me) {
         const bool user = &l == &root()->user;
         if (thread_dead(o)) {
             if (!l.word.compare_exchange_strong(w, me | kWaiters, std::memory_order_acquire)) continue;
-            logf("[session] took %s from dead thread %u", user ? "the user lock" : "a lock", o);
+            logf("[session] took %s from dead thread %u (depth %u)", name_of(l), o, l.depth);
             return;
         }
         // Only time without any change of hands counts: under load others get the lock first.
         if (o != holder) holder = o, waited = 0;
         if (++waited == 10) {
-            logf("[session] thread %u has waited 2 s for %s, which %u holds (depth %u)%s%s", me, user ? "the user lock" : "a lock",
+            logf("[session] thread %u has waited 2 s for %s, which %u holds (depth %u)%s%s", me, name_of(l),
                  o, l.depth, user ? " in " : "", user ? syscall_name(root()->service) : "");
             syscall(SYS_tkill, o, SIGUSR2);  // it logs where it is (trap.cpp)
         }
@@ -151,29 +155,38 @@ static void take(ShmLock& l, u32 me) {
 
 bool ShmLock::mine() const { return (word.load(std::memory_order_relaxed) & ~kWaiters) == self_tid(); }
 
+// How many of the session's locks this thread has, and how many threads of this process have one or wait for it. A thread
+// that has any goes on until it has given them back, also when the process ends: the whole session waits for them.
+static thread_local u32 t_locks = 0;
+static std::atomic<u32> g_lockers{0};
+
 void ShmLock::lock() {
     if (mine()) {
         ++depth;
         return;
     }
     const u32 me = self_tid();
+    if (!t_locks++) {
+        g_lockers++;
+        if (too_late(me)) {
+            g_lockers--;
+            park();
+        }
+    }
     take(*this, me);
     depth = 1;
-    if (too_late(me)) {
-        unlock();
-        park();
-    }
 }
 
 void ShmLock::unlock() {
     if (--depth) return;
     if (word.exchange(0, std::memory_order_release) & kWaiters) futex(&word, FUTEX_WAKE, 1);
+    if (!--t_locks) g_lockers--;
 }
 
 void user_lock() {
     ShmLock& l = root()->user;
     l.lock();
-    if (const u32 last = g_leaving.load(); l.depth == 1 && last && last != self_tid()) {
+    if (const u32 last = g_leaving.load(); l.depth == 1 && t_locks == 1 && last && last != self_tid()) {
         l.unlock();
         park();
     }
@@ -206,10 +219,8 @@ void user_relock(u32 depth) {
 void last_thread() {
     if (!root()) return;
     g_last_thread = self_tid();
-    user_lock();
-    user_unlock();
-    root()->heap.lock();
-    root()->heap.unlock();
+    for (int i = 0; i < 5000 && g_lockers > (t_locks ? 1u : 0u); ++i) usleep(1000);
+    if (g_lockers > (t_locks ? 1u : 0u)) logf("[session] ends while %u threads have locks", g_lockers.load());
 }
 
 u64 session_id() { return root()->id; }
@@ -218,6 +229,12 @@ struct HeapGuard {
     HeapGuard() { root()->heap.lock(); }
     ~HeapGuard() { root()->heap.unlock(); }
 };
+
+void kill_process(int host_pid) {
+    HeapGuard g;
+    ::kill(host_pid, SIGKILL);
+    usleep(300);  // a thread that runs on another processor stops a moment later
+}
 
 void ShmEvent::notify_all() {
     seq.fetch_add(1, std::memory_order_release);

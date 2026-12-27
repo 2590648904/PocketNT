@@ -27,14 +27,18 @@ void thread_attach(Call& c) {
     // it with the owner of handle entries, which here is the thread id.
     *gp<u64>(th->teb + 0x78) = t->tid;
     u64 cinfo = th->teb + ci::Teb;
-    *gp<u64>(cinfo + ci::pDeskInfo) = desktop_info();
     *gp<u64>(cinfo + ci::ulClientDelta) = 0;
     const u32 version = program_version();
     *gp<u32>(cinfo + ci::dwExpWinVer) = version;
     if (version < 0x600) *gp<u32>(cinfo + ci::dwCompatFlags2) |= 1u << 29;
     PN_INFO("[win32k] thread %u is a GUI thread", t->tid);
-    queue_of(t->tid);
-    desktop();  // user32 reads GetDesktopWindow from the desktop information
+    {
+        // Before the service that made this a GUI thread takes the lock: all threads of all processes share these.
+        UserGuard g;
+        *gp<u64>(cinfo + ci::pDeskInfo) = desktop_info();
+        queue_of(t->tid);
+        desktop();  // user32 reads GetDesktopWindow from the desktop information
+    }
     // user32 finishes its side of the conversion (ClientThreadSetup).
     u64 peb = *gp<u64>(th->teb + 0x60);
     // A program with windows finds the visual style in place, as after a logon.

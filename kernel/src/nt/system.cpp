@@ -71,7 +71,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     for (const ke::StandIn& s : ke::stand_ins) {
         Entry e{s.name, s.pid, s.parent, {}};
         e.session = s.session;
-        e.host.created = system_time_100ns() - interrupt_time_100ns();
+        e.host.created = ke::boot_time();
         e.host.threads.push_back({s.pid + 4, 0, 0, e.host.created, false});
         all.push_back(std::move(e));
     }
@@ -204,7 +204,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
                 u64 BootTimeBias, SleepTimeBias;
             } t{};
             t.CurrentTime = system_time_100ns();
-            t.BootTime = t.CurrentTime - interrupt_time_100ns();
+            t.BootTime = ke::boot_time();
             t.TimeZoneBias = static_cast<u64>(timezone_bias(t.TimeZoneId));
             return put_fixed(buf, len, ret, t);
         }
@@ -220,6 +220,28 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
                 u64 v[6] = {cpus[i].idle, cpus[i].kernel + cpus[i].idle, cpus[i].user, 0, 0, 0};
                 std::memcpy(gp<void>(buf + i * 0x30), v, sizeof v);
             }
+            return st::SUCCESS;
+        }
+        case 0x58: {  // SystemProcessIdInformation {process id, where its program's name goes}
+            if (len < 0x18) return st::INFO_LENGTH_MISMATCH;
+            if (ret) *ret = 0x18;
+            const u64 pid = *gp<u64>(buf);
+            std::u16string path;
+            {
+                ke::Guard g;
+                for (ke::Cell* p : ke::processes())
+                    if (p->pid == pid) path.assign(p->nt_path.begin(), p->nt_path.end());
+            }
+            if (path.empty()) return st::INVALID_CID;
+            path = device_path(path);
+            auto* us = gp<UnicodeString>(buf + 8);
+            const u16 bytes = static_cast<u16>(path.size() * 2);
+            if (us->MaximumLength < bytes + 2 || !us->Buffer) {
+                us->MaximumLength = static_cast<u16>(bytes + 2);
+                return st::INFO_LENGTH_MISMATCH;
+            }
+            std::memcpy(gp<void>(us->Buffer), path.c_str(), bytes + 2);
+            us->Length = bytes;
             return st::SUCCESS;
         }
         case 0x53: {  // SystemProcessorIdleCycleTimeInformation
@@ -805,17 +827,6 @@ NTSYS(NtQueryLicenseValue) {
 }
 NTSYS(NtQueryDebugFilterState) { return 0; }  // FALSE
 NTSYS(NtManageHotPatch) { return st::NOT_SUPPORTED; }
-// NtPowerInformation(Level, In, InLength, Out, OutLength): Android looks after power. A request to
-// keep the machine or a process awake gets a handle that does nothing, other questions get zeros
-// (no battery, no sleep states), and orders are obeyed by doing nothing.
-NTSYS(NtPowerInformation) {
-    u32 level = c.arg32(0), len = c.arg(3) ? c.arg32(4) : 0;
-    PN_TRACE("    power level 0x%x, %u bytes in, %u out", level, c.arg32(2), len);
-    if (len) std::memset(gp<void>(c.arg(3)), 0, len);
-    if ((level == 0x3A || level == 0x2B) && len >= 8)
-        *gp<u64>(c.arg(3)) = handles().insert(std::make_shared<Event>(true, false), 0x1F0003);
-    return st::SUCCESS;
-}
 NTSYS(NtQuerySystemEnvironmentValueEx) { return 0xC0000100; }  // STATUS_VARIABLE_NOT_FOUND
 
 NTSYS(NtAllocateUuids) {

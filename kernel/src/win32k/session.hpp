@@ -95,6 +95,8 @@ u32 user_unlock_all();
 void user_relock(u32 depth);
 // Before a process ends: from here on only the calling thread gets the session's locks.
 void last_thread();
+// Ends another process at once, but not while it changes the session's memory. With user_lock(), not while it draws either.
+void kill_process(int host_pid);
 struct UserGuard {
     UserGuard() { user_lock(); }
     ~UserGuard() { user_unlock(); }

@@ -16,7 +16,7 @@ HFONT symbols(int size);
 // The words come from Windows' own files, in the language the image has.
 enum class Word {
     Start, SearchHint, Run, FileExplorer, TaskManager, ShowDesktop, Notifications, NoNotifications, Pinned, Apps,
-    Pin, Unpin, NoMatch, ShutDown, Restart, Power, TaskView, Count
+    Pin, Unpin, NoMatch, ShutDown, Restart, Power, TaskView, AppMenu, Count
 };
 const wchar_t *word(Word w);
 
@@ -27,6 +27,7 @@ RECT work_area();
 // Opens a file, a folder or a program, without waiting for it.
 void open(const wchar_t *file, const wchar_t *args = nullptr);
 void run_dialog(HWND owner);
+bool to_android(const wchar_t *verb, const wchar_t *what);  // open or share a file there, or show the app's menu
 void end_session(bool restart);  // asks the programs first
 
 }

@@ -123,6 +123,8 @@ final class Session implements Link.Listener {
 
     private void ended() {
         SessionService.stop(app);
+        needed = false;
+        tellAwake();
         windows.clear();
         starting.clear();
         for (ProgramActivity p : new ArrayList<>(programs)) p.finishAndRemoveTask();
@@ -301,6 +303,38 @@ final class Session implements Link.Listener {
         if (d != null) d.onShell();
     }
 
+    // ---- The screen ----
+
+    private boolean needed;  // by a program
+
+    @Override
+    public void onStayAwake(boolean on) {
+        tell("awake " + on);
+        main.post(() -> {
+            needed = on && link != null;
+            tellAwake();
+        });
+    }
+
+    /** Whether the screen stays on while Windows is in front: the user wants it, or a program that plays a video, say. */
+    boolean awake() {
+        return needed || wantsAwake();
+    }
+
+    boolean wantsAwake() {
+        return app.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("keep the screen on", false);
+    }
+
+    void wantAwake(boolean on) {
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("keep the screen on", on).apply();
+        tellAwake();
+    }
+
+    private void tellAwake() {
+        if (desktop != null) desktop.matchAwake();
+        for (ProgramActivity p : programs) p.matchAwake();
+    }
+
     /** The sound process, which runs as this app, gets the microphone once the user allows it. */
     @Override
     public void onRecording() {
@@ -313,6 +347,14 @@ final class Session implements Link.Listener {
     public void onHandOver(String verb, String what) {
         Log.i(Kernel.TAG, "to Android: " + verb);
         main.post(() -> {
+            if (verb.equals("menu")) {
+                if (front != null) front.menuAsked();
+                return;
+            }
+            if (verb.equals("x86")) {
+                if (front != null) front.wrongProcessor(what);
+                return;
+            }
             Context from = front != null ? front : app;
             try {
                 Intent i = WindowsFiles.intent(from, verb, what);

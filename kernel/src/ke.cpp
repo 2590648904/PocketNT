@@ -1,4 +1,5 @@
 #include "ke.hpp"
+#include "boot.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -50,6 +51,7 @@ struct State {
     Cell* cells = nullptr;
     smap<sstring, Cell*> names;
     smap<sstring, u32> directories;
+    std::atomic<u64> boot{0};
 };
 
 State& state() { return shared_state<State>(SLOT_KE); }
@@ -172,7 +174,7 @@ void end_members(Job* job, u32 status, i32 but) {
         if (!in_job(p, job) || p->host_pid == but) continue;
         if (p->exit_status == st::PENDING) p->exit_status = status;
         ++job->terminated;
-        kill(p->host_pid, SIGKILL);
+        win32k::kill_process(p->host_pid);
     }
 }
 
@@ -423,6 +425,13 @@ std::vector<std::pair<std::u16string, ObjType>> names_in(const std::u16string& d
 
 // ---- processes ----------------------------------------------------------------------------
 
+u64 boot_time() {
+    std::atomic<u64>& boot = state().boot;
+    u64 none = 0;
+    if (!boot) boot.compare_exchange_strong(none, system_time_100ns() - interrupt_time_100ns());
+    return boot;
+}
+
 void attach(u64 parent_pid) {
     Guard g;
     State& s = state();
@@ -465,10 +474,6 @@ void detach(u32 status) {
     g_slot = -1;
     g_detached = true;
     wake_holders(wake & ~bit);
-}
-
-void last_thread() {
-    if (session_has(SLOT_KE)) Guard g;
 }
 
 void kill_all() {

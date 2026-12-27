@@ -28,6 +28,17 @@ struct HostProcess {
 // Bytes that programs can still have; includes what Linux only caches.
 u64 available_memory();
 
-bool host_process(int host_pid, HostProcess& out, bool with_threads);
+enum HostField : u32 {
+    HP_STAT = 1u << 0,
+    HP_STATUS = 1u << 1,
+    HP_IO = 1u << 2,
+    HP_FDS = 1u << 3,
+    HP_THREADS = 1u << 4,
+    HP_ALL = HP_STAT | HP_STATUS | HP_IO | HP_FDS | HP_THREADS,
+};
+
+bool host_process(int host_pid, HostProcess& out, bool with_threads, u32 fields = HP_ALL);
+bool host_thread(int host_pid, u64 win_tid, HostThread& out);
+std::vector<int> host_thread_ids(int host_pid);
 
 }  // namespace pn

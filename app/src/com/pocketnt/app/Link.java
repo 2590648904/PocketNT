@@ -68,7 +68,10 @@ final class Link {
         /** A program records sound. */
         default void onRecording() { }
 
-        /** The user wants a file, or a web address, opened or shared by an app. */
+        /** A program needs the screen to stay on, as for a video, or no more. */
+        default void onStayAwake(boolean on) { }
+
+        /** The user wants the app's menu, or a file, or a web address, opened or shared by an app. */
         default void onHandOver(String verb, String what) { }
 
         /** Windows was shut down, or is to start again. */
@@ -263,6 +266,9 @@ final class Link {
             }
             case 'a':
                 listener.onRecording();
+                break;
+            case 'y':
+                listener.onStayAwake(numbers(line)[0] != 0);
                 break;
             case 'h':
                 listener.onShell();
