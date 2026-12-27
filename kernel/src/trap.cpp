@@ -140,6 +140,55 @@ void raise_exception(ucontext_t* uc, const ExceptionRecord& rec) {
     uc->uc_mcontext.pc = g_ntdll.KiUserExceptionDispatcher;
 }
 
+// The translator keeps x64's memory order with ARM64's ordered loads and stores, which need aligned addresses where x64
+// does not. Done here, such an access costs one signal, and not a round through the program's exception handling.
+static bool run_unaligned(ucontext_t* uc) {
+    auto& m = uc->uc_mcontext;
+    const u32 w = *gp<u32>(m.pc), size = w >> 30, n = w >> 5 & 31, t = w & 31;
+    i64 off = 0;
+    bool load, is_signed = false, wide = true;
+    if ((w & 0x3FBFFC00) == 0x089FFC00) {  // STLR, LDAR
+        load = w >> 22 & 1;
+    } else if ((w & 0x3FFFFC00) == 0x38BFC000) {  // LDAPR
+        load = true;
+    } else if ((w & 0x3F200C00) == 0x19000000) {  // STLUR, LDAPUR and the ones that extend the sign
+        const u32 opc = w >> 22 & 3;
+        if (opc == 3 && size > 1) return false;
+        if (opc == 2 && size == 3) return false;
+        load = opc != 0, is_signed = opc > 1, wide = opc != 3;
+        off = static_cast<i64>(static_cast<u64>(w >> 12 & 0x1FF) << 55) >> 55;
+    } else {
+        return false;
+    }
+    const u64 at = (n == 31 ? m.sp : m.regs[n]) + static_cast<u64>(off), bytes = 1ull << size;
+    auto& as = AddressSpace::get();
+    if (load ? !as.readable(at, bytes) : !as.writable(at, bytes)) return false;
+    u64 v = 0;
+    if (load) {
+        std::memcpy(&v, gp<void>(at), bytes);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (is_signed) v = static_cast<u64>(static_cast<i64>(v << (64 - 8 * bytes)) >> (64 - 8 * bytes));
+        if (!wide) v = static_cast<u32>(v);
+        if (t != 31) m.regs[t] = v;
+    } else {
+        if (t != 31) v = m.regs[t];
+        std::atomic_thread_fence(std::memory_order_release);
+        std::memcpy(gp<void>(at), &v, bytes);
+    }
+    m.pc += 4;
+    return true;
+}
+
+void to_emulator(ucontext_t* uc) {
+    if (!g_ec || ec_native(uc->uc_mcontext.pc) || !g_ntdll.KiUserEmulationDispatcher) return;
+    Context ctx;
+    context_from_uc(uc, ctx);
+    const u64 sp = align_down(ctx.Sp - sizeof(Context), 16);
+    std::memcpy(gp<void>(sp), &ctx, sizeof ctx);
+    uc->uc_mcontext.sp = sp;
+    uc->uc_mcontext.pc = g_ntdll.KiUserEmulationDispatcher;
+}
+
 bool deliver_apc(ucontext_t* uc, u32 status_for_x0) {
     Thread* th = t_self;
     if (!th) return false;
@@ -293,6 +342,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
+    if (g_ec && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
     if (sig == SIGILL) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
@@ -325,12 +375,17 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             rec.ExceptionInformation[0] = kind;
             rec.ExceptionInformation[1] = addr;
             if (g_verbose >= 1)
-                logf("[exception] access violation (%s %llx) at pc=%llx", kind == 1 ? "write" : kind == 8 ? "execute" : "read",
+                logf("[exception] %s (%s %llx) at pc=%llx", rec.ExceptionCode == st::DATATYPE_MISALIGNMENT ? "unaligned" : "access violation", kind == 1 ? "write" : kind == 8 ? "execute" : "read",
                      (unsigned long long)addr, (unsigned long long)pc);
             if (g_verbose >= 2) dump_state(uc, addr);
             break;
         }
         case SIGILL:
+            if (g_ec && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
+                if (const u32 r = *gp<u32>(pc) & 31; r != 31) uc->uc_mcontext.regs[r] = 0;
+                uc->uc_mcontext.pc += 4;
+                return;
+            }
             rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             // Windows' own libraries try one as they start (CurrentEL), and handle it.
             if (g_verbose >= 2 && AddressSpace::get().readable(pc, 4))
@@ -439,10 +494,12 @@ static u64 guest_return_stub() {
         p[1] = 0x910003E0;  // mov x0, sp
         p[2] = 0xD2800101;  // mov x1, #8
         p[3] = 0xD2800002;  // mov x2, #0
+        while ((*gp<u32>(svc) & 0xFFE0001F) != 0xD4000001) svc += 4;  // in an x64 program the stub makes a frame first
         p[4] = *gp<u32>(svc);  // svc #NtCallbackReturn
         p[5] = 0xD4200000;  // brk #0
         u32 old = 0;
         as.protect(base, size, PAGE_EXECUTE_READ, old);
+        ec_mark(base, size, true);
         __builtin___clear_cache(gp<char>(base), gp<char>(base + 24));
         return base;
     }();

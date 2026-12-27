@@ -65,12 +65,20 @@ bool ImageInfo::runs() const {
 }
 void ec_mark(u64 at, u64 size, bool native) {
     if (!g_ec || !process().peb) return;
-    const u64 map = *gp<u64>(process().peb + 872);
-    for (u64 pg = at >> 12; map && pg < (at + size + 0xFFF) >> 12; ++pg) {
+    const u64 map = *gp<u64>(process().peb + 872), end = (at + size + 0xFFF) >> 12;
+    if (!map) return;
+    for (u64 pg = at >> 12; pg < end;) {
         u8& b = *gp<u8>(map + (pg >> 3));
-        if (native) __atomic_fetch_or(&b, static_cast<u8>(1u << (pg & 7)), __ATOMIC_RELAXED);
-        else __atomic_fetch_and(&b, static_cast<u8>(~(1u << (pg & 7))), __ATOMIC_RELAXED);
+        const u8 bits = static_cast<u8>(0xFFu << (pg & 7) & (end - (pg & ~7ull) < 8 ? (1u << (end & 7)) - 1 : 0xFFu));
+        // Only what changes is written: the map is large, and most of it is never touched.
+        if (const u8 now = __atomic_load_n(&b, __ATOMIC_RELAXED); native && (now & bits) != bits) __atomic_fetch_or(&b, bits, __ATOMIC_RELAXED);
+        else if (!native && now & bits) __atomic_fetch_and(&b, static_cast<u8>(~bits), __ATOMIC_RELAXED);
+        pg = (pg | 7) + 1;
     }
+}
+bool ec_native(u64 at) {
+    const u64 map = g_ec && process().peb ? *gp<u64>(process().peb + 872) : 0;
+    return !map || at >> 39 || (*gp<u8>(map + (at >> 15)) >> (at >> 12 & 7) & 1);
 }
 // chpe_metadata, as LLVM's COFF.h has it.
 static u64 chpe_of(u64 base) {

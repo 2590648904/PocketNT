@@ -113,6 +113,8 @@ struct Call {
 };
 
 void context_from_uc(const ucontext_t* uc, Context& c);
+// In an x64 program: when the thread is to go on in x64 code, the translator takes it there.
+void to_emulator(ucontext_t* uc);
 void context_to_uc(const Context& c, ucontext_t* uc);
 
 // Installs signal handlers and the seccomp filter. Call before mapping any Windows code.
@@ -162,7 +164,7 @@ bool deliver_apc(ucontext_t* uc, u32 status_for_x0);
 struct NtdllEntry {
     u64 base = 0;
     u64 LdrInitializeThunk = 0, RtlUserThreadStart = 0, KiUserExceptionDispatcher = 0,
-        KiUserApcDispatcher = 0, KiUserCallbackDispatcher = 0, LdrSystemDllInitBlock = 0;
+        KiUserApcDispatcher = 0, KiUserCallbackDispatcher = 0, KiUserEmulationDispatcher = 0, LdrSystemDllInitBlock = 0;
 };
 extern NtdllEntry g_ntdll;
 

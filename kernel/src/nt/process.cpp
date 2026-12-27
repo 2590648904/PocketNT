@@ -446,6 +446,7 @@ NTSYS(NtContinue) {
     std::memcpy(&ctx, gp<void>(c.arg(0)), sizeof(ctx));
     bool test_alert = c.arg(1) & 1;
     load_context(c, ctx);
+    to_emulator(c.uc);
     if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
     return st::SUCCESS;
 }
@@ -457,6 +458,7 @@ NTSYS(NtContinueEx) {
     // A small value is a BOOLEAN TestAlert; otherwise a KCONTINUE_ARGUMENT {Type, Flags}.
     bool test_alert = arg < 0x10000 ? (arg & 1) : (*gp<u32>(arg + 4) & 1);
     load_context(c, ctx);
+    to_emulator(c.uc);
     if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
     return st::SUCCESS;
 }
@@ -467,6 +469,7 @@ NTSYS(NtRaiseException) {
     Context ctx;
     std::memcpy(&ctx, gp<void>(c.arg(1)), sizeof(ctx));
     bool first_chance = c.flag(2);
+    if (g_ec && rec.ExceptionCode == 0x40000038) rec.ExceptionCode = 0x80000003;  // STATUS_EMULATION_BREAKPOINT
     if (!first_chance) {
         logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
              (unsigned long long)rec.ExceptionAddress);

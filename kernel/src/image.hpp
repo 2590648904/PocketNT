@@ -96,6 +96,7 @@ extern bool g_ec;
 bool prism_allowed();
 void ec_mark(u64 at, u64 size, bool native);
 void ec_mark_image(u64 base);
+bool ec_native(u64 at);
 NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.
 void images_init(const std::string& root, bool tidy);

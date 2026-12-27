@@ -343,6 +343,7 @@ NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
         munmap(reinterpret_cast<void*>(ab), alloc.size);
         size = alloc.size;
         regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + alloc.size));
+        ec_mark(ab, alloc.size, false);
         allocs_.erase(ab);
         return st::SUCCESS;
     }
@@ -499,6 +500,7 @@ NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
     if (leave_placeholder) return to_placeholder(ab, a->second.size), st::SUCCESS;
     munmap(reinterpret_cast<void*>(ab), a->second.size);
     regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + a->second.size));
+    ec_mark(ab, a->second.size, false);
     allocs_.erase(a);
     return st::SUCCESS;
 }

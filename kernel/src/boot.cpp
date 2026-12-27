@@ -456,6 +456,7 @@ static void install_inherited(const BootSpec& spec) {
     g_ntdll.KiUserExceptionDispatcher = pe_export(nb, "KiUserExceptionDispatcher");
     g_ntdll.KiUserApcDispatcher = pe_export(nb, "KiUserApcDispatcher");
     g_ntdll.KiUserCallbackDispatcher = pe_export(nb, "KiUserCallbackDispatcher");
+    g_ntdll.KiUserEmulationDispatcher = pe_export(nb, "KiUserEmulationDispatcher");
     g_ntdll.LdrSystemDllInitBlock = pe_export(nb, "LdrSystemDllInitBlock");
     if (!g_ntdll.LdrInitializeThunk || !g_ntdll.RtlUserThreadStart) fatal("ntdll.dll lacks its entry points");
     bind_syscalls(nb, "ntdll.dll");
