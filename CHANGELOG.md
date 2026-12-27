@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+- **Faster on phones without ARMv8.1's atomic instructions**, such as those with a Snapdragon 680 or 685. Windows uses these instructions
+  everywhere, and each one was a detour through the kernel. Now PocketNT puts code of its own in their place: taking a lock of Windows is about 40
+  times faster in our measurement, which hides the instructions on a Pixel ([#154](https://github.com/everettjf/PocketNT/issues/154)). The first start after the update takes longer.
+- **Installers (.msi) that said "Installation directory must be on a local hard drive"** go on ([#189](https://github.com/everettjf/PocketNT/issues/189)). The check was a 32-bit library inside the
+  package, also in packages for x64 and ARM64.
+- **Icons in Start** are no longer black where they should be transparent, on screens with a scale such as 125 %.
 - **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots. *Mouse buttons* in the menu
   hides them altogether, for those who use only the gestures.
 - The handle of the menu keeps clear of a camera at the left edge. By [@felix021](https://github.com/felix021) ([#186](https://github.com/everettjf/PocketNT/pull/186)).

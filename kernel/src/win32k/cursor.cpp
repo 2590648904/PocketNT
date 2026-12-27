@@ -284,7 +284,9 @@ NTSYS(NtUserGetIconInfo) {
         i32 cx = f.cx ? f.cx : 32, cy = f.cy ? f.cy : 32;
         bool color = f.has_color;
         mask->width = cx;
-        mask->height = color ? cy : 2 * cy;
+        // Inside of user32 the mask is as tall as when the icon was made, with room for both halves: it takes half of that for
+        // the height as it copies an icon.
+        mask->height = color && !c.arg32(5) ? cy : 2 * cy;
         mask->bpp = 1;
         mask->pixels.assign(size_t(cx) * mask->height, 0);
         for (size_t i = 0; i < f.mask.size(); ++i) {

@@ -30,6 +30,21 @@ static int drawn(HICON icon) {
     return n;
 }
 
+// Pixels that an icon without alpha covers, by its mask.
+static int covered(HICON icon) {
+    ICONINFO i{};
+    if (!GetIconInfo(icon, &i)) return 0;
+    BITMAP m{};
+    GetObjectW(i.hbmMask, sizeof m, &m);
+    HDC dc = CreateCompatibleDC(nullptr);
+    SelectObject(dc, i.hbmMask);
+    int n = 0;
+    for (int y = 0; y < m.bmHeight; ++y)
+        for (int x = 0; x < m.bmWidth; ++x) n += !GetPixel(dc, x, y);
+    DeleteDC(dc);
+    return n * 100 / (m.bmWidth * m.bmHeight);
+}
+
 static void icons() {
     static const int ids[] = {32512, 32513, 32514, 32515, 32516, 32518};
     for (int id : ids) {
@@ -38,6 +53,11 @@ static void icons() {
         printf("icon %d: %s, its copy %s\n", id, n > 200 && n <= 1024 ? "drawn" : "not drawn", drawn(copy) == n ? "too" : "differs");
         DestroyIcon(copy);
     }
+    HICON old = nullptr;
+    UINT id;
+    PrivateExtractIconsW(L"C:\\Windows\\System32\\charmap.exe", 0, 32, 32, &old, &id, 1, 0);
+    const int part = covered(old), larger = covered((HICON)CopyImage(old, IMAGE_ICON, 40, 40, 0));
+    printf("an icon without alpha, copied larger: %s\n", part > 20 && abs(larger - part) < 4 ? "the same shape" : "ANOTHER SHAPE");
     printf("arrow: %s\n", LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)) ? "there" : "missing");
 }
 
