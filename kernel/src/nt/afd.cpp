@@ -864,6 +864,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         }
         case 0x9800000C: case 0x98000010: case 0x9800000F: case 0x88000009:  // UDP reset reports, loopback fast path
         case 0x98000011: case 0x98000017:  // the first retransmission's time, how often to acknowledge: Linux decides
+        case 0x98000016:                   // SIO_TCP_SET_ICW (_WSAIOW(IOC_VENDOR, 22)): initial congestion window, Linux decides
             return done(io, st::SUCCESS);
         default: break;
     }
