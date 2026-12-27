@@ -372,11 +372,19 @@ final class Session implements Link.Listener {
 
     /** Android's clipboard may only be read while a window of ours has the focus. */
     void sendClipboard() {
-        if (link == null || !clipboard.hasPrimaryClip()) return;
+        if (link == null) return;
+        if (!clipboard.hasPrimaryClip()) {
+            // Without focus Android can hide the clip. A real clear must let Windows copy the same text again.
+            if (front != null && front.hasWindowFocus()) shared = null;
+            return;
+        }
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return;
         CharSequence c = clip.getItemAt(0).coerceToText(app);
-        if (c == null || c.length() == 0 || c.length() > 100000) return;
+        if (c == null || c.length() == 0 || c.length() > 100000) {
+            shared = null;
+            return;
+        }
         String text = c.toString().replace("\r", "");
         if (text.equals(shared)) return;
         shared = text;
