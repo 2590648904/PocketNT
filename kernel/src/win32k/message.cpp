@@ -6,6 +6,7 @@
 #include "../log.hpp"
 #include "../nls.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -149,6 +150,7 @@ void queue_gone(u32 tid) {
     if (!q) return;
     auto answer = [](Sent* s) {
         if (s->orphan || s->kind != Sent::Send) {
+            heap_free(s->text);
             shm_delete(s);
             return;
         }
@@ -309,6 +311,10 @@ void receive_sent(Call& c, Queue& q) {
         }
         q.handling.resize(depth);
         if (q.cti) *gp<u32>(q.cti) = (*gp<u32>(q.cti) & ~2u) | (flags & 2);
+        if (s->text) {
+            heap_free(s->text);
+            s->text = s->lp = 0;
+        }
         if (s->kind == Sent::Callback) {
             if (Queue* f = find_queue(s->from)) {
                 s->kind = Sent::Reply;
@@ -444,8 +450,23 @@ u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bo
     return r;
 }
 
-static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp) {
+// The sender goes on before the message is looked at, so its text is copied: what settings have changed is told to all
+// windows in this way. Windows passes no other pointers like this (ERROR_MESSAGE_SYNC_ONLY): false.
+static bool carry(Window* w, u32 msg, u64 wp, u64& lp, u64& text) {
+    if (!lp || lp == ~0ull) return true;
+    if (msg != 0x1A) return in_session(lp) || w->pid == current_pid() || !Marshal(msg, wp, lp, false).shm;
+    if (!AddressSpace::get().readable(lp, 2)) return false;
+    const bool ansi = w->f<u8>(wnd::state + 2) & 8;  // the text is already what the window wants
+    const u64 size = ansi ? std::strlen(gp<char>(lp)) + 1 : (std::char_traits<char16_t>::length(gp<char16_t>(lp)) + 1) * 2;
+    text = heap_alloc(size);
+    std::memcpy(gp<void>(text), gp<void>(lp), size);
+    lp = text;
+    return true;
+}
+
+static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 text = 0) {
     auto* s = shm_new<Sent>();
+    s->text = text;
     s->kind = kind;
     s->hwnd = hwnd;
     s->msg = msg;
@@ -460,8 +481,9 @@ void fit_later(Window* w) {
 }
 
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp) {
+    u64 text = 0;
     if (w && w->tid)
-        if (Queue* q = find_queue(w->tid)) push_sent(*q, Sent::Notify, w->hwnd, msg, wp, lp);
+        if (Queue* q = find_queue(w->tid); q && carry(w, msg, wp, lp, text)) push_sent(*q, Sent::Notify, w->hwnd, msg, wp, lp, text);
 }
 
 // The sender goes on now; the message is still being worked on, with nobody waiting.
@@ -490,8 +512,10 @@ void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u6
         return;
     }
     Queue* q = find_queue(w->tid);
-    if (!q) return;
+    u64 text = 0;
+    if (!q || !carry(w, msg, wp, lp, text)) return;
     auto* s = shm_new<Sent>();
+    s->text = text;
     s->kind = Sent::Callback;
     s->hwnd = w->hwnd;
     s->msg = msg;
@@ -975,11 +999,17 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
 // NtUserWaitForInputIdle(hprocess, ms, ...): 0, it is idle
 NTSYS(NtUserWaitForInputIdle) { return 0; }
 
+// A message with a pointer that means nothing in the window's process.
+static bool points(Window* w, u32 msg, u64 lp) {
+    return lp && !in_session(lp) && w->pid != current_pid() && (msg == 0x0C || msg == 0x0D || msg == 0x1A || msg == 0x4A);
+}
+
 // NtUserPostMessage(hwnd, msg, wParam, lParam)
 NTSYS(NtUserPostMessage) {
     u64 h = c.arg(0);
     if (h == 0xFFFF) {  // HWND_BROADCAST
-        for (Window* w = desktop()->first_child(); w; w = w->next()) post_message(w, c.arg32(1), c.arg(2), c.arg(3));
+        for (Window* w = desktop()->first_child(); w; w = w->next())
+            if (!points(w, c.arg32(1), c.arg(3))) post_message(w, c.arg32(1), c.arg(2), c.arg(3));
         return 1;
     }
     if (!h) {
@@ -989,6 +1019,10 @@ NTSYS(NtUserPostMessage) {
     Window* w = window(h);
     if (!w) {
         set_last_error(c, 1400);
+        return 0;
+    }
+    if (points(w, c.arg32(1), c.arg(3))) {
+        set_last_error(c, 1159);  // ERROR_MESSAGE_SYNC_ONLY
         return 0;
     }
     post_message(w, c.arg32(1), c.arg(2), c.arg(3));

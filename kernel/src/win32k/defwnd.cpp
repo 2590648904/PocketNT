@@ -523,9 +523,10 @@ NTSYS(NtUserMessageCall) {
         for (u64 h : all) {
             Window* k = window(h);
             if (!k) continue;
-            if (type == 0x2B8 && result_info) send_callback(c, k, msg, wp, lp, *gp<u64>(result_info), *gp<u64>(result_info + 8));
-            else if (type == 0x2B7 || type == 0x2B8) send_notify(k, msg, wp, lp);
-            else send_message(c, k, msg, wp, lp, timeout ? timeout : 5000, nullptr, unless_hung);
+            MessageText text(c, k, msg, wp, lp, ansi, (k->f<u8>(wnd::state + 2) & 8) != 0);
+            if (type == 0x2B8 && result_info) send_callback(c, k, msg, wp, text.lp, *gp<u64>(result_info), *gp<u64>(result_info + 8));
+            else if (type == 0x2B7 || type == 0x2B8) send_notify(k, msg, wp, text.lp);
+            else text.finish(send_message(c, k, msg, wp, text.lp, timeout ? timeout : 5000, nullptr, unless_hung), msg);
         }
         if (type == 0x2B3 && result_info) *gp<u64>(result_info + 8) = 1;
         return 1;
@@ -544,7 +545,7 @@ NTSYS(NtUserMessageCall) {
         MessageText text(c, w, msg, wp, lp, ansi, proc_ansi);
         return text.finish(call_client_proc(c, w, proc, proc_ansi, msg, wp, text.lp), msg);
     }
-    bool sends = type == 0x2B1 || type == 0x2B2 || type == 0x2B3;
+    bool sends = type == 0x2B1 || type == 0x2B2 || type == 0x2B3 || type == 0x2B7 || type == 0x2B8;
     MessageText text(c, w, sends ? msg : 0, wp, lp, ansi, (w->f<u8>(wnd::state + 2) & 8) != 0);
     lp = text.lp;
     switch (type) {

@@ -13,4 +13,11 @@ idle: not hung
 busy: hung, sent 0, error 1460, given up in time
 later: 4, not hung
 thread ended: yes
+told 0: Environment
+told 1: Policy
+told 2: Environment
+told 3: Policy
+told 4: Environment
+told 5: (nothing)
+told 6 times, posted: error 1159
 [exit 0]

@@ -192,6 +192,7 @@ struct Sent {
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
     u64 callback = 0, data = 0;
+    u64 text = 0;  // what lp points to, where nobody waits: it goes with the message
     u32 from = 0;  // sender's thread
     bool done = false, orphan = false, replied = false;
 };

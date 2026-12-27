@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <cstdlib>
 
 static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_USER) return static_cast<LRESULT>(wp + lp);
@@ -45,7 +46,64 @@ static void CALLBACK answered(HWND w, UINT msg, ULONG_PTR data, LRESULT result) 
            static_cast<unsigned>(data), static_cast<int>(result));
 }
 
-int main() {
+// Settings that have changed are told to all windows, with a text, by programs that do not wait and may end right after.
+static int g_told;
+static LRESULT CALLBACK told_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SETTINGCHANGE && wp >= 700 && wp < 710) {
+        printf("told %d: %ls\n", static_cast<int>(wp - 700), lp ? reinterpret_cast<const wchar_t*>(lp) : L"(nothing)");
+        ++g_told;
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+static void CALLBACK nothing(HWND, UINT, ULONG_PTR, LRESULT) {}
+
+static int tell(HWND to) {
+    const SIZE_T size = 0x10000;  // memory that the other program does not have
+    void* p = VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    auto* wide = static_cast<wchar_t*>(p);
+    auto* narrow = static_cast<char*>(p) + 0x1000;
+    lstrcpyW(wide, L"Environment");
+    lstrcpyA(narrow, "Policy");
+    const LPARAM w = reinterpret_cast<LPARAM>(wide), n = reinterpret_cast<LPARAM>(narrow);
+    SendNotifyMessageW(to, WM_SETTINGCHANGE, 700, w);
+    SendNotifyMessageA(to, WM_SETTINGCHANGE, 701, n);
+    SendNotifyMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, 702, w);
+    SendNotifyMessageA(HWND_BROADCAST, WM_SETTINGCHANGE, 703, n);
+    SendMessageCallbackW(to, WM_SETTINGCHANGE, 704, w, nothing, 0);
+    SendNotifyMessageW(to, WM_SETTINGCHANGE, 705, 0);
+    SetLastError(0);
+    const BOOL posted = PostMessageW(to, WM_SETTINGCHANGE, 706, w);
+    return posted ? 1 : static_cast<int>(GetLastError());
+}
+
+static void listen() {
+    WNDCLASSW c = {};
+    c.lpfnWndProc = told_proc;
+    c.lpszClassName = L"told";
+    c.hInstance = GetModuleHandleW(nullptr);
+    RegisterClassW(&c);
+    HWND w = CreateWindowW(L"told", L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr);
+    wchar_t self[MAX_PATH], line[MAX_PATH + 40];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    wsprintfW(line, L"\"%s\" %u", self, static_cast<unsigned>(reinterpret_cast<ULONG_PTR>(w)));
+    STARTUPINFOW si = {sizeof si};
+    PROCESS_INFORMATION pi = {};
+    CreateProcessW(self, line, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    WaitForSingleObject(pi.hProcess, 20000);  // it has ended before anything is read
+    DWORD code = 0;
+    GetExitCodeProcess(pi.hProcess, &code);
+    for (int i = 0; i < 50 && g_told < 6; ++i) {
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        Sleep(10);
+    }
+    printf("told %d times, posted: error %lu\n", g_told, code);
+    DestroyWindow(w);
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1) return tell(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(strtoul(argv[1], nullptr, 10))));
     HWND own = make();
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE thread = CreateThread(nullptr, 0, other_thread, ready, 0, nullptr);
@@ -90,4 +148,6 @@ int main() {
 
     PostMessageW(g_other, WM_USER + 2, 0, 0);
     printf("thread ended: %s\n", WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0 ? "yes" : "no");
+    fflush(stdout);
+    listen();
 }
