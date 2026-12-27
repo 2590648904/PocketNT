@@ -228,4 +228,7 @@
     <string name="apps_desktop">سطح المكتب</string>
     <string name="apps_off">هل تريد إيقاف Windows؟ سيضيع ما لم تحفظه البرامج.</string>
     <string name="apps_none">تظهر البرامج هنا بعد تشغيل سطح مكتب Windows مرة واحدة.</string>
+    <string name="language_name">العربية</string>
+    <string name="language_app">لغة التطبيق</string>
+    <string name="language_phone">مثل لغة الهاتف</string>
 </resources>

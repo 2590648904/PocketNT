@@ -1191,9 +1191,31 @@ final class PanelView extends View {
      * Keys go down and up as they are, so shortcuts and games see them. Windows has a US layout
      * here: a character that layout does not give the key is sent as text.
      */
+    /** Whether it comes from a keyboard with letters that is a thing of its own, not from one on the screen. */
+    static boolean fromKeyboard(KeyEvent e) {
+        InputDevice d = e.getDevice();
+        return d != null && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+    }
+
+    /** Shortcuts and keys without a character are for Windows. The input method gets the others first, and while it composes, all. */
+    @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        if (link == null || !fromKeyboard(event) || event.isSystem()) return super.onKeyPreIme(keyCode, event);
+        if (event.getAction() == KeyEvent.ACTION_UP) return held.containsKey(keyCode) && onKeyUp(keyCode, event);
+        boolean command = event.isCtrlPressed() || event.isMetaPressed() || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
+        boolean switches = keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_SHIFT_LEFT
+                || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT || keyCode == KeyEvent.KEYCODE_CAPS_LOCK;  // of input methods
+        if (!composing.isEmpty() || switches || virtualKey(keyCode) == 0 || (!command && event.getUnicodeChar() != 0)) return false;
+        return onKeyDown(keyCode, event);
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (link == null) return super.onKeyDown(keyCode, event);
+        // Without Num Lock these are arrows and the like: Android sends those when nobody takes the digits.
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
+                && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT
+                && keyCode != KeyEvent.KEYCODE_NUMPAD_ADD && !event.isNumLockOn()) return super.onKeyDown(keyCode, event);
         int vk = virtualKey(keyCode), plain = usCharacter(keyCode, false);
         boolean command = event.isCtrlPressed() || event.isMetaPressed()
                 || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
@@ -1311,6 +1333,7 @@ final class PanelView extends View {
         if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) return 'A' + keyCode - KeyEvent.KEYCODE_A;
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) return '0' + keyCode - KeyEvent.KEYCODE_0;
         if (keyCode >= KeyEvent.KEYCODE_F1 && keyCode <= KeyEvent.KEYCODE_F12) return 0x70 + keyCode - KeyEvent.KEYCODE_F1;
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_9) return 0x60 + keyCode - KeyEvent.KEYCODE_NUMPAD_0;
         for (int i = 0; i < MARKS.length; i++)
             if (MARKS[i] == keyCode) return MARK_KEYS[i];
         switch (keyCode) {
@@ -1340,6 +1363,12 @@ final class PanelView extends View {
             case KeyEvent.KEYCODE_META_LEFT:
             case KeyEvent.KEYCODE_META_RIGHT: return 0x5B;
             case KeyEvent.KEYCODE_MENU: return 0x5D;
+            case KeyEvent.KEYCODE_SCROLL_LOCK: return 0x91;
+            case KeyEvent.KEYCODE_NUMPAD_MULTIPLY: return 0x6A;
+            case KeyEvent.KEYCODE_NUMPAD_ADD: return 0x6B;
+            case KeyEvent.KEYCODE_NUMPAD_SUBTRACT: return 0x6D;
+            case KeyEvent.KEYCODE_NUMPAD_DOT: return 0x6E;
+            case KeyEvent.KEYCODE_NUMPAD_DIVIDE: return 0x6F;
             default: return 0;
         }
     }

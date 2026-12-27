@@ -14,6 +14,7 @@ OLDEST = 31  # Android 12
 
 # Used only after a look at Build.VERSION.SDK_INT.
 GUARDED = {
+    "android/view/WindowManager$LayoutParams.setKeyboardCaptureEnabled(Z)V",
     "android/app/LocaleConfig.<init>(Landroid/content/Context;)V",
     "android/app/LocaleConfig.getSupportedLocales()Landroid/os/LocaleList;",
     "android/app/LocaleManager.getApplicationLocales()Landroid/os/LocaleList;",

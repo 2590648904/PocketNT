@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -130,6 +131,22 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (link() != null) link().focus();
     }
 
+    /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (panel != null && panel.isShown() && !panel.hasFocus() && bar.getVisibility() != View.VISIBLE && PanelView.fromKeyboard(e))
+            panel.requestFocus();
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** Win, Alt+Tab and the like come to Windows, where Android can leave them to an app (from 17 on). */
+    private void captureKeys() {
+        if (Build.VERSION.SDK_INT < 37) return;
+        WindowManager.LayoutParams at = getWindow().getAttributes();
+        at.setKeyboardCaptureEnabled(true);
+        getWindow().setAttributes(at);
+    }
+
     protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
     protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom";
     protected static final int MIN_SCALE_PERCENT = 100;
@@ -213,6 +230,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     // ---- The panel ----
 
     protected void showPanel() {
+        captureKeys();
         FrameLayout frame = new FrameLayout(this);
         frame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);  // the bar is at the left edge in every language
         frame.setBackgroundColor(Color.BLACK);
