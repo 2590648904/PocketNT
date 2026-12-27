@@ -9,7 +9,12 @@ into ordinary Android processes, where ARM64 code runs directly on the phone's C
 system calls they make. There is no virtual machine. Programs for Intel and AMD (x64) run too: Windows 11 for Arm brings
 a translator for them, Prism, and PocketNT runs it.
 
-[![Watch the video on YouTube: PocketNT on a Pixel 10 Pro, from the download of Windows to its programs](site/static/images/video.jpg)](https://youtu.be/SWrLO1bKi5s)
+[![Watch the video on YouTube: PocketNT 0.2.0 runs x64 Windows programs on a Pixel 10 Pro](site/static/images/video-x64.jpg)](https://youtu.be/5ws9RY33JBY)
+
+**New in 0.2.0: x64 programs** (1:40, above). The first video shows the way
+[from the download of Windows to its desktop](https://youtu.be/SWrLO1bKi5s) (1:49):
+
+[<img src="site/static/images/video.jpg" width="320" alt="Watch the first video on YouTube: PocketNT 0.1.0, from the download of Windows to its programs">](https://youtu.be/SWrLO1bKi5s)
 
 ![Explorer on a Pixel 10 Pro](site/static/images/explorer.jpg)
 

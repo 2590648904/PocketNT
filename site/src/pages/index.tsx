@@ -42,7 +42,7 @@ export default function Home() {
         </header>
         <main>
           <section id="video">
-            <h2>From the download to the desktop</h2>
+            <h2>See it run</h2>
             <Video />
           </section>
 
