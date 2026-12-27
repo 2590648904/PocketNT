@@ -88,6 +88,7 @@ if command -v zig >/dev/null; then
     guest placement -luser32
     guest awake -lpowrprof
     guest opening -lshlwapi -luser32 -ladvapi32
+    guest resources
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
     for v in a:1:0x300000 b:2:64; do  # its two libraries

@@ -563,19 +563,21 @@ int shared_image(const Section& sec, Origin& o) {
     return make_shared_image(sec, name, o);
 }
 
-NTSTATUS map_shared_image(const std::shared_ptr<Section>& sec, int fd, u64 made_for, u64& base) {
+NTSTATUS map_shared_image(const std::shared_ptr<Section>& sec, int fd, u64 made_for, u64& base, u64 below) {
     const ImageInfo& img = sec->img;
     auto& as = AddressSpace::get();
     u64 at = base ? base : made_for;
     struct stat sb;
     if (fstat(fd, &sb) != 0) return st::INVALID_IMAGE_FORMAT;
     const u64 behind = static_cast<u64>(sb.st_size) - kPage - align_up(img.size_of_image, kPage);
-    NTSTATUS s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec, 0, 0, behind);
+    NTSTATUS s = !base && below && at + img.size_of_image > below
+                     ? st::CONFLICTING_ADDRESSES
+                     : as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec, 0, 0, behind);
     if (!nt_success(s)) {
         if (base) return s;
         if (!img.reloc_rva && !(img.dll_characteristics & 0x40)) return st::CONFLICTING_ADDRESSES;
         at = 0;
-        s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec, 0, 0, behind);
+        s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READONLY, fd, 0, false, sec, below, 0, behind);
         if (!nt_success(s)) return s;
     }
     pieces_ready(at, img, behind);
@@ -654,11 +656,13 @@ void images_init(const std::string& root, bool tidy) {
     if (tidy) tidy_shared_images();
 }
 
-NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
+NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base, u64 zero_bits) {
     const ImageInfo& img = sec->img;
+    // A 32-bit program that looks into a 64-bit file has to get it where its pointers reach.
+    const u64 below = img.wide ? zero_bits : 0;
     Origin o;
     if (int fd = shared_image(*sec, o); fd >= 0) {
-        NTSTATUS s = map_shared_image(sec, fd, o.base, base);
+        NTSTATUS s = map_shared_image(sec, fd, o.base, base, below);
         ::close(fd);
         return s;
     }
@@ -672,12 +676,14 @@ NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
     }
     const u64 behind = align_up(pieces.size() * 4, kPage);
     u64 at = base ? base : img.image_base;
-    NTSTATUS s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec, 0, 0, behind);
+    NTSTATUS s = !base && below && at + img.size_of_image > below
+                     ? st::CONFLICTING_ADDRESSES
+                     : as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec, 0, 0, behind);
     if (!nt_success(s)) {
         if (base) return s;  // caller asked for a fixed address
         if (!img.reloc_rva && !(img.dll_characteristics & 0x40)) return st::CONFLICTING_ADDRESSES;
         at = 0;
-        s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec, img.x86() ? 0x7FFFFFFF : img.wide ? 0 : 0xFFFFFFFF, 0, behind);
+        s = as.map_view(at, img.size_of_image, MEM_IMAGE, PAGE_READWRITE, -1, 0, false, sec, img.x86() ? 0x7FFFFFFF : img.wide ? below : 0xFFFFFFFF, 0, behind);
         if (!nt_success(s)) return s;
     }
     if (apart) {

@@ -119,7 +119,8 @@ NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.
 void images_init(const std::string& root, bool tidy);
 // Maps an image section. base is in-out (0 = preferred base, then anywhere).
-NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base);
+// zero_bits: as NtMapViewOfSection has it.
+NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base, u64 zero_bits = 0);
 SectionImageInformation image_information(const ImageInfo& img);
 
 u64 pe_export(u64 base, const char* name);

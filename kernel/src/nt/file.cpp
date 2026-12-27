@@ -1283,7 +1283,8 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         if (upcase(f->nt_path).ends_with(u"\\SYSTEM32\\MSMPEG2VDEC.DLL")) return st::DLL_NOT_FOUND;
         s = read_image_info(sec->fd, sec->img);
         if (!nt_success(s)) return st::INVALID_IMAGE_FORMAT;
-        if (!sec->img.runs()) {
+        // SEC_IMAGE_NO_EXECUTE: only for its resources, so it may be for any processor.
+        if ((alloc_attrs & 0x11000000) != 0x11000000 && !sec->img.runs()) {
             PN_INFO("[section] %s is not ARM64 (machine 0x%x)", narrow(f->nt_path).c_str(), sec->img.machine);
             return st::INVALID_IMAGE_FORMAT;
         }
@@ -1383,7 +1384,7 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
     if (!sec) return s;
     u64 base = base_ptr ? *gp<u64>(base_ptr) : 0;
     if (sec->image) {
-        s = map_image(sec, base);
+        s = map_image(sec, base, zero_bits);
         if (!nt_success(s)) return s;
         *gp<u64>(base_ptr) = base;
         if (size_ptr) *gp<u64>(size_ptr) = sec->img.size_of_image;
@@ -1431,7 +1432,10 @@ NTSYS(NtMapViewOfSection) {
 }
 
 NTSYS(NtMapViewOfSectionEx) {
-    return map_view(c, c.arg(0), c.arg(1), c.arg(2), 0, c.arg(3), c.arg(4), c.arg32(5), c.arg32(6));
+    u64 highest = 0;
+    for (u32 i = 0; c.arg(7) && i < c.arg32(8); ++i)  // MEM_EXTENDED_PARAMETER, as for NtAllocateVirtualMemoryEx
+        if (const u64 at = c.arg(7) + 16 * i, val = *gp<u64>(at + 8); (*gp<u64>(at) & 0xFF) == 1 && val) highest = *gp<u64>(val + 8);
+    return map_view(c, c.arg(0), c.arg(1), c.arg(2), highest, c.arg(3), c.arg(4), c.arg32(5), c.arg32(6));
 }
 
 NTSYS(NtExtendSection) {  // handle, size (in and out)
