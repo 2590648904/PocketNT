@@ -410,6 +410,8 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 uc->uc_mcontext.pc += 4;
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
+            } else if (g_ec && imm == 0xF00F) {  // the translator's own; only 0xF000 is a breakpoint
+                rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             } else {
                 rec.ExceptionCode = st::BREAKPOINT;
                 rec.NumberParameters = 1;

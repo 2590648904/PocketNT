@@ -93,9 +93,11 @@ bool ec_native(u64 at) {
 // chpe_metadata, as LLVM's COFF.h has it.
 static u64 chpe_of(u64 base) {
     const u64 oh = base + *gp<u32>(base + 0x3C) + 24;
-    const u32 cfg = *gp<u32>(oh + 0x70 + 80);
-    if (!cfg || *gp<u32>(base + cfg) < 0xD0) return 0;
-    return *gp<u64>(base + cfg + 0xC8);
+    if (*gp<u16>(oh) != 0x20B) return 0;  // .NET's assemblies are often PE32
+    const u32 cfg = *gp<u32>(oh + 0x70 + 80), size = *gp<u32>(oh + 56);
+    if (!cfg || cfg + 0xD0ull > size || *gp<u32>(base + cfg) < 0xD0) return 0;
+    const u64 m = *gp<u64>(base + cfg + 0xC8);
+    return m >= base && m + 0x60 <= base + size ? m : 0;
 }
 void ec_mark_image(u64 base) {
     const u64 m = chpe_of(base);
