@@ -108,7 +108,7 @@ void error_callback(AAudioStream*, void*, aaudio_result_t) {  // headphones came
     futex(g_shared->wake, FUTEX_WAKE, 1);
 }
 
-AAudioStream* open_stream(bool recording) {
+AAudioStream* try_stream(bool recording, bool low_latency) {
     AAudioStreamBuilder* b = nullptr;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return nullptr;
     AAudioStreamBuilder_setDirection(b, recording ? AAUDIO_DIRECTION_INPUT : AAUDIO_DIRECTION_OUTPUT);
@@ -116,7 +116,7 @@ AAudioStream* open_stream(bool recording) {
     AAudioStreamBuilder_setChannelCount(b, recording ? 1 : 2);
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
-    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    if (low_latency) AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setFramesPerDataCallback(b, kPeriod);
     AAudioStreamBuilder_setDataCallback(b, recording ? record_callback : play_callback, nullptr);
     AAudioStreamBuilder_setErrorCallback(b, error_callback, nullptr);
@@ -127,9 +127,11 @@ AAudioStream* open_stream(bool recording) {
     AAudioStream* s = nullptr;
     aaudio_result_t r = AAudioStreamBuilder_openStream(b, &s);
     AAudioStreamBuilder_delete(b);
+    const char* stage = r == AAUDIO_OK ? "start" : "open";
     if (r == AAUDIO_OK) r = AAudioStream_requestStart(s);
     if (r != AAUDIO_OK) {
-        fprintf(stderr, "[sound] no %s: %s\n", recording ? "microphone" : "speaker", AAudio_convertResultToText(r));
+        fprintf(stderr, "[sound] %s %s (%s): %s\n", stage, recording ? "microphone" : "speaker",
+                low_latency ? "low latency" : "default", AAudio_convertResultToText(r));
         if (s) AAudioStream_close(s);
         return nullptr;
     }
@@ -138,6 +140,12 @@ AAudioStream* open_stream(bool recording) {
         g_shared->latency = AAudioStream_getBufferSizeInFrames(s) + kPeriod;
     }
     return s;
+}
+
+AAudioStream* open_stream(bool recording) {
+    if (auto* stream = try_stream(recording, true)) return stream;
+    // Keep the mixer's sample format and callback period when the fast path is unavailable.
+    return try_stream(recording, false);
 }
 
 void close_stream(AAudioStream*& s) {

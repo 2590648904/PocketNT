@@ -703,8 +703,9 @@ NTSYS(NtUserDragDetect) {
     bool drag = false;
     while (window(h) && q.capture == h) {
         Msg m;
+        const u32 seen = q.ev.seq.load();
         if (!next_message(c, q, 0, 0x200, 0x20E, true, m)) {
-            wait_for_message(q);
+            if (!wait_for_mouse(q, seen)) break;
             continue;
         }
         if (m.message == 0x202) {
@@ -844,8 +845,8 @@ NTSYS(NtUserLogicalToPhysicalDpiPointForWindow) { return window(c.arg(0)) != nul
 NTSYS(NtUserCompositionInputSinkLuidFromPoint) { return 0; }  // there are none
 NTSYS(NtUserSetWindowCompositionAttribute) { return 1; }
 // NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u64 size@0x10}): 1 is whether
-// the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; the
-// rest are at their defaults.
+// the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; 8 is
+// where the visible frame is on the screen; the rest are at their defaults.
 NTSYS(NtUserGetWindowCompositionAttribute) {
     Window* w = window(c.arg(0));
     if (!w || !c.arg(1)) return 0;
@@ -859,6 +860,7 @@ NTSYS(NtUserGetWindowCompositionAttribute) {
         for (u32 hit : {20u, 9u, 8u}) all = unite(all, button_rect(w, hit));
         if (!all.empty()) *gp<Rect>(data) = offset(all, -w->rect().left, -w->rect().top);
     }
+    if (what == 8 && size >= sizeof(Rect)) *gp<Rect>(data) = w->rect();
     return 1;
 }
 

@@ -20,6 +20,7 @@
 #include <deque>
 #include <vector>
 
+#include "boot.hpp"
 #include "image.hpp"
 #include "log.hpp"
 
@@ -43,6 +44,16 @@ std::deque<std::string> g_names;  // owns the names of unimplemented services (n
 SyscallRegistration::SyscallRegistration(const char* name, Handler h) { registry()[name] = h; }
 
 void bind_syscalls(u64 base, const char* image_name) {
+    if (g_ec) {  // the numbers are the ones of the ARM64 view
+        g_ec = false;
+        NTSTATUS s;
+        const std::string n = image_name;
+        auto sec = open_image_section(u"\\??\\C:\\Windows\\System32\\" + std::u16string(n.begin(), n.end()), s);
+        u64 at = 0;
+        if (sec && nt_success(map_image(sec, at))) bind_syscalls(at, image_name);
+        g_ec = true;
+        return;
+    }
     int bound = 0, total = 0;
     pe_exports(base, [&](const char* name, u64 va) {
         if (name[0] != 'N' || name[1] != 't') return;

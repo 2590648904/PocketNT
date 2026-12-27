@@ -600,6 +600,24 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
             }
             return st::SUCCESS;
         }
+        case 77: {  // FileStatBasicInformation: as above, with the volume and the long file number instead of the rights
+            if (!need(0x68)) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, 0x68);
+            if (have) {
+                BasicInfo bi = basic_of(sb, f->host_path);
+                *gp<u64>(buf) = sb.st_ino;
+                std::memcpy(gp<void>(buf + 8), &bi, 32);
+                *gp<u64>(buf + 40) = align_up(sb.st_size, 4096);
+                *gp<u64>(buf + 48) = sb.st_size;
+                *gp<u32>(buf + 56) = bi.FileAttributes;
+                *gp<u32>(buf + 64) = static_cast<u32>(sb.st_nlink);
+                *gp<u32>(buf + 68) = 7;     // FILE_DEVICE_DISK
+                *gp<u32>(buf + 72) = 0x20;  // FILE_DEVICE_IS_MOUNTED
+                *gp<u64>(buf + 80) = sb.st_dev;
+                *gp<u64>(buf + 88) = sb.st_ino;
+            }
+            return st::SUCCESS;
+        }
     }
     PN_INFO("[file] NtQueryInformationFile class %u not supported", cls);
     return st::INVALID_INFO_CLASS;
@@ -783,6 +801,29 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
 
 NTSYS(NtQueryAttributesFile) { return query_attributes(c.arg(0), false, c.arg(1)); }
 NTSYS(NtQueryFullAttributesFile) { return query_attributes(c.arg(0), true, c.arg(1)); }
+
+// (OBJECT_ATTRIBUTES*, status block*, buffer, length, class): what NtQueryInformationFile tells, without a handle.
+NTSYS(NtQueryInformationByName) {
+    const u32 cls = c.arg32(4);
+    if (cls != 68 && cls != 77) return st::INVALID_INFO_CLASS;
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(0), path);
+    if (!nt_success(s)) return s;
+    ResolvedPath rp;
+    s = resolve_nt_path(path, rp);
+    PN_TRACE("    class %u of %s", cls, narrow(path).c_str());
+    if (!nt_success(s)) return s;
+    if (!rp.device.empty() || !rp.exists) return st::OBJECT_NAME_NOT_FOUND;
+    File f;
+    f.fd = ::open(rp.host.c_str(), O_PATH | O_CLOEXEC);
+    if (f.fd < 0) return errno_status(errno);
+    f.host_path = rp.host;
+    f.access = 0x1F01FF;
+    u32 written = 0;
+    s = fill_file_info(&f, cls, c.arg(2), c.arg32(3), written);
+    if (nt_success(s)) put_iosb(c.arg(1), s, written);
+    return s;
+}
 
 NTSYS(NtQueryVolumeInformationFile) {
     NTSTATUS s;
@@ -1218,6 +1259,9 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         sec->nt_path = f->nt_path;
         sec->attrs = alloc_attrs;
         sec->prot = prot;
+        // Windows' H.264 decoder is code that Windows' licensing unlocks, which there is not here. It is as in the editions of
+        // Windows without media: not there. Programs then take a decoder of their own, or say what they miss.
+        if (upcase(f->nt_path).ends_with(u"\\SYSTEM32\\MSMPEG2VDEC.DLL")) return st::DLL_NOT_FOUND;
         s = read_image_info(sec->fd, sec->img);
         if (!nt_success(s)) return st::INVALID_IMAGE_FORMAT;
         if (!sec->img.runs()) {
@@ -1325,6 +1369,8 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
         *gp<u64>(base_ptr) = base;
         if (size_ptr) *gp<u64>(size_ptr) = sec->img.size_of_image;
         PN_INFO("[image] %s at %llx", narrow(sec->nt_path).c_str(), (unsigned long long)base);
+        if (g_ec && !g_translator && sec->nt_path.find(u"\\xtajit64") != std::u16string::npos)
+            g_translator_end = base + sec->img.size_of_image, g_translator = base;
         debug_image_mapped(narrow(sec->nt_path), base);
         {
             std::u16string up = upcase(sec->nt_path);

@@ -1,5 +1,7 @@
 #include "image.hpp"
 
+#include "fs.hpp"
+
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -18,6 +20,7 @@
 #include "log.hpp"
 #include "oldcpu.hpp"
 #include "vm.hpp"
+#include "thread.hpp"
 
 namespace pn {
 
@@ -55,6 +58,58 @@ static bool full_pread(int fd, void* dst, size_t len, off_t off) {
         off += n;
     }
     return true;
+}
+
+// ---- x64 programs ---------------------------------------------------------------------------
+bool g_ec = false;
+u64 g_translator = 0, g_translator_end = 0;
+bool x64_allowed() {
+    static const bool yes = [] {
+        const char* v = std::getenv("POCKETNT_X64");  // 0: do without
+        ResolvedPath rp;
+        return !(v && *v == '0') && nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\xtajit64.dll", rp)) && rp.exists;
+    }();
+    return yes;
+}
+bool ImageInfo::runs() const {
+    return il_only || (g_ec ? machine == IMAGE_FILE_MACHINE_AMD64 : machine == IMAGE_FILE_MACHINE_ARM64);
+}
+void ec_mark(u64 at, u64 size, bool native) {
+    if (!g_ec || !process().peb) return;
+    const u64 map = *gp<u64>(process().peb + kPebEcCodeBitMap), end = (at + size + 0xFFF) >> 12;
+    if (!map) return;
+    for (u64 pg = at >> 12; pg < end;) {
+        u8& b = *gp<u8>(map + (pg >> 3));
+        const u8 bits = static_cast<u8>(0xFFu << (pg & 7) & (end - (pg & ~7ull) < 8 ? (1u << (end & 7)) - 1 : 0xFFu));
+        // Only what changes is written: the map is large, and most of it is never touched.
+        if (const u8 now = __atomic_load_n(&b, __ATOMIC_RELAXED); native && (now & bits) != bits) __atomic_fetch_or(&b, bits, __ATOMIC_RELAXED);
+        else if (!native && now & bits) __atomic_fetch_and(&b, static_cast<u8>(~bits), __ATOMIC_RELAXED);
+        pg = (pg | 7) + 1;
+    }
+}
+bool ec_native(u64 at) {
+    const u64 map = g_ec && process().peb ? *gp<u64>(process().peb + kPebEcCodeBitMap) : 0;
+    return !map || at >> 39 || (*gp<u8>(map + (at >> 15)) >> (at >> 12 & 7) & 1);
+}
+// chpe_metadata, as LLVM's COFF.h has it.
+static u64 chpe_of(u64 base) {
+    const u64 oh = base + *gp<u32>(base + 0x3C) + 24;
+    if (*gp<u16>(oh) != 0x20B) return 0;  // .NET's assemblies are often PE32
+    const u32 cfg = *gp<u32>(oh + 0x70 + 80), size = *gp<u32>(oh + 56);
+    if (!cfg || cfg + 0xD0ull > size || *gp<u32>(base + cfg) < 0xD0) return 0;
+    const u64 m = *gp<u64>(base + cfg + 0xC8);
+    return m >= base && m + 0x60 <= base + size ? m : 0;
+}
+void ec_mark_image(u64 base) {
+    const u64 m = chpe_of(base);
+    if (!m) return;
+    const u32 at = *gp<u32>(m + 4), n = *gp<u32>(m + 8);
+    int marked = 0;
+    for (u32 i = 0; i < n; ++i) {
+        const u32 start = *gp<u32>(base + at + 8 * i), len = *gp<u32>(base + at + 8 * i + 4);
+        if ((start & 3) == 1) ec_mark(base + (start & ~3u), len, true), ++marked;
+    }
+    PN_INFO("[ec] %llx: %d native ranges", (unsigned long long)base, marked);
 }
 
 static bool read_rva(int fd, const ImageInfo& img, u32 rva, void* dst, u32 len) {
@@ -195,7 +250,7 @@ NTSTATUS read_image_info(int fd, ImageInfo& out) {
     u32 config_rva = 0;
     NTSTATUS s = parse_headers(fd, hdr, n, out, config_rva);
     if (!nt_success(s)) return s;
-    if (out.machine == IMAGE_FILE_MACHINE_AMD64) {
+    if (out.machine == (g_ec ? IMAGE_FILE_MACHINE_ARM64 : IMAGE_FILE_MACHINE_AMD64)) {
         read_arm64x(fd, out, config_rva);
         if (!out.changes.empty()) {
             make_changes(hdr, static_cast<u64>(n), out.changes);
@@ -257,6 +312,7 @@ static void write_base(u8* image, const ImageInfo& img, u64 base) {
 // For POCKETNT_OLD_CPU, in the functions that the exception directory names: between them there is data that looks like
 // any instruction.
 static void without_atomics(u8* image, const ImageInfo& img) {
+    if (img.machine == IMAGE_FILE_MACHINE_AMD64) return;  // its directory names functions of x64 code, in another form
     for (u32 i = 0; i + 8 <= img.functions_size; i += 8) {
         const u32 at = img.functions_rva + i, begin = rd<u32>(image + at), how = rd<u32>(image + at + 4);
         u32 size = (how >> 2 & 0x7FF) * 4;  // packed unwind data has the length, else the record it leads to
@@ -336,6 +392,7 @@ bool same_origin(const Origin& a, const Origin& b) {
 std::string shared_name(const std::string& path) {
     u64 h = 0xCBF29CE484222325;
     for (unsigned char c : path) h = (h ^ c) * 0x100000001B3;
+    if (g_ec) h = ~h;  // the view for x64 programs is a file of its own
     char name[24];
     std::snprintf(name, sizeof name, "/%016llx", static_cast<unsigned long long>(h));
     return g_images + name;
@@ -456,6 +513,7 @@ NTSTATUS map_shared_image(const std::shared_ptr<Section>& sec, int fd, u64 made_
     }
     for (auto& sc : img.sections)
         if (!runs_code(sc)) protect_section(at, img, sc, section_protection(sc.chars));
+    if (g_ec) ec_mark_image(at);
     base = at;
     return st::SUCCESS;
 }
@@ -534,6 +592,7 @@ NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
     as.protect(hb, hs, PAGE_READONLY, old);
     for (auto& sc : img.sections) protect_section(at, img, sc, section_protection(sc.chars));
     base = at;
+    if (g_ec) ec_mark_image(at);
     return st::SUCCESS;
 }
 
@@ -573,6 +632,11 @@ void pe_exports(u64 base, const std::function<void(const char*, u64)>& fn) {
         u16 ord = *gp<u16>(ords + 2 * i);
         u32 frva = *gp<u32>(funcs + 4 * ord);
         if (frva >= rva && frva < rva + size) continue;  // forwarder
+        if (const u64 m = g_ec ? chpe_of(base) : 0) {
+            const u32 r = *gp<u32>(m + 0x10), rn = *gp<u32>(m + 0x34);
+            for (u32 k = 0; k < rn; ++k)
+                if (*gp<u32>(base + r + 8 * k) == frva) { frva = *gp<u32>(base + r + 8 * k + 4); break; }
+        }
         fn(name, base + frva);
     }
 }

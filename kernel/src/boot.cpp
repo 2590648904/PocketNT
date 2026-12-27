@@ -268,6 +268,14 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     us->MaximumLength = 261 * 2;
     us->Buffer = t + teb::StaticUnicodeBuffer;
     *gp<u64>(t + teb::DeallocationStack) = sb;
+    if (g_ec) {  // CHPEV2_CPUAREA_INFO, the x64 context, the doorbell, and the translator's own stack
+        const u64 area = alloc_guest(0x43000), stack = area + 0x3000;
+        *gp<u64>(area + 8) = stack + 0x40000;
+        *gp<u64>(area + 0x10) = stack;
+        *gp<u64>(area + 0x18) = area + 0x1000;
+        *gp<u64>(area + 0x20) = area + 0x2000;
+        *gp<u64>(t + kTebChpeV2CpuAreaInfo) = area;
+    }
     return st::SUCCESS;
 }
 
@@ -422,8 +430,21 @@ static void install_inherited(const BootSpec& spec) {
 
     setup_kusd();
 
-    // ntdll first: it tells us the system call numbers of this Windows build.
     NTSTATUS s;
+    auto exe = open_image_section(dos_to_nt(spec.image), s);
+    if (exe && x64_allowed()) g_ec = exe->img.machine == IMAGE_FILE_MACHINE_AMD64 && !exe->img.il_only;
+    // A program that cannot be moved has its place before anything else takes some of it.
+    u64 eb = 0;
+    if (exe && exe->img.runs() && !exe->img.reloc_rva && !nt_success(map_image(exe, eb))) eb = 0;
+    if (g_ec) {
+        proc.peb = alloc_guest(0x1000);
+        *gp<u64>(proc.peb + kPebEcCodeBitMap) = alloc_guest(16 << 20);
+        const u64 info = alloc_guest(0x1000);
+        *gp<u16>(info + 4) = IMAGE_FILE_MACHINE_ARM64, *gp<u16>(info + 6) = IMAGE_FILE_MACHINE_AMD64;
+        *gp<u64>(proc.peb + kPebChpeV2ProcessInfo) = info;
+        PN_INFO("[ec] an x64 program");
+    }
+    // ntdll first: it tells us the system call numbers of this Windows build.
     auto ntdll = open_image_section(u"\\??\\C:\\Windows\\System32\\ntdll.dll", s);
     if (!ntdll) fatal("cannot open ntdll.dll under %s (0x%x)", fs_root().c_str(), s);
     u64 nb = 0;
@@ -435,6 +456,7 @@ static void install_inherited(const BootSpec& spec) {
     g_ntdll.KiUserExceptionDispatcher = pe_export(nb, "KiUserExceptionDispatcher");
     g_ntdll.KiUserApcDispatcher = pe_export(nb, "KiUserApcDispatcher");
     g_ntdll.KiUserCallbackDispatcher = pe_export(nb, "KiUserCallbackDispatcher");
+    g_ntdll.KiUserEmulationDispatcher = pe_export(nb, "KiUserEmulationDispatcher");
     g_ntdll.LdrSystemDllInitBlock = pe_export(nb, "LdrSystemDllInitBlock");
     if (!g_ntdll.LdrInitializeThunk || !g_ntdll.RtlUserThreadStart) fatal("ntdll.dll lacks its entry points");
     bind_syscalls(nb, "ntdll.dll");
@@ -457,18 +479,17 @@ static void install_inherited(const BootSpec& spec) {
 
     // The program.
     std::u16string image_dos = spec.image;
-    auto exe = open_image_section(dos_to_nt(image_dos), s);
+    if (!exe) exe = open_image_section(dos_to_nt(image_dos), s);
     if (!exe) fatal("cannot open %s (0x%x)", narrow(image_dos).c_str(), s);
-    if (!exe->img.runs()) fatal("%s is not an ARM64 program", narrow(image_dos).c_str());
-    u64 eb = 0;
-    s = map_image(exe, eb);
+    if (!exe->img.runs()) fatal("%s is not a 64-bit program", narrow(image_dos).c_str());
+    s = eb ? st::SUCCESS : map_image(exe, eb);
     if (!nt_success(s)) fatal("cannot map %s (0x%x)", narrow(image_dos).c_str(), s);
     proc.image_base = eb;
     proc.image_path = dos_to_nt(image_dos);
     prepare_accounts(proc.image_path);
 
     // PEB.
-    u64 p = alloc_guest(0x1000);
+    u64 p = proc.peb ? proc.peb : alloc_guest(0x1000);
     proc.peb = p;
     *gp<u64>(p + peb::Mutant) = ~0ull;
     *gp<u64>(p + peb::ImageBaseAddress) = eb;

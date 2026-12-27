@@ -369,6 +369,15 @@ NTSYS(NtQueryInformationThread) {
         case 0x12: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
         case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
+        case 0x1A: {  // ThreadTebInformation {to, offset:32, bytes:32}: a piece of the thread's TEB
+            if (len != 16) return st::INFO_LENGTH_MISMATCH;
+            const u64 to = *gp<u64>(buf), at = *gp<u32>(buf + 8), n = *gp<u32>(buf + 12);
+            if (th->remote || at + n > 0x2000) return st::INVALID_PARAMETER;
+            if (!AddressSpace::get().writable(to, n) || !AddressSpace::get().readable(th->teb + at, n)) return st::ACCESS_VIOLATION;
+            std::memcpy(gp<void>(to), gp<void>(th->teb + at), n);
+            if (ret) *ret = 16;
+            return st::SUCCESS;
+        }
         case 0x19: return put_fixed<u32>(buf, len, ret, 8);  // ThreadActualBasePriority
         case 0x21: {  // ThreadIdealProcessorEx: PROCESSOR_NUMBER {Group, Number, Reserved}
             u32 pn = 0;
@@ -467,6 +476,7 @@ NTSYS(NtRaiseException) {
     Context ctx;
     std::memcpy(&ctx, gp<void>(c.arg(1)), sizeof(ctx));
     bool first_chance = c.flag(2);
+    if (g_ec && rec.ExceptionCode == 0x40000038) rec.ExceptionCode = 0x80000003;  // STATUS_EMULATION_BREAKPOINT
     if (!first_chance) {
         logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
              (unsigned long long)rec.ExceptionAddress);

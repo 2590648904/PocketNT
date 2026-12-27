@@ -268,7 +268,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
     }
 
-    /** A program that is not for ARM64 was started: what that means, and what may help. */
+    /** A 32-bit program was started: what that means, and what may help. */
     void wrongProcessor(String program) {
         if (isFinishing()) return;
         new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, program))

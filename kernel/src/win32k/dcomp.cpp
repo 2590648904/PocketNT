@@ -39,6 +39,7 @@ namespace {
 enum : u32 {
     kAnimation = 2, kSurfaceRef = 41, kEffectGroup = 57, kRectangleClip = 126, kRotate = 135, kScale = 139,
     kSection = 156, kTranslate = 176, kVisual = 182,
+    kSprite = 2164, kSurfaceBrush = 2167,  // of Windows.UI.Composition, 26H2 only
 };
 // 26H2 has other numbers for some of the types, and the same for properties and commands.
 u32 known_type(u32 t) {
@@ -49,12 +50,18 @@ u32 known_type(u32 t) {
     case 134: return kRotate;
     case 138: return kScale;
     case 155: return kSection;
+    case 164: return kSprite;
+    case 167: return kSurfaceBrush;
     case 174: return kTranslate;
     case 180: return kVisual;
     default: return t + 1000;  // none that is used here
     }
 }
-namespace vis { enum : u32 { OffsetX = 1, OffsetY = 2, Transform = 4, Effect = 6, Clip = 7, Content = 11, Matrix = 12, ClipRect = 13, Root = 52 }; }
+namespace vis { enum : u32 { OffsetX = 1, OffsetY = 2, Transform = 4, Effect = 6, Clip = 7, Content = 11, Matrix = 12, ClipRect = 13, Size = 29, Visible = 38, Root = 52 }; }
+// What a sprite is painted with, and for a brush made of a surface: the part of the surface in use, and where that is in
+// the picture the brush stands for. Both are whole numbers.
+namespace sprite { enum : u32 { Brush = 52 }; }
+namespace brush { enum : u32 { Surface = 0, From = 1, To = 2 }; }
 // A drawn surface (type 117): its textures, and where in a section the geometry is.
 namespace drawn { enum : u32 { Textures = 0, Section = 2, Offset = 3, Size = 4 }; }
 namespace anim { enum : u32 { Section = 0, Offset = 1, Size = 2 }; }
@@ -350,6 +357,31 @@ Matrix transform_of(const Resource& t, Canvas& cv) {
     return {};
 }
 
+// A sprite whose brush is a surface. The picture is as large as fits the sprite, in its middle.
+void sprite_content(Canvas& cv, const Resource& v, const Matrix& m, const Box& clip, float opacity) {
+    auto b = v.ref(sprite::Brush);
+    auto from = b ? b->ref(brush::Surface) : nullptr;
+    auto s = from && b->type == kSurfaceBrush ? as<Surface>(from->object) : nullptr;
+    auto f = s ? s->get() : nullptr;
+    auto z = v.buffers.find(vis::Size);
+    if (!f || z == v.buffers.end() || z->second.size() < 8) return;
+    float size[2];
+    std::memcpy(size, z->second.data(), 8);
+    auto rect = [&](u32 k, Box otherwise) {
+        auto it = b->buffers.find(k);
+        if (it == b->buffers.end() || it->second.size() < 16) return otherwise;
+        i32 q[4];
+        std::memcpy(q, it->second.data(), 16);
+        return Box{float(q[0]), float(q[1]), float(q[2]), float(q[3])};
+    };
+    const Box part = rect(brush::From, {0, 0, float(f->width), float(f->height)});
+    const Box to = rect(brush::To, {0, 0, part.r - part.l, part.b - part.t});
+    if (to.r <= 0 || to.b <= 0) return;
+    const float k = std::min(size[0] / to.r, size[1] / to.b);
+    const float x = (size[0] - to.r * k) / 2, y = (size[1] - to.b * k) / 2;
+    picture(cv, *f, part, {x + to.l * k, y + to.t * k, x + to.r * k, y + to.b * k}, m, clip, opacity);
+}
+
 void content(Canvas& cv, const Resource& r, const Matrix& m, const Box& clip, float opacity) {
     if (r.type == kSurfaceRef) {
         auto s = as<Surface>(r.object);
@@ -375,6 +407,7 @@ void content(Canvas& cv, const Resource& r, const Matrix& m, const Box& clip, fl
 
 void visual(Canvas& cv, const Resource& v, const Matrix& parent, Box clip, float opacity, int depth) {
     if (depth > 64) return;
+    if (auto it = v.ints.find(vis::Visible); it != v.ints.end() && !it->second) return;
     Matrix m;
     if (auto it = v.buffers.find(vis::Matrix); it != v.buffers.end() && it->second.size() >= 64) {
         float f[16];
@@ -396,6 +429,7 @@ void visual(Canvas& cv, const Resource& v, const Matrix& parent, Box clip, float
     }
     if (auto e = v.ref(vis::Effect); e && e->type == kEffectGroup) opacity *= e->number(1, 1, cv.now, &cv.moves);
     if (clip.l >= clip.r || clip.t >= clip.b) return;
+    if (v.type == kSprite) sprite_content(cv, v, m, clip, opacity);
     if (auto r = v.ref(vis::Content)) content(cv, *r, m, clip, opacity);
     for (auto& k : v.children)
         if (k) visual(cv, *k, m, clip, opacity, depth + 1);

@@ -142,6 +142,7 @@ void track_scroll_bar(Call& c, Window* w, u32 bar, i32 x, i32 y) {
     u64 next = now_ms() + 400;
     while (window(h) && q.capture == h) {
         Msg m;
+        const u32 seen = q.ev.seq.load();
         if (!next_message(c, q, 0, 0x200, 0x20E, true, m)) {
             if (part != THUMB && now_ms() >= next) {
                 next = now_ms() + 50;
@@ -154,7 +155,7 @@ void track_scroll_bar(Call& c, Window* w, u32 bar, i32 x, i32 y) {
             // Let the window show what it scrolled to.
             Msg pm;
             if (next_message(c, q, 0, 0x0F, 0x0F, true, pm)) dispatch(c, pm);
-            else wait_for_message(q, part == THUMB ? 500 : 25);
+            else if (!wait_for_mouse(q, seen, part == THUMB ? 500 : 25)) break;
             continue;
         }
         if (part == THUMB && (m.message == 0x200 || m.message == 0x202)) {

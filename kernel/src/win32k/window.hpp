@@ -192,6 +192,7 @@ struct Sent {
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
     u64 callback = 0, data = 0;
+    u64 text = 0;  // what lp points to, where nobody waits: it goes with the message
     u32 from = 0;  // sender's thread
     bool done = false, orphan = false, replied = false;
 };
@@ -242,6 +243,10 @@ void receive_sent(Call& c, Queue& q);
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m);
 // Timers that ran out before `after` do not end the wait.
 void wait_for_message(Queue& q, u64 max_ms = 500, u64 after = 0);
+// Waits until something comes that was not there at `seen`, the queue's ev.seq before it was looked through. For those who
+// want the mouse only: what they leave in the queue, such as a timer that ran out, must not end the wait, as nothing gets into
+// the queue while they have the lock. False: the button is up, and nobody will say so any more.
+bool wait_for_mouse(Queue& q, u32 seen, u64 max_ms = 500);
 u64 dispatch(Call& c, const Msg& m);
 // Makes a top-level window active and foreground, from any thread.
 void activate(Call* c, Window* w, bool mouse = false);
@@ -449,6 +454,7 @@ struct Display {
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
     std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
+    std::atomic<u32> battery{0};  // percentage, then present, online, charging, discharging in bits 8..11
     DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];

@@ -2,6 +2,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import repoLinks from './plugins/repo-links';
+import software from './plugins/software';
 
 const github = 'https://github.com/everettjf/PocketNT';
 
@@ -45,6 +46,8 @@ const config: Config = {
     ],
   ],
 
+  plugins: [software],
+
   themeConfig: {
     image: 'images/cover.jpg',
     metadata: [{name: 'twitter:card', content: 'summary_large_image'}],
@@ -54,6 +57,7 @@ const config: Config = {
       logo: {alt: '', src: 'icon.svg', width: 32, height: 32},
       items: [
         {type: 'docSidebar', sidebarId: 'docs', label: 'Documents', position: 'left'},
+        {to: '/software', label: 'Software', position: 'left'},
         {to: '/blog', label: 'Blog', position: 'left'},
         {href: `${github}/releases/latest`, label: 'Download', position: 'right'},
         {href: github, label: 'GitHub', position: 'right'},
@@ -65,7 +69,8 @@ const config: Config = {
           title: 'Documents',
           items: [
             {label: 'Install', to: '/docs/install'},
-            {label: 'Programs that work', to: '/docs/programs'},
+            {label: 'Software that runs', to: '/software'},
+            {label: 'How to install programs', to: '/docs/programs'},
             {label: 'Architecture', to: '/docs/architecture'},
             {label: 'Roadmap and known limits', to: '/docs/roadmap'},
           ],

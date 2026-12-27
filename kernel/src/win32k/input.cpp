@@ -89,6 +89,100 @@ u32 vk_char(u32 vk, bool shift, bool ctrl, bool caps) {
     return 0;
 }
 
+// Where the keys are, as the keyboard numbers them: the key for each scan code, and for those that come after a byte E0.
+// The keypad's digits have the scan codes of the keys that they are without Num Lock.
+constexpr u8 kKeys[0x80] = {
+    0,    0x1B, '1',  '2',  '3',  '4',  '5',  '6',  '7',  '8',  '9',  '0',  0xBD, 0xBB, 0x08, 0x09,  // 00
+    'Q',  'W',  'E',  'R',  'T',  'Y',  'U',  'I',  'O',  'P',  0xDB, 0xDD, 0x0D, 0xA2, 'A',  'S',   // 10
+    'D',  'F',  'G',  'H',  'J',  'K',  'L',  0xBA, 0xDE, 0xC0, 0xA0, 0xDC, 'Z',  'X',  'C',  'V',   // 20
+    'B',  'N',  'M',  0xBC, 0xBE, 0xBF, 0xA1, 0x6A, 0xA4, 0x20, 0x14, 0x70, 0x71, 0x72, 0x73, 0x74,  // 30
+    0x75, 0x76, 0x77, 0x78, 0x79, 0x90, 0x91, 0x24, 0x26, 0x21, 0x6D, 0x25, 0x0C, 0x27, 0x6B, 0x23,  // 40
+    0x28, 0x22, 0x2D, 0x2E, 0x2C, 0,    0xE2, 0x7A, 0x7B, 0,    0,    0,    0,    0,    0,    0,     // 50
+    0,    0,    0,    0,    0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0,     // 60
+    0,    0,    0,    0,    0,    0,    0x87};
+constexpr struct {
+    u8 scan, vk;
+} kExtended[] = {{0x1C, 0x0D}, {0x1D, 0xA3}, {0x35, 0x6F}, {0x37, 0x2C}, {0x38, 0xA5}, {0x47, 0x24}, {0x48, 0x26}, {0x49, 0x21}, {0x4B, 0x25},
+                 {0x4D, 0x27}, {0x4F, 0x23}, {0x50, 0x28}, {0x51, 0x22}, {0x52, 0x2D}, {0x53, 0x2E}, {0x5B, 0x5B}, {0x5C, 0x5C}, {0x5D, 0x5D},
+                 {0x10, 0xB1}, {0x19, 0xB0}, {0x20, 0xAD}, {0x22, 0xB3}, {0x24, 0xB2}, {0x2E, 0xAE}, {0x30, 0xAF}, {0x32, 0xAC}};
+
+u32 vk_of_scan(u32 scan) {  // 0xE0nn for the second kind; Shift, Ctrl and Alt with their side
+    if (scan >> 8 == 0xE0) {
+        for (auto& e : kExtended)
+            if (e.scan == (scan & 0xFF)) return e.vk;
+        return 0;
+    }
+    return scan < 0x80 ? kKeys[scan] : 0;
+}
+
+u32 scan_of_vk(u32 vk) {
+    if (vk >= 0x10 && vk <= 0x12) vk = 0xA0 + (vk - 0x10) * 2;
+    if (vk >= 0x60 && vk <= 0x69) {
+        static constexpr u8 pad[] = {0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49};
+        return pad[vk - 0x60];
+    }
+    if (vk == 0x6E) return 0x53;
+    if (vk != 0x0D && vk)
+        for (auto& e : kExtended)
+            if (e.vk == vk) return 0xE000u | e.scan;
+    for (u32 i = 1; vk && i < 0x80; ++i)
+        if (kKeys[i] == vk) return i;
+    return 0;
+}
+
+// What the keys are called that have no character of their own.
+const char* key_name(u32 scan, bool extended) {
+    if (extended) switch (scan) {
+        case 0x1C: return "Num Enter";
+        case 0x1D: return "Right Ctrl";
+        case 0x35: return "Num /";
+        case 0x37: return "Prnt Scrn";
+        case 0x38: return "Right Alt";
+        case 0x45: return "Num Lock";
+        case 0x46: return "Break";
+        case 0x47: return "Home";
+        case 0x48: return "Up";
+        case 0x49: return "Page Up";
+        case 0x4B: return "Left";
+        case 0x4D: return "Right";
+        case 0x4F: return "End";
+        case 0x50: return "Down";
+        case 0x51: return "Page Down";
+        case 0x52: return "Insert";
+        case 0x53: return "Delete";
+        case 0x5B: return "Left Windows";
+        case 0x5C: return "Right Windows";
+        case 0x5D: return "Application";
+        default: return nullptr;
+        }
+    static constexpr const char* f[] = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"};
+    static constexpr const char* f13[] = {"F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23"};
+    static constexpr const char* pad[] = {"Num 7", "Num 8", "Num 9", "Num -", "Num 4", "Num 5", "Num 6", "Num +", "Num 1", "Num 2", "Num 3", "Num 0", "Num Del"};
+    if (scan >= 0x3B && scan <= 0x44) return f[scan - 0x3B];
+    if (scan >= 0x64 && scan <= 0x6E) return f13[scan - 0x64];
+    if (scan >= 0x47 && scan <= 0x53) return pad[scan - 0x47];
+    switch (scan) {
+    case 0x01: return "Esc";
+    case 0x0E: return "Backspace";
+    case 0x0F: return "Tab";
+    case 0x1C: return "Enter";
+    case 0x1D: return "Ctrl";
+    case 0x2A: return "Shift";
+    case 0x36: return "Right Shift";
+    case 0x37: return "Num *";
+    case 0x38: return "Alt";
+    case 0x39: return "Space";
+    case 0x3A: return "Caps Lock";
+    case 0x45: return "Pause";
+    case 0x46: return "Scroll Lock";
+    case 0x54: return "Sys Req";
+    case 0x57: return "F11";
+    case 0x58: return "F12";
+    case 0x76: return "F24";
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 // NtUserGetKeyState(vk) / NtUserGetAsyncKeyState(vk): SHORT, high bit down
@@ -136,15 +230,41 @@ NTSYS(NtUserGetKeyboardLayoutList) {
     return 1;
 }
 
-// NtUserMapVirtualKeyEx(code, type, ?, hkl): MAPVK_VK_TO_VSC 0, VSC_TO_VK 1, VK_TO_CHAR 2
+// NtUserMapVirtualKeyEx(code, type, ?, hkl): MAPVK_VK_TO_VSC 0, VSC_TO_VK 1, VK_TO_CHAR 2, VSC_TO_VK_EX 3, VK_TO_VSC_EX 4
 NTSYS(NtUserMapVirtualKeyEx) {
     u32 code = c.arg32(0), type = c.arg32(1);
-    if (type == 2) {  // the unshifted character, letters in upper case
+    switch (type) {
+    case 0: return scan_of_vk(code) & 0xFF;
+    case 1: {
+        u32 vk = vk_of_scan(code);
+        return vk >= 0xA0 && vk <= 0xA5 ? 0x10 + (vk - 0xA0) / 2 : vk;
+    }
+    case 2:  // the unshifted character, letters in upper case
         if (code >= 'A' && code <= 'Z') return code;
         if (code >= '0' && code <= '9') return code;
         return vk_char(code, false, false, false);
+    case 3: return vk_of_scan(code);
+    case 4: return scan_of_vk(code);
     }
-    return code;  // the identity is good enough for scan codes nobody looks at
+    return 0;
+}
+
+// NtUserGetKeyNameText(lParam of a key's message, buffer, characters) -> its length. Bit 25: the side does not matter.
+NTSYS(NtUserGetKeyNameText) {
+    u32 lp = c.arg32(0), scan = lp >> 16 & 0xFF, room = c.arg32(2);
+    bool extended = lp & 1u << 24;
+    if (lp & 1u << 25) {
+        if (scan == 0x36) scan = 0x2A, extended = false;
+        if (scan == 0x1D || scan == 0x38) extended = false;
+    }
+    std::u16string name;
+    if (const char* n = key_name(scan, extended)) name.assign(n, n + std::strlen(n));
+    else if (u32 vk = extended ? 0 : vk_of_scan(scan))
+        if (u32 ch = vk >= 'A' && vk <= 'Z' ? vk : vk_char(vk, false, false, false)) name.assign(1, static_cast<char16_t>(ch));
+    if (!c.arg(1) || !room) return 0;
+    if (name.size() >= room) name.resize(room - 1);
+    std::memcpy(gp<void>(c.arg(1)), name.c_str(), name.size() * 2 + 2);
+    return name.size();
 }
 
 // NtUserVkKeyScanEx(ch, hkl) -> vk | shift << 8
@@ -196,8 +316,9 @@ void post_input(Window* w, u32 msg, u64 wp, u64 lp) {
     q.notify(0x1 /*QS_KEY*/);
 }
 
-void key(u8 vk, bool down) {
+void key(u8 vk, bool down, bool extended = false) {
     Input& in = input_state();
+    const bool was_down = in.keys[vk] & 0x80;
     set_key(in.keys, vk, down);
     u32 mods = key_modifiers();
     bool alt = mods & 4, ctrl = mods & 2, is_alt = vk == 0x12 || vk == 0xA4 || vk == 0xA5;
@@ -222,9 +343,10 @@ void key(u8 vk, bool down) {
     if (is_alt && down) in.alt_alone = !ctrl;
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
-    u64 lp = 1 | (u64(vk) << 16) | (alt ? 1ull << 29 : 0) | (down ? 0 : 3ull << 30);
-    // Messages name Shift, Ctrl and Alt without the side, of which the extended bit tells.
-    if (vk == 0xA3 || vk == 0xA5) lp |= 1ull << 24;
+    const u32 scan = vk == 0x13 ? 0x45 : scan_of_vk(vk);  // Pause has the number of Num Lock, which is an extended key
+    u64 lp = 1 | (u64(scan & 0xFF) << 16) | (alt ? 1ull << 29 : 0) | (was_down || !down ? 1ull << 30 : 0) | (down ? 0 : 1ull << 31);
+    if (scan >> 8 || extended || vk == 0x90) lp |= 1ull << 24;
+    // Messages name Shift, Ctrl and Alt without the side, of which the extended bit and the scan code tell.
     if (vk >= 0xA0 && vk <= 0xA5) vk = static_cast<u8>(0x10 + (vk - 0xA0) / 2);
     post_input(keyboard_target(), msg, vk, lp);
 }
@@ -416,7 +538,9 @@ NTSYS(NtUserSendInput) {
             if (flags & 4 /*KEYEVENTF_UNICODE*/) {
                 if (!up) post_input(keyboard_target(), 0x102, scan, 1);
             } else {
-                key(static_cast<u8>(flags & 8 /*KEYEVENTF_SCANCODE*/ ? scan : vk), !up);
+                const bool extended = flags & 1;
+                if (flags & 8 /*KEYEVENTF_SCANCODE*/) vk = static_cast<u16>(vk_of_scan(scan | (extended ? 0xE000 : 0)));
+                if (vk) key(static_cast<u8>(vk), !up, extended && vk == 0x0D);
             }
         } else if (type == 0) {  // the mouse
             i32 dx = *gp<i32>(in), dy = *gp<i32>(in + 4), data = *gp<i32>(in + 8);

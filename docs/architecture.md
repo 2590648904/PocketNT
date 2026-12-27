@@ -115,12 +115,27 @@ Chromium and .NET use to split and replace reservations, are kept by `AddressSpa
 
 **Thread-local storage.** When a slot is given to a new owner, it is cleared in all threads of the process.
 
-**Images for two processors.** Many System32 DLLs also contain code for programs of another processor
-(ARM64X). Only their native part is used.
+**Images for two processors.** Many System32 DLLs contain two views of themselves (ARM64X): one for ARM64 programs, and one for
+x64 programs. What differs is listed in the file, and `image.cpp` applies it when the process needs the other view.
 
 **Several versions of one DLL.** Windows makes an activation context from a program's manifest and the
 assemblies in WinSxS. Here (`sxs.cpp`) it says two things: common controls are always version 6, and
 where the DLLs of private assemblies are, which are directories next to the program.
+
+**x64 programs.** PocketNT has no translator. Windows 11 for Arm brings one, Prism (`xtajit64.dll`), an ordinary DLL that `ntdll` loads
+into the process of an x64 program. System DLLs run in their x64 view, whose code is still ARM64 (Microsoft calls it
+[ARM64EC](https://learn.microsoft.com/en-us/windows/arm/arm64ec)), so only the program's own code is translated. What the kernel does for it:
+
+- a map with a bit for each page (`EcCodeBitMap` in the PEB) says which code is native; the metadata of each image has the ranges;
+- each thread gets a `CHPEV2_CPUAREA_INFO` and a second stack, for the translator;
+- where a thread is to go on at an x64 address, after an exception, for instance, it goes to `KiUserEmulationDispatcher`;
+- a thread in translated code is not stopped where it is: the kernel rings the translator's doorbell, and the thread stops at the
+  next x64 instruction where its registers are known;
+- x64 programs may read and write at any address in an order that ARM64 only guarantees at aligned ones: such an access
+  faults, and the kernel does it;
+- the drivers for graphics and sound are also built for x64 (`pntd3d64.dll`, `pntaudio64.dll`).
+
+32-bit programs would need Windows' 32-bit DLLs, which are not installed, and another layer in the kernel.
 
 **Job objects.** Processes can be put into jobs, with their limits and notifications. The limit on the
 number of processes and ending with the job are enforced; memory and time limits are only kept (`nt/job.cpp`).

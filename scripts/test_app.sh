@@ -96,6 +96,22 @@ if command -v zig >/dev/null; then
     result "keyboard for a drawn caret" "$r"
 fi
 
+# The app says what is wrong with a 32-bit program.
+if command -v zig >/dev/null; then
+    echo 'int main() { return 0; }' > build/guest/x86.c
+    zig cc -target x86-windows-gnu -s -o build/guest/x86.exe build/guest/x86.c
+    adb push -q build/guest/x86.exe /data/local/tmp/ && adb shell "chmod 644 /data/local/tmp/x86.exe; run-as $ID cp /data/local/tmp/x86.exe files/rootfs/Windows/Temp/; rm /data/local/tmp/x86.exe"
+    start
+    wait_for 'shell$' 40
+    more "--es run 'pntshell.exe	run	C:\Windows\Temp\x86.exe'"
+    for ((i = 0; i < 20; i++)); do
+        adb logcat -d -s PocketNT:I | grep 'to Android: x86' >/dev/null && break
+        sleep 1
+    done
+    [ $i -lt 20 ] && r= || r="nothing said"
+    result "a 32-bit program" "$r"
+fi
+
 EDGE='Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 if adb shell "run-as $ID ls 'files/rootfs/$EDGE'" >/dev/null 2>&1; then
     # In sessions of its own, three times: whether something goes wrong can depend on where its memory is.

@@ -68,7 +68,7 @@ using Clock = std::chrono::steady_clock;
 namespace st2 {
 constexpr NTSTATUS PORT_CONNECTION_REFUSED = 0xC0000041, PORT_DISCONNECTED = 0xC0000037, PORT_CLOSED = 0xC0000700,
                    LPC_REPLY_MISMATCH = 0xC000022F, MESSAGE_NOT_FOUND = 0xC0000109, CONNECTION_INVALID = 0xC000023A,
-                   PORT_MESSAGE_TOO_LONG = 0xC000002F;
+                   PORT_MESSAGE_TOO_LONG = 0xC000002F, REQUEST_CANCELED = 0xC0000703;
 }
 
 // PORT_MESSAGE
@@ -821,13 +821,19 @@ bool wait_for_service(const std::u16string& name) {
     if (accounts) wait_for_logon();
     if (port == u"EVENTLOG") win32k::want_event_log();  // not one of those that start by themselves
     // The services are other processes, which wake nobody here when they create a name.
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0, late = 0; i < 1000; ++i) {
         {
             std::lock_guard lk(wait_mutex());
             Guard g;
             // services.exe signals this event when the automatic services run.
             Cell* cell = ke::find_name(com ? u"\\BaseNamedObjects\\SC_AutoStartComplete" : name);
-            if (cell && (!com || cell->state)) return true;
+            if (cell && !com) return true;
+            if (cell && cell->state) {
+                // The one that knows the sessions comes right after them. COM asks it for the user when it has to start a
+                // program, and without an answer the call fails: Explorer, opened that early, ended.
+                Cell* sessions = ke::find_name(u"\\BaseNamedObjects\\TermSrvReadyEvent");
+                if ((sessions && sessions->state) || ++late > 330) return true;
+            }
         }
         ::usleep(15000);
     }
@@ -1199,8 +1205,14 @@ NTSYS(NtAlpcCancelMessage) {
     if (!po || !po->port) return s;
     std::lock_guard lk(wait_mutex());
     Guard g;
-    auto it = alpc().messages.find(*gp<u32>(c.arg(2) + 0x14));
-    if (it == alpc().messages.end()) return st2::MESSAGE_NOT_FOUND;
+    const u32 id = *gp<u32>(c.arg(2) + 0x14);
+    auto it = alpc().messages.find(id);
+    // The answer came first, and another thread has just taken it. Of what this can return, rpcrt4 goes on with the answer only
+    // for this status and for STATUS_PENDING; it ends the process, or frees the call twice, for the others.
+    if (it == alpc().messages.end()) {
+        PN_INFO("[alpc] message %x was answered before it was cancelled", id);
+        return id ? st2::REQUEST_CANCELED : st2::MESSAGE_NOT_FOUND;
+    }
     AlpcMessage* m = it->second;
     Port* q = queue_port(m);
     if (q)

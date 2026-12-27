@@ -3,9 +3,53 @@
 ## Unreleased
 
 - **Get programs**: Google Chrome, VLC, Notepad++ and 7-Zip are installed with one tap, from their makers' own sites, also where
-  the installer is a program for Intel processors.
+  the installer is a 32-bit program, which does not run here.
 - **Windows features**: choose what Windows does beside running programs, by what it is good for. What is off starts no services.
 - The app in Arabic.
+
+## 0.2.0
+
+**Programs for Intel and AMD processors (x64) run.**
+
+Until now PocketNT ran ARM64 programs only. Windows 11 for Arm brings a translator for x64 programs, Prism, and PocketNT can
+run it now. It is part of the Windows you have already installed: update the app, and start an x64 program like any other.
+
+- **Tried so far**: LibreOffice, Audacity 4, Obsidian, qBittorrent, XnView MP, RetroArch, ScummVM, Chocolate Doom, MPC-HC, FFmpeg, 7-Zip,
+  Notepad++, PuTTY, Node.js, Python, Git, and PowerShell 7 with .NET, all in their x64 versions. 7-Zip's benchmark reaches 80 % of
+  what its ARM64 version does on the same phone.
+- **Direct3D 11 on the phone's GPU, and sound**, work for x64 programs too.
+- **Windows' own DLLs stay ARM64 code** in these programs. Only the program's own code is translated.
+- An ARM64 program can start an x64 one, and the other way round.
+- Where a program has an ARM64 version, that is still the better one: it starts faster.
+
+**Not supported: 32-bit programs (x86).** Many 64-bit programs come in a 32-bit installer. PocketNT says so now when you start one;
+take the ZIP, portable or MSI download then.
+
+**More programs**
+
+Ten more ARM64 programs were tried: Everything, KeePassXC, DB Browser for SQLite, gVim, mpv, OpenTTD, DOSBox-X, Godot, PicView and Zen.
+[The list](docs/programs.md) says what to get and what does not work. What they and the x64 ones needed helps others too:
+
+- **LibreOffice is tested in depth**, for ARM64 and x64: texts, sheets with formulas and charts, slides and drawings, saved as
+  OpenDocument, Microsoft Office and PDF files and read again.
+- **The right keys in games**: programs get the true scan codes of keys, and menus show the keys' names.
+- Programs that bring their own fonts see them. Chinese text is no longer hair-thin in some programs.
+- Programs that draw text from its outlines get them.
+- What a program for the console prints is seen when another program started it.
+- Videos and pictures with more than 8 bits per color are shown.
+- Programs that cannot be moved in memory start.
+- Batch files (.cmd, .bat) open from the desktop, and from programs.
+- **The screen no longer freezes when a window is closed, minimized or scrolled** at the moment a timer runs out, as in Task Manager ([#105](https://github.com/everettjf/PocketNT/issues/105)).
+- File Explorer opens also when it is the first thing you open, right after Windows has started.
+- **From the phone**, by [@villager1314](https://github.com/villager1314): the same text can be copied again after Android has cleared its
+  clipboard; programs learn at once when the battery's state changes, and which processors are the fast ones; sound plays also on phones that
+  refuse the fast path; and correcting a word while it is being composed no longer drops the rest of it.
+- The desktop no longer restarts when a program tells all windows of a changed setting, as LibreOffice does at its start.
+- Programs with WPF windows no longer end with an error now and then when they are closed.
+- Programs learn that Windows' H.264 decoder is not available, instead of trying it in vain. Those with a decoder of their own use that.
+
+This is new, and we have one phone, a Pixel 10 Pro: if you have another, please
+[tell us](https://github.com/everettjf/PocketNT/issues/new/choose) which programs and games work and which do not.
 
 ## 0.1.9
 

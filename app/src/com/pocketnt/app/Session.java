@@ -2,6 +2,9 @@ package com.pocketnt.app;
 
 import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -100,6 +103,13 @@ final class Session implements Link.Listener {
         started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         shared = null;
         sendClipboard();
+        if (!watchingBattery) {
+            app.registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            watchingBattery = true;
+        } else {
+            Intent state = app.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (state != null) battery.onReceive(app, state);
+        }
         SessionService.start(app);
         toldEdge = edge;
         link.start(shell() + (hasShell() ? "\tedge\t" + edge : ""));
@@ -121,7 +131,30 @@ final class Session implements Link.Listener {
         ended();
     }
 
+    private boolean watchingBattery;
+    private final BroadcastReceiver battery = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (link == null) return;
+            int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
+            int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+            int state = 0;
+            if (intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false) && scale > 0 && level >= 0 && level <= scale) {
+                state = 0x100 | (int) (100L * level / scale);
+                if (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) state |= 0x200;
+                if (status == BatteryManager.BATTERY_STATUS_CHARGING) state |= 0x400;
+                if (status == BatteryManager.BATTERY_STATUS_DISCHARGING) state |= 0x800;
+            }
+            link.battery(state);
+        }
+    };
+
     private void ended() {
+        if (watchingBattery) {
+            app.unregisterReceiver(battery);
+            watchingBattery = false;
+        }
         SessionService.stop(app);
         needed = false;
         tellAwake();
@@ -414,11 +447,19 @@ final class Session implements Link.Listener {
 
     /** Android's clipboard may only be read while a window of ours has the focus. */
     void sendClipboard() {
-        if (link == null || !clipboard.hasPrimaryClip()) return;
+        if (link == null) return;
+        if (!clipboard.hasPrimaryClip()) {
+            // Without focus Android can hide the clip. A real clear must let Windows copy the same text again.
+            if (front != null && front.hasWindowFocus()) shared = null;
+            return;
+        }
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return;
         CharSequence c = clip.getItemAt(0).coerceToText(app);
-        if (c == null || c.length() == 0 || c.length() > 100000) return;
+        if (c == null || c.length() == 0 || c.length() > 100000) {
+            shared = null;
+            return;
+        }
         String text = c.toString().replace("\r", "");
         if (text.equals(shared)) return;
         shared = text;

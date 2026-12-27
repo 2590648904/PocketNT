@@ -1,6 +1,6 @@
 @echo off
 rem Installs a program that was downloaded beside this file.   get.cmd NAME   (see Programs.java)
-rem Many installers are programs for Intel processors, which do not run here; what they carry for ARM is unpacked instead.
+rem Many installers are 32-bit programs, which do not run here; what they carry for ARM is unpacked instead.
 setlocal
 cd /d "%~dp0"
 set Z="%ProgramFiles%\7-Zip\7z.exe"
@@ -39,7 +39,7 @@ del vlc.7z
 goto done
 
 :chrome
-rem An MSI with an installer for Intel, with an archive, with another installer, with the browser.
+rem An MSI with an installer, with an archive, with another installer, with the browser.
 rd /s /q chrome 2>nul
 echo   1 of 4
 %Z% e -y -bso0 -bsp1 chrome.msi Binary.GoogleChromeInstaller -ochrome || goto failed

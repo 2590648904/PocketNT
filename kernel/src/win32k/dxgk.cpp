@@ -4,7 +4,9 @@
 // bookkeeping of memory and synchronization. The phone's GPU is a second one (gpu.cpp).
 #include <unistd.h>
 
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <memory>
@@ -555,9 +557,39 @@ static std::shared_ptr<Frame> new_frame(size_t pixels) {
     return f;
 }
 
+// Frames of more than 8 bits a colour become 8-bit ones: R10G10B10A2, and R16G16B16A16_FLOAT, which has linear light.
+static void to_8_bits(const decltype(Object::what)& a, u64 memory, std::vector<u32>& out) {
+    out.resize(size_t(a.width) * a.height);
+    static const auto& curve = *[] {  // of sRGB, for 0..1 in 4096 steps
+        auto* t = new std::array<u8, 4097>;
+        for (int i = 0; i <= 4096; ++i) {
+            const float v = static_cast<float>(i) / 4096;
+            (*t)[static_cast<size_t>(i)] = static_cast<u8>(255 * (v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f) + 0.5f);
+        }
+        return t;
+    }();
+    for (u32 y = 0; y < a.height; ++y) {
+        u32* to = out.data() + size_t(y) * a.width;
+        if (a.format >= 23) {
+            const u32* in = gp<u32>(memory + u64(y) * a.pitch);
+            for (u32 x = 0; x < a.width; ++x) {
+                const u32 v = in[x];
+                to[x] = (v >> 30) * 0x55000000u | (v >> 2 & 0xFF) << 16 | (v >> 12 & 0xFF) << 8 | (v >> 22 & 0xFF);
+            }
+        } else {
+            const __fp16* in = gp<__fp16>(memory + u64(y) * a.pitch);
+            auto level = [&](float v) { return u32{curve[static_cast<size_t>(v > 0 ? std::min(v, 1.0f) * 4096 : 0)]}; };
+            for (u32 x = 0; x < a.width; ++x, in += 4) {
+                const float alpha = in[3];
+                to[x] = static_cast<u32>((alpha > 0 ? std::min(alpha, 1.0f) : 0) * 255 + 0.5f) << 24 | level(in[0]) << 16 | level(in[1]) << 8 | level(in[2]);
+            }
+        }
+    }
+}
+
 // A present to DirectComposition. The token at 0x168 {model, ...} says how: 2 is a frame of a swap
 // chain {fence value@0x178, surface handle@0x180}, 7 the end of drawing on the surfaces' texture.
-static NTSTATUS present_composed(Thread* th, u64 p, u32 flags, const std::shared_ptr<Object>& src, bool rgba) {
+static NTSTATUS present_composed(Thread* th, u64 p, u32 flags, const std::shared_ptr<Object>& src, bool rgba, const std::vector<u32>& made) {
     u32 model = *gp<u32>(p + 0x168);
     auto& a = src->what;
     auto f = new_frame(model == 2 ? size_t(a.width) * a.height : 0);
@@ -584,7 +616,7 @@ static NTSTATUS present_composed(Thread* th, u64 p, u32 flags, const std::shared
     for (Rect r : parts) {
         r = intersect(r, {0, 0, f->width, f->height});
         for (i32 y = r.top; y < r.bottom; ++y) {
-            const u32* in = gp<u32>(src->memory + u64(y) * a.pitch);
+            const u32* in = made.empty() ? gp<u32>(src->memory + u64(y) * a.pitch) : made.data() + size_t(y) * a.width;
             u32* out = f->pixels.data() + size_t(y) * a.width;
             if (!rgba) std::copy(in + r.left, in + std::max(r.left, r.right), out + r.left);
             else
@@ -609,7 +641,8 @@ NTSYS(NtGdiDdDDIPresent) {
     auto& a = src->what;
     // DXGI formats: B8G8R8A8, B8G8R8X8 and R8G8B8A8, each with their sRGB and typeless kin.
     bool bgra = (a.format >= 87 && a.format <= 88) || (a.format >= 90 && a.format <= 93), rgba = a.format >= 27 && a.format <= 29;
-    if (!bgra && !rgba) {
+    const bool deep = a.format == 10 || (a.format >= 23 && a.format <= 24);
+    if (!bgra && !rgba && !deep) {
         PN_INFO("[dxgk] a frame of format %u is not supported", a.format);
         return st::NOT_SUPPORTED;
     }
@@ -620,7 +653,9 @@ NTSYS(NtGdiDdDDIPresent) {
         if (!g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0 && ctx->work.empty(); }))
             PN_INFO("[dxgk] a frame is not ready after 500 ms");
     }
-    if (!(flags & 1) && !*gp<u64>(p + 8)) return present_composed(c.th, p, flags, src, rgba);  // not Blt
+    std::vector<u32> made;
+    if (deep) to_8_bits(a, src->memory, made);
+    if (!(flags & 1) && !*gp<u64>(p + 8)) return present_composed(c.th, p, flags, src, rgba, made);  // not Blt
     UserGuard lock;
     Window* w = window(*gp<u64>(p + 8));
     if (!w) return st::INVALID_PARAMETER;
@@ -629,8 +664,8 @@ NTSYS(NtGdiDdDDIPresent) {
     auto b = std::make_shared<Bitmap>();
     b->width = static_cast<i32>(a.width);
     b->height = static_cast<i32>(a.height);
-    b->dib_bits = src->memory;
-    b->dib_stride = a.pitch;
+    b->dib_bits = deep ? reinterpret_cast<u64>(made.data()) : src->memory;
+    b->dib_stride = deep ? static_cast<i32>(a.width * 4) : a.pitch;
     u64 h = window_dc(w, false);
     if (auto d = dc_get(h)) put_frame(*d, to, *b, from, rgba);
     release_dc(h);

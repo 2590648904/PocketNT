@@ -95,8 +95,8 @@
     <string name="bar_awake">إبقاء الشاشة مضاءة</string>
     <string name="awake_on">تبقى الشاشة مضاءة ما دام PocketNT مفتوحاً أمامك.</string>
     <string name="awake_off">تنطفئ الشاشة كما هو مضبوط في أندرويد، إلا إذا احتاجها برنامج مثل مشغّل الفيديو.</string>
-    <string name="x86_title">ليس برنامج ARM64</string>
-    <string name="x86_about">البرنامج %1$s مخصص لمعالجات Intel وAMD. يشغّل PocketNT برامج ويندوز المخصصة لمعالجات Arm (ARM64).\n\nبعض برامج ARM64 تأتي في مثبّت ليس ARM64 بنفسه. نزّل عندها نسخة ZIP أو النسخة المحمولة لمعالجات ARM64، أو فك ضغط المثبّت ببرنامج 7-Zip لمعالجات ARM64.</string>
+    <string name="x86_title">برنامج 32 بت</string>
+    <string name="x86_about">البرنامج %1$s برنامج 32 بت (x86). يشغّل PocketNT برامج 64 بت: المخصصة لمعالجات Arm (ARM64)، والمخصصة لمعالجات Intel وAMD (x64).\n\nكثير من برامج 64 بت تأتي في مثبّت 32 بت. نزّل عندها نسخة ZIP أو النسخة المحمولة أو ملف MSI، أو فك ضغط المثبّت ببرنامج 7-Zip.</string>
     <string name="bar_display">العرض</string>
     <string name="display_auto">تلقائي</string>
     <string name="display_presets">قياسات جاهزة</string>

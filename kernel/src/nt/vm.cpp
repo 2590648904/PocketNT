@@ -50,6 +50,7 @@ NTSYS(NtAllocateVirtualMemory) {
     AddressSpace::Placement where;
     where.zero_bits = c.arg(2);
     NTSTATUS r = AddressSpace::get().allocate(b, s, c.arg32(4), c.arg32(5), where);
+    PN_TRACE("    memory %llx, %llx bytes", (unsigned long long)b, (unsigned long long)s);
     if (nt_success(r)) {
         *base = b;
         *size = s;
@@ -65,6 +66,7 @@ NTSYS(NtAllocateVirtualMemoryEx) {
     u64 b = *base, s = *size;
     PN_TRACE("    in: base %llx size %llx", (unsigned long long)b, (unsigned long long)s);
     AddressSpace::Placement where;
+    bool ec = false;
     // MEM_EXTENDED_PARAMETER {Type:8 | Reserved:56, value}
     u64 ext = c.arg(5);
     u32 next = c.arg32(6);
@@ -76,10 +78,12 @@ NTSYS(NtAllocateVirtualMemoryEx) {
             where.highest = *gp<u64>(val + 8);
             where.alignment = *gp<u64>(val + 16);
         }
+        if (type == 5 && (val & 0x40)) ec = true;  // MEM_EXTENDED_PARAMETER_EC_CODE
     }
     NTSTATUS r = AddressSpace::get().allocate(b, s, c.arg32(3), c.arg32(4), where);
     PN_TRACE("    out: base %llx size %llx", (unsigned long long)b, (unsigned long long)s);
     if (nt_success(r)) {
+        if (ec) ec_mark(b, s, true);
         *base = b;
         *size = s;
     }
@@ -105,6 +109,7 @@ NTSYS(NtFreeVirtualMemory) {
     if (!base || !size) return st::ACCESS_VIOLATION;
     u64 b = *base, s = *size;
     NTSTATUS r = AddressSpace::get().free(b, s, c.arg32(3));
+    PN_TRACE("    memory %llx, %llx bytes", (unsigned long long)b, (unsigned long long)s);
     if (nt_success(r)) {
         *base = b;
         *size = s;
@@ -135,6 +140,7 @@ NTSYS(NtProtectVirtualMemory) {
     u64 b = *base, s = *size;
     u32 o = 0;
     NTSTATUS r = AddressSpace::get().protect(b, s, c.arg32(3), o);
+    PN_TRACE("    memory %llx, %llx bytes, was %x", (unsigned long long)b, (unsigned long long)s, o);
     if (nt_success(r)) {
         *base = b;
         *size = s;
@@ -177,6 +183,7 @@ NTSYS(NtQueryVirtualMemory) {
     if (!is_self(c.arg(0))) return st::NOT_SUPPORTED;
     u64 addr = c.arg(1);
     u32 cls = c.arg32(2);
+    if (cls == 10) cls = 0;  // MemoryBasicInformationCapped
     u64 buf = c.arg(3), len = c.arg(4);
     u64* ret = out_ptr<u64>(c.arg(5));
     auto& as = AddressSpace::get();
@@ -185,6 +192,8 @@ NTSYS(NtQueryVirtualMemory) {
             if (len < sizeof(MemInfo)) return st::INFO_LENGTH_MISMATCH;
             MemInfo mi;
             if (!as.query(addr, mi)) return st::INVALID_PARAMETER;
+            PN_TRACE("    from %llx, %llx bytes, state %x protection %x, of %llx protection %x", (unsigned long long)mi.BaseAddress, (unsigned long long)mi.RegionSize,
+                     mi.State, mi.Protect, (unsigned long long)mi.AllocationBase, mi.AllocationProtect);
             std::memcpy(gp<void>(buf), &mi, sizeof(mi));
             if (ret) *ret = sizeof(mi);
             return st::SUCCESS;
@@ -207,8 +216,8 @@ NTSYS(NtQueryVirtualMemory) {
         }
         case 3:    // MemoryRegionInformation
         case 7: {  // MemoryRegionInformationEx
-            const u32 need = cls == 7 ? 0x30u : 0x20u;
-            if (len < need) return st::INFO_LENGTH_MISMATCH;
+            if (len < (cls == 7 ? 0x30u : 0x20u)) return st::INFO_LENGTH_MISMATCH;
+            const u32 need = len >= 0x30 ? 0x30 : 0x20;  // newer programs have room for the partition and the node
             MemInfo mi;
             if (!as.query(addr, mi) || mi.State == MEM_FREE) return st::INVALID_ADDRESS;
             std::memset(gp<void>(buf), 0, need);
@@ -281,7 +290,13 @@ NTSYS(NtFlushProcessWriteBuffers) {
     return st::SUCCESS;
 }
 
-NTSYS(NtSetInformationVirtualMemory) { return st::SUCCESS; }  // prefetch and similar hints
+// (process, class, how many, {address, bytes}[], information*, its size). Most are hints, as what to fetch before it is used. But 3,
+// VmPageDirtyStateInformation, is a request: Windows' translator asks to be told of writes to code, and then leaves its own checks
+// out. Writes are not followed here, so it has to keep them.
+NTSYS(NtSetInformationVirtualMemory) {
+    if (c.arg32(1) == 3) return st::NOT_SUPPORTED;
+    return st::SUCCESS;
+}
 // Garbage collectors ask which pages were written to since the last time (MEM_WRITE_WATCH). Writes are
 // not followed; that every page was is always a safe answer.
 // NtGetWriteWatch(process, flags, base, size, pages[], count*, granularity*)

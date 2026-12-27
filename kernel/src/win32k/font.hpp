@@ -1,6 +1,7 @@
 // TrueType fonts from C:\Windows\Fonts: outlines (glyf), character maps, metrics, and an
 // anti-aliased scanline rasterizer.
 #pragma once
+#include <atomic>
 #include <map>
 #include <memory>
 #include <string>
@@ -39,6 +40,7 @@ public:
     u32 os2 = 0, head = 0, hhea = 0, post = 0, directory = 0;  // table offsets
     std::string path;                             // on the host
     u32 index = 0;                                // face in a collection
+    std::atomic<bool> removed{false};             // a program's own font that it took back
     std::u16string family, style, full;           // in the system's language, else English
     std::vector<std::u16string> families;         // the family name in every language
 
@@ -93,6 +95,7 @@ struct FontInstance {
     std::map<u32, Glyph> cache;
 
     u16 glyph_id(u32 codepoint) const;      // 0 when neither font has it
+    bool is_linked(u16 id) const { return fallback && id >= kLinkedGlyph && id >= file->num_glyphs; }
     const Glyph& glyph_by_id(u16 id);
     const Glyph& glyph(u32 codepoint) { return glyph_by_id(glyph_id(codepoint)); }
     i32 advance(u32 codepoint) { return glyph(codepoint).advance; }
@@ -103,8 +106,11 @@ struct FontInstance {
 std::shared_ptr<FontInstance> font_instance(const std::u16string& face, i32 height, i32 weight, bool italic,
                                             bool underline, bool strikeout, u8 charset);
 
-// Every face in C:\\Windows\\Fonts.
+// Every face in C:\\Windows\\Fonts, and after them those the program added for itself. Its order stays, as programs know a face
+// by its place.
 const std::vector<std::shared_ptr<FontFile>>& all_fonts();
+int add_fonts(const std::string& host_path);  // how many faces the file has
+bool remove_fonts(const std::string& host_path);
 // The character sets (LOGFONT.lfCharSet) a font covers.
 std::vector<u8> font_charsets(const FontFile& f);
 

@@ -39,10 +39,10 @@ constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
 constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
 
 // PS_ATTRIBUTE numbers (the low 16 bits of the attribute value).
-constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeHandleList = 11, PsAttributeJobList = 19;
+constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeJobList = 19;
 
 // PS_CREATE_INFO
-constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
+constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailOnSectionCreate = 2, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
 
 // A UNICODE_STRING in parameters that are normalized (absolute pointers) or not (offsets).
 std::string ustr_bytes(u64 pp, u32 off, bool normalized) {
@@ -223,13 +223,13 @@ static u16 machine_of(const std::u16string& nt_path) {
     return ok ? static_cast<u16>(pe[4] | pe[5] << 8) : 0;
 }
 
-// The user started a program for another processor: the app says so in words. Windows' own message only says that it is
-// "not valid", and many installers of ARM64 programs are x86 programs themselves.
+// The user started a 32-bit program: the app says so in words. Windows' own message only says that it is
+// "not valid", and many installers of 64-bit programs are 32-bit programs themselves.
 static void wrong_machine(const std::u16string& nt_path, u16 machine) {
     static std::mutex mu;
     static std::u16string last;
     static u64 when = 0;
-    if (machine != 0x14C && machine != 0x8664) return;
+    if (machine != 0x14C) return;
     const u64 now = interrupt_time_100ns();
     {
         std::lock_guard lk(mu);  // who starts a program may try more than once
@@ -254,6 +254,7 @@ NTSYS(NtCreateUserProcess) {
     std::shared_ptr<Object> token;
     std::vector<u64> list;  // the handles to inherit, if not all that can be
     bool listed = false;
+    u32 std_info = 0, std_subsystem = 0;
     std::vector<std::shared_ptr<Object>> jobs;
     u8 priority = priority_class(getpid());
     if (priority == 2) priority = 0;  // only what stays behind passes that on
@@ -281,6 +282,9 @@ NTSYS(NtCreateUserProcess) {
                 case PsAttributePriorityClass:
                     if (size) priority = *gp<u8>(val);
                     break;
+                case PsAttributeStdHandleInfo:
+                    if (size >= 8) std_info = *gp<u32>(val), std_subsystem = *gp<u32>(val + 4);
+                    break;
                 case PsAttributeHandleList:
                     listed = true;
                     for (u64 k = 0; k + 8 <= size; k += 8) list.push_back(*gp<u64>(val + k));
@@ -306,17 +310,19 @@ NTSYS(NtCreateUserProcess) {
     NTSTATUS s;
     auto sec = open_image_section(image_nt, s);
     if (!sec) {
-        set_create_state(ci, s == 0xC000012F || s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
-                                                                               : PsCreateFailOnFileOpen);
-        if (ci && s != 0xC000012F && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
+        // STATUS_INVALID_IMAGE_NOT_MZ: a file that is no program. CreateProcess then looks whether it is one for cmd.exe.
+        set_create_state(ci, s == 0xC000012F                  ? PsCreateFailOnSectionCreate
+                             : s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
+                                                             : PsCreateFailOnFileOpen);
+        if (ci && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
         const u16 machine = s == st::INVALID_IMAGE_FORMAT ? machine_of(image_nt) : 0;
         PN_INFO("[process] cannot start (0x%x, machine %x) %s", s, machine, narrow(image_nt).c_str());
         if (machine) wrong_machine(image_nt, machine);
         return s;
     }
-    if (!sec->img.runs()) {
+    if (!sec->img.runs() && !(x64_allowed() && (sec->img.machine == IMAGE_FILE_MACHINE_AMD64 || sec->img.machine == IMAGE_FILE_MACHINE_ARM64))) {
         set_create_state(ci, PsCreateFailExeFormat);
-        PN_INFO("[process] cannot start (not for ARM64, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
+        PN_INFO("[process] cannot start (for another processor, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
         wrong_machine(image_nt, sec->img.machine);
         return st::INVALID_IMAGE_FORMAT;
     }
@@ -350,6 +356,14 @@ NTSYS(NtCreateUserProcess) {
     spec.std_in = *gp<u64>(pp + kStdIn);
     spec.std_out = *gp<u64>(pp + kStdOut);
     spec.std_err = *gp<u64>(pp + kStdErr);
+    // A program for the console that is started without a word about its standard handles, and without inheriting any, gets ours.
+    // The low two bits: 0 never, 1 if it is for this subsystem, 2 always; then a bit for each handle that is none to pass on.
+    if ((std_info & 3) == 2 || ((std_info & 3) == 1 && sec->img.subsystem == std_subsystem)) {
+        const u64 mine = *gp<u64>(process().peb + 0x20);  // ProcessParameters
+        if (!(std_info & 4)) spec.std_in = *gp<u64>(mine + kStdIn);
+        if (!(std_info & 8)) spec.std_out = *gp<u64>(mine + kStdOut);
+        if (!(std_info & 16)) spec.std_err = *gp<u64>(mine + kStdErr);
+    }
     spec.console = *gp<u64>(pp + kConsoleHandle);
     spec.console_windows = g_config.console_windows;
     if (console_enabled()) {

@@ -46,7 +46,7 @@ struct ImageInfo {
         u64 value;
     };
     std::vector<Change> changes;
-    bool runs() const { return machine == IMAGE_FILE_MACHINE_ARM64 || il_only; }
+    bool runs() const;
 };
 
 // SECTION_IMAGE_INFORMATION
@@ -91,6 +91,17 @@ struct Section : Object {
 };
 int reopen_file(int fd);  // an open file of its own for fd's file: what it is marked with ends with it
 
+// ---- x64 programs ---------------------------------------------------------------------------
+// Windows brings their translator, xtajit64.dll; docs/architecture.md says what the kernel does for it. In the process of such
+// a program system DLLs run in their x64 view, which is ARM64 code with x64's calling convention. The names of the fields are
+// those in ntdll's public type information.
+constexpr u32 kPebEcCodeBitMap = 0x368, kPebChpeV2ProcessInfo = 0x338, kTebChpeV2CpuAreaInfo = 0x1788;
+extern bool g_ec;                                // this is one
+bool x64_allowed();                              // the translator is there
+void ec_mark(u64 at, u64 size, bool native);     // in the map of what is ARM64 code
+void ec_mark_image(u64 base);
+bool ec_native(u64 at);
+extern u64 g_translator, g_translator_end;  // where xtajit64 is
 NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.
 void images_init(const std::string& root, bool tidy);

@@ -4,6 +4,7 @@
 // kernel's own code through and turns every other `svc` into SIGSYS. The SIGSYS handler
 // reads the Windows system service number from the `svc` immediate and dispatches it.
 #pragma once
+namespace pn { extern bool g_ec; }
 #include <setjmp.h>
 #include <signal.h>
 #include <ucontext.h>
@@ -70,6 +71,7 @@ struct Thread : Object {
     std::atomic<ucontext_t*> in_call{nullptr};  // of the system call it is in
     ucontext_t* halted = nullptr;               // of where it is suspended
     std::unique_ptr<Context> set_context;       // to go on with instead
+    int rings = 0;                              // how often it was asked to come out of x64 code (trap.cpp)
     bool started = true;                        // false until a thread created here first runs
     Context first{};                            // what it starts with
     sigjmp_buf exit_jmp;
@@ -104,7 +106,7 @@ struct Call {
     u64& x(int i) { return reinterpret_cast<u64*>(uc->uc_mcontext.regs)[i]; }
     u64 sp() const { return uc->uc_mcontext.sp; }
     u64 arg(int i) {
-        return i < 8 ? x(i) : *reinterpret_cast<u64*>(uc->uc_mcontext.sp + static_cast<u64>(i - 8) * 8);
+        return i < 8 ? x(i) : *reinterpret_cast<u64*>(uc->uc_mcontext.sp + static_cast<u64>(i - 8) * 8 + (g_ec ? 16 : 0));
     }
     u32 arg32(int i) { return static_cast<u32>(arg(i)); }
     // A BOOLEAN: only its low byte is defined, the rest of the register or stack slot is garbage.
@@ -161,7 +163,7 @@ bool deliver_apc(ucontext_t* uc, u32 status_for_x0);
 struct NtdllEntry {
     u64 base = 0;
     u64 LdrInitializeThunk = 0, RtlUserThreadStart = 0, KiUserExceptionDispatcher = 0,
-        KiUserApcDispatcher = 0, KiUserCallbackDispatcher = 0, LdrSystemDllInitBlock = 0;
+        KiUserApcDispatcher = 0, KiUserCallbackDispatcher = 0, KiUserEmulationDispatcher = 0, LdrSystemDllInitBlock = 0;
 };
 extern NtdllEntry g_ntdll;
 

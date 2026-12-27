@@ -8,6 +8,7 @@
 #   NO_BUILD=1 REPEAT=5 scripts/test_device.sh
 #   OLD_LINUX=1 scripts/test_device.sh   as on a phone with Android 12 and Linux 4.14 (kernel/src/oldlinux.hpp)
 #   OLD_CPU=1 scripts/test_device.sh     as with a processor of ARMv8.0 (kernel/src/oldcpu.hpp)
+#   X64=1 scripts/test_device.sh         with the programs of the tests built for x64
 #
 # The device needs the kernel's directory with a root filesystem (scripts/make_rootfs.py):
 # PNT_DIR (default /data/local/tmp/pnt) holding pocketnt and rootfs/.
@@ -43,18 +44,23 @@ adb shell "TZ=UTC touch -t 202601150000 $PNT_DIR/rootfs/t/_helper.cmd"
 # Programs in tests/guest/src are built with zig, which has the Windows headers and libraries.
 if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
-    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pntd3d.dll build/guest/pntaudio.dll "$PNT_DIR/rootfs/Windows/System32/"
+    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+    cpu=aarch64 dir=build/guest
+    [ -n "${X64:-}" ] && cpu=x86_64 dir=build/guest/x64
     guest() {  # name, libraries
-        local out=build/guest/$1.exe src=tests/guest/src/$1.cpp
+        local out=$dir/$1.exe src=tests/guest/src/$1.cpp
         shift
         if [ "$src" -nt "$out" ]; then
-            zig c++ -target aarch64-windows-gnu -O1 -s -w -fno-exceptions -fno-rtti -o "$out" "$src" "$@"
+            zig c++ -target $cpu-windows-gnu -O1 -s -w -fno-exceptions -fno-rtti -o "$out" "$src" "$@"
         fi
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
-    mkdir -p build/guest
+    mkdir -p build/guest/x64
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest changes
+    guest starting
+    guest keys -luser32
+    guest pressed -luser32
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc
@@ -77,6 +83,12 @@ if command -v zig >/dev/null; then
     guest awake -lpowrprof
     guest opening -lshlwapi -luser32 -ladvapi32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
+    cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
+    for v in a:1:0x300000 b:2:64; do  # its two libraries
+        IFS=: read -r l value room <<<"$v"
+        zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room -o build/guest/x64/x64$l.dll tests/guest/src/x64dll.c
+        adb push -q build/guest/x64/x64$l.dll "$PNT_DIR/rootfs/t/"
+    done
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
 fi

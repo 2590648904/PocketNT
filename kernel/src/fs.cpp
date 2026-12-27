@@ -1,4 +1,5 @@
 #include "fs.hpp"
+#include "image.hpp"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -323,9 +324,13 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
     struct stat sb;
     // Windows' own library for audio devices needs its audio service, and that a sound card's driver:
     // who loads it gets ours (driver/audio).
-    if (drive == u'C' && comps.size() == 3 && ieq(comps[2], u"MMDevAPI.dll") && ieq(comps[1], u"System32")) {
-        std::string ours = cur.substr(0, cur.rfind('/') + 1) + "pntaudio.dll";
-        if (stat(ours.c_str(), &sb) == 0) cur = ours;
+    // An x64 program gets the x64 ones of our libraries.
+    if (drive == u'C' && comps.size() == 3 && ieq(comps[1], u"System32")) {
+        const bool audio = ieq(comps[2], u"MMDevAPI.dll") || (g_ec && ieq(comps[2], u"pntaudio.dll"));
+        if (audio || (g_ec && ieq(comps[2], u"pntd3d.dll"))) {
+            std::string ours = cur.substr(0, cur.rfind('/') + 1) + (audio ? "pntaudio" : "pntd3d") + (g_ec ? "64.dll" : ".dll");
+            if (stat(ours.c_str(), &sb) == 0) cur = ours;
+        }
     }
     out.host = cur;
     out.exists = stat(cur.c_str(), &sb) == 0;

@@ -4,8 +4,9 @@ The aim: run real Windows software on Android, more of it with each version, and
 
 Two decisions stand:
 
-- **ARM64 only.** PocketNT runs native ARM64 programs. x86 and x64 programs are not a goal, neither by a
-  translator of its own nor by hosting the one in Windows.
+- **64-bit only, and no translator of our own.** ARM64 programs run natively. x64 programs run with Prism, the translator that
+  Windows 11 for Arm brings, since so many asked for them. 32-bit programs (x86) are not planned: they need Windows' 32-bit DLLs and
+  another layer in the kernel, and most of what is new is 64-bit.
 - **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
   Chinese stays supported, and other languages follow.
 
@@ -93,7 +94,22 @@ The GPU of more phones.
 - Edge and RPCSS no longer end when many threads start, or programs end, at the same time.
 - Programs for Intel and AMD get a clear message.
 
-What comes next is decided by what users report. Fixes go into small versions of their own.
+## 0.2.0 (done)
+
+- **x64 programs run**, with Windows' own translator: windows, Direct3D on the GPU, sound, threads, exceptions, .NET, JIT compilers.
+  All tests that have a program of their own pass with it built for x64 too.
+- Twenty more programs tried, ten for each processor, and what they needed added. LibreOffice has a test of what it does, in both
+  versions: texts, sheets, slides and drawings, made, saved and read again.
+
+## Next: more x64 programs, and games
+
+- More programs on the [list](programs.md), for both processors, each with a smoke test.
+- OpenGL 3 and later: games and emulators ask for it, and Windows brings only version 1.1.
+- Games: Direct3D 11 first, then what they need of controllers, full screen, and speed.
+- Shorter starts: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
+- The drivers for graphics and sound as ARM64EC code, so that x64 programs do not translate them.
+
+What users report decides the order. Fixes go into small versions of their own.
 
 ## All along: more phones
 
@@ -106,7 +122,7 @@ has no version of its own, and goes as far as reports from users carry it.
 - Also not tried for real yet: drive D: inside the app, a microphone, an external display with mouse and keyboard, and
   Android's split screen.
 
-## 0.2.0: Known to work on other phones
+## 0.3.0: Known to work on other phones
 
 This number waits until users have confirmed that the desktop and Direct3D 11 on the GPU work on at least one phone with
 Adreno and one with Mali.
@@ -145,6 +161,8 @@ Apart from what the next versions are about:
 - Edge's pages do not run in app containers, which need the firewall's service, and its first-run pages
   are turned off. Restricted tokens and integrity levels are kept but not enforced, so its sandbox
   protects less than on Windows.
+- Edge's own PDF viewer stays empty ([#112](https://github.com/everettjf/PocketNT/issues/112)): its process asks for 64 GB of addresses in one
+  piece, and an Android process has 512 GB in all, which are divided already. Another PDF program works.
 - Textures cannot be shared between processes that draw with Direct3D 11 on the GPU.
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.

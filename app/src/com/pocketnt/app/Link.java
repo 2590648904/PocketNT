@@ -351,6 +351,10 @@ final class Link {
         send("t " + s.replace("\n", ""));
     }
 
+    void battery(int state) {
+        send("B " + state);
+    }
+
     void clipboard(String s) {
         send("p " + s.replace("\\", "\\\\").replace("\r", "").replace("\n", "\\n"));
     }

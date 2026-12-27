@@ -311,11 +311,13 @@ def main():
             shutil.copy2(os.path.join(sys32_stage, f), sys32)
 
     if os.path.exists(DRIVER):
-        shutil.copy2(DRIVER, sys32)
+        for f in (DRIVER, DRIVER.replace(".dll", "64.dll")):  # for ARM64 programs, and for x64 ones
+            shutil.copy2(f, sys32)
     elif not a.small:
         print("warning: no %s (scripts/build_driver.sh): Direct3D will be drawn by WARP" % os.path.relpath(DRIVER))
     if os.path.exists(AUDIO):
-        shutil.copy2(AUDIO, sys32)
+        for f in (AUDIO, AUDIO.replace(".dll", "64.dll")):
+            shutil.copy2(f, sys32)
     elif not a.small:
         print("warning: no %s (scripts/build_driver.sh): there will be no sound" % os.path.relpath(AUDIO))
     if os.path.exists(SHELL):

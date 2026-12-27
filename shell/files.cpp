@@ -28,7 +28,7 @@ static constexpr wchar_t kPictures[] = L".jpg .jpeg .jpe .jfif .png .gif .bmp .d
 
 bool picture(const wchar_t *file) { return one_of(file, kPictures); }
 
-// Its path, if it is there and for this processor.
+// Its path, if it is there and not a 32-bit program.
 static std::wstring usable(const std::wstring &path) {
     wchar_t full[MAX_PATH] = L"";
     ExpandEnvironmentStringsW(path.c_str(), full, MAX_PATH);
@@ -40,8 +40,8 @@ static std::wstring usable(const std::wstring &path) {
     ReadFile(f, head, sizeof head, &got, nullptr);
     CloseHandle(f);
     const DWORD pe = *reinterpret_cast<DWORD *>(head + 0x3C);
-    const bool arm = pe < sizeof head - 6 && *reinterpret_cast<WORD *>(head + pe + 4) == IMAGE_FILE_MACHINE_ARM64;
-    return arm ? full : L"";
+    const WORD machine = pe < sizeof head - 6 ? *reinterpret_cast<WORD *>(head + pe + 4) : 0;
+    return machine == IMAGE_FILE_MACHINE_ARM64 || machine == IMAGE_FILE_MACHINE_AMD64 ? full : L"";
 }
 
 static std::wstring installed(const wchar_t *exe, std::initializer_list<const wchar_t *> places) {

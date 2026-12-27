@@ -7,7 +7,7 @@
 #
 # Programs that are not in the device's root filesystem are skipped. Third-party ones are
 # looked for in C:\Program Files; they are not part of this repository. docs/programs.md says
-# where each is from and how to put it there.
+# where each is from and how to put it there. Those for x64 are looked for in C:\x64.
 # Several can run at once, each with a PNT_DIR of its own.
 set -uo pipefail
 PNT_DIR=${PNT_DIR:-/data/local/tmp/pnt}
@@ -38,6 +38,29 @@ apps=(
     "handbrake=5|90|C:\\Program Files\\HandBrake\\HandBrake.exe|HwndWrapper\[HandBrake.* 'HandBrake'|25:k 78 1;;26:k 78 0"
     "firefox=10|90|C:\\Program Files\\Mozilla Firefox\\firefox.exe|MozillaWindowClass '.*Mozilla Firefox"
     "libreoffice=5|120|C:\\Program Files\\LibreOffice\\program\\soffice.exe --writer --norestore|SALFRAME '.*LibreOffice Writer'"
+    # Tried for 0.2.0, in directories of their own: C:\a64 for ARM64, C:\x64 for x64.
+    "everything|30|C:\\a64\\everything\\EverythingARM64.exe|EVERYTHING_TOOLBAR ';;SysListView32 '"
+    "keepassxc=5|50|C:\\a64\\keepassxc\\KeePassXC.exe|QWindowIcon 'KeePassXC'"
+    "dosbox-x=5|50|C:\\a64\\dosbox-x\\dosbox-x.exe|Button 'Choose'"
+    "gvim|40|C:\\a64\\vim\\gvim.exe|#32770 'Vim Initialisation'"
+    "sqlitebrowser=5|50|C:\\a64\\sqlitebrowser\\DB Browser for SQLite.exe|QWindowIcon 'DB Browser for SQLite'"
+    "openttd=10|50|C:\\a64\\openttd\\openttd.exe|OTTD 'OpenTTD"
+    "mpv=5|40|C:\\a64\\mpv\\mpv.exe --idle --force-window|mpv '.*mpv"
+    "godot=10|60|C:\\a64\\godot\\godot.exe --project-manager|Engine 'Godot Engine - Project Manager'"
+    "zen=10|90|C:\\a64\\zen\\zen.exe|MozillaWindowClass 'Zen Browser'"
+    # For x64, in a directory of their own.
+    "x64-7zip|40|C:\\x64\\7z\\7zFM.exe|7-Zip::FM ';;ToolbarWindow32 ';;SysListView32 '"
+    "x64-putty|40|C:\\x64\\putty64.exe|PuTTYConfigBox 'PuTTY Configuration';;Button '&Open';;Static 'Host &Name"
+    "x64-notepad++|60|C:\\x64\\npp\\notepad++.exe|Notepad\+\+ 'new 1 - Notepad\+\+;;Scintilla '"
+    "x64-mpc-hc=5|90|C:\\x64\\xmpc\\mpc-hc64.exe|MediaPlayerClassicW 'Media Player Classic"
+    "x64-doom=10|60|C:\\x64\\xdoom\\chocolate-doom.exe -iwad 'C:\\x64\\xdoom\\freedoom1.wad' -window|SDL_app '.*Doom"
+    "x64-libreoffice=5|120|C:\\x64\\libreoffice\\program\\soffice.exe --writer --norestore|SALFRAME '.*LibreOffice Writer'"
+    "x64-scummvm=5|60|C:\\x64\\scummvm\\scummvm.exe|SDL_app 'ScummVM"
+    "x64-qbittorrent=5|60|C:\\x64\\qbittorrent\\qbittorrent.exe|QWindowIcon '"
+    "x64-audacity=10|90|C:\\x64\\audacity\\bin\\Audacity4.exe|QWindowIcon 'Audacity"
+    "x64-retroarch=10|60|C:\\x64\\retroarch\\retroarch.exe|RetroArch '"
+    "x64-xnviewmp=10|80|C:\\x64\\xnviewmp\\xnviewmp.exe|QWindowIcon '.* - XnView MP'"
+    "x64-obsidian=20|100|C:\\x64\\obsidian\\Obsidian.exe|Chrome_WidgetWin_1 'Obsidian"
 )
 
 # Those for the console: name | seconds | Windows path | the command, run in an empty directory with the program's own
@@ -53,6 +76,15 @@ tools=(
     "edit|30|C:\\Program Files\\edit\\edit.exe|edit --version|edit version [0-9]"
     "imagemagick|60|C:\\Program Files\\ImageMagick\\magick.exe|magick -size 64x48 gradient:red-blue -resize 50%% g.png & magick identify g.png|g.png PNG 32x24"
     "7z|60|C:\\Program Files\\7-Zip\\7z.exe|echo packed>p.txt& 7z a -bd p.7z p.txt >nul & del p.txt & 7z x -bd p.7z >nul & type p.txt|packed"
+    "office|400|C:\\Program Files\\LibreOffice\\program\\python.exe|set PYTHONIOENCODING=utf-8& python C:\\t\\office.py .|writer rtf 200 True last cell;;calc ods 199990000 28567143 4 29.011492 2026-12-26 charts 1;;calc xlsx 199990000 28567143 4 29.011492 2026-12-26 charts 1;;impress pptx 3 ;;draw png b'PNG' svg True;;pdf .True, True, True, True. zip .None, None, None.;;ended 0"
+    # For x64
+    "x64-git|90|C:\\x64\\mingit\\cmd\\git.exe|git init -q . & git config user.name tester & git config user.email tester@example.com & echo one>a.txt& git add . & git commit -q -m first & echo two>>a.txt& git diff --stat & git log --format=%%s:%%an|a.txt \| +1 +;;first:tester"
+    "x64-node|90|C:\\x64\\node\\node.exe|node -e \"const h=require('http');const s=h.createServer((q,r)=>r.end('served '+q.url)).listen(0,()=>h.get({port:s.address().port,path:'/x'},r=>r.on('data',d=>{console.log(String(d),require('child_process').execSync('cmd /c echo child').toString().trim());s.close()})))\"|served /x child"
+    "x64-python|90|C:\\x64\\py\\python.exe|python -c \"import sqlite3,subprocess,sys;c=sqlite3.connect('t.db');c.execute('create table t(a)');c.executemany('insert into t values(?)',[(i,) for i in range(10)]);print('sum',c.execute('select sum(a) from t').fetchone()[0],subprocess.check_output([sys.executable,'-c','print(6*7)']).strip().decode())\"|sum 45 42"
+    "x64-pwsh|90|C:\\x64\\pwsh\\pwsh.exe|pwsh -NoProfile -Command \"(1..4 \| ForEach-Object -Parallel { \$_ * \$_ } \| Measure-Object -Sum).Sum; [pscustomobject]@{a=1} \| ConvertTo-Json -Compress\"|^30;;\{.a.:1\}"
+    "x64-7z|90|C:\\x64\\7z\\7z.exe|echo packed>p.txt& 7z a -bd p.7z p.txt >nul & del p.txt & 7z x -bd p.7z >nul & type p.txt|packed"
+    "x64-office|400|C:\\x64\\libreoffice\\program\\python.exe|set PYTHONIOENCODING=utf-8& python C:\\t\\office.py .|writer rtf 200 True last cell;;calc ods 199990000 28567143 4 29.011492 2026-12-26 charts 1;;calc xlsx 199990000 28567143 4 29.011492 2026-12-26 charts 1;;impress pptx 3 ;;draw png b'PNG' svg True;;pdf .True, True, True, True. zip .None, None, None.;;ended 0"
+    "x64-ffmpeg|120|C:\\x64\\ffmpeg\\ffmpeg.exe|ffmpeg -v error -y -f lavfi -i testsrc=duration=2:size=320x180:rate=30 -c:v libx264 o.mp4 & ffmpeg -hide_banner -i o.mp4 -f null - 2>&1|Video: h264;;frame= *60"
 )
 
 pass=0 fail=0 skip=0
@@ -115,6 +147,9 @@ for line in "${apps[@]}"; do
         fail=$((fail + 1))
     fi
 done
+# What the office programs are asked to do (tests/apps/office.py).
+adb shell "mkdir -p $R/t"
+adb push "$(dirname "$0")/../tests/apps/office.py" "$R/t/office.py" >/dev/null 2>&1 </dev/null
 for line in "${tools[@]}"; do
     # The command has bars of its own only as \|.
     line=${line//\\|/$'\x01'}
@@ -145,6 +180,6 @@ for line in "${tools[@]}"; do
         fail=$((fail + 1))
     fi
 done
-adb shell "rm -rf $R/t/tool $R/t/tool.cmd"
+adb shell "rm -rf $R/t/tool $R/t/tool.cmd $R/t/office.py"
 echo "$pass passed, $fail failed, $skip skipped"
 [ $fail = 0 ]

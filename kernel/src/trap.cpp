@@ -100,9 +100,10 @@ void context_to_uc(const Context& c, ucontext_t* uc) {
         // Only the condition flags come from user mode.
         uc->uc_mcontext.pstate = (uc->uc_mcontext.pstate & ~0xF0000000ull) | (c.Cpsr & 0xF0000000u);
     }
-    if ((fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
+    const bool all = (fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT;
+    if (all || (fl & CONTEXT_FLOATING_POINT_X64) == CONTEXT_FLOATING_POINT_X64) {
         if (auto* f = fpsimd_of(uc)) {
-            std::memcpy(f->vregs, c.V, sizeof(c.V));
+            std::memcpy(f->vregs, c.V, all ? sizeof(c.V) : sizeof(c.V) / 2);
             f->fpcr = c.Fpcr;
             f->fpsr = c.Fpsr;
         }
@@ -138,6 +139,80 @@ void raise_exception(ucontext_t* uc, const ExceptionRecord& rec) {
     std::memcpy(gp<void>(sp + 0x3B0), &rec, sizeof(rec));
     uc->uc_mcontext.sp = sp;
     uc->uc_mcontext.pc = g_ntdll.KiUserExceptionDispatcher;
+}
+
+// The translator keeps x64's memory order with ARM64's ordered loads and stores, which need aligned addresses where x64
+// does not. Done here, such an access costs one signal, and not a round through the program's exception handling.
+static bool run_unaligned(ucontext_t* uc) {
+    auto& m = uc->uc_mcontext;
+    const u32 w = *gp<u32>(m.pc), size = w >> 30, n = w >> 5 & 31, t = w & 31;
+    i64 off = 0;
+    bool load, is_signed = false, wide = true;
+    if ((w & 0x3FBFFC00) == 0x089FFC00) {  // STLR, LDAR
+        load = w >> 22 & 1;
+    } else if ((w & 0x3FFFFC00) == 0x38BFC000) {  // LDAPR
+        load = true;
+    } else if ((w & 0x3F200C00) == 0x19000000) {  // STLUR, LDAPUR and the ones that extend the sign
+        const u32 opc = w >> 22 & 3;
+        if (opc == 3 && size > 1) return false;
+        if (opc == 2 && size == 3) return false;
+        load = opc != 0, is_signed = opc > 1, wide = opc != 3;
+        off = static_cast<i64>(static_cast<u64>(w >> 12 & 0x1FF) << 55) >> 55;
+    } else {
+        return false;
+    }
+    const u64 at = (n == 31 ? m.sp : m.regs[n]) + static_cast<u64>(off), bytes = 1ull << size;
+    auto& as = AddressSpace::get();
+    if (load ? !as.readable(at, bytes) : !as.writable(at, bytes)) return false;
+    u64 v = 0;
+    if (load) {
+        std::memcpy(&v, gp<void>(at), bytes);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (is_signed) v = static_cast<u64>(static_cast<i64>(v << (64 - 8 * bytes)) >> (64 - 8 * bytes));
+        if (!wide) v = static_cast<u32>(v);
+        if (t != 31) m.regs[t] = v;
+    } else {
+        if (t != 31) v = m.regs[t];
+        std::atomic_thread_fence(std::memory_order_release);
+        std::memcpy(gp<void>(at), &v, bytes);
+    }
+    m.pc += 4;
+    return true;
+}
+
+// x64's locked instructions work at any address, ARM64's atomic ones only within 16 bytes. Where one would reach beyond, the
+// translator asks the kernel, with brk #0xF800 + log2 of the size: x0 is the address, and the new value is
+// ((old & ~x4) ^ x3) + x2, or with x1 = 1, x2 if the old one is x3. The old value goes back in x0, or the new one with
+// x1 = 2. (Seen by running each of them.) They exclude each other; other instructions see the two halves change one after
+// the other.
+static bool run_split_lock(ucontext_t* uc, u32 size) {
+    static std::atomic_flag busy;
+    auto& r = uc->uc_mcontext.regs;
+    const u64 at = r[0], bytes = 1ull << size;
+    if (!AddressSpace::get().writable(at, bytes)) return false;
+    u64 old = 0;
+    while (busy.test_and_set(std::memory_order_acquire)) sched_yield();
+    std::memcpy(&old, gp<void>(at), bytes);
+    const u64 mask = ~0ull >> (64 - 8 * bytes);
+    const bool differs = r[1] == 1 && old != (r[3] & mask);
+    const u64 now = r[1] == 1 ? r[2] : ((old & ~r[4]) ^ r[3]) + r[2];
+    if (!differs) std::memcpy(gp<void>(at), &now, bytes);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    busy.clear(std::memory_order_release);
+    r[0] = r[1] == 2 ? now & mask : old;
+    uc->uc_mcontext.pc += 4;
+    return true;
+}
+
+// In an x64 program: when the thread is to go on in x64 code, the translator takes it there.
+static void to_emulator(ucontext_t* uc) {
+    if (!g_ec || ec_native(uc->uc_mcontext.pc) || !g_ntdll.KiUserEmulationDispatcher) return;
+    Context ctx;
+    context_from_uc(uc, ctx);
+    const u64 sp = align_down(ctx.Sp - sizeof(Context), 16);
+    std::memcpy(gp<void>(sp), &ctx, sizeof ctx);
+    uc->uc_mcontext.sp = sp;
+    uc->uc_mcontext.pc = g_ntdll.KiUserEmulationDispatcher;
 }
 
 bool deliver_apc(ucontext_t* uc, u32 status_for_x0) {
@@ -293,6 +368,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
+    if (g_ec && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
     if (sig == SIGILL) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
@@ -325,12 +401,24 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             rec.ExceptionInformation[0] = kind;
             rec.ExceptionInformation[1] = addr;
             if (g_verbose >= 1)
-                logf("[exception] access violation (%s %llx) at pc=%llx", kind == 1 ? "write" : kind == 8 ? "execute" : "read",
-                     (unsigned long long)addr, (unsigned long long)pc);
+                logf("[exception] %s (%s %llx) at pc=%llx",
+                     rec.ExceptionCode == st::DATATYPE_MISALIGNMENT ? "unaligned" : "access violation",
+                     kind == 1 ? "write" : kind == 8 ? "execute" : "read", (unsigned long long)addr, (unsigned long long)pc);
+            if (g_verbose >= 1) {
+                MemInfo m;
+                if (kind != 8 && AddressSpace::get().query(addr & ~0xFFFull, m))
+                    logf("[exception]   there: %s from %llx, %llx bytes, protection %x, of %llx", m.State == MEM_COMMIT ? "memory" : m.State == MEM_RESERVE ? "reserved" : "nothing",
+                         (unsigned long long)m.BaseAddress, (unsigned long long)m.RegionSize, m.Protect, (unsigned long long)m.AllocationBase);
+            }
             if (g_verbose >= 2) dump_state(uc, addr);
             break;
         }
         case SIGILL:
+            if (g_ec && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
+                if (const u32 r = *gp<u32>(pc) & 31; r != 31) uc->uc_mcontext.regs[r] = 0;
+                uc->uc_mcontext.pc += 4;
+                return;
+            }
             rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             // Windows' own libraries try one as they start (CurrentEL), and handle it.
             if (g_verbose >= 2 && AddressSpace::get().readable(pc, 4))
@@ -354,6 +442,14 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 uc->uc_mcontext.pc += 4;
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
+            } else if (g_ec && imm >= 0xF800 && imm <= 0xF803) {
+                if (run_split_lock(uc, imm & 3)) return;
+                rec.ExceptionCode = st::ACCESS_VIOLATION;
+                rec.NumberParameters = 2;
+                rec.ExceptionInformation[0] = 1;
+                rec.ExceptionInformation[1] = uc->uc_mcontext.regs[0];
+            } else if (g_ec && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
+                rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             } else {
                 rec.ExceptionCode = st::BREAKPOINT;
                 rec.NumberParameters = 1;
@@ -439,11 +535,17 @@ static u64 guest_return_stub() {
         p[1] = 0x910003E0;  // mov x0, sp
         p[2] = 0xD2800101;  // mov x1, #8
         p[3] = 0xD2800002;  // mov x2, #0
+        while ((*gp<u32>(svc) & 0xFFE0001F) != 0xD4000001) svc += 4;  // in an x64 program the stub makes a frame first
         p[4] = *gp<u32>(svc);  // svc #NtCallbackReturn
         p[5] = 0xD4200000;  // brk #0
+        // An x64 function returns to p[7], with its result in rax. The translator only goes back to what follows a call.
+        p[6] = 0xD63F0200;  // blr x16
+        p[7] = 0xAA0803E0;  // mov x0, x8
+        p[8] = 0x17FFFFF8;  // b to the first
         u32 old = 0;
         as.protect(base, size, PAGE_EXECUTE_READ, old);
-        __builtin___clear_cache(gp<char>(base), gp<char>(base + 24));
+        ec_mark(base, size, true);
+        __builtin___clear_cache(gp<char>(base), gp<char>(base + 36));
         return base;
     }();
     return stub;
@@ -474,6 +576,20 @@ u64 guest_call(Call& c, u64 fn, std::initializer_list<u64> args) {
         regs[30] = ret;
         regs[31] = sp;
         regs[32] = fn;
+        if (!ec_native(fn)) {  // the translator goes there, with the first four arguments in the same registers
+            sp -= 0x30;        // room for them on the stack, and the return address
+            *gp<u64>(sp + 8) = ret + 7 * 4;
+            Context ctx;
+            std::memset(&ctx, 0, sizeof ctx);
+            ctx.ContextFlags = CONTEXT_FULL;
+            std::memcpy(ctx.X, regs, sizeof ctx.X);
+            ctx.Sp = sp + 8;
+            ctx.Pc = fn;
+            sp -= sizeof ctx;
+            std::memcpy(gp<void>(sp), &ctx, sizeof ctx);
+            regs[31] = sp;
+            regs[32] = g_ntdll.KiUserEmulationDispatcher;
+        }
         pn_enter(regs);
     }
     ENTER_HOST();
@@ -562,8 +678,9 @@ static void merge_context(const Context& from, Context& to) {
         to.Pc = from.Pc;
         to.Cpsr = from.Cpsr;
     }
-    if ((fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
-        std::memcpy(to.V, from.V, sizeof to.V);
+    const bool all = (fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT;
+    if (all || (fl & CONTEXT_FLOATING_POINT_X64) == CONTEXT_FLOATING_POINT_X64) {
+        std::memcpy(to.V, from.V, all ? sizeof to.V : sizeof to.V / 2);
         to.Fpcr = from.Fpcr;
         to.Fpsr = from.Fpsr;
     }
@@ -572,10 +689,36 @@ static void merge_context(const Context& from, Context& to) {
 // wait_mutex() held.
 static void update_control(Thread& th) { th.control.store(th.suspend_count > 0 || th.ending || th.set_context ? 1 : 0); }
 
+// ---- threads in x64 code ------------------------------------------------------------------
+// While a thread is in translated code, only the translator knows its x64 registers. Windows' interface for this is in the
+// thread's CHPEV2_CPUAREA_INFO (ntdll's public type information): who wants to stop such a thread writes 1 to its doorbell.
+// The translator then goes on to an x64 instruction it can stop at, and asks the kernel with NtContinue to go on there.
+static u32* doorbell(const Thread& th) {
+    const u64 area = g_ec && th.teb ? *gp<u64>(th.teb + kTebChpeV2CpuAreaInfo) : 0;
+    return area ? *gp<u32*>(area + 0x20) : nullptr;
+}
+
+// The thread is in translated code, or in the translator, where it may hold locks: not a place to stop it.
+static bool translating(const Thread& th, const ucontext_t* uc) {
+    if (!doorbell(th) || !ec_native(uc->uc_mcontext.pc)) return false;
+    auto ours = [](u64 at) { return at >= g_translator && at < g_translator_end; };
+    const bool entering = uc->uc_mcontext.pc - g_ntdll.KiUserEmulationDispatcher < 0x40;
+    return *gp<u8>(*gp<u64>(th.teb + kTebChpeV2CpuAreaInfo)) || entering || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
+}
+
 // This thread is about to run its program again at uc: what others asked for happens first.
 static void obey(Thread* th, ucontext_t* uc) {
     {
         std::unique_lock lk(wait_mutex());
+        if (g_ec && uc->uc_mcontext.pc == g_ntdll.KiUserEmulationDispatcher) {  // on its way there: still where it was
+            Context ctx;
+            std::memcpy(&ctx, gp<void>(uc->uc_mcontext.sp), sizeof ctx);
+            context_to_uc(ctx, uc);
+        }
+        if (translating(*th, uc) && ++th->rings < (th->ending ? 80 : 500)) {  // who wants it to stop asks again soon
+            __atomic_store_n(doorbell(*th), 1, __ATOMIC_SEQ_CST);
+            return;
+        }
         th->halted = uc;
         wait_cv().notify_all();
         while (th->suspend_count > 0 && !th->ending) wait_cv().wait(lk);
@@ -586,6 +729,8 @@ static void obey(Thread* th, ucontext_t* uc) {
             uc->uc_mcontext.regs[18] = x18;
             th->set_context.reset();
         }
+        if (u32* bell = doorbell(*th); bell && *bell) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);
+        th->rings = 0;
         update_control(*th);
     }
     if (th->ending) exit_current_thread(th->ending_status);
@@ -595,7 +740,8 @@ static void obey(Thread* th, ucontext_t* uc) {
 static bool stop_thread(Thread& th, std::unique_lock<std::mutex>& lk, int ms) {
     for (int i = 0; i < ms; ++i) {
         // A thread that is suspended from the start has not registered a context yet.
-        if (th.exited || th.halted || th.in_call.load() || !th.started) return true;
+        const ucontext_t* call = th.in_call.load();
+        if (th.exited || th.halted || (call && !translating(th, call)) || !th.started) return true;
         // Between two system calls: the signal finds it in its program, or misses and is sent again.
         syscall(SYS_tkill, static_cast<pid_t>(th.tid / 8), SIGUSR1);
         wait_cv().wait_for(lk, std::chrono::milliseconds(1));
@@ -620,6 +766,7 @@ NTSTATUS resume_thread(Thread& th, u32& previous) {
     previous = static_cast<u32>(th.suspend_count);
     if (th.suspend_count > 0 && --th.suspend_count == 0) {
         update_control(th);
+        if (u32* bell = doorbell(th); bell && !th.halted) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);  // it did not get there
         wake_waiters();
     }
     return st::SUCCESS;
@@ -644,6 +791,7 @@ NTSTATUS thread_context(Thread& th, Context& out) {
     bool ok = stop_thread(th, lk, 1000) && current_context(th, out);
     if (running && --th.suspend_count == 0) {
         update_control(th);
+        if (u32* bell = doorbell(th); bell && !th.halted) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);  // it did not get there
         wake_waiters();
     }
     return ok ? st::SUCCESS : st::UNSUCCESSFUL;
@@ -698,6 +846,7 @@ static void on_sigsys(int, siginfo_t* si, void* ucv) {
         // Whoever suspends it takes in_call for a sign that it will look here.
         th->in_call.store(nullptr);
         if (th->control.load()) obey(th, uc);
+        to_emulator(uc);
     }
 }
 
@@ -708,7 +857,7 @@ static void on_stop(int, siginfo_t*, void* ucv) {
     if (process().exiting.load(std::memory_order_relaxed)) g_stop_seen.fetch_add(1);
     if (!in_program) return;
     if (stopped()) park();
-    if (t_self && t_self->control.load()) obey(t_self, uc);
+    if (t_self && t_self->control.load()) obey(t_self, uc), to_emulator(uc);
 }
 
 // ---- seccomp ------------------------------------------------------------------------------
@@ -882,6 +1031,14 @@ u64 next_client_id() {
     for (void* s : th->callout_stacks) munmap(s, kAltStack);
     u64 b = th->stack_alloc, z = 0;
     if (b) AddressSpace::get().free(b, z, MEM_RELEASE);
+    if (g_ec) {  // what the translator had for it, its stack too
+        u64 area;
+        {
+            std::lock_guard lk(wait_mutex());  // for who looks for the doorbell
+            area = std::exchange(*gp<u64>(th->teb + kTebChpeV2CpuAreaInfo), 0);
+        }
+        if (area) AddressSpace::get().free(area, z = 0, MEM_RELEASE);
+    }
     while (main_thread) pause();
     pthread_exit(nullptr);
 }

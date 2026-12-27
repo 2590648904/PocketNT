@@ -343,6 +343,7 @@ NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
         munmap(reinterpret_cast<void*>(ab), alloc.size);
         size = alloc.size;
         regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + alloc.size));
+        ec_mark(ab, alloc.size, false);
         allocs_.erase(ab);
         return st::SUCCESS;
     }
@@ -420,7 +421,9 @@ bool AddressSpace::query(u64 addr, MemInfo& out) {
         --it;
         const Region& r = it->second;
         out.AllocationBase = r.alloc_base;
-        out.AllocationProtect = r.alloc_prot;
+        // Always the same for a program or library. Windows' translator goes by it: only where there may be code does it forget
+        // what it translated when that is unmapped.
+        out.AllocationProtect = r.type == MEM_IMAGE ? PAGE_EXECUTE_WRITECOPY : r.alloc_prot;
         out.State = r.state;
         out.Protect = r.state == MEM_COMMIT ? r.prot : 0;
         out.Type = r.type;
@@ -469,8 +472,13 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
             return st::CONFLICTING_ADDRESSES;
     } else {
         u64 lim = zero_bits_limit(zero_bits, limit_ - kAllocationGranularity);
+        // An x64 program has its DLLs far from what it allocates, as on Windows. x64 compilers first try addresses of 32 bits
+        // relative to the code. .NET's gives that up for good when it fails once, which is to be early: that it fails first
+        // in a dynamic method, late, makes .NET crash when the method is freed.
+        u64 low = g_ec && type == MEM_IMAGE && !zero_bits ? 0x3000000000 : 0;
         for (int tries = 0;; ++tries) {
-            start = find_free(len, 0, lim, 0, false);
+            start = find_free(len, low, lim, 0, false);
+            if (!start && low) start = find_free(len, low = 0, lim, 0, false);
             if (!start) return st::NO_MEMORY;
             if (map_at(start, len, host_prot(prot), flags, fd, offset) != MAP_FAILED) break;
             if (tries > 8) return st::NO_MEMORY;
@@ -499,6 +507,7 @@ NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
     if (leave_placeholder) return to_placeholder(ab, a->second.size), st::SUCCESS;
     munmap(reinterpret_cast<void*>(ab), a->second.size);
     regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + a->second.size));
+    ec_mark(ab, a->second.size, false);
     allocs_.erase(a);
     return st::SUCCESS;
 }
