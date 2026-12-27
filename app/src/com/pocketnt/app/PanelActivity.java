@@ -183,6 +183,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     protected void showPanel() {
         FrameLayout frame = new FrameLayout(this);
+        frame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);  // the bar is at the left edge in every language
         frame.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
         panel.setSmoothWhenZoomed(savedSmoothZoom());

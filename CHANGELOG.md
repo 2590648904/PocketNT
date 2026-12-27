@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Get programs**: Google Chrome, VLC, Notepad++ and 7-Zip are installed with one tap, from their makers' own sites, also where
+  the installer is a 32-bit program, which does not run here.
+- **Windows features**: choose what Windows does beside running programs, by what it is good for. What is off starts no services.
+- The app in Arabic.
+
 ## 0.2.0
 
 **Programs for Intel and AMD processors (x64) run.**
