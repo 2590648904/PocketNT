@@ -40,6 +40,16 @@ public:
     bool get_physical_device_features(u64 device, PhysicalDeviceFeaturesPayload& out_features);
     bool run_triangle_test(u64 physical_device, TriangleTestPayload& out_result);
 
+    // Real Vulkan resource lifecycle helpers forwarded to the pntvk daemon.
+    bool create_shader_module(u64 device, const void* code, u32 code_size, u64& out_handle);
+    bool destroy_shader_module(u64 device, u64 handle);
+    bool create_buffer(u64 device, u64 size, u32 usage, u32 sharing_mode, u64& out_handle);
+    bool destroy_buffer(u64 device, u64 handle);
+    bool get_buffer_memory_requirements(u64 device, u64 buffer, MemoryRequirementsPayload& out_req);
+    bool allocate_memory(u64 device, u64 size, u32 memory_type_index, u32 flags, u64& out_handle);
+    bool free_memory(u64 device, u64 handle);
+    bool bind_buffer_memory(u64 device, u64 buffer, u64 memory, u64 offset);
+
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);
 

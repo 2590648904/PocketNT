@@ -114,6 +114,70 @@ bool IcdClient::run_triangle_test(u64 physical_device, TriangleTestPayload& out_
            written == sizeof(out_result);
 }
 
+bool IcdClient::create_shader_module(u64 device, const void* code, u32 code_size, u64& out_handle) {
+    out_handle = 0;
+    if (!device || !code || code_size < 20 || (code_size & 3u) != 0) return false;
+    if (sizeof(CreateShaderModuleReq) + code_size > kMaxQueryBytes) return false;
+    std::vector<u8> buf(sizeof(CreateShaderModuleReq) + code_size);
+    CreateShaderModuleReq req{device, code_size, 0};
+    std::memcpy(buf.data(), &req, sizeof(req));
+    std::memcpy(buf.data() + sizeof(req), code, code_size);
+    u32 written = 0;
+    return query(Op::CreateShaderModule, buf.data(), static_cast<u32>(buf.size()), &out_handle, sizeof(out_handle), &written) &&
+           written == sizeof(out_handle) && out_handle != 0;
+}
+
+bool IcdClient::destroy_shader_module(u64 device, u64 handle) {
+    if (!device || !handle) return false;
+    DestroyResourceReq req{device, handle};
+    return query(Op::DestroyShaderModule, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::create_buffer(u64 device, u64 size, u32 usage, u32 sharing_mode, u64& out_handle) {
+    out_handle = 0;
+    if (!device || !size) return false;
+    CreateBufferReq req{device, size, usage, sharing_mode};
+    u32 written = 0;
+    return query(Op::CreateBuffer, &req, sizeof(req), &out_handle, sizeof(out_handle), &written) &&
+           written == sizeof(out_handle) && out_handle != 0;
+}
+
+bool IcdClient::destroy_buffer(u64 device, u64 handle) {
+    if (!device || !handle) return false;
+    DestroyResourceReq req{device, handle};
+    return query(Op::DestroyBuffer, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::get_buffer_memory_requirements(u64 device, u64 buffer, MemoryRequirementsPayload& out_req) {
+    out_req = MemoryRequirementsPayload{};
+    if (!device || !buffer) return false;
+    DestroyResourceReq req{device, buffer};
+    u32 written = 0;
+    return query(Op::GetBufferMemoryRequirements, &req, sizeof(req), &out_req, sizeof(out_req), &written) &&
+           written == sizeof(out_req);
+}
+
+bool IcdClient::allocate_memory(u64 device, u64 size, u32 memory_type_index, u32 flags, u64& out_handle) {
+    out_handle = 0;
+    if (!device || !size || size > kMaxMemoryMapBytes) return false;
+    AllocateMemoryReq req{device, size, memory_type_index, flags};
+    u32 written = 0;
+    return query(Op::AllocateMemory, &req, sizeof(req), &out_handle, sizeof(out_handle), &written) &&
+           written == sizeof(out_handle) && out_handle != 0;
+}
+
+bool IcdClient::free_memory(u64 device, u64 handle) {
+    if (!device || !handle) return false;
+    DestroyResourceReq req{device, handle};
+    return query(Op::FreeMemory, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::bind_buffer_memory(u64 device, u64 buffer, u64 memory, u64 offset) {
+    if (!device || !buffer || !memory) return false;
+    BindBufferMemoryReq req{device, buffer, memory, offset};
+    return query(Op::BindBufferMemory, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
 bool IcdClient::map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr) {
     out_id = 0;
     out_guest_addr = 0;

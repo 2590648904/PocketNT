@@ -356,6 +356,127 @@ void VKAPI_CALL pnt_vkDestroyDevice(VkInstance device, const void*) {
     delete obj;
 }
 
+struct VkShaderModuleCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    size_t codeSize;
+    const uint32_t* pCode;
+};
+
+struct VkBufferCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    VkDeviceSize size;
+    VkFlags usage;
+    uint32_t sharingMode;
+    uint32_t queueFamilyIndexCount;
+    const uint32_t* pQueueFamilyIndices;
+};
+
+struct VkMemoryAllocateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkDeviceSize allocationSize;
+    uint32_t memoryTypeIndex;
+};
+
+struct VkMemoryRequirementsAbi {
+    VkDeviceSize size;
+    VkDeviceSize alignment;
+    uint32_t memoryTypeBits;
+};
+
+VkResult VKAPI_CALL pnt_vkCreateShaderModule(VkInstance device, const VkShaderModuleCreateInfoAbi* pCreateInfo,
+                                             const void*, uint64_t* pShaderModule) {
+    if (!device || !pCreateInfo || !pShaderModule || !pCreateInfo->pCode) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::u64 handle = 0;
+    if (!c->create_shader_module(dev->remote_handle, pCreateInfo->pCode, static_cast<pntvk::u32>(pCreateInfo->codeSize), handle)) {
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    *pShaderModule = handle;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyShaderModule(VkInstance device, uint64_t shaderModule, const void*) {
+    if (!device || !shaderModule) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_shader_module(dev->remote_handle, shaderModule);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkCreateBuffer(VkInstance device, const VkBufferCreateInfoAbi* pCreateInfo,
+                                       const void*, uint64_t* pBuffer) {
+    if (!device || !pCreateInfo || !pBuffer) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::u64 handle = 0;
+    if (!c->create_buffer(dev->remote_handle, pCreateInfo->size, pCreateInfo->usage, pCreateInfo->sharingMode, handle)) {
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    *pBuffer = handle;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyBuffer(VkInstance device, uint64_t buffer, const void*) {
+    if (!device || !buffer) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_buffer(dev->remote_handle, buffer);
+    }
+}
+
+void VKAPI_CALL pnt_vkGetBufferMemoryRequirements(VkInstance device, uint64_t buffer,
+                                                  VkMemoryRequirementsAbi* pMemoryRequirements) {
+    if (!device || !buffer || !pMemoryRequirements) return;
+    std::memset(pMemoryRequirements, 0, sizeof(*pMemoryRequirements));
+    pntvk::IcdClient* c = get_client();
+    if (!c) return;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::MemoryRequirementsPayload req{};
+    if (c->get_buffer_memory_requirements(dev->remote_handle, buffer, req)) {
+        pMemoryRequirements->size = req.size;
+        pMemoryRequirements->alignment = req.alignment;
+        pMemoryRequirements->memoryTypeBits = req.memory_type_bits;
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkAllocateMemory(VkInstance device, const VkMemoryAllocateInfoAbi* pAllocateInfo,
+                                         const void*, uint64_t* pMemory) {
+    if (!device || !pAllocateInfo || !pMemory) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::u64 handle = 0;
+    if (!c->allocate_memory(dev->remote_handle, pAllocateInfo->allocationSize, pAllocateInfo->memoryTypeIndex, 0, handle)) {
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
+    *pMemory = handle;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkFreeMemory(VkInstance device, uint64_t memory, const void*) {
+    if (!device || !memory) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->free_memory(dev->remote_handle, memory);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkBindBufferMemory(VkInstance device, uint64_t buffer, uint64_t memory, VkDeviceSize offset) {
+    if (!device || !buffer || !memory) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    return c->bind_buffer_memory(dev->remote_handle, buffer, memory, offset) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+}
+
 VkResult VKAPI_CALL pnt_vkRunTriangleTest(VkPhysicalDevice physicalDevice, pntvk::TriangleTestPayload* pOut) {
     if (!physicalDevice || !pOut) return VK_ERROR_INITIALIZATION_FAILED;
     pntvk::IcdClient* c = get_client();
@@ -397,6 +518,22 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceMemoryProperties);
     if (std::strcmp(name, "vkGetPhysicalDeviceQueueFamilyProperties") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceQueueFamilyProperties);
+    if (std::strcmp(name, "vkCreateShaderModule") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateShaderModule);
+    if (std::strcmp(name, "vkDestroyShaderModule") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyShaderModule);
+    if (std::strcmp(name, "vkCreateBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateBuffer);
+    if (std::strcmp(name, "vkDestroyBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyBuffer);
+    if (std::strcmp(name, "vkGetBufferMemoryRequirements") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetBufferMemoryRequirements);
+    if (std::strcmp(name, "vkAllocateMemory") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkAllocateMemory);
+    if (std::strcmp(name, "vkFreeMemory") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkFreeMemory);
+    if (std::strcmp(name, "vkBindBufferMemory") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkBindBufferMemory);
     if (std::strcmp(name, "vk_pntRunTriangleTest") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkRunTriangleTest);
     return nullptr;

@@ -139,6 +139,8 @@ enum class Op : u32 {
     WaitForFences = 38,
     ResetFences = 39,
     RunTriangleTest = 40,
+    GetBufferMemoryRequirements = 41,
+    BindBufferMemory = 42,
 };
 
 // Common header for every ring command; `size` includes this header and must be a multiple of 8.
@@ -268,6 +270,52 @@ struct TriangleTestPayload {
 };
 static_assert(sizeof(TriangleTestPayload) == 16);
 
+// Synchronous query request/reply payloads for Vulkan resource lifecycle calls.
+struct CreateShaderModuleReq {
+    u64 device;
+    u32 code_size;  // byte size of SPIR-V payload immediately following this struct
+    u32 reserved;
+};
+static_assert(sizeof(CreateShaderModuleReq) == 16);
+
+struct CreateBufferReq {
+    u64 device;
+    u64 size;
+    u32 usage;
+    u32 sharing_mode;
+};
+static_assert(sizeof(CreateBufferReq) == 24);
+
+struct AllocateMemoryReq {
+    u64 device;
+    u64 size;
+    u32 memory_type_index;
+    u32 flags;
+};
+static_assert(sizeof(AllocateMemoryReq) == 24);
+
+struct BindBufferMemoryReq {
+    u64 device;
+    u64 buffer;
+    u64 memory;
+    u64 offset;
+};
+static_assert(sizeof(BindBufferMemoryReq) == 32);
+
+struct DestroyResourceReq {
+    u64 device;
+    u64 handle;
+};
+static_assert(sizeof(DestroyResourceReq) == 16);
+
+struct MemoryRequirementsPayload {
+    u64 size;
+    u64 alignment;
+    u32 memory_type_bits;
+    u32 reserved;
+};
+static_assert(sizeof(MemoryRequirementsPayload) == 24);
+
 struct SyncObjCmd : Command {
     u64 device;
     u64 guest_handle;
@@ -307,7 +355,9 @@ inline constexpr u32 min_command_size(Op op) {
     case Op::DestroyFence:
     case Op::WaitForFences:
     case Op::ResetFences:
-    case Op::RunTriangleTest: return sizeof(HandleCmd);
+    case Op::RunTriangleTest:
+    case Op::GetBufferMemoryRequirements:
+    case Op::BindBufferMemory: return sizeof(HandleCmd);
     case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
     case Op::CreateBuffer: return sizeof(CreateBufferCmd);
     case Op::CreateImage: return sizeof(CreateImageCmd);

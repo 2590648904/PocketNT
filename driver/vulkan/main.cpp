@@ -50,6 +50,26 @@ struct LogicalDeviceState {
     u32 queue_family = 0;
 };
 
+struct ShaderModuleState {
+    u64 owner_device = 0;
+    VkDevice device = VK_NULL_HANDLE;
+    VkShaderModule module = VK_NULL_HANDLE;
+};
+
+struct BufferState {
+    u64 owner_device = 0;
+    VkDevice device = VK_NULL_HANDLE;
+    VkBuffer buffer = VK_NULL_HANDLE;
+    u64 size = 0;
+};
+
+struct MemoryState {
+    u64 owner_device = 0;
+    VkDevice device = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    u64 size = 0;
+};
+
 struct VulkanDaemon final : ControlHandler, Backend {
     Header* header = nullptr;
     VkInstance instance = VK_NULL_HANDLE;
@@ -58,6 +78,9 @@ struct VulkanDaemon final : ControlHandler, Backend {
     std::vector<u64> physical_handles;
     HandleTable<PhysicalDeviceState> physicals;
     HandleTable<LogicalDeviceState> devices;
+    HandleTable<ShaderModuleState> shaders;
+    HandleTable<BufferState> buffers;
+    HandleTable<MemoryState> memories;
     u32 next_mem_id = 1;
 
     bool init(bool probe) {
@@ -293,6 +316,144 @@ struct VulkanDaemon final : ControlHandler, Backend {
             out.resize(sizeof(res));
             std::memcpy(out.data(), &res, sizeof(res));
             return 0;
+        }
+        case Op::CreateShaderModule: {
+            if (in_size < sizeof(CreateShaderModuleReq)) return -1;
+            CreateShaderModuleReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto dev = devices.get(req.device);
+            if (!dev || req.code_size < 20 || (req.code_size & 3u) != 0) return -1;
+            if (sizeof(req) + req.code_size > in_size) return -1;
+            u32 magic = 0;
+            std::memcpy(&magic, in + sizeof(req), sizeof(magic));
+            if (magic != 0x07230203u) return -1;
+            VkShaderModuleCreateInfo smci{};
+            smci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+            smci.codeSize = req.code_size;
+            smci.pCode = reinterpret_cast<const uint32_t*>(in + sizeof(req));
+            VkShaderModule mod = VK_NULL_HANDLE;
+            if (vkCreateShaderModule(dev->device, &smci, nullptr, &mod) != VK_SUCCESS || mod == VK_NULL_HANDLE) return -1;
+            auto st = std::make_shared<ShaderModuleState>();
+            st->owner_device = req.device;
+            st->device = dev->device;
+            st->module = mod;
+            const u64 h = shaders.insert(std::move(st));
+            if (!h) {
+                vkDestroyShaderModule(dev->device, mod, nullptr);
+                return -1;
+            }
+            out.resize(sizeof(u64));
+            std::memcpy(out.data(), &h, sizeof(u64));
+            return 0;
+        }
+        case Op::DestroyShaderModule: {
+            if (in_size < sizeof(DestroyResourceReq)) return -1;
+            DestroyResourceReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto st = shaders.get(req.handle);
+            if (!st || st->owner_device != req.device) return -1;
+            shaders.erase(req.handle);
+            if (st->module != VK_NULL_HANDLE) vkDestroyShaderModule(st->device, st->module, nullptr);
+            return 0;
+        }
+        case Op::CreateBuffer: {
+            if (in_size < sizeof(CreateBufferReq)) return -1;
+            CreateBufferReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto dev = devices.get(req.device);
+            if (!dev || !req.size) return -1;
+            VkBufferCreateInfo bci{};
+            bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+            bci.size = req.size;
+            bci.usage = req.usage;
+            bci.sharingMode = static_cast<VkSharingMode>(req.sharing_mode);
+            VkBuffer buf = VK_NULL_HANDLE;
+            if (vkCreateBuffer(dev->device, &bci, nullptr, &buf) != VK_SUCCESS || buf == VK_NULL_HANDLE) return -1;
+            auto st = std::make_shared<BufferState>();
+            st->owner_device = req.device;
+            st->device = dev->device;
+            st->buffer = buf;
+            st->size = req.size;
+            const u64 h = buffers.insert(std::move(st));
+            if (!h) {
+                vkDestroyBuffer(dev->device, buf, nullptr);
+                return -1;
+            }
+            out.resize(sizeof(u64));
+            std::memcpy(out.data(), &h, sizeof(u64));
+            return 0;
+        }
+        case Op::DestroyBuffer: {
+            if (in_size < sizeof(DestroyResourceReq)) return -1;
+            DestroyResourceReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto st = buffers.get(req.handle);
+            if (!st || st->owner_device != req.device) return -1;
+            buffers.erase(req.handle);
+            if (st->buffer != VK_NULL_HANDLE) vkDestroyBuffer(st->device, st->buffer, nullptr);
+            return 0;
+        }
+        case Op::GetBufferMemoryRequirements: {
+            if (in_size < sizeof(DestroyResourceReq)) return -1;
+            DestroyResourceReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto st = buffers.get(req.handle);
+            if (!st || st->owner_device != req.device) return -1;
+            VkMemoryRequirements mr{};
+            vkGetBufferMemoryRequirements(st->device, st->buffer, &mr);
+            MemoryRequirementsPayload p{};
+            p.size = mr.size;
+            p.alignment = mr.alignment;
+            p.memory_type_bits = mr.memoryTypeBits;
+            out.resize(sizeof(p));
+            std::memcpy(out.data(), &p, sizeof(p));
+            return 0;
+        }
+        case Op::AllocateMemory: {
+            if (in_size < sizeof(AllocateMemoryReq)) return -1;
+            AllocateMemoryReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto dev = devices.get(req.device);
+            if (!dev || !req.size || req.size > kMaxMemoryMapBytes) return -1;
+            VkMemoryAllocateInfo mai{};
+            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize = req.size;
+            mai.memoryTypeIndex = req.memory_type_index;
+            VkDeviceMemory mem = VK_NULL_HANDLE;
+            if (vkAllocateMemory(dev->device, &mai, nullptr, &mem) != VK_SUCCESS || mem == VK_NULL_HANDLE) return -1;
+            auto st = std::make_shared<MemoryState>();
+            st->owner_device = req.device;
+            st->device = dev->device;
+            st->memory = mem;
+            st->size = req.size;
+            const u64 h = memories.insert(std::move(st));
+            if (!h) {
+                vkFreeMemory(dev->device, mem, nullptr);
+                return -1;
+            }
+            out.resize(sizeof(u64));
+            std::memcpy(out.data(), &h, sizeof(u64));
+            return 0;
+        }
+        case Op::FreeMemory: {
+            if (in_size < sizeof(DestroyResourceReq)) return -1;
+            DestroyResourceReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto st = memories.get(req.handle);
+            if (!st || st->owner_device != req.device) return -1;
+            memories.erase(req.handle);
+            if (st->memory != VK_NULL_HANDLE) vkFreeMemory(st->device, st->memory, nullptr);
+            return 0;
+        }
+        case Op::BindBufferMemory: {
+            if (in_size < sizeof(BindBufferMemoryReq)) return -1;
+            BindBufferMemoryReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto bst = buffers.get(req.buffer);
+            auto mst = memories.get(req.memory);
+            if (!bst || !mst || bst->owner_device != req.device || mst->owner_device != req.device) return -1;
+            if (req.offset > mst->size) return -1;
+            return vkBindBufferMemory(bst->device, bst->buffer, mst->memory, req.offset) == VK_SUCCESS ? 0 : -1;
         }
         default:
             return -1;
