@@ -404,6 +404,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         refreshMouseDock();
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
+            // The camera can cover the handle even when Windows uses the whole screen.
+            int left = in.getInsets(WindowInsets.Type.displayCutout()).left;
+            handle.setTranslationX(left);
+            all.setTranslationX(left);
+            if (hint != null) hint.setTranslationX(left);
             keepClear(in);
             return v.onApplyWindowInsets(in);
         });
@@ -461,6 +466,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         t.setOnClickListener(v -> showBar(true));
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
         at.leftMargin = dp(28);
+        t.setTranslationX(handle.getTranslationX());
         ((ViewGroup) panel.getParent()).addView(t, at);
         hint = t;
         main.postDelayed(() -> t.setVisibility(View.GONE), 15000);
