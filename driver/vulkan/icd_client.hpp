@@ -49,6 +49,24 @@ public:
     bool allocate_memory(u64 device, u64 size, u32 memory_type_index, u32 flags, u64& out_handle);
     bool free_memory(u64 device, u64 handle);
     bool bind_buffer_memory(u64 device, u64 buffer, u64 memory, u64 offset);
+    bool create_image(const CreateImageReq& req, u64& out_handle);
+    bool destroy_image(u64 device, u64 handle);
+    bool get_image_memory_requirements(u64 device, u64 image, MemoryRequirementsPayload& out_req);
+    bool bind_image_memory(u64 device, u64 image, u64 memory, u64 offset);
+    bool create_image_view(const CreateImageViewReq& req, u64& out_handle);
+    bool destroy_image_view(u64 device, u64 handle);
+    bool create_fence(u64 device, u32 flags, u64& out_handle);
+    bool destroy_fence(u64 device, u64 handle);
+    bool get_fence_status(u64 device, u64 fence, i32& out_vk_result);
+    bool wait_for_fence(u64 device, u64 fence, u64 timeout_ns, i32& out_vk_result);
+    bool reset_fence(u64 device, u64 fence);
+    bool create_semaphore(u64 device, u64& out_handle);
+    bool destroy_semaphore(u64 device, u64 handle);
+    bool create_command_pool(u64 device, u32 queue_family_index, u32 flags, u64& out_handle);
+    bool destroy_command_pool(u64 device, u64 handle);
+    bool reset_command_pool(u64 device, u64 pool, u32 flags);
+    bool device_wait_idle(u64 device);
+    bool queue_wait_idle(u64 device);
 
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);
