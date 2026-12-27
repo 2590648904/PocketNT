@@ -65,12 +65,12 @@ final class Report {
         t.setText(report);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         t.setTypeface(Typeface.MONOSPACE);
-        t.setTextColor(0xFFCFD8DC);
+        t.setTextColor(a.getColor(R.color.log_ink));
         t.setTextIsSelectable(true);
         int pad = Math.round(16 * a.getResources().getDisplayMetrics().density);
         t.setPadding(pad, pad / 2, pad, pad / 2);
         ScrollView s = new ScrollView(a);
-        s.setBackgroundColor(0xFF0A1530);
+        s.setBackgroundColor(a.getColor(R.color.back));
         s.addView(t);
         new AlertDialog.Builder(a).setTitle(R.string.report_title).setView(s)
                 .setPositiveButton(R.string.report_github, (d, w) -> save(a, report, (file, name) -> {

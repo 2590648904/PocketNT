@@ -290,8 +290,8 @@ static void place() {
 
 void set_edge(int edge) { g_edge = edge; }
 
-UINT edge_message() {
-    static const UINT message = RegisterWindowMessageW(L"PntEdge");
+UINT look_message() {
+    static const UINT message = RegisterWindowMessageW(L"PntLook");
     return message;
 }
 
@@ -453,9 +453,15 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         changed();
         return 0;
     }
-    if (msg == edge_message()) {
-        g_edge = static_cast<int>(wp);
-        place();
+    if (msg == look_message()) {
+        ui::load_theme();
+        // Start and the other popups are drawn as they open. One that is open closes, as when another window comes to the front.
+        HWND front = GetForegroundWindow();
+        if (GetWindowThreadProcessId(front, nullptr) == GetCurrentThreadId()) SendMessageW(front, WM_ACTIVATE, WA_INACTIVE, 0);
+        if (g_edge != static_cast<int>(wp)) {  // all programs hear of another work area
+            g_edge = static_cast<int>(wp);
+            place();
+        }
         changed();
         return 0;
     }

@@ -22,10 +22,11 @@ final class KeyRow extends HorizontalScrollView {
         0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B};
 
     private final List<TextView> buttons = new ArrayList<>();
+    private final PanelView panel;
+    private int ink;
 
     KeyRow(Context ctx, PanelView panel) {
         super(ctx);
-        setBackgroundColor(0xF0202428);
         setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(ctx);
         float d = getResources().getDisplayMetrics().density;
@@ -33,7 +34,6 @@ final class KeyRow extends HorizontalScrollView {
             int key = KEYS[i];
             TextView t = new TextView(ctx);
             t.setText(NAMES[i]);
-            t.setTextColor(Color.WHITE);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setGravity(Gravity.CENTER);
             t.setMinWidth(Math.round(44 * d));
@@ -49,10 +49,26 @@ final class KeyRow extends HorizontalScrollView {
             row.addView(t, new LinearLayout.LayoutParams(-2, -1));
         }
         addView(row, new LayoutParams(-2, -1));
-        panel.onLatched(() -> {
-            for (int i = 0; i < KEYS.length; i++)
-                if (KEYS[i] < 0) buttons.get(i).setBackgroundColor((panel.latched() & -KEYS[i]) != 0 ? 0xFF0067C0 : 0);
-        });
+        this.panel = panel;
+        panel.onLatched(this::showLatched);
+        color();
         setVisibility(View.GONE);
+    }
+
+    /** In the colours of now. */
+    void color() {
+        setBackgroundColor(getContext().getColor(R.color.keys));
+        ink = getContext().getColor(R.color.ink);
+        for (TextView t : buttons) t.setTextColor(ink);
+        showLatched();
+    }
+
+    private void showLatched() {
+        for (int i = 0; i < KEYS.length; i++) {
+            if (KEYS[i] >= 0) continue;
+            boolean latched = (panel.latched() & -KEYS[i]) != 0;
+            buttons.get(i).setBackgroundColor(latched ? 0xFF0067C0 : 0);
+            buttons.get(i).setTextColor(latched ? Color.WHITE : ink);
+        }
     }
 }

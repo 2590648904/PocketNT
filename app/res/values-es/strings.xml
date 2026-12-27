@@ -107,6 +107,10 @@
     <string name="display_scale_custom_value">Escala: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Suavizar la imagen al hacer zoom</string>
     <string name="display_smooth_zoom_about">A tamaño real (1:1) siempre se ve nítida. Desactívalo para ver los píxeles nítidos, sin suavizar, también al ampliar.</string>
+    <string name="display_theme">Tema</string>
+    <string name="theme_android">El de Android</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
     <string name="display_apply">Aplicar</string>
     <string name="display_restart_about">La nueva escala de la pantalla se aplicará cuando se reinicie Windows.</string>
     <string name="bar_own_window">En su propia ventana</string>
