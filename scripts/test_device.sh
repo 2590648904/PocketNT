@@ -97,13 +97,13 @@ for n in "${names[@]}"; do
             echo "recorded $n"
             break
         fi
-        if diff -u "tests/guest/$n.expected" "$tmp/$n.out" >"$tmp/$n.diff"; then
+        if diff -a -u "tests/guest/$n.expected" "$tmp/$n.out" >"$tmp/$n.diff"; then
             pass=$((pass + 1))
             echo "ok   $n${REPEAT:+ #$r}"
         else
             fail=$((fail + 1))
             echo "FAIL $n #$r"
-            cat "$tmp/$n.diff"
+            tr -d '\0' <"$tmp/$n.diff"  # msiexec writes its errors in UTF-16
         fi
     done
 done
