@@ -268,6 +268,14 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     us->MaximumLength = 261 * 2;
     us->Buffer = t + teb::StaticUnicodeBuffer;
     *gp<u64>(t + teb::DeallocationStack) = sb;
+    if (g_ec) {  // _CHPEV2_CPUAREA_INFO, the x64 context and the translator's own stack
+        const u64 area = alloc_guest(0x3000), stack = alloc_guest(0x40000);
+        *gp<u64>(area + 8) = stack + 0x40000;
+        *gp<u64>(area + 0x10) = stack;
+        *gp<u64>(area + 0x18) = area + 0x1000;
+        *gp<u64>(area + 0x20) = area + 0x2000;
+        *gp<u64>(t + 6024) = area;
+    }
     return st::SUCCESS;
 }
 
@@ -422,6 +430,19 @@ static void install_inherited(const BootSpec& spec) {
 
     setup_kusd();
 
+    if (prism_allowed()) {
+        NTSTATUS es;
+        auto e = open_image_section(dos_to_nt(spec.image), es);
+        g_ec = e && e->img.machine == IMAGE_FILE_MACHINE_AMD64 && !e->img.il_only;
+        if (g_ec) {
+            proc.peb = alloc_guest(0x1000);
+            *gp<u64>(proc.peb + 872) = alloc_guest(16 << 20);
+            const u64 info = alloc_guest(0x1000);
+            *gp<u16>(info + 4) = 0xAA64, *gp<u16>(info + 6) = 0x8664;
+            *gp<u64>(proc.peb + 824) = info;
+            PN_INFO("[ec] an x64 program");
+        }
+    }
     // ntdll first: it tells us the system call numbers of this Windows build.
     NTSTATUS s;
     auto ntdll = open_image_section(u"\\??\\C:\\Windows\\System32\\ntdll.dll", s);
@@ -468,7 +489,7 @@ static void install_inherited(const BootSpec& spec) {
     prepare_accounts(proc.image_path);
 
     // PEB.
-    u64 p = alloc_guest(0x1000);
+    u64 p = proc.peb ? proc.peb : alloc_guest(0x1000);
     proc.peb = p;
     *gp<u64>(p + peb::Mutant) = ~0ull;
     *gp<u64>(p + peb::ImageBaseAddress) = eb;

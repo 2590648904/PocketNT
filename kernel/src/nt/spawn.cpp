@@ -314,7 +314,7 @@ NTSYS(NtCreateUserProcess) {
         if (machine) wrong_machine(image_nt, machine);
         return s;
     }
-    if (!sec->img.runs()) {
+    if (!sec->img.runs() && !(prism_allowed() && (sec->img.machine == 0x8664 || sec->img.machine == 0xAA64))) {
         set_create_state(ci, PsCreateFailExeFormat);
         PN_INFO("[process] cannot start (not for ARM64, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
         wrong_machine(image_nt, sec->img.machine);

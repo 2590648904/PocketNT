@@ -4,6 +4,7 @@
 // kernel's own code through and turns every other `svc` into SIGSYS. The SIGSYS handler
 // reads the Windows system service number from the `svc` immediate and dispatches it.
 #pragma once
+namespace pn { extern bool g_ec; }
 #include <setjmp.h>
 #include <signal.h>
 #include <ucontext.h>
@@ -104,7 +105,7 @@ struct Call {
     u64& x(int i) { return reinterpret_cast<u64*>(uc->uc_mcontext.regs)[i]; }
     u64 sp() const { return uc->uc_mcontext.sp; }
     u64 arg(int i) {
-        return i < 8 ? x(i) : *reinterpret_cast<u64*>(uc->uc_mcontext.sp + static_cast<u64>(i - 8) * 8);
+        return i < 8 ? x(i) : *reinterpret_cast<u64*>(uc->uc_mcontext.sp + static_cast<u64>(i - 8) * 8 + (g_ec ? 16 : 0));
     }
     u32 arg32(int i) { return static_cast<u32>(arg(i)); }
     // A BOOLEAN: only its low byte is defined, the rest of the register or stack slot is garbage.

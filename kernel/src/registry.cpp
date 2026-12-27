@@ -576,6 +576,10 @@ void set_dword(RegNode& n, const std::u16string& name, u32 v) {
     reg_set_value(n, name, reg::REG_DWORD, reinterpret_cast<const u8*>(&v), 4);
 }
 
+void set_qword(RegNode& n, const std::u16string& name, u64 v) {
+    reg_set_value(n, name, 11, reinterpret_cast<const u8*>(&v), 8);
+}
+
 RegNode& ensure(RegNode& parent, const std::u16string& name, bool is_volatile) {
     if (RegNode* k = reg_child(parent, name)) return *k;
     auto n = make_node(name, is_volatile);
@@ -599,6 +603,48 @@ void build_hardware(RegNode& machine) {
         set_sz(c, u"Identifier", u"ARMv8 (64-bit) Family 8 Model D4B Revision 0");
         set_sz(c, u"VendorIdentifier", u"ARM Limited");
         set_dword(c, u"~MHz", 2000);
+        // The processor's identification registers, as "CP" and the register's encoding. Linux answers for them.
+#define PN_ID(name, reg)                                                       \
+    {                                                                          \
+        u64 v = 0;                                                             \
+        __asm__("mrs %0, " reg : "=r"(v));                                     \
+        set_qword(c, name, v);                                                 \
+    }
+        PN_ID(u"CP 4000", "S3_0_C0_C0_0") PN_ID(u"CP 4005", "S3_0_C0_C0_5") PN_ID(u"CP 4006", "S3_0_C0_C0_6")
+        PN_ID(u"CP 5801", "S3_3_C0_C0_1") PN_ID(u"CP 5807", "S3_3_C0_C0_7")
+        PN_ID(u"CP 4020", "S3_0_C0_C4_0")
+        PN_ID(u"CP 4021", "S3_0_C0_C4_1")
+        PN_ID(u"CP 4022", "S3_0_C0_C4_2")
+        PN_ID(u"CP 4023", "S3_0_C0_C4_3")
+        PN_ID(u"CP 4024", "S3_0_C0_C4_4")
+        PN_ID(u"CP 4025", "S3_0_C0_C4_5")
+        PN_ID(u"CP 4026", "S3_0_C0_C4_6")
+        PN_ID(u"CP 4027", "S3_0_C0_C4_7")
+        PN_ID(u"CP 4028", "S3_0_C0_C5_0")
+        PN_ID(u"CP 4029", "S3_0_C0_C5_1")
+        PN_ID(u"CP 402A", "S3_0_C0_C5_2")
+        PN_ID(u"CP 402B", "S3_0_C0_C5_3")
+        PN_ID(u"CP 402C", "S3_0_C0_C5_4")
+        PN_ID(u"CP 402D", "S3_0_C0_C5_5")
+        PN_ID(u"CP 402E", "S3_0_C0_C5_6")
+        PN_ID(u"CP 402F", "S3_0_C0_C5_7")
+        PN_ID(u"CP 4030", "S3_0_C0_C6_0")
+        PN_ID(u"CP 4031", "S3_0_C0_C6_1")
+        PN_ID(u"CP 4032", "S3_0_C0_C6_2")
+        PN_ID(u"CP 4033", "S3_0_C0_C6_3")
+        PN_ID(u"CP 4034", "S3_0_C0_C6_4")
+        PN_ID(u"CP 4035", "S3_0_C0_C6_5")
+        PN_ID(u"CP 4036", "S3_0_C0_C6_6")
+        PN_ID(u"CP 4037", "S3_0_C0_C6_7")
+        PN_ID(u"CP 4038", "S3_0_C0_C7_0")
+        PN_ID(u"CP 4039", "S3_0_C0_C7_1")
+        PN_ID(u"CP 403A", "S3_0_C0_C7_2")
+        PN_ID(u"CP 403B", "S3_0_C0_C7_3")
+        PN_ID(u"CP 403C", "S3_0_C0_C7_4")
+        PN_ID(u"CP 403D", "S3_0_C0_C7_5")
+        PN_ID(u"CP 403E", "S3_0_C0_C7_6")
+        PN_ID(u"CP 403F", "S3_0_C0_C7_7")
+#undef PN_ID
     }
     ensure(sys, u"FloatingPointProcessor", true);
     ensure(hw, u"DEVICEMAP", true);

@@ -18,6 +18,7 @@
 #include "log.hpp"
 #include "oldcpu.hpp"
 #include "vm.hpp"
+#include "thread.hpp"
 
 namespace pn {
 
@@ -55,6 +56,39 @@ static bool full_pread(int fd, void* dst, size_t len, off_t off) {
         off += n;
     }
     return true;
+}
+
+bool g_ec = false;
+bool prism_allowed() { static const bool on = std::getenv("POCKETNT_PRISM"); return on; }
+bool ImageInfo::runs() const {
+    return il_only || (g_ec ? machine == IMAGE_FILE_MACHINE_AMD64 : machine == IMAGE_FILE_MACHINE_ARM64);
+}
+void ec_mark(u64 at, u64 size, bool native) {
+    if (!g_ec || !process().peb) return;
+    const u64 map = *gp<u64>(process().peb + 872);
+    for (u64 pg = at >> 12; map && pg < (at + size + 0xFFF) >> 12; ++pg) {
+        u8& b = *gp<u8>(map + (pg >> 3));
+        if (native) __atomic_fetch_or(&b, static_cast<u8>(1u << (pg & 7)), __ATOMIC_RELAXED);
+        else __atomic_fetch_and(&b, static_cast<u8>(~(1u << (pg & 7))), __ATOMIC_RELAXED);
+    }
+}
+// chpe_metadata, as LLVM's COFF.h has it.
+static u64 chpe_of(u64 base) {
+    const u64 oh = base + *gp<u32>(base + 0x3C) + 24;
+    const u32 cfg = *gp<u32>(oh + 0x70 + 80);
+    if (!cfg || *gp<u32>(base + cfg) < 0xD0) return 0;
+    return *gp<u64>(base + cfg + 0xC8);
+}
+void ec_mark_image(u64 base) {
+    const u64 m = chpe_of(base);
+    if (!m) return;
+    const u32 at = *gp<u32>(m + 4), n = *gp<u32>(m + 8);
+    int marked = 0;
+    for (u32 i = 0; i < n; ++i) {
+        const u32 start = *gp<u32>(base + at + 8 * i), len = *gp<u32>(base + at + 8 * i + 4);
+        if ((start & 3) == 1) ec_mark(base + (start & ~3u), len, true), ++marked;
+    }
+    PN_INFO("[ec] %llx: %d native ranges", (unsigned long long)base, marked);
 }
 
 static bool read_rva(int fd, const ImageInfo& img, u32 rva, void* dst, u32 len) {
@@ -195,7 +229,7 @@ NTSTATUS read_image_info(int fd, ImageInfo& out) {
     u32 config_rva = 0;
     NTSTATUS s = parse_headers(fd, hdr, n, out, config_rva);
     if (!nt_success(s)) return s;
-    if (out.machine == IMAGE_FILE_MACHINE_AMD64) {
+    if (out.machine == (g_ec ? IMAGE_FILE_MACHINE_ARM64 : IMAGE_FILE_MACHINE_AMD64)) {
         read_arm64x(fd, out, config_rva);
         if (!out.changes.empty()) {
             make_changes(hdr, static_cast<u64>(n), out.changes);
@@ -402,7 +436,7 @@ int make_shared_image(const Section& sec, const std::string& name, Origin& o) {
 }
 
 int shared_image(const Section& sec, Origin& o) {
-    if (g_images.empty() || sec.img.il_only || sec.img.size_of_image < kPage) return -1;
+    if (g_ec || g_images.empty() || sec.img.il_only || sec.img.size_of_image < kPage) return -1;
     bool installed = false;
     for (auto& d : g_installed) installed |= sec.host_path.compare(0, d.size(), d) == 0;
     if (!installed || !origin_of(sec.fd, sec.host_path, o)) return -1;
@@ -534,6 +568,7 @@ NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
     as.protect(hb, hs, PAGE_READONLY, old);
     for (auto& sc : img.sections) protect_section(at, img, sc, section_protection(sc.chars));
     base = at;
+    if (g_ec) ec_mark_image(at);
     return st::SUCCESS;
 }
 
@@ -573,6 +608,11 @@ void pe_exports(u64 base, const std::function<void(const char*, u64)>& fn) {
         u16 ord = *gp<u16>(ords + 2 * i);
         u32 frva = *gp<u32>(funcs + 4 * ord);
         if (frva >= rva && frva < rva + size) continue;  // forwarder
+        if (const u64 m = g_ec ? chpe_of(base) : 0) {
+            const u32 r = *gp<u32>(m + 0x10), rn = *gp<u32>(m + 0x34);
+            for (u32 k = 0; k < rn; ++k)
+                if (*gp<u32>(base + r + 8 * k) == frva) { frva = *gp<u32>(base + r + 8 * k + 4); break; }
+        }
         fn(name, base + frva);
     }
 }

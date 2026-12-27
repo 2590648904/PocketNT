@@ -65,6 +65,7 @@ NTSYS(NtAllocateVirtualMemoryEx) {
     u64 b = *base, s = *size;
     PN_TRACE("    in: base %llx size %llx", (unsigned long long)b, (unsigned long long)s);
     AddressSpace::Placement where;
+    bool ec = false;
     // MEM_EXTENDED_PARAMETER {Type:8 | Reserved:56, value}
     u64 ext = c.arg(5);
     u32 next = c.arg32(6);
@@ -76,10 +77,12 @@ NTSYS(NtAllocateVirtualMemoryEx) {
             where.highest = *gp<u64>(val + 8);
             where.alignment = *gp<u64>(val + 16);
         }
+        if (type == 5 && (val & 0x40)) ec = true;  // MEM_EXTENDED_PARAMETER_EC_CODE
     }
     NTSTATUS r = AddressSpace::get().allocate(b, s, c.arg32(3), c.arg32(4), where);
     PN_TRACE("    out: base %llx size %llx", (unsigned long long)b, (unsigned long long)s);
     if (nt_success(r)) {
+        if (ec) ec_mark(b, s, true);
         *base = b;
         *size = s;
     }
@@ -177,6 +180,7 @@ NTSYS(NtQueryVirtualMemory) {
     if (!is_self(c.arg(0))) return st::NOT_SUPPORTED;
     u64 addr = c.arg(1);
     u32 cls = c.arg32(2);
+    if (cls == 10) cls = 0;  // MemoryBasicInformationCapped
     u64 buf = c.arg(3), len = c.arg(4);
     u64* ret = out_ptr<u64>(c.arg(5));
     auto& as = AddressSpace::get();
