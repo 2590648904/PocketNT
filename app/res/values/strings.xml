@@ -101,6 +101,8 @@
     <string name="x86_title">A 32-bit program</string>
     <string name="x86_about">%1$s is a 32-bit program (x86). PocketNT runs 64-bit programs: for ARM64, and for Intel and AMD (x64).\n\nOften only the installer is 32-bit, and the program in it is not. PocketNT can take the program out and start it.</string>
     <string name="x86_unpack">Take out the program</string>
+    <string name="missing_title">A file is missing</string>
+    <string name="missing_about">%1$s cannot start, because it needs %2$s, and this file was not found.\n\nIf you copied the program to the phone, copy its whole folder. If the file belongs to other software that the program needs, install that first.</string>
     <string name="awake_on">The screen stays on while PocketNT is open.</string>
     <string name="awake_off">The screen turns off as set in Android, but not while a program such as a video player needs it.</string>
     <string name="bar_keyboard">Keyboard</string>

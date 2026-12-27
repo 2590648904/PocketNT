@@ -933,14 +933,37 @@ NTSYS(NtDisplayString) {
     return st::SUCCESS;
 }
 
+// A string of a hard error, for one line of the log and of the display's protocol. Empty if it cannot be read.
+static std::string error_text(u64 p) {
+    AddressSpace& as = AddressSpace::get();
+    if (!p || !as.readable(p, sizeof(UnicodeString))) return {};
+    const auto* us = gp<UnicodeString>(p);
+    if (!us->Length || !as.readable(us->Buffer, us->Length)) return {};
+    std::u16string s = read_ustr(p).substr(0, 260);
+    for (char16_t& ch : s)
+        if (ch < 0x20) ch = u'?';
+    return narrow(s);
+}
+
+// A program ends before its first window when a DLL it needs is not there. Windows has a message box for this, which we do
+// not have: the app says it. Windows' own programs try things nobody asked for, so those are only in the log.
+static void missing_dll(const std::string& dll) {
+    const std::u16string& path = process().image_path;
+    if (dll.empty() || upcase(path).rfind(u"\\??\\C:\\WINDOWS\\", 0) == 0) return;
+    win32k::tell_display("missing " + dll + "\t" + narrow(path.substr(path.rfind(u'\\') + 1)));
+}
+
 NTSYS(NtRaiseHardError) {
     // (ErrorStatus, NumberOfParameters, UnicodeStringParameterMask, Parameters, ResponseOption, Response)
-    std::string params;
+    std::string params, first;
     u32 n = std::min<u32>(c.arg32(1), 4);
     for (u32 i = 0; i < n && c.arg(3); ++i) {
+        const u64 v = gp<u64>(c.arg(3))[i];
+        const std::string text = c.arg32(2) >> i & 1 ? error_text(v) : std::string();
+        if (i == 0) first = text;
         char b[24];
-        std::snprintf(b, sizeof(b), " %llx", (unsigned long long)gp<u64>(c.arg(3))[i]);
-        params += b;
+        std::snprintf(b, sizeof(b), " %llx", (unsigned long long)v);
+        params += text.empty() ? b : " \"" + text + "\"";
     }
     logf("[hard error] status 0x%x%s%s", c.arg32(0), params.empty() ? "" : ", parameters", params.c_str());
     if (g_verbose >= 1) {
@@ -958,6 +981,7 @@ NTSYS(NtRaiseHardError) {
         logf("  returned from:%s", old.c_str());
         log_recent_syscalls(400);
     }
+    if (c.arg32(0) == st::DLL_NOT_FOUND) missing_dll(first);
     if (c.arg(5)) *gp<u32>(c.arg(5)) = 1;  // OptionOk... ResponseReturnToCaller
     return st::SUCCESS;
 }

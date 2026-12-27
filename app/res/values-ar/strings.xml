@@ -232,6 +232,8 @@
     <string name="mouse_dock">أزرار الفأرة</string>
     <string name="mouse_dock_off">لمسة: الزر الأيسر. إصبعان: الأيمن. ضغط مطوّل: سحب.</string>
     <string name="x86_unpack">استخراج البرنامج</string>
+    <string name="missing_title">ملف مفقود</string>
+    <string name="missing_about">لا يمكن تشغيل %1$s لأنه يحتاج إلى الملف %2$s، ولم يُعثر على هذا الملف.\n\nإذا نسخت البرنامج إلى الهاتف، فانسخ مجلده كاملًا. وإذا كان الملف تابعًا لبرنامج آخر يحتاج إليه هذا البرنامج، فثبّت ذلك أولًا.</string>
     <string name="no_window_yet">لم يفتح %1$s نافذة بعد.</string>
     <string name="apps_title">ابدأ</string>
     <string name="apps_search">البحث عن البرامج</string>

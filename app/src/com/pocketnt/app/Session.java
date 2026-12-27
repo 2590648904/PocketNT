@@ -435,6 +435,11 @@ final class Session implements Link.Listener {
                 if (front != null) front.wrongProcessor(what);
                 return;
             }
+            if (verb.equals("missing")) {
+                int tab = what.indexOf('\t');
+                if (front != null && tab > 0) front.missingFile(what.substring(tab + 1), what.substring(0, tab));
+                return;
+            }
             Context from = front != null ? front : app;
             try {
                 Intent i = WindowsFiles.intent(from, verb, what);
