@@ -105,28 +105,24 @@ The GPU of more phones.
 
 - Windows stays open: with a video in Edge there are 20 processes instead of 29, and .NET's libraries are compiled only while there is room.
 - What users wrote: a virtual mouse, programs with one tap, Start among Android's apps, pictures in the clipboard, programs out of 32-bit
-  installers, an upright desktop, Arabic, and less memory.
+  installers, an upright desktop, Arabic, Spanish, and less memory.
+- Hardware keyboards and trackpads, icons that stay where they are put, and PDF files in Edge.
 
 ## 0.2.x: steady and easy to use
 
 Small versions, each released when it is finished and tested. What users report can change the order.
 
-### 0.2.2: Keyboard, trackpad and the desktop
-
-- Hardware keyboards ([#129](https://github.com/everettjf/PocketNT/issues/129)); scrolling with a trackpad, and the desktop's
-  icons ([#110](https://github.com/everettjf/PocketNT/issues/110)).
-- The groundwork for Vulkan ([#134](https://github.com/everettjf/PocketNT/pull/134), [#135](https://github.com/everettjf/PocketNT/pull/135)), reviewed.
-- The app in Spanish, and its language chosen in the app.
-
-### 0.2.3: PDF files in Edge
-
-- Edge's PDF viewer ([#112](https://github.com/everettjf/PocketNT/issues/112)).
-
-### 0.2.4: Phones
+### 0.2.2: Phones
 
 - Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
   ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
   ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
+
+### 0.2.3: More languages
+
+- The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese, German, Traditional Chinese,
+  Korean, French, Portuguese, Russian and others. Arabic and Spanish came with 0.2.1.
+- Windows in the first of these, each after a pass of all tests: fonts, keyboards and the names of folders differ.
 
 ### After that: Windows' own tools, and shorter starts
 
@@ -134,12 +130,6 @@ Small versions, each released when it is finished and tested. What users report 
   [#75](https://github.com/everettjf/PocketNT/issues/75)).
 - Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have yet.
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
-
-### 0.2.5: More languages
-
-- The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese, German, Spanish, Traditional
-  Chinese, Korean, French, Portuguese, Russian and others. Arabic came with 0.2.1.
-- Windows in the first of these, each after a pass of all tests: fonts, keyboards and the names of folders differ.
 
 ## 0.3.0: Games
 

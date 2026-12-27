@@ -660,27 +660,36 @@ int stop(const wchar_t *installer, const wchar_t *why) {
 }
 
 int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &found) {
+    ui::init();
     WNDCLASSW wc{};
     wc.lpfnWndProc = picker_proc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"PocketNTPickExe";
     RegisterClassW(&wc);
 
     PickerState st;
-    const int w = ui::px(520), h = ui::px(330);
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, in_language(kChoose),
-                                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, w, h, nullptr,
-                                nullptr, wc.hInstance, &st);
+    // Everything is measured within the frame, whose own size depends on the scale.
+    const int w = ui::px(440), h = ui::px(260), edge = ui::px(12), button = ui::px(88), tall = ui::px(30);
+    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+    RECT frame{0, 0, w, h}, work{};
+    AdjustWindowRectExForDpi(&frame, style, FALSE, WS_EX_TOPMOST, GetDpiForSystem());
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    const int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, in_language(kChoose), style,
+                                std::max(work.left, (work.left + work.right - fw) / 2),
+                                std::max(work.top, (work.top + work.bottom - fh) / 2), fw, fh, nullptr, nullptr, wc.hInstance, &st);
     if (!hwnd) return 0;
-    CreateWindowExW(0, L"STATIC",
-                    in_language(kChoose),
-                    WS_CHILD | WS_VISIBLE, ui::px(12), ui::px(10), w - ui::px(36), ui::px(38), hwnd, nullptr, wc.hInstance, nullptr);
-    st.list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", nullptr,
-                              WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
-                              ui::px(12), ui::px(54), w - ui::px(36), h - ui::px(140), hwnd, reinterpret_cast<HMENU>(100),
-                              wc.hInstance, nullptr);
+    const auto child = [&](const wchar_t *kind, const wchar_t *text, DWORD more, DWORD ex, int x, int y, int cx, int cy, int id) {
+        HWND c = CreateWindowExW(ex, kind, text, WS_CHILD | WS_VISIBLE | more, x, y, cx, cy, hwnd,
+                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), wc.hInstance, nullptr);
+        SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(ui::font(12)), FALSE);
+        return c;
+    };
+    child(L"STATIC", in_language(kChoose), 0, 0, edge, edge, w - 2 * edge, ui::px(36), 0);
+    st.list = child(L"LISTBOX", nullptr, WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, edge, edge + ui::px(40),
+                    w - 2 * edge, h - 3 * edge - ui::px(40) - tall, 100);
     const std::wstring prefix = staging + L"\\";
     for (const Candidate &c : found) {
         const wchar_t *arch = c.machine == IMAGE_FILE_MACHINE_ARM64 ? L"[ARM64] " : L"[x64] ";
@@ -688,10 +697,8 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendMessageW(st.list, LB_SETCURSEL, 0, 0);
-    CreateWindowExW(0, L"BUTTON", in_language(kStart), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, w - ui::px(188), h - ui::px(76),
-                    ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDOK), wc.hInstance, nullptr);
-    CreateWindowExW(0, L"BUTTON", in_language(kCancel), WS_CHILD | WS_VISIBLE, w - ui::px(100), h - ui::px(76),
-                    ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDCANCEL), wc.hInstance, nullptr);
+    child(L"BUTTON", in_language(kStart), BS_DEFPUSHBUTTON, 0, w - 2 * (edge + button), h - edge - tall, button, tall, IDOK);
+    child(L"BUTTON", in_language(kCancel), 0, 0, w - edge - button, h - edge - tall, button, tall, IDCANCEL);
     ShowWindow(hwnd, SW_SHOW);
     MSG msg;
     while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {

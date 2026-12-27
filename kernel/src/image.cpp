@@ -367,7 +367,7 @@ struct Origin {
     u32 image_size, path_len;
 };
 constexpr char kOriginMagic[8] = {'P', 'N', 'T', 'I', 'M', 'G', '0', '1'};
-// Where they go: above what programs usually get, below the session (win32k::kSessionBase).
+// Where they go: above what programs usually get, and the session (win32k::kSessionBase).
 constexpr u64 kSharedLow = 0x2000000000, kSharedHigh = 0x2F00000000;
 
 std::string g_images;  // the directory; empty: none

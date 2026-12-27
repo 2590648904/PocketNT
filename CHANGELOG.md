@@ -1,23 +1,5 @@
 # Changelog
 
-## 0.2.3
-
-- Edge shows PDF files ([#112](https://github.com/everettjf/PocketNT/issues/112)). Its viewer keeps 64 GB of addresses, not
-  memory, for itself, and a page's sandbox had taken what was left of the 512 GB that most phones have.
-- The processor's cycle counter runs at the speed that the cycles of threads and processes are counted in.
-
-## 0.2.2
-
-**Keyboard, trackpad and the desktop.**
-
-- **Hardware keyboards**: what is typed is for Windows, also after a button of the app was tapped. Shortcuts no longer go to Android's keyboard
-  first, and on Android 17 the Windows key, Alt+Tab and others come to Windows, too. The number pad works
-  ([#129](https://github.com/everettjf/PocketNT/issues/129)).
-- **Trackpads**: two fingers scroll, and apart or together they zoom, as Ctrl with the wheel does ([#110](https://github.com/everettjf/PocketNT/issues/110)).
-- **Icons on the desktop** go where you drag them, and are there again the next time. When their pictures are lost, they come back.
-- **The app in Spanish**, and **its language can be chosen in it** (from Android 13 on), by [@juliogiraldo](https://github.com/juliogiraldo).
-- Groundwork for Vulkan, by [@BaranBey1331](https://github.com/BaranBey1331). Nothing uses it yet.
-
 ## 0.2.1
 
 **Windows stays open, and much of what you wrote for PocketNT is in it.**
@@ -37,17 +19,26 @@ reports of a "crash".
 - **A virtual mouse**, by [@yuzi0915](https://github.com/yuzi0915): *Mouse* in the menu turns the screen into a trackpad, with a pointer and buttons.
 - **Get programs**, by [@Alihkhawaher](https://github.com/Alihkhawaher): Google Chrome, VLC, Notepad++ and 7-Zip with one tap, from their
   makers' own sites. **Windows features** says what Windows does beside running programs; what is off starts no services.
-- **The app in Arabic**, by the same author. Please say so where a text is wrong.
+- **The app in Arabic**, by [@Alihkhawaher](https://github.com/Alihkhawaher). Please say so where a text is wrong.
 - **Start**, a second icon among Android's apps, by [@juliogiraldo](https://github.com/juliogiraldo): Windows' programs in a list, and each opens in a window
   of its own without the desktop.
 - **Pictures in the clipboard**, by [@villager1314](https://github.com/villager1314): copy one in Android and paste it in Windows, and the other way round. Large
   ones are made smaller, to three million pixels. Programs get a picture in the format they ask for, whichever one it was copied in.
 - **Programs inside 32-bit installers**, by [@BaranBey1331](https://github.com/BaranBey1331): when you open one, *Take out the program* unpacks the ARM64 or x64 program in it
   and puts it into Start. 7-Zip is fetched when it is not there.
-- **An upright desktop**, by the same author: *Display* → *Turn the desktop with the phone*.
+- **Hardware keyboards**: what is typed is for Windows, also after a button of the app was tapped. Shortcuts no longer go to Android's keyboard
+  first, and on Android 17 the Windows key, Alt+Tab and others come to Windows, too. The number pad works
+  ([#129](https://github.com/everettjf/PocketNT/issues/129)).
+- **Trackpads**: two fingers scroll, and apart or together they zoom, as Ctrl with the wheel does ([#110](https://github.com/everettjf/PocketNT/issues/110)).
+- **Icons on the desktop** go where you drag them, and are there again the next time. When their pictures are lost, they come back.
+- **The app in Spanish**, and **its language can be chosen in it** (from Android 13 on), by [@juliogiraldo](https://github.com/juliogiraldo).
+- **An upright desktop**, by [@BaranBey1331](https://github.com/BaranBey1331): *Display* → *Turn the desktop with the phone*.
 
 **Fixed**
 
+- **Edge shows PDF files** ([#112](https://github.com/everettjf/PocketNT/issues/112)). Its viewer keeps blocks of 64 GB of addresses, not memory, for
+  itself, and most phones have 512 GB of them. A page's sandbox and PocketNT itself left too little.
+- The processor's cycle counter runs at the speed that the cycles of threads and processes are counted in.
 - A window gets no smaller than its program allows: Task Manager could be on the taskbar with a window of no size. A program in a window of
   its own no longer changes the size of the desktop behind it. Both by [@juliogiraldo](https://github.com/juliogiraldo).
 - Direct3D programs with smoothed edges (MSAA) no longer make a new picture for every frame. Trace sessions are remembered from their start to their
@@ -56,7 +47,8 @@ reports of a "crash".
   there ([#111](https://github.com/everettjf/PocketNT/issues/111)). Not tried on such a tablet yet.
 
 For developers: readers for ISO 9660 and UDF discs, the first part of USB drives for CD and DVD
-([#124](https://github.com/everettjf/PocketNT/issues/124)). Nothing uses them yet.
+([#124](https://github.com/everettjf/PocketNT/issues/124)), and groundwork for Vulkan, both by [@BaranBey1331](https://github.com/BaranBey1331).
+Nothing uses them yet.
 
 ## 0.2.0
 
