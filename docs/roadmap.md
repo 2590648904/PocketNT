@@ -131,7 +131,7 @@ Adreno and one with Mali.
 
 Goal: enough programs, well enough tested, to rely on.
 
-- The compatibility list has 30 programs or more.
+- The [compatibility list](https://pocketnt.com/software), 40 programs with 0.2.0, has 60 or more.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - Stronger walls between programs: security descriptors, restricted tokens and integrity levels are enforced.
 - **Done when** all tests of the list pass three times in a row.

@@ -4,11 +4,13 @@ description: Programs for Intel and AMD processors run in PocketNT now, with Pri
 slug: x64-programs
 authors: [everettjf]
 date: 2026-12-27
-image: /images/cover.jpg
+image: /images/calc-x64.jpg
 ---
 
 Since the first release, one request came up again and again: programs for Intel and AMD processors. PocketNT 0.2.0 runs them.
 LibreOffice, Audacity, Obsidian, qBittorrent and more start on an Android phone in their x64 versions, still without a virtual machine.
+
+![LibreOffice Calc for x64 on a Pixel 10 Pro, with a table of sales and a chart](/images/calc-x64.jpg)
 
 {/* truncate */}
 
@@ -24,6 +26,8 @@ threads that go on at x64 addresses after an exception, and memory that keeps th
 
 Only the program's own code is translated. Windows' DLLs stay ARM64 code, so a good part of the work runs at full speed. In
 7-Zip's benchmark the x64 version reaches 80 % of the ARM64 one on the same phone. Direct3D 11 on the GPU and sound work too.
+
+![Audacity 4 for x64 plays a stereo track](/images/audacity-x64.jpg)
 
 ## Is there an ARM64 version? Take that one
 

@@ -73,8 +73,10 @@ export default function Home() {
 
           <section>
             <h2>Programs you know</h2>
-            <p>These run with version 0.2.0.</p>
+            <p>These run with version 0.2.0. The first two are x64 programs, the others ARM64.</p>
             <div className={styles.two}>
+              <Picture name="calc-x64" alt="LibreOffice Calc with a table of sales by month and a chart">LibreOffice Calc, its x64 version.</Picture>
+              <Picture name="audacity-x64" alt="Audacity 4 playing a stereo track">Audacity 4, for x64, with sound.</Picture>
               <Picture name="firefox" alt="Firefox showing the website of PocketNT">Firefox. Microsoft Edge runs too.</Picture>
               <Picture name="vscode" alt="Visual Studio Code with a small web server in JavaScript">Visual Studio Code, an Electron program.</Picture>
               <Picture name="libreoffice" alt="LibreOffice Writer with a short letter">LibreOffice Writer, installed from its MSI package.</Picture>

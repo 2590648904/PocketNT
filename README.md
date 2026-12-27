@@ -17,6 +17,10 @@ a translator for them, Prism, and PocketNT runs it.
 | --- | --- |
 | ![The Start menu](site/static/images/start.jpg) | ![The window switcher over Task Manager](site/static/images/switcher.jpg) |
 
+| LibreOffice Calc, x64 | Audacity 4, x64 |
+| --- | --- |
+| ![LibreOffice Calc for x64 with a table and a chart](site/static/images/calc-x64.jpg) | ![Audacity 4 for x64 plays a track](site/static/images/audacity-x64.jpg) |
+
 ![PowerShell on the desktop](site/static/images/powershell.jpg)
 
 [Website](https://pocketnt.com) · [Software that runs](https://pocketnt.com/software) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
