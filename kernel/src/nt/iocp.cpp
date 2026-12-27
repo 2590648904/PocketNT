@@ -274,7 +274,7 @@ std::shared_ptr<IoCompletion> port_of(u64 h, NTSTATUS& s) { return ref_as<IoComp
 template <typename T>
 NTSTATUS publish(Call& c, u64 handle_out, u32 access, u64 attrs, std::shared_ptr<T> obj) {
     std::u16string path;
-    NTSTATUS s = object_path(attrs, path);
+    NTSTATUS s = new_object_path(attrs, path);
     if (!nt_success(s)) return s;
     std::shared_ptr<Object> o = obj;
     NTSTATUS result = st::SUCCESS;

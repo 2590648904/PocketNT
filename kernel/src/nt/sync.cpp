@@ -51,6 +51,12 @@ NTSTATUS object_path(u64 attrs, std::u16string& out) {
     return s;
 }
 
+NTSTATUS new_object_path(u64 attrs, std::u16string& out) {
+    const NTSTATUS s = object_path(attrs, out);
+    if (nt_success(s) && attrs && read_ustr(gp<ObjectAttributes>(attrs)->ObjectName).empty()) out.clear();
+    return s;
+}
+
 static NTSTATUS object_path_raw(u64 attrs, std::u16string& out) {
     out.clear();
     if (!attrs) return st::SUCCESS;
@@ -114,7 +120,7 @@ template <typename T, typename Make>
 static NTSTATUS create_named(Call& c, u64 handle_out, u32 access, u64 attrs, ObjType type, Make make,
                              bool open_only = false) {
     std::u16string path;
-    NTSTATUS s = object_path(attrs, path);
+    NTSTATUS s = open_only ? object_path(attrs, path) : new_object_path(attrs, path);
     if (!nt_success(s)) return s;
     if (!path.empty()) PN_TRACE("    object %s", narrow(path).c_str());
     if (type == ObjType::Event && !path.empty()) event_of_services(path);

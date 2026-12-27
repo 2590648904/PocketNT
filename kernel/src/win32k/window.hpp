@@ -25,7 +25,7 @@ struct Name {
     u16 atom = 0;
     std::u16string text;
 };
-Name read_name(u64 p);
+Name read_name(u64 p, bool large = false);  // a UNICODE_STRING, or a LARGE_STRING
 
 // ---- classes (class.cpp) ------------------------------------------------------------------
 

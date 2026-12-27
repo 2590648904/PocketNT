@@ -39,7 +39,7 @@ constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
 constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
 
 // PS_ATTRIBUTE numbers (the low 16 bits of the attribute value).
-constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeJobList = 19;
+constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeJobList = 19, PsAttributeMachineType = 28;
 
 // PS_CREATE_INFO
 constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailOnSectionCreate = 2, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
@@ -256,6 +256,7 @@ NTSYS(NtCreateUserProcess) {
     std::shared_ptr<Object> token;
     std::vector<u64> list;  // the handles to inherit, if not all that can be
     bool listed = false;
+    u16 machine = 0;  // the view that is wanted of a program with two
     u32 std_info = 0, std_subsystem = 0;
     std::vector<std::shared_ptr<Object>> jobs;
     u8 priority = priority_class(getpid());
@@ -280,6 +281,9 @@ NTSYS(NtCreateUserProcess) {
                     break;
                 case PsAttributeTebAddress:
                     if (size >= 8) teb_out = val;
+                    break;
+                case PsAttributeMachineType:
+                    machine = static_cast<u16>(val);
                     break;
                 case PsAttributePriorityClass:
                     if (size) priority = *gp<u8>(val);
@@ -345,6 +349,7 @@ NTSYS(NtCreateUserProcess) {
     spec.runtime_data = ustr_bytes(pp, kRuntimeData, normalized);
     spec.window.assign(gp<char>(pp + kStartingX), kShowWindow + 4 - kStartingX);
     spec.process_flags = pflags;
+    spec.machine = machine;
     if (u64 env = *gp<u64>(pp + kEnvironment)) {
         if (!normalized) env += pp;
         u64 bytes = *gp<u64>(pp + kEnvironmentSize);

@@ -121,7 +121,8 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     };
     u32 need = 0;
     for (const Entry& e : all) need += size_of(e);
-    if (ret) *ret = need;
+    // What wow64.dll makes of it for a 32-bit program is larger where a process has few threads, and it hands on this number.
+    if (ret) *ret = need + (g_wow ? static_cast<u32>(all.size()) * 0x90 : 0);
     if (len < need) return st::INFO_LENGTH_MISMATCH;
     std::memset(gp<void>(buf), 0, need);
     u64 p = buf;

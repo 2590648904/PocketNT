@@ -566,6 +566,12 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     NTSTATUS s;
     auto exe = open_image_section(dos_to_nt(spec.image), s);
     if (exe && x64_allowed()) g_ec = exe->img.machine == IMAGE_FILE_MACHINE_AMD64 && !exe->img.il_only;
+    if (exe && !g_ec && spec.machine == IMAGE_FILE_MACHINE_AMD64 && exe->img.machine == IMAGE_FILE_MACHINE_ARM64 && x64_allowed()) {
+        g_ec = true;  // regsvr32.exe starts itself so for a DLL for x64
+        auto other = open_image_section(dos_to_nt(spec.image), s);
+        if (other && other->img.machine == IMAGE_FILE_MACHINE_AMD64) exe = other;
+        else g_ec = false;
+    }
     if (exe && x86_allowed()) g_wow = exe->img.x86();
     // A program that cannot be moved has its place before anything else takes some of it.
     u64 eb = 0;

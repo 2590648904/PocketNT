@@ -68,6 +68,8 @@ struct LateStatus {
 };
 // The full NT path named by an OBJECT_ATTRIBUTES, with RootDirectory resolved.
 NTSTATUS object_path(u64 attrs, std::u16string& out);
+// The same for an object that is made: with an empty name it has none, whatever directory is given.
+NTSTATUS new_object_path(u64 attrs, std::u16string& out);
 void ensure_namespace();  // the kernel's own directories and objects (nt/system.cpp)
 // Looks at objects as NtWaitForMultipleObjects does, without waiting: st::TIMEOUT when not signaled.
 NTSTATUS poll_objects(Call& c, const u64* handles, u32 n, bool all, bool alertable);
