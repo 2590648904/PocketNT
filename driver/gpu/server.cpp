@@ -2145,35 +2145,51 @@ void generate_mips(const View& v) {
     }
 }
 
+static std::shared_ptr<Image> g_resolve_image;
+
+static Image* resolve_target(const Image& im) {
+    if (!g_resolve_image || g_resolve_image->is.format != im.is.format ||
+        g_resolve_image->is.width != im.is.width || g_resolve_image->is.height != im.is.height) {
+        if (g_resolve_image) {
+            auto old = std::move(g_resolve_image);
+            later([old] {
+                vkDestroyImage(g_dev, old->image, nullptr);
+                give_memory(old->memory);
+            });
+        }
+        ImageCmd r = im.is;
+        r.samples = 1, r.mips = r.layers = 1, r.bind = 0x28, r.id = 0;
+        create_image(r);
+        g_resolve_image = g_images[0];
+        g_images[0] = nullptr;
+    }
+    return g_resolve_image.get();
+}
+
 void present(const PresentCmd& c) {
+    if (!c.width || !c.height) return;
     Image* im = g_images.get(c.image);
     if (!im) return;
     outside();
     VkImage from = im->image;
-    if (im->is.samples > 1) {
-        ImageCmd r = im->is;
-        r.samples = 1, r.mips = r.layers = 1, r.bind = 0x28, r.id = 0;
-        create_image(r);
-        auto flat = g_images[0];
-        g_images[0] = nullptr;
+    const bool msaa = im->is.samples > 1;
+    if (msaa) {
+        Image* flat = resolve_target(*im);
         if (!flat) return;
         VkImageResolve q{{VK_IMAGE_ASPECT_COLOR_BIT, 0, c.layer, 1}, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {c.width, c.height, 1}};
         vkCmdResolveImage(g_cmd, from, VK_IMAGE_LAYOUT_GENERAL, flat->image, VK_IMAGE_LAYOUT_GENERAL, 1, &q);
         barrier();
         from = flat->image;
-        later([flat] {
-            vkDestroyImage(g_dev, flat->image, nullptr);
-            give_memory(flat->memory);
-        });
     }
     VkBufferImageCopy r{};
     r.bufferOffset = c.to.offset;
     r.bufferRowLength = c.pitch / im->format.bytes;
-    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, im->is.samples > 1 ? 0 : c.layer, 1};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, msaa ? 0 : c.layer, 1};
     r.imageExtent = {c.width, c.height, 1};
     u64 bytes = u64(c.pitch) * c.height;
     sync_range(c.to, bytes, true);
     vkCmdCopyImageToBuffer(g_cmd, from, VK_IMAGE_LAYOUT_GENERAL, g_arenas[c.to.arena].buffer, 1, &r);
+    if (msaa) barrier();  // ensure copy completes before the next present reuses g_resolve_image
     g_dirty = true;
     g_now->read_at.push_back(c.to);
     g_now->read_size.push_back(bytes);
