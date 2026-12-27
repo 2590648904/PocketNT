@@ -882,6 +882,30 @@ NTSYS(NtUserCreateActivationObject) {
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
 
+// NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): report the device type of the last
+// input message retrieved on this thread (keyboard, mouse, touch, or unavailable).
+NTSYS(NtUserGetCurrentInputMessageSource) {
+    u64 out = c.arg(0);
+    if (!out) return 0;
+    u32 device = 0, origin = 0;  // IMDT_UNAVAILABLE, IMO_UNAVAILABLE
+    if (Queue* q = find_queue(w32(c).tid)) {
+        const u32 msg = q->last.message;
+        if (msg >= 0x0100 && msg <= 0x0109) {
+            device = 1;  // IMDT_KEYBOARD
+            origin = 1;  // IMO_HARDWARE
+        } else if ((msg >= 0x0200 && msg <= 0x020E) || (msg >= 0x00A0 && msg <= 0x00AD)) {
+            device = 2;  // IMDT_MOUSE
+            origin = 1;  // IMO_HARDWARE
+        } else if (msg >= 0x0240 && msg <= 0x0257) {
+            device = 4;  // IMDT_TOUCH
+            origin = 1;  // IMO_HARDWARE
+        }
+    }
+    gp<u32>(out)[0] = device;
+    gp<u32>(out)[1] = origin;
+    return 1;
+}
+
 // NtUserConsoleControl(what, info, size): what a console host tells of its window: the caret, the foreground,
 // which program the window belongs to. Nothing here depends on it.
 NTSYS(NtUserConsoleControl) { return st::SUCCESS; }
