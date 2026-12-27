@@ -366,7 +366,7 @@ void remove_tree(const std::wstring &dir) {
     RemoveDirectoryW(dir.c_str());
 }
 
-bool copy_tree(const std::wstring &from, const std::wstring &to) {
+bool copy_tree(const std::wstring &from, const std::wstring &to, bool skip_installer_junk) {
     if (!ensure_dir(to)) return false;
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((from + L"\\*").c_str(), &fd);
@@ -374,11 +374,14 @@ bool copy_tree(const std::wstring &from, const std::wstring &to) {
     bool ok = true;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring low = lower_copy(fd.cFileName);
+        if (skip_installer_junk && (low == L"$pluginsdir" || low == L"$temp")) continue;
         std::wstring src = from + L"\\" + fd.cFileName;
         std::wstring dst = to + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (!copy_tree(src, dst)) ok = false;
+            if (!copy_tree(src, dst, skip_installer_junk)) ok = false;
         } else {
+            if (skip_installer_junk && one_of(fd.cFileName, L".7z .zip .cab .tar .gz .xz ")) continue;
             if (!CopyFileW(src.c_str(), dst.c_str(), FALSE)) ok = false;
         }
     } while (FindNextFileW(h, &fd));
@@ -386,9 +389,120 @@ bool copy_tree(const std::wstring &from, const std::wstring &to) {
     return ok;
 }
 
+constexpr ULONGLONG kMaxExtractBytes = 4ull * 1024 * 1024 * 1024;  // 4 GiB total cap
+constexpr size_t kMaxArchiveEntries = 50000;
+
+bool unsafe_archive_path(const std::string &path) {
+    if (path.empty()) return false;
+    if (path[0] == '\\' || path[0] == '/') return true;
+    if (path.find(':') != std::string::npos) return true;  // drive letter or alternate data stream
+    size_t i = 0;
+    while (i < path.size()) {
+        size_t j = path.find_first_of("\\/", i);
+        size_t len = (j == std::string::npos ? path.size() : j) - i;
+        if (len == 2 && path[i] == '.' && path[i + 1] == '.') return true;
+        if (j == std::string::npos) break;
+        i = j + 1;
+    }
+    return false;
+}
+
+// Inspects an archive via `7z l -slt` before extraction to block path traversal and zip bombs.
+bool check_archive_safe(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &dest_dir,
+                        ULONGLONG budget_left, ULONGLONG &out_bytes, std::wstring &out_reason) {
+    out_bytes = 0;
+    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    HANDLE rpipe = nullptr, wpipe = nullptr;
+    if (!CreatePipe(&rpipe, &wpipe, &sa, 0)) {
+        out_reason = L"Could not inspect this archive.";
+        return false;
+    }
+    SetHandleInformation(rpipe, HANDLE_FLAG_INHERIT, 0);
+    std::wstring cmd = quoted(sevenz.c_str()) + L" l -slt -p\"\" " + quoted(archive.c_str());
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = wpipe;
+    si.hStdError = wpipe;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(sevenz.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(wpipe);
+        CloseHandle(rpipe);
+        out_reason = L"Could not start 7-Zip to inspect this archive.";
+        return false;
+    }
+    CloseHandle(wpipe);
+
+    std::string pending;
+    char buf[4096];
+    DWORD got = 0;
+    size_t entries = 0;
+    bool in_entries = false;
+    bool safe = true;
+    while (safe && ReadFile(rpipe, buf, sizeof buf, &got, nullptr) && got > 0) {
+        pending.append(buf, got);
+        size_t nl;
+        while ((nl = pending.find('\n')) != std::string::npos) {
+            std::string line = pending.substr(0, nl);
+            pending.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line == "----------") {
+                in_entries = true;
+                continue;
+            }
+            if (!in_entries) continue;
+            if (line.rfind("Path = ", 0) == 0) {
+                ++entries;
+                if (entries > kMaxArchiveEntries) {
+                    out_reason = L"This archive contains too many files to extract safely.";
+                    safe = false;
+                    break;
+                }
+                if (unsafe_archive_path(line.substr(7))) {
+                    out_reason = L"This archive contains an unsafe file path.";
+                    safe = false;
+                    break;
+                }
+            } else if (line.rfind("Size = ", 0) == 0 && line.size() > 7) {
+                ULONGLONG sz = _strtoui64(line.c_str() + 7, nullptr, 10);
+                if (sz > budget_left || out_bytes > budget_left - sz) {
+                    out_reason = L"This archive is too large to extract safely.";
+                    safe = false;
+                    break;
+                }
+                out_bytes += sz;
+            }
+        }
+    }
+    CloseHandle(rpipe);
+    if (!safe) TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, 30000);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    if (!safe) return false;
+    if (code != 0 && code != 1) {
+        out_reason = L"7-Zip could not inspect this archive.";
+        return false;
+    }
+
+    ULARGE_INTEGER free_bytes{};
+    std::wstring root = dest_dir.size() >= 3 ? dest_dir.substr(0, 3) : L"C:\\";
+    if (GetDiskFreeSpaceExW(root.c_str(), &free_bytes, nullptr, nullptr)) {
+        constexpr ULONGLONG kMargin = 128ull * 1024 * 1024;
+        if (free_bytes.QuadPart < out_bytes + kMargin) {
+            out_reason = L"Not enough free storage to extract this archive safely.";
+            return false;
+        }
+    }
+    return true;
+}
+
 bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &dest) {
     if (!ensure_dir(dest)) return false;
-    std::wstring cmd = quoted(sevenz.c_str()) + L" x -y -o" + quoted(dest.c_str()) + L" " + quoted(archive.c_str());
+    std::wstring cmd = quoted(sevenz.c_str()) + L" x -y -p\"\" -o" + quoted(dest.c_str()) + L" " + quoted(archive.c_str());
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -463,10 +577,85 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
     FindClose(h);
 }
 
+struct PickerState {
+    HWND list = nullptr;
+    int choice = -1;
+    bool done = false;
+};
+
+LRESULT CALLBACK picker_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto *st = reinterpret_cast<PickerState *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+    case WM_CREATE:
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW *>(lp)->lpCreateParams));
+        return 0;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK || (LOWORD(wp) == 100 && HIWORD(wp) == LBN_DBLCLK)) {
+            if (st && st->list) st->choice = static_cast<int>(SendMessageW(st->list, LB_GETCURSEL, 0, 0));
+            if (st) st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (LOWORD(wp) == IDCANCEL) {
+            if (st) st->choice = -1, st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        if (st) st->choice = -1, st->done = true;
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &found) {
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = picker_proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.lpszClassName = L"PocketNTPickExe";
+    RegisterClassW(&wc);
+
+    PickerState st;
+    const int w = ui::px(520), h = ui::px(330);
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Choose ARM64 program",
+                                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, w, h, nullptr,
+                                nullptr, wc.hInstance, &st);
+    if (!hwnd) return 0;
+    CreateWindowExW(0, L"STATIC",
+                    L"Multiple ARM64 programs were found. Choose which one to run (installer steps and registry changes are skipped):",
+                    WS_CHILD | WS_VISIBLE, ui::px(12), ui::px(10), w - ui::px(36), ui::px(38), hwnd, nullptr, wc.hInstance, nullptr);
+    st.list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", nullptr,
+                              WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
+                              ui::px(12), ui::px(54), w - ui::px(36), h - ui::px(140), hwnd, reinterpret_cast<HMENU>(100),
+                              wc.hInstance, nullptr);
+    const std::wstring prefix = staging + L"\\";
+    for (const Candidate &c : found) {
+        std::wstring label = c.path.rfind(prefix, 0) == 0 ? c.path.substr(prefix.size()) : c.path;
+        SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+    }
+    SendMessageW(st.list, LB_SETCURSEL, 0, 0);
+    CreateWindowExW(0, L"BUTTON", L"Run", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, w - ui::px(188), h - ui::px(76),
+                    ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDOK), wc.hInstance, nullptr);
+    CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE, w - ui::px(100), h - ui::px(76),
+                    ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDCANCEL), wc.hInstance, nullptr);
+    ShowWindow(hwnd, SW_SHOW);
+    MSG msg;
+    while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return st.choice;
+}
+
 }  // namespace
 
 // Extracts an x86/x64 installer (such as an NSIS/Electron/Inno package containing $PLUGINSDIR\app-arm64.7z)
-// using 7-Zip for ARM64, recursively unpacks embedded archives, finds the main ARM64 .exe, and runs it.
+// using 7-Zip for ARM64, recursively unpacks embedded archives with path/size checks, lets the user pick
+// when multiple ARM64 executables exist, copies the full app folder (DLLs and resources), and runs it.
 int unpack(const wchar_t *installer) {
     if (!installer || !*installer) return 1;
     std::wstring sevenz = installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip", L"%ProgramFiles(x86)%\\7-Zip"});
@@ -480,6 +669,15 @@ int unpack(const wchar_t *installer) {
     const std::wstring low_app = lower_copy(app_name);
     const std::wstring staging = env_path(L"%TEMP%") + L"\\PocketNT-Unpack\\" + app_name;
     remove_tree(staging);
+
+    ULONGLONG budget = kMaxExtractBytes;
+    ULONGLONG used = 0;
+    std::wstring reason;
+    if (!check_archive_safe(sevenz, installer, staging, budget, used, reason)) {
+        MessageBoxW(nullptr, reason.c_str(), L"Extract blocked", MB_OK | MB_ICONWARNING);
+        return 1;
+    }
+    budget -= used;
     if (!run_7z_extract(sevenz, installer, staging)) {
         MessageBoxW(nullptr, L"7-Zip could not extract this installer.", L"Extract failed", MB_OK | MB_ICONWARNING);
         remove_tree(staging);
@@ -506,7 +704,11 @@ int unpack(const wchar_t *installer) {
             if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
             seen.push_back(key);
             std::wstring dest = dir_of(arch) + L"\\" + stem_of(arch) + L"_unpacked";
+            ULONGLONG inner_bytes = 0;
+            std::wstring inner_reason;
+            if (!check_archive_safe(sevenz, arch, dest, budget, inner_bytes, inner_reason)) continue;
             if (run_7z_extract(sevenz, arch, dest)) {
+                budget -= inner_bytes;
                 ++unpacked;
                 progressed = true;
             }
@@ -523,13 +725,24 @@ int unpack(const wchar_t *installer) {
     }
     std::sort(found.begin(), found.end(), [](const Candidate &a, const Candidate &b) { return a.score > b.score; });
 
-    const std::wstring best = found.front().path;
+    int chosen = 0;
+    if (found.size() > 1) {
+        chosen = pick_candidate(staging, found);
+        if (chosen < 0 || static_cast<size_t>(chosen) >= found.size()) {
+            remove_tree(staging);
+            return 0;
+        }
+    }
+
+    const std::wstring best = found[static_cast<size_t>(chosen)].path;
     const std::wstring exe_name = PathFindFileNameW(best.c_str());
     const std::wstring app_src_dir = dir_of(best);
     const std::wstring install_dir = env_path(L"%LocalAppData%") + L"\\Programs\\" + app_name;
     remove_tree(install_dir);
     std::wstring target_exe = best;
-    if (copy_tree(app_src_dir, install_dir)) {
+    const bool from_root = lower_copy(app_src_dir) == lower_copy(staging);
+    // Copy the entire app directory recursively (DLLs, resources, locales, runtimes — not just the .exe).
+    if (copy_tree(app_src_dir, install_dir, from_root)) {
         target_exe = install_dir + L"\\" + exe_name;
         remove_tree(staging);
     }
