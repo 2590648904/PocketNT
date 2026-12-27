@@ -56,6 +56,7 @@ final class MouseDock extends View {
         fill.setStyle(Paint.Style.FILL);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeJoin(Paint.Join.ROUND);
+        line.setStrokeCap(Paint.Cap.ROUND);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(13 * ctx.getResources().getDisplayMetrics().scaledDensity);
         setFocusable(false);
@@ -70,7 +71,7 @@ final class MouseDock extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(resolveSize(Math.round(dp(folded ? 44 : 190)), widthSpec), resolveSize(Math.round(dp(folded ? 44 : 60)), heightSpec));
+        setMeasuredDimension(resolveSize(Math.round(dp(folded ? 44 : 204)), widthSpec), resolveSize(Math.round(dp(folded ? 44 : 60)), heightSpec));
     }
 
     /** Where the user has put it, also after the phone was turned. */
@@ -113,7 +114,7 @@ final class MouseDock extends View {
             return;
         }
         float pad = dp(8), gap = dp(6), wheelW = dp(26), top = dp(8);
-        gripRect.set(0, 0, dp(26), getHeight());
+        gripRect.set(0, 0, dp(40), getHeight());
         float side = Math.max(0, (getWidth() - gripRect.right - pad - wheelW - 2 * gap) / 2);
         float bottom = getHeight() - top;
         leftRect.set(gripRect.right, top, gripRect.right + side, bottom);
@@ -134,19 +135,30 @@ final class MouseDock extends View {
             drawMouse(canvas);
             return;
         }
-        fill.setColor(onGrip ? 0xE0FFFFFF : 0x90FFFFFF);
-        for (int i = 0; i < 6; i++)
-            canvas.drawCircle(gripRect.centerX() + dp(i % 2 == 0 ? -2.5f : 2.5f), gripRect.centerY() + dp(6) * (i / 2 - 1), dp(1.4f), fill);
+        drawGrip(canvas);
         drawButton(canvas, leftRect, leftLabel, (held & 1) != 0);
         drawButton(canvas, rightRect, rightLabel, (held & 2) != 0);
         drawWheel(canvas);
     }
 
+    /** A round button with an arrow that folds the dock, and below it the dots of what can be dragged. */
+    private void drawGrip(Canvas canvas) {
+        float x = gripRect.centerX(), y = dp(23), arm = dp(4.5f);
+        fill.setColor(onGrip ? 0xFF60A5FA : 0xFFF4F4F5);
+        canvas.drawCircle(x, y, dp(13), fill);
+        line.setColor(0xFF15161B);
+        line.setStrokeWidth(dp(2.4f));
+        canvas.drawLine(x - arm, y - arm / 2, x, y + arm / 2, line);
+        canvas.drawLine(x, y + arm / 2, x + arm, y - arm / 2, line);
+        fill.setColor(0xFFF4F4F5);
+        for (int i = -1; i <= 1; i++) canvas.drawCircle(x + dp(7) * i, dp(47), dp(2), fill);
+    }
+
     /** The folded dock: a small mouse. */
     private void drawMouse(Canvas canvas) {
         float x = getWidth() / 2f, y = getHeight() / 2f, w = dp(7), h = dp(11);
-        line.setColor(0xE0FFFFFF);
-        line.setStrokeWidth(dp(1.6f));
+        line.setColor(0xFFFFFFFF);
+        line.setStrokeWidth(dp(2));
         canvas.drawRoundRect(x - w, y - h, x + w, y + h, w, w, line);
         canvas.drawLine(x, y - dp(6), x, y - dp(2), line);
     }

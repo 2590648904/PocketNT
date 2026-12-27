@@ -1,5 +1,15 @@
 # Changelog
 
+## Not released yet
+
+- **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots.
+- The handle of the menu keeps clear of a camera at the left edge. By [@felix021](https://github.com/felix021) ([#186](https://github.com/everettjf/PocketNT/pull/186)).
+- Direct3D 11 programs that read a buffer from its middle draw right on Adreno GPUs such as the 750. By
+  [@felix021](https://github.com/felix021) ([#188](https://github.com/everettjf/PocketNT/pull/188)).
+- The log says when a program's process disappeared without a word, instead of giving it an error code only. By
+  [@felix021](https://github.com/felix021) ([#187](https://github.com/everettjf/PocketNT/pull/187)).
+- `pntvk --triangle` draws a first triangle with Vulkan, as a test. By [@BaranBey1331](https://github.com/BaranBey1331) ([#164](https://github.com/everettjf/PocketNT/pull/164)).
+
 ## 0.2.2
 
 - **Updates in the app**: when there is a new version, PocketNT shows what is new in it, and in those between. *Update* downloads it and opens

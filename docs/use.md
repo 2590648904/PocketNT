@@ -37,8 +37,8 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 | tap with two fingers | the right button |
 | three fingers move | panning the view, when zoomed in |
 
-A small dock holds the left and right buttons and the wheel. Its grip moves it, and a tap on the grip folds it to one button; another tap brings
-it back. Hold a button and slide to drag, drag the wheel to
+A small dock holds the left and right buttons and the wheel. The round button with the arrow folds it to one small button;
+a tap on that brings it back. Drag either of them to move the dock. Hold a button and slide to drag, drag the wheel to
 scroll or hold it to scroll further, and tap the wheel for the middle button. It hides while the keyboard is up. An
 outside mouse or pen hides the drawn pointer and points for itself. *Mouse* again goes back to touching the desktop
 directly; the choice is remembered. While the mouse is on, the three- and four-finger gestures above do not apply.
