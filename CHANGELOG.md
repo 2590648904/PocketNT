@@ -23,7 +23,7 @@ reports of a "crash".
 - **Start**, a second icon among Android's apps, by [@juliogiraldo](https://github.com/juliogiraldo): Windows' programs in a list, and each opens in a window
   of its own without the desktop.
 - **Pictures in the clipboard**, by [@villager1314](https://github.com/villager1314): copy one in Android and paste it in Windows, and the other way round. Large
-  ones from Android are made smaller, to three million pixels.
+  ones are made smaller, to three million pixels. Programs get a picture in the format they ask for, whichever one it was copied in.
 - **Programs inside 32-bit installers**, by [@BaranBey1331](https://github.com/BaranBey1331): when you open one, *Take out the program* unpacks the ARM64 or x64 program in it
   and puts it into Start. 7-Zip is fetched when it is not there.
 - **An upright desktop**, by the same author: *Display* → *Turn the desktop with the phone*.
