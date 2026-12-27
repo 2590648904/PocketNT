@@ -60,6 +60,7 @@ static bool full_pread(int fd, void* dst, size_t len, off_t off) {
     return true;
 }
 
+// ---- x64 programs ---------------------------------------------------------------------------
 bool g_ec = false;
 u64 g_translator = 0, g_translator_end = 0;
 bool x64_allowed() {
@@ -75,7 +76,7 @@ bool ImageInfo::runs() const {
 }
 void ec_mark(u64 at, u64 size, bool native) {
     if (!g_ec || !process().peb) return;
-    const u64 map = *gp<u64>(process().peb + 872), end = (at + size + 0xFFF) >> 12;
+    const u64 map = *gp<u64>(process().peb + kPebEcCodeBitMap), end = (at + size + 0xFFF) >> 12;
     if (!map) return;
     for (u64 pg = at >> 12; pg < end;) {
         u8& b = *gp<u8>(map + (pg >> 3));
@@ -87,7 +88,7 @@ void ec_mark(u64 at, u64 size, bool native) {
     }
 }
 bool ec_native(u64 at) {
-    const u64 map = g_ec && process().peb ? *gp<u64>(process().peb + 872) : 0;
+    const u64 map = g_ec && process().peb ? *gp<u64>(process().peb + kPebEcCodeBitMap) : 0;
     return !map || at >> 39 || (*gp<u8>(map + (at >> 15)) >> (at >> 12 & 7) & 1);
 }
 // chpe_metadata, as LLVM's COFF.h has it.

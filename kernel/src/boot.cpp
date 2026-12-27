@@ -268,13 +268,13 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     us->MaximumLength = 261 * 2;
     us->Buffer = t + teb::StaticUnicodeBuffer;
     *gp<u64>(t + teb::DeallocationStack) = sb;
-    if (g_ec) {  // _CHPEV2_CPUAREA_INFO, the x64 context and the translator's own stack
+    if (g_ec) {  // CHPEV2_CPUAREA_INFO, the x64 context, the doorbell, and the translator's own stack
         const u64 area = alloc_guest(0x3000), stack = alloc_guest(0x40000);
         *gp<u64>(area + 8) = stack + 0x40000;
         *gp<u64>(area + 0x10) = stack;
         *gp<u64>(area + 0x18) = area + 0x1000;
         *gp<u64>(area + 0x20) = area + 0x2000;
-        *gp<u64>(t + 6024) = area;
+        *gp<u64>(t + kTebChpeV2CpuAreaInfo) = area;
     }
     return st::SUCCESS;
 }
@@ -436,10 +436,10 @@ static void install_inherited(const BootSpec& spec) {
         g_ec = e && e->img.machine == IMAGE_FILE_MACHINE_AMD64 && !e->img.il_only;
         if (g_ec) {
             proc.peb = alloc_guest(0x1000);
-            *gp<u64>(proc.peb + 872) = alloc_guest(16 << 20);
+            *gp<u64>(proc.peb + kPebEcCodeBitMap) = alloc_guest(16 << 20);
             const u64 info = alloc_guest(0x1000);
-            *gp<u16>(info + 4) = 0xAA64, *gp<u16>(info + 6) = 0x8664;
-            *gp<u64>(proc.peb + 824) = info;
+            *gp<u16>(info + 4) = IMAGE_FILE_MACHINE_ARM64, *gp<u16>(info + 6) = IMAGE_FILE_MACHINE_AMD64;
+            *gp<u64>(proc.peb + kPebChpeV2ProcessInfo) = info;
             PN_INFO("[ec] an x64 program");
         }
     }

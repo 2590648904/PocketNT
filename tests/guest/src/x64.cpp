@@ -46,6 +46,15 @@ static BOOL CALLBACK monitor(HMONITOR, HDC, LPRECT r, LPARAM p) {
     return TRUE;
 }
 
+static DWORD WINAPI nothing(void *) { return 0; }
+static size_t committed() {
+    size_t sum = 0;
+    MEMORY_BASIC_INFORMATION m;
+    for (char *at = nullptr; VirtualQuery(at, &m, sizeof m); at = static_cast<char *>(m.BaseAddress) + m.RegionSize)
+        if (m.State == MEM_COMMIT && m.Type == MEM_PRIVATE) sum += m.RegionSize;
+    return sum;
+}
+
 int main(int count, char **) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     int id[4];
@@ -114,6 +123,17 @@ int main(int count, char **) {
     }
     g_stop = true;
     printf("registers of a running thread: %d of 20 in the program, ended %lu\n", inside, WaitForSingleObject(t, 5000));
+
+    // Each thread has memory for the translator too, which has to go with it.
+    const size_t before = committed();
+    for (int i = 0; i < 400; i++) {
+        HANDLE n = CreateThread(nullptr, 0, nothing, nullptr, 0, nullptr);
+        WaitForSingleObject(n, 5000);
+        CloseHandle(n);
+    }
+    Sleep(200);
+    const size_t after = committed();
+    printf("400 threads leave less than 16 MB: %d\n", after < before + (16 << 20));
 
     int monitors = 0;
     EnumDisplayMonitors(nullptr, nullptr, monitor, reinterpret_cast<LPARAM>(&monitors));

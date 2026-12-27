@@ -181,8 +181,9 @@ static bool run_unaligned(ucontext_t* uc) {
 
 // x64's locked instructions work at any address, ARM64's atomic ones only within 16 bytes. Where one would reach beyond, the
 // translator asks the kernel, with brk #0xF800 + log2 of the size: x0 is the address, and the new value is
-// ((old & ~x4) ^ x3) + x2, or with x1 = 1, x2 if the old one is x3. The old value goes back in x0, or the new one with x1 = 2. (Seen by running each
-// of them.) They exclude each other; other instructions see the two halves change one after the other.
+// ((old & ~x4) ^ x3) + x2, or with x1 = 1, x2 if the old one is x3. The old value goes back in x0, or the new one with
+// x1 = 2. (Seen by running each of them.) They exclude each other; other instructions see the two halves change one after
+// the other.
 static bool run_split_lock(ucontext_t* uc, u32 size) {
     static std::atomic_flag busy;
     auto& r = uc->uc_mcontext.regs;
@@ -399,8 +400,9 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             rec.ExceptionInformation[0] = kind;
             rec.ExceptionInformation[1] = addr;
             if (g_verbose >= 1)
-                logf("[exception] %s (%s %llx) at pc=%llx", rec.ExceptionCode == st::DATATYPE_MISALIGNMENT ? "unaligned" : "access violation", kind == 1 ? "write" : kind == 8 ? "execute" : "read",
-                     (unsigned long long)addr, (unsigned long long)pc);
+                logf("[exception] %s (%s %llx) at pc=%llx",
+                     rec.ExceptionCode == st::DATATYPE_MISALIGNMENT ? "unaligned" : "access violation",
+                     kind == 1 ? "write" : kind == 8 ? "execute" : "read", (unsigned long long)addr, (unsigned long long)pc);
             if (g_verbose >= 2) dump_state(uc, addr);
             break;
         }
@@ -684,7 +686,7 @@ static void update_control(Thread& th) { th.control.store(th.suspend_count > 0 |
 // thread's CHPEV2_CPUAREA_INFO (ntdll's public type information): who wants to stop such a thread writes 1 to its doorbell.
 // The translator then goes on to an x64 instruction it can stop at, and asks the kernel with NtContinue to go on there.
 static u32* doorbell(const Thread& th) {
-    const u64 area = g_ec && th.teb ? *gp<u64>(th.teb + 6024) : 0;
+    const u64 area = g_ec && th.teb ? *gp<u64>(th.teb + kTebChpeV2CpuAreaInfo) : 0;
     return area ? *gp<u32*>(area + 0x20) : nullptr;
 }
 
@@ -693,7 +695,7 @@ static bool translating(const Thread& th, const ucontext_t* uc) {
     if (!doorbell(th) || !ec_native(uc->uc_mcontext.pc)) return false;
     auto ours = [](u64 at) { return at >= g_translator && at < g_translator_end; };
     const bool entering = uc->uc_mcontext.pc - g_ntdll.KiUserEmulationDispatcher < 0x40;
-    return *gp<u8>(*gp<u64>(th.teb + 6024)) || entering || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
+    return *gp<u8>(*gp<u64>(th.teb + kTebChpeV2CpuAreaInfo)) || entering || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
 }
 
 // This thread is about to run its program again at uc: what others asked for happens first.
@@ -1021,6 +1023,16 @@ u64 next_client_id() {
     for (void* s : th->callout_stacks) munmap(s, kAltStack);
     u64 b = th->stack_alloc, z = 0;
     if (b) AddressSpace::get().free(b, z, MEM_RELEASE);
+    if (g_ec) {  // the translator's area and stack
+        u64 area;
+        {
+            std::lock_guard lk(wait_mutex());  // for who looks for the doorbell
+            area = std::exchange(*gp<u64>(th->teb + kTebChpeV2CpuAreaInfo), 0);
+        }
+        u64 stack = area ? *gp<u64>(area + 0x10) : 0;
+        if (stack) AddressSpace::get().free(stack, z = 0, MEM_RELEASE);
+        if (area) AddressSpace::get().free(area, z = 0, MEM_RELEASE);
+    }
     while (main_thread) pause();
     pthread_exit(nullptr);
 }
