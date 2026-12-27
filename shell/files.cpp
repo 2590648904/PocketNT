@@ -327,18 +327,35 @@ std::wstring stem_of(const std::wstring &path) {
 
 std::wstring clean_app_name(const std::wstring &installer) {
     std::wstring s = stem_of(installer);
-    static const wchar_t *const kSuffixes[] = {L"-arm64", L"_arm64", L"-aarch64", L"_aarch64", L"-setup",
-                                               L"_setup", L"-installer", L"_installer", L"-win", L"-windows"};
+    static const wchar_t *const kSuffixes[] = {L"setup", L"installer", L"arm64", L"aarch64", L"x64",
+                                               L"win64", L"win32", L"windows", L"win", L"portable"};
     bool changed = true;
     while (changed && s.size() > 2) {
         changed = false;
+        while (s.size() > 2 && (s.back() == L' ' || s.back() == L'-' || s.back() == L'_' || s.back() == L'.')) {
+            s.pop_back();
+            changed = true;
+        }
+        // Strip trailing version tokens like "135.0.1" or "v2.4".
+        size_t end = s.size(), start = end;
+        while (start > 0 && ((s[start - 1] >= L'0' && s[start - 1] <= L'9') || s[start - 1] == L'.')) --start;
+        if (start > 0 && start < end && (s[start - 1] == L' ' || s[start - 1] == L'-' || s[start - 1] == L'_')) {
+            if (start >= 2) {
+                s.resize(start - 1);
+                changed = true;
+                continue;
+            }
+        }
         std::wstring low = lower_copy(s);
         for (const wchar_t *suf : kSuffixes) {
             const size_t len = wcslen(suf);
             if (low.size() > len && low.compare(low.size() - len, len, suf) == 0) {
-                s.resize(s.size() - len);
-                changed = true;
-                break;
+                const wchar_t prev = low[low.size() - len - 1];
+                if (prev == L' ' || prev == L'-' || prev == L'_' || prev == L'.') {
+                    s.resize(low.size() - len - 1);
+                    changed = true;
+                    break;
+                }
             }
         }
     }
@@ -548,13 +565,16 @@ bool has_archive_magic(const std::wstring &full) {
     if (f == INVALID_HANDLE_VALUE) return false;
     BYTE head[6] = {};
     DWORD got = 0;
-    ReadFile(f, head, sizeof head, &got, nullptr);
+    const BOOL ok = ReadFile(f, head, sizeof head, &got, nullptr);
     CloseHandle(f);
-    if (got < 4) return false;
+    if (!ok || got < 2) return false;
     if (got >= 6 && head[0] == 0x37 && head[1] == 0x7A && head[2] == 0xBC && head[3] == 0xAF && head[4] == 0x27 && head[5] == 0x1C)
         return true;  // 7z
-    if (head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04) return true;  // zip
-    if (head[0] == 0x4D && head[1] == 0x53 && head[2] == 0x43 && head[3] == 0x46) return true;  // cab
+    if (got >= 4 && head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04) return true;  // zip
+    if (got >= 4 && head[0] == 0x4D && head[1] == 0x53 && head[2] == 0x43 && head[3] == 0x46) return true;  // cab
+    if (got >= 6 && head[0] == 0xFD && head[1] == 0x37 && head[2] == 0x7A && head[3] == 0x58 && head[4] == 0x5A && head[5] == 0x00)
+        return true;  // xz
+    if (head[0] == 0x1F && head[1] == 0x8B) return true;  // gzip
     return false;
 }
 
@@ -594,11 +614,23 @@ struct Candidate {
     int score;
 };
 
+bool is_secondary_exe(const std::wstring &low_stem) {
+    static const wchar_t *const kSecondary[] = {L"-agent", L"-container", L"pingsender", L"service",
+                                                L"proxy", L"reporter", L"broker"};
+    for (const wchar_t *tok : kSecondary)
+        if (low_stem.find(tok) != std::wstring::npos) return true;
+    return false;
+}
+
 void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low_app, std::vector<Candidate> &out) {
     if (depth > 5) return;
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
+    const std::wstring parent = lower_copy(PathFindFileNameW(dir.c_str()));
+    const bool payload_dir = parent == L"core" || parent == L"app" || parent == L"bin";
+    bool dir_has_dll = false;
+    std::vector<Candidate> here;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
@@ -607,25 +639,37 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
             find_arm64_exes(full, depth + 1, low_app, out);
             continue;
         }
+        if (one_of(fd.cFileName, L".dll ")) {
+            dir_has_dll = true;
+            continue;
+        }
         if (!one_of(fd.cFileName, L".exe ")) continue;
         const WORD machine = pe_machine(full);
         if (machine != IMAGE_FILE_MACHINE_ARM64 && machine != IMAGE_FILE_MACHINE_AMD64) continue;
         std::wstring low_stem = lower_copy(stem_of(full));
         if (is_helper_exe(low_stem)) continue;
+        const bool in_pluginsdir = lower_copy(full).find(L"\\$pluginsdir\\") != std::wstring::npos;
         int score = machine == IMAGE_FILE_MACHINE_ARM64 ? 2000 : 0;  // prefer native ARM64 over x64
         if (low_stem == low_app) score += 1000;
         else if (!low_app.empty() && (low_stem.find(low_app) != std::wstring::npos || low_app.find(low_stem) != std::wstring::npos))
             score += 400;
-        // Prefer Mozilla/Firefox-style payload folders (`[0]\core\firefox.exe`) over sibling stub folders.
-        const std::wstring parent = lower_copy(PathFindFileNameW(dir.c_str()));
-        if (parent == L"core") score += 300;
-        if (lower_copy(full).find(L"\\$pluginsdir\\") == std::wstring::npos) score += 100;
+        // Prefer standard payload folders (core\, app\, bin\) only when outside $PLUGINSDIR.
+        if (!in_pluginsdir) {
+            score += 100;
+            if (payload_dir) score += 300;
+        }
+        if (is_secondary_exe(low_stem)) score -= 150;
         const ULONGLONG bytes = (ULONGLONG(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
         score += static_cast<int>(std::min<ULONGLONG>(bytes / (1024ull * 1024ull), 200));
         score -= depth * 10;
-        out.push_back({full, machine, score});
+        here.push_back({full, machine, score});
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+    // Favor executables that sit beside runtime DLLs rather than isolated stub folders.
+    if (dir_has_dll) {
+        for (Candidate &c : here) c.score += 150;
+    }
+    for (Candidate &c : here) out.push_back(std::move(c));
 }
 
 struct PickerState {
@@ -795,7 +839,11 @@ int unpack(const wchar_t *installer) {
         std::sort(archives.begin(), archives.end(), [](const std::wstring &a, const std::wstring &b) {
             auto rank = [](const std::wstring &p) {
                 std::wstring l = lower_copy(p);
-                return (l.find(L"arm64") != std::wstring::npos || l.find(L"aarch64") != std::wstring::npos) ? 0 : 1;
+                if (l.find(L"arm64") != std::wstring::npos || l.find(L"aarch64") != std::wstring::npos) return 0;
+                const wchar_t *name = PathFindFileNameW(p.c_str());
+                if (l.find(L"core") != std::wstring::npos || l.find(L"app") != std::wstring::npos || !*PathFindExtensionW(name))
+                    return 1;
+                return 2;
             };
             return rank(a) < rank(b);
         });
