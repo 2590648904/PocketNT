@@ -22,6 +22,7 @@
 #include <thread>
 
 #include "../boot.hpp"
+#include "../image.hpp"
 #include "../log.hpp"
 #include "../vm.hpp"
 #include "token.hpp"
@@ -357,19 +358,47 @@ std::shared_ptr<Object> make_port(Port* p) {
     return ke::proxy(c);
 }
 
-u64 attribute(u64 attrs, u32 which) {  // like AlpcGetMessageAttribute
-    if (!attrs) return 0;
-    u32 have = *gp<u32>(attrs);
-    if (!(have & which)) return 0;
-    constexpr std::pair<u32, u32> order[] = {{ATTR_SECURITY, 0x18}, {ATTR_VIEW, 0x20},  {ATTR_CONTEXT, 0x20},
-                                             {ATTR_HANDLE, 0x18},   {ATTR_TOKEN, 0x18}, {ATTR_DIRECT, 8},
-                                             {ATTR_WORK, 8}};
-    u64 at = attrs + 8;
-    for (auto [bit, size] : order) {
-        if (bit == which) return at;
-        if (have & bit) at += size;
+// One attribute of a message. Those of a 32-bit program come as they are, with pointers and sizes of 32 bits: wow64.dll leaves
+// them to the kernel. Fields are named by their 64-bit offsets.
+struct Attribute {
+    u64 at = 0;
+    bool counted = false;  // {pointer or u32, pointer, u32...}; the others are {u32, pointer...}
+    bool narrow = g_wow;
+    explicit operator bool() const { return at; }
+    u64 place(u32 off) const { return at + (!narrow ? off : counted && off > 8 ? off - 8 : off / 2); }
+    u32 word(u32 off) const { return *gp<u32>(place(off)); }
+    u64 wide(u32 off) const { return narrow ? word(off) : *gp<u64>(place(off)); }
+    void word(u32 off, u32 v) const { *gp<u32>(place(off)) = v; }
+    void wide(u32 off, u64 v) const {
+        if (narrow) word(off, static_cast<u32>(v));
+        else *gp<u64>(place(off)) = v;
     }
-    return 0;
+};
+
+// Whether a structure is one that wow64.dll made for the call, on the 64-bit stack, or the program's own.
+bool programs_own(u64 p) { return g_wow && !(t_self && p >= t_self->stack_alloc && p < t_self->stack_base); }
+
+// A handle or a size for the caller.
+void put_word(u64 p, u64 v) {
+    if (programs_own(p)) *gp<u32>(p) = static_cast<u32>(v);
+    else *gp<u64>(p) = v;
+}
+
+Attribute attribute(u64 attrs, u32 which) {  // like AlpcGetMessageAttribute
+    if (!attrs) return {};
+    u32 have = *gp<u32>(attrs);
+    if (!(have & which)) return {};
+    struct Kind {
+        u32 bit, size, size32;
+    };
+    constexpr Kind order[] = {{ATTR_SECURITY, 0x18, 0xC}, {ATTR_VIEW, 0x20, 0x10},  {ATTR_CONTEXT, 0x20, 0x14}, {ATTR_HANDLE, 0x18, 0x10},
+                              {ATTR_TOKEN, 0x18, 0x18},   {ATTR_DIRECT, 8, 8},      {ATTR_WORK, 8, 8}};
+    u64 at = attrs + 8;
+    for (auto [bit, size, size32] : order) {
+        if (bit == which) return {at, (which & (ATTR_CONTEXT | ATTR_HANDLE)) != 0};
+        if (have & bit) at += g_wow ? size32 : size;
+    }
+    return {};
 }
 
 struct Attached {  // as AlpcMessage::Attached, outside shared memory
@@ -432,33 +461,33 @@ NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o) {
     if (!attrs) return st::SUCCESS;
     u32 valid = *gp<u32>(attrs + 4);
     if (valid & ATTR_SECURITY)
-        if (u64 a = attribute(attrs, ATTR_SECURITY)) {  // {Flags, QoS, ContextHandle}
-            if (*gp<u32>(a) & 0x20000) *gp<u64>(a + 0x10) = new_security_context();
+        if (Attribute a = attribute(attrs, ATTR_SECURITY)) {  // {Flags, QoS, ContextHandle}
+            if (a.word(0) & 0x20000) a.wide(0x10, new_security_context());
             std::lock_guard lk(g_contexts_mutex);
-            if (auto it = g_contexts.find(*gp<u64>(a + 0x10)); it != g_contexts.end()) {
+            if (auto it = g_contexts.find(a.wide(0x10)); it != g_contexts.end()) {
                 o.token = it->second;
                 o.has_token = true;
             }
-            PN_TRACE("    security context %llx flags %x token %llx", static_cast<unsigned long long>(*gp<u64>(a + 0x10)),
-                     *gp<u32>(a), static_cast<unsigned long long>(o.token));
+            PN_TRACE("    security context %llx flags %x token %llx", static_cast<unsigned long long>(a.wide(0x10)),
+                     a.word(0), static_cast<unsigned long long>(o.token));
         }
     if (valid & ATTR_VIEW)
-        if (u64 a = attribute(attrs, ATTR_VIEW)) {
-            o.view = *gp<u64>(a + 0x10);
-            o.view_size = *gp<u64>(a + 0x18);
+        if (Attribute a = attribute(attrs, ATTR_VIEW)) {
+            o.view = a.wide(0x10);
+            o.view_size = a.wide(0x18);
         }
     if (valid & ATTR_CONTEXT)
-        if (u64 a = attribute(attrs, ATTR_CONTEXT)) {
-            o.context = *gp<u64>(a + 8);
+        if (Attribute a = attribute(attrs, ATTR_CONTEXT)) {
+            o.context = a.wide(8);
             o.has_context = true;
         }
     if (valid & ATTR_HANDLE)
-        if (u64 a = attribute(attrs, ATTR_HANDLE)) {
+        if (Attribute a = attribute(attrs, ATTR_HANDLE)) {
             // {Flags, Handle, ObjectType, DesiredAccess}; flags: 0x10000 same access,
             // 0x20000 same attributes, 0x40000 indirect (an array), 0x80000 inherit
-            u32 flags = *gp<u32>(a), type = *gp<u32>(a + 0x10);
-            u64 h = *gp<u64>(a + 8);
-            if (!(flags & 0x40000)) return attach(o, flags, h, type, *gp<u32>(a + 0x14));
+            u32 flags = a.word(0), type = a.word(0x10);
+            u64 h = a.wide(8);
+            if (!(flags & 0x40000)) return attach(o, flags, h, type, a.word(0x14));
             if (type > 64) return st::INVALID_PARAMETER;  // how many there are
             for (u32 i = 0; i < type; ++i) {              // {Flags, Handle, ObjectType, DesiredAccess}
                 u32* one = gp<u32>(h + i * 0x10);
@@ -565,39 +594,39 @@ void give(Port* p, Incoming& in, u64 msg, u64 attrs) {
     std::memcpy(gp<void>(msg), in.data.data(), in.data.size());
     if (!attrs) return;
     u32 valid = 0;
-    if (u64 a = attribute(attrs, ATTR_CONTEXT)) {
-        *gp<u64>(a) = in.port_context;
-        *gp<u64>(a + 8) = in.context;
-        *gp<u32>(a + 0x10) = in.sequence;
-        *gp<u32>(a + 0x14) = in.id;
-        *gp<u32>(a + 0x18) = 0;
+    if (Attribute a = attribute(attrs, ATTR_CONTEXT)) {
+        a.wide(0, in.port_context);
+        a.wide(8, in.context);
+        a.word(0x10, in.sequence);
+        a.word(0x14, in.id);
+        a.word(0x18, 0);
         valid |= ATTR_CONTEXT;
     }
-    if (u64 a = attribute(attrs, ATTR_VIEW); a && in.view) {
-        *gp<u32>(a) = 0;
-        *gp<u64>(a + 8) = 0;
-        *gp<u64>(a + 0x10) = in.view;
-        *gp<u64>(a + 0x18) = in.view_size;
+    if (Attribute a = attribute(attrs, ATTR_VIEW); a && in.view) {
+        a.word(0, 0);
+        a.wide(8, 0);
+        a.wide(0x10, in.view);
+        a.wide(0x18, in.view_size);
         valid |= ATTR_VIEW;
     }
     // ATTR_TOKEN is never valid. rpcrt4 asks for it with a buffer that has no room for it.
-    if (u64 a = attribute(attrs, ATTR_HANDLE); a && !in.attached.empty()) {
+    if (Attribute a = attribute(attrs, ATTR_HANDLE); a && !in.attached.empty()) {
         std::vector<Received> got;
         for (const Attached& one : in.attached) got.push_back(receive(one));
         valid |= ATTR_HANDLE;
         if (p->flags & PORT_INDIRECT_HANDLES) {
-            *gp<u32>(a) = 0x40000;
-            *gp<u64>(a + 8) = 0;
-            *gp<u32>(a + 0x10) = static_cast<u32>(got.size());
-            *gp<u32>(a + 0x14) = 0;
+            a.word(0, 0x40000);
+            a.wide(8, 0);
+            a.word(0x10, static_cast<u32>(got.size()));
+            a.word(0x14, 0);
             std::lock_guard lk(g_received_mutex);
             if (g_received.size() >= 256) g_received.erase(g_received.begin());  // never asked for
             g_received[in.id] = std::move(got);
         } else {
-            *gp<u32>(a) = 0;
-            *gp<u64>(a + 8) = got[0].handle;
-            *gp<u32>(a + 0x10) = got[0].type;
-            *gp<u32>(a + 0x14) = got[0].access;
+            a.word(0, 0);
+            a.wide(8, got[0].handle);
+            a.word(0x10, got[0].type);
+            a.word(0x14, got[0].access);
         }
     }
     *gp<u32>(attrs + 4) = valid;
@@ -681,10 +710,10 @@ NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
     // What the program sent now has its identity.
     *gp<u32>(send + pm::MessageId) = m->id;
     // Its context too: rpcrt4 cancels an asynchronous call by it, and waits until it is there.
-    if (u64 a = attribute(attrs, ATTR_CONTEXT); a && (*gp<u32>(attrs + 4) & ATTR_CONTEXT)) {
-        *gp<u32>(a + 0x10) = 0;
-        *gp<u32>(a + 0x14) = m->id;
-        *gp<u32>(a + 0x18) = 0;
+    if (Attribute a = attribute(attrs, ATTR_CONTEXT); a && (*gp<u32>(attrs + 4) & ATTR_CONTEXT)) {
+        a.word(0x10, 0);
+        a.word(0x14, m->id);
+        a.word(0x18, 0);
     }
     deliver(m);
     wake_self();
@@ -1205,7 +1234,7 @@ NTSYS(NtAlpcCancelMessage) {
     if (!po || !po->port) return s;
     std::lock_guard lk(wait_mutex());
     Guard g;
-    const u32 id = *gp<u32>(c.arg(2) + 0x14);
+    const u32 id = Attribute{c.arg(2), true, programs_own(c.arg(2))}.word(0x14);
     auto it = alpc().messages.find(id);
     // The answer came first, and another thread has just taken it. Of what this can return, rpcrt4 goes on with the answer only
     // for this status and for STATUS_PENDING; it ends the process, or frees the call twice, for the others.
@@ -1374,7 +1403,7 @@ NTSYS(NtAlpcOpenSenderThread) {
 
 // NtAlpcCreateSecurityContext(PortHandle, Flags, ALPC_SECURITY_ATTR {Flags, QoS, ContextHandle})
 NTSYS(NtAlpcCreateSecurityContext) {
-    *gp<u64>(c.arg(2) + 0x10) = new_security_context();
+    Attribute{c.arg(2), false, programs_own(c.arg(2))}.wide(0x10, new_security_context());
     return st::SUCCESS;
 }
 NTSYS(NtAlpcDeleteSecurityContext) {  // (PortHandle, Flags, ContextHandle)
@@ -1393,8 +1422,8 @@ NTSYS(NtAlpcCreatePortSection) {
         return st::NOT_SUPPORTED;
     }
     Guard g;
-    *gp<u64>(c.arg(4)) = ++alpc().next_section;
-    *gp<u64>(c.arg(5)) = align_up(c.arg(3), kAllocationGranularity);
+    put_word(c.arg(4), ++alpc().next_section);
+    put_word(c.arg(5), align_up(c.arg(3), kAllocationGranularity));
     return st::SUCCESS;
 }
 NTSYS(NtAlpcDeletePortSection) { return st::SUCCESS; }
@@ -1404,15 +1433,15 @@ NTSYS(NtAlpcCreateSectionView) {
     NTSTATUS s;
     auto po = port_of(c.arg(0), s);
     if (!po || !po->port) return s;
-    u64 a = c.arg(2);
-    u64 size = align_up(*gp<u64>(a + 0x18), kPage);
+    const Attribute a{c.arg(2), false, programs_own(c.arg(2))};
+    u64 size = align_up(a.wide(0x18), kPage);
     if (!size || size > (64u << 20)) return st::INVALID_PARAMETER;
     u64 block = shm_alloc(size + kPage);
     u64 base = align_up(block, kPage);
     Guard g;
     alpc().views[base] = View{block, size, 1, po->port};
-    *gp<u64>(a + 0x10) = base;
-    *gp<u64>(a + 0x18) = size;
+    a.wide(0x10, base);
+    a.wide(0x18, size);
     return st::SUCCESS;
 }
 
@@ -1433,7 +1462,7 @@ NTSYS(NtAlpcDeleteSectionView) {
 // NtAlpcCreateResourceReserve(PortHandle, Flags, MessageSize, ResourceId)
 NTSYS(NtAlpcCreateResourceReserve) {
     static std::atomic<u32> next{1};
-    if (c.arg(3)) *gp<u64>(c.arg(3)) = next++;
+    if (c.arg(3)) put_word(c.arg(3), next++);
     return st::SUCCESS;
 }
 NTSYS(NtAlpcDeleteResourceReserve) { return st::SUCCESS; }

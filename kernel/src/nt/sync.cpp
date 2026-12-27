@@ -196,12 +196,12 @@ NTSYS(NtOpenEvent) {
                                [] { return std::shared_ptr<Event>(); }, true);
 }
 
-static NTSTATUS event_op(Call& c, int op) {  // 0 set, 1 reset, 2 pulse
+static NTSTATUS event_op(Call& c, int op, bool tells = true) {  // 0 set, 1 reset, 2 pulse; tells what it was, by the second argument
     NTSTATUS s;
     auto ev = ref_as<Event>(c.arg(0), ObjType::Event, s);
     if (!ev) return s;
     std::lock_guard lk(wait_mutex());
-    if (c.arg(1)) *gp<u32>(c.arg(1)) = ev->get();
+    if (tells && c.arg(1)) *gp<u32>(c.arg(1)) = ev->get();
     ev->set(op != 1);
     if (op == 0 && making_accounts()) accounts_event(ev->name);
     if (op == 2) ev->set(false);  // waiters that run before this see the pulse; good enough
@@ -219,7 +219,8 @@ NTSYS(NtClearEvent) {
     ev->set(false);
     return st::SUCCESS;
 }
-NTSYS(NtSetEventBoostPriority) { return event_op(c, 0); }
+NTSYS(NtSetEventBoostPriority) { return event_op(c, 0, false); }
+NTSYS(NtSetEventEx) { return event_op(c, 0, false); }  // (event, lock): the lock is a hint, as for NtAlertThreadByThreadIdEx. wow64.dll's way to wake
 
 NTSYS(NtQueryEvent) {
     NTSTATUS s;
@@ -390,18 +391,23 @@ NTSYS(NtWaitForSingleObject) {
     return s;
 }
 
-NTSYS(NtWaitForMultipleObjects) {
+template <typename Handle>
+static NTSTATUS wait_for_multiple(Call& c) {
     u32 n = c.arg32(0);
     if (!n || n > 64) return st::INVALID_PARAMETER;
     std::vector<std::shared_ptr<Object>> v;
     for (u32 i = 0; i < n; ++i) {
         NTSTATUS s;
-        auto o = wait_object(gp<u64>(c.arg(1))[i], s);
+        auto o = wait_object(static_cast<u64>(static_cast<i64>(gp<Handle>(c.arg(1))[i])), s);
         if (!o) return s;
         v.push_back(o);
     }
     return wait_objects(c, v, c.arg32(2) == 0, c.flag(3), c.arg(4));
 }
+
+NTSYS(NtWaitForMultipleObjects) { return wait_for_multiple<i64>(c); }
+
+NTSYS(NtWaitForMultipleObjects32) { return wait_for_multiple<i32>(c); }  // of a 32-bit program: so are the handles in its array
 
 NTSYS(NtSignalAndWaitForSingleObject) {
     auto sig = handles().get(c.arg(0));
