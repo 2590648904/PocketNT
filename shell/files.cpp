@@ -616,6 +616,28 @@ bool has_archive_magic(const std::wstring &full) {
     return false;
 }
 
+// Inno Setup packs programs in a form of its own. 7-Zip takes only the installer itself apart, and reports no error.
+bool made_with_inno(const std::wstring &full) {
+    static constexpr char kMark[] = "Inno Setup Setup Data (";
+    constexpr size_t kLen = sizeof kMark - 1;
+    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    std::vector<char> buf(1 << 20);
+    size_t kept = 0;  // the end of the last piece, since the mark may lie across two
+    DWORD got = 0;
+    bool found = false;
+    while (!found && ReadFile(f, buf.data() + kept, static_cast<DWORD>(buf.size() - kept), &got, nullptr) && got) {
+        const auto end = buf.begin() + static_cast<ptrdiff_t>(kept + got);
+        found = std::search(buf.begin(), end, kMark, kMark + kLen) != end;
+        const size_t keep = std::min(kept + got, kLen - 1);
+        std::copy(end - static_cast<ptrdiff_t>(keep), end, buf.begin());
+        kept = keep;
+    }
+    CloseHandle(f);
+    return found;
+}
+
 struct ArchiveEntry {
     std::wstring path;
     int arch_tier = 1;     // 2 = arm64/aarch64, 1 = neutral, 0 = 32-bit x86
@@ -865,6 +887,9 @@ constexpr Text kNoZip{{L"7-Zip is needed to take programs out of installers. Get
 constexpr Text kNotRead{{L"This installer cannot be read.", L"تعذرت قراءة ملف التثبيت هذا.", L"无法读取此安装包。"}};
 constexpr Text kNotUnpacked{{L"7-Zip cannot unpack this installer.", L"لا يستطيع 7-Zip فك هذا الملف.", L"7-Zip 无法解开此安装包。"}};
 constexpr Text kNothing{{L"There is no 64-bit program in this installer.", L"لا يوجد برنامج 64 بت في ملف التثبيت هذا.", L"此安装包里没有 64 位程序。"}};
+constexpr Text kInno{{L"This installer was made with Inno Setup, which 7-Zip cannot unpack. Look for a portable version of the program, a zip file, or for an MSI.",
+                      L"أُنشئ ملف التثبيت هذا ببرنامج Inno Setup، ولا يستطيع 7-Zip فكه. ابحث عن نسخة محمولة من البرنامج بصيغة zip، أو عن ملف MSI.",
+                      L"此安装包由 Inno Setup 制作，7-Zip 无法解开。请查找该程序的便携版（zip 文件）或 MSI 安装包。"}};
 constexpr Text kNotCopied{{L"Not all files could be copied, so nothing was installed. Is there enough free space?",
                            L"تعذر نسخ كل الملفات، فلم يثبت شيء. هل المساحة كافية؟", L"部分文件无法复制，因此没有安装。可用空间是否足够？"}};
 constexpr Text kChoose{{L"There is more than one program inside. Which one should start?", L"يوجد أكثر من برنامج. أيها تريد تشغيله؟",
@@ -930,7 +955,7 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 
 }  // namespace
 
-// Extracts an x86/x64 installer (such as an NSIS/Electron/Inno package containing $PLUGINSDIR\app-arm64.7z)
+// Extracts an x86/x64 installer (such as an NSIS/Electron package containing $PLUGINSDIR\app-arm64.7z)
 // using 7-Zip for ARM64, recursively unpacks embedded archives with path/size checks, lets the user pick
 // when multiple ARM64 executables exist, moves the full app folder (DLLs and resources), and runs it.
 int unpack(const wchar_t *installer) {
@@ -1029,7 +1054,7 @@ int unpack(const wchar_t *installer) {
         find_arm64_exes(staging, low_staging, 0, low_app, found);
         if (found.empty()) {
             remove_tree(staging);
-            return stop(installer, in_language(kNothing));
+            return stop(installer, in_language(made_with_inno(installer) ? kInno : kNothing));
         }
     }
     std::sort(found.begin(), found.end(), candidate_better);
