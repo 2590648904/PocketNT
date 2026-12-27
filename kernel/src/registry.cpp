@@ -963,6 +963,7 @@ static void load_roots(const std::u16string& path) {
     static bool done = false;
     if (done || g_replaying || path.size() < 60) return;
     std::u16string up = upcase(path);
+    if (size_t wow = up.find(u"\\SOFTWARE\\WOW6432NODE\\"); wow != std::u16string::npos) up.erase(wow + 9, 12);  // shared
     size_t at = up.find(u"\\SOFTWARE\\MICROSOFT\\SYSTEMCERTIFICATES\\AUTHROOT");
     if (at == std::u16string::npos || up.find(u"\\MACHINE") != at - 8) return;
     done = true;
