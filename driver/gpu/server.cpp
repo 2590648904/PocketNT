@@ -164,6 +164,9 @@ u32 find_memory(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoi
 // The drivers of Mali up to r43 or so lose track of what they have compressed in images that are drawn to and read in one layout,
 // VK_IMAGE_LAYOUT_GENERAL: parts of Edge's pages were patterns, in units of the compression (r38 on a Mali-G57, #148).
 bool g_uncompressed = false, g_compression_control = false;
+// Samsung Xclipse (Exynos RDNA) exposes no host-visible memory for buffers carrying
+// VkExternalMemoryBufferCreateInfo, so try Plain first and persist VkPipelineCache.
+bool g_xclipse = false;
 
 u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
     u32 t = find_memory(bits, want, avoid);
@@ -195,6 +198,8 @@ void init_device() {
     if (g_props.apiVersion < VK_API_VERSION_1_1) die("Vulkan is older than 1.1", int(g_props.apiVersion));
     const bool new_api = g_props.apiVersion >= VK_API_VERSION_1_3;
     g_old = !new_api || getenv("POCKETNT_GPU_OLD");
+    g_xclipse = g_props.vendorID == 0x144Du || strstr(g_props.deviceName, "Xclipse") != nullptr;
+    if (g_xclipse && (g_probe || g_verbose)) log("[gpu] xclipse fast path: plain memory, persistent pipeline cache");
     vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
     if (g_verbose)
         for (u32 i = 0; i < g_memory.memoryTypeCount; ++i)
@@ -509,9 +514,13 @@ int make_arena(const ArenaRequest& q) {
         if (fd < 0) log("[gpu] no memory of %llu bytes: %s", static_cast<unsigned long long>(q.size), why);
     } else {
         const char* wanted = getenv("POCKETNT_GPU_MEMORY");
-        for (u32 w = 0; w < kWays && fd < 0; ++w) {
+        static constexpr Way kXclipseOrder[kWays] = {Plain, Exported, DmaBuf, Imported};
+        static constexpr Way kDefaultOrder[kWays] = {Exported, Plain, DmaBuf, Imported};
+        const Way* order = g_xclipse ? kXclipseOrder : kDefaultOrder;
+        for (u32 i = 0; i < kWays && fd < 0; ++i) {
+            const Way w = order[i];
             if (wanted && strcmp(wanted, kWayNames[w])) continue;
-            fd = share_memory(q, Way(w), a, why);
+            fd = share_memory(q, w, a, why);
             if (fd >= 0) way = w;
             else if (g_probe || g_verbose) log("[gpu] memory, %s: %s", kWayNames[w], why);
         }
@@ -962,6 +971,84 @@ struct BytesHash {
     size_t operator()(const Bytes& k) const { return hash(k.b.data(), k.b.size()); }
 };
 VkPipelineCache g_cache;
+u32 g_cache_new = 0;
+constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
+
+std::string pipeline_cache_path() {
+    if (const char* env = getenv("POCKETNT_GPU_CACHE"); env && *env) return env;
+    char name[128];
+    snprintf(name, sizeof(name), "pntgpu-%04x-%04x-%x.vkcache",
+             g_props.vendorID, g_props.deviceID, g_props.driverVersion);
+    return name;
+}
+
+bool valid_pipeline_cache_header(const std::vector<u8>& data) {
+    if (data.size() < 32) return false;
+    u32 header_len = 0, header_ver = 0, vendor = 0, device = 0;
+    memcpy(&header_len, data.data() + 0, 4);
+    memcpy(&header_ver, data.data() + 4, 4);
+    memcpy(&vendor, data.data() + 8, 4);
+    memcpy(&device, data.data() + 12, 4);
+    if (header_len < 32 || header_ver != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) return false;
+    if (vendor != g_props.vendorID || device != g_props.deviceID) return false;
+    return memcmp(data.data() + 16, g_props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+}
+
+void init_pipeline_cache() {
+    std::vector<u8> initial;
+    const std::string path = pipeline_cache_path();
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+        fseek(f, 0, SEEK_END);
+        const long sz = ftell(f);
+        if (sz >= 32 && static_cast<size_t>(sz) <= kMaxPipelineCacheBytes) {
+            fseek(f, 0, SEEK_SET);
+            initial.resize(static_cast<size_t>(sz));
+            if (fread(initial.data(), 1, initial.size(), f) != initial.size() || !valid_pipeline_cache_header(initial)) {
+                initial.clear();
+            } else if (g_verbose) {
+                log("[gpu] loaded pipeline cache (%zu bytes)", initial.size());
+            }
+        }
+        fclose(f);
+    }
+    VkPipelineCacheCreateInfo pc{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    if (!initial.empty()) {
+        pc.initialDataSize = initial.size();
+        pc.pInitialData = initial.data();
+    }
+    if (vkCreatePipelineCache(g_dev, &pc, nullptr, &g_cache) != VK_SUCCESS && !initial.empty()) {
+        // Retry empty if a driver rejected an older cache blob.
+        VkPipelineCacheCreateInfo empty{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        VK(vkCreatePipelineCache(g_dev, &empty, nullptr, &g_cache));
+    }
+}
+
+void save_pipeline_cache() {
+    if (!g_cache || g_cache_new == 0) return;
+    size_t sz = 0;
+    if (vkGetPipelineCacheData(g_dev, g_cache, &sz, nullptr) != VK_SUCCESS || sz < 32 || sz > kMaxPipelineCacheBytes) {
+        g_cache_new = 0;
+        return;
+    }
+    std::vector<u8> data(sz);
+    if (vkGetPipelineCacheData(g_dev, g_cache, &sz, data.data()) != VK_SUCCESS || !sz) return;
+    data.resize(sz);
+    const std::string path = pipeline_cache_path();
+    const std::string tmp = path + ".tmp";
+    FILE* f = fopen(tmp.c_str(), "wb");
+    if (!f) {
+        g_cache_new = 0;  // avoid retrying on read-only working directories
+        return;
+    }
+    const bool ok = fwrite(data.data(), 1, data.size(), f) == data.size() && fflush(f) == 0;
+    fclose(f);
+    if (ok && rename(tmp.c_str(), path.c_str()) == 0) {
+        if (g_verbose) log("[gpu] saved pipeline cache (%zu bytes)", data.size());
+    } else {
+        unlink(tmp.c_str());
+    }
+    g_cache_new = 0;
+}
 std::unordered_map<Bytes, VkPipelineLayout, BytesHash> g_pipeline_layouts;
 VkDescriptorSetLayout g_empty_set;
 
@@ -1205,6 +1292,8 @@ Pipeline make_pipeline(const PipelineKey& k) {
     if (VkResult r = vkCreateGraphicsPipelines(g_dev, g_cache, 1, &gi, nullptr, &p.pipeline)) {
         log("[gpu] a pipeline cannot be made (%d)", r);
         p.pipeline = {};
+    } else {
+        ++g_cache_new;
     }
     return p;
 }
@@ -1219,6 +1308,7 @@ Pipeline& compute_pipeline(Variant* v) {
         ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, v->module, "main", nullptr};
         ci.layout = p.layout;
         if (VkResult r = vkCreateComputePipelines(g_dev, g_cache, 1, &ci, nullptr, &p.pipeline)) log("[gpu] a compute pipeline cannot be made (%d)", r);
+        else ++g_cache_new;
     }
     return p;
 }
@@ -2788,6 +2878,7 @@ void run(const Command* c) {
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
             while (head == tail) {
+                if (g_cache_new >= 8) save_pipeline_cache();
                 g_header->sleeping = 1;
                 __atomic_thread_fence(__ATOMIC_SEQ_CST);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
@@ -2951,8 +3042,7 @@ int main(int argc, char** argv) {
     g_header = static_cast<Header*>(m);
     g_ring = static_cast<u8*>(m) + kHeader;
     init_device();
-    VkPipelineCacheCreateInfo pc{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-    VK(vkCreatePipelineCache(g_dev, &pc, nullptr, &g_cache));
+    init_pipeline_cache();
     VkDescriptorSetLayoutCreateInfo el{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK(vkCreateDescriptorSetLayout(g_dev, &el, nullptr, &g_empty_set));
     for (int kind = 0; kind < kPools; ++kind) {
