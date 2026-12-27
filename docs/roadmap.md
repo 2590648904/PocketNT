@@ -4,9 +4,8 @@ The aim: run real Windows software on Android, more of it with each version, and
 
 Two decisions stand:
 
-- **64-bit only, and no translator of our own.** ARM64 programs run natively. x64 programs run with Prism, the translator that
-  Windows 11 for Arm brings, since so many asked for them. 32-bit programs (x86) are not supported: they need Windows' 32-bit DLLs
-  and another layer in the kernel. A trial after 0.2.5 is to show whether they can be ([#177](https://github.com/everettjf/PocketNT/issues/177)).
+- **No translator of our own.** ARM64 programs run natively. x64 programs run with Prism, the translator that Windows 11 for Arm
+  brings, since so many asked for them. A trial has shown that 32-bit programs (x86) can run with it too; they are part of 0.2.5.
 - **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
   Chinese stays supported, and other languages follow.
 
@@ -126,30 +125,43 @@ The GPU of more phones.
 Still open, and in need of their users' help: Edge's end right after the start on some phones ([#184](https://github.com/everettjf/PocketNT/issues/184)), the memory of the
 Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111), [#146](https://github.com/everettjf/PocketNT/issues/146)).
 
-## 0.2.x: steady and easy to use
+## 0.2.5: 32-bit programs, and more of everything
 
-Small versions, each released when it is finished and tested. What users report can change the order.
+There is no 0.2.4: its languages are part of this version. It is a big one, and comes out when it is finished, not on a date.
 
-### 0.2.4: More languages
+**32-bit programs** ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)). In the trial, a console program,
+windows, and the 32-bit installer of 7-Zip with the program it installs run with Windows' own translator, and the tests of 64-bit programs still pass.
+What is left:
 
-- The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese and German first, then Portuguese,
-  Traditional Chinese, Korean, French, Russian, Turkish and others. Arabic and Spanish came with 0.2.1.
+- What the tests show with their programs built for x86: Direct3D and sound (PocketNT's drivers, built for x86), COM, hooks, dialogs, starting batch files.
+- Windows' 32-bit DLLs, 1 GB, as a part that can be added in setup or later, also to a Windows that is installed already.
+- Installers run as they are, instead of being unpacked. Where the 32-bit part is not installed, unpacking stays.
+- Ten 32-bit programs and installers tried, each with a smoke test.
+
+**Programs that look after Windows**: file managers, search, disk usage, replacements of the taskbar.
+
+- Programs can start others without an administrator's rights.
+- A drive can be read as a volume: the list of all its files, which quick searches and disk usage ask for.
+- Tasks of the Task Scheduler can be made and run. The volume, the battery, the scale and the network are told to programs that ask.
+
+**Windows' own tools and what users reported**
+
+- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
+- Windows whose close button does nothing ([#183](https://github.com/everettjf/PocketNT/issues/183)); Steam's connection ([#141](https://github.com/everettjf/PocketNT/issues/141)).
+- Disc images (ISO) and USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)).
+- x64 and 32-bit programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
+- A first step to newer OpenGL ([#185](https://github.com/everettjf/PocketNT/pull/185)).
+
+**Languages** ([#130](https://github.com/everettjf/PocketNT/issues/130))
+
+- The app: Japanese and German first, Russian, which a user offered, then Portuguese, Traditional Chinese, Korean, French, Turkish and others.
 - Windows in Japanese and German, each after a pass of all tests: fonts, keyboards and the names of folders differ.
 
-### 0.2.5: Programs and Windows' own tools
-
-- Disc images (ISO) and USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)).
-- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
-- x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
-- Steam's connection to its servers ([#141](https://github.com/everettjf/PocketNT/issues/141)).
+**Done when** all tests pass for ARM64 and x64, those that apply pass for x86, the ten 32-bit programs work, and an installation from nothing has been tried
+with and without the 32-bit part.
 
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers is asked for, too, and will be looked at after 0.3.
-
-### After 0.2.5: a trial with 32-bit programs
-
-Many programs, and more installers, are 32-bit. The trial is one simple 32-bit program that runs with Windows' own translator.
-What it takes, in work, storage and memory, then decides whether 32-bit programs are supported. It promises nothing.
 
 ## 0.3.0: Games
 
@@ -163,7 +175,7 @@ What people ask for is collected in [#132](https://github.com/everettjf/PocketNT
 5. Vulkan for Windows programs, of which the first pieces are there, and with it a way to Direct3D 9 and 12 on the GPU.
 
 **Done when** the ten games can be played on the Pixel, and users have confirmed some of them on Adreno and on Mali.
-Games that need an anti-cheat driver will not work, and 32-bit games depend on the trial above.
+Games that need an anti-cheat driver will not work. 32-bit games come after the 64-bit ones.
 
 ## All along: more phones
 
@@ -191,7 +203,6 @@ Goal: enough programs, well enough tested, to rely on.
   They would also bring Windows' own Start menu and taskbar, which are XAML programs in such packages; until then
   PocketNT has its own. XAML talks to the compositor in an undocumented protocol, and the packages need
   identity, a state repository and activation, so this is a project of its own.
-- **Discs**: ISO files as drives, then USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124)).
 
 ## Known limits
 
