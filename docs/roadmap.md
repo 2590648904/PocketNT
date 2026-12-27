@@ -117,6 +117,8 @@ Small versions, each released when it is finished and tested. What users report 
 - Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
   ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
   ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
+- Faster on processors without ARMv8.1's atomic instructions, such as the Snapdragon 680 and 685: they are replaced, not trapped each time
+  ([#154](https://github.com/everettjf/PocketNT/issues/154)).
 
 ### 0.2.3: More languages
 
