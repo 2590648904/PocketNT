@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Edge shows PDF files ([#112](https://github.com/everettjf/PocketNT/issues/112)). Its viewer keeps 64 GB of addresses, not
+  memory, for itself, and a page's sandbox had taken what was left of the 512 GB that most phones have.
+- The processor's cycle counter runs at the speed that the cycles of threads and processes are counted in.
+
 ## 0.2.2
 
 **Keyboard, trackpad and the desktop.**
