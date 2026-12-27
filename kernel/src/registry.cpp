@@ -1275,7 +1275,7 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
 
     // Many packages have the dialogs of the WiX Toolset. The check of the folder in them is a library for 32-bit programs, also in
-    // packages for x64 and ARM64. Those do not run here, so no folder would be right. The property is WiX's own way to do without.
+    // packages for x64 and ARM64. Without Windows' 32-bit part it does not run, and no folder would be right. The property is WiX's own way to do without.
     if (RegNode* package = reg_child(*classes, u"Msi.Package"))
         set_sz(ensure(ensure(ensure(*package, u"shell", false), u"Open", false), u"command", false), u"",
                u"\"%SystemRoot%\\System32\\msiexec.exe\" /i \"%1\" WIXUI_DONTVALIDATEPATH=1 %*", reg::REG_EXPAND_SZ);

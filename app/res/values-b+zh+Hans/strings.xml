@@ -87,7 +87,7 @@
     <string name="bar_hint">点这里打开菜单：键盘、程序等</string>
     <string name="bar_awake">保持屏幕常亮</string>
     <string name="x86_title">这是 32 位程序</string>
-    <string name="x86_about">%1$s 是 32 位（x86）程序。PocketNT 运行 64 位程序：ARM64 的，以及 Intel 和 AMD 的（x64）。\n\n很多时候只有安装包是 32 位的，里面的程序不是。PocketNT 可以把程序提取出来并启动。</string>
+    <string name="x86_about">%1$s 是 32 位（x86）程序，手机上还没有 Windows 运行这类程序所需的文件，可以添加。\n\n很多时候只有安装包是 32 位的，里面的程序不是。PocketNT 也可以把程序提取出来并启动。</string>
     <string name="x86_unpack">提取里面的程序</string>
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>

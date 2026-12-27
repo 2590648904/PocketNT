@@ -82,8 +82,7 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, the
 ## Programs
 
 Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
-32-bit programs do not run; PocketNT says so when you open one, and can take out the 64-bit program that many 32-bit installers bring. [Programs that work](programs.md) says what to get, and how to do without a
-32-bit installer.
+32-bit programs run too, since 0.2.5. [Programs that work](programs.md) says what to get.
 
 ## Start, without the desktop
 

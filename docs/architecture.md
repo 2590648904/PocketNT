@@ -140,7 +140,11 @@ into the process of an x64 program. System DLLs run in their x64 view, whose cod
   faults, and the kernel does it;
 - the drivers for graphics and sound are also built for x64 (`pntd3d64.dll`, `pntaudio64.dll`).
 
-32-bit programs would need Windows' 32-bit DLLs, which are not installed, and another layer in the kernel.
+**32-bit programs.** They run with Microsoft's `wow64.dll`, `wow64win.dll` and `xtajit.dll`, over the 32-bit DLLs in `SysWOW64`. A process
+has both: the 32-bit side below 4 GB, the 64-bit one above. `wow64.dll` turns most system calls into those of 64 bits; what it passes on as it is, the
+kernel reads and writes in the 32-bit layout (`g_wow`): the parameters of window messages and hooks, requests to devices
+such as sockets, attributes and headers of messages between ports. The drivers for graphics and sound are also built
+for x86 (`pntd3d32.dll`, `pntaudio32.dll`).
 
 **Job objects.** Processes can be put into jobs, with their limits and notifications. The limit on the
 number of processes and ending with the job are enforced; memory and time limits are only kept (`nt/job.cpp`).

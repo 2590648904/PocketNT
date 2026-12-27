@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.5 (not out yet)
+
+- **32-bit programs (x86) run**, with the translator that comes with Windows, and so do the many installers that are 32-bit programs: tried with
+  Firefox, 7-Zip, Notepad++, WinMerge, VLC, SumatraPDF, PuTTY, MPC-HC, Python and Microsoft's Visual C++ libraries
+  ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)). They have Direct3D on the phone's GPU, sound and the network.
+- **Windows' 32-bit part comes with Windows**, and takes 1.1 GB. A Windows that is installed already gets it after the update: by itself if Windows' image is still on
+  the phone, else PocketNT asks first, since it downloads about 3.5 GB.
+- Folders list `.` and `..` first. Installers that count on it copied files to where they do not belong.
+
 ## 0.2.3
 
 - **Faster on phones without ARMv8.1's atomic instructions**, such as those with a Snapdragon 680 or 685. Windows uses these instructions

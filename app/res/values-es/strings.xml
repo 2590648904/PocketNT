@@ -96,7 +96,7 @@
     <string name="bar_hint">Toca aquí para ver el menú: teclado, programas y más</string>
     <string name="bar_awake">Mantener la pantalla encendida</string>
     <string name="x86_title">Un programa de 32 bits</string>
-    <string name="x86_about">%1$s es un programa de 32 bits (x86). PocketNT ejecuta programas de 64 bits: para ARM64 y para Intel y AMD (x64).\n\nA menudo solo el instalador es de 32 bits, y el programa que contiene no. PocketNT puede extraer el programa e iniciarlo.</string>
+    <string name="x86_about">%1$s es un programa de 32 bits (x86). Lo que Windows necesita para ellos aún no está en este teléfono. Se puede añadir.\n\nA menudo solo el instalador es de 32 bits, y el programa que contiene no. PocketNT también puede extraer el programa e iniciarlo.</string>
     <string name="awake_on">La pantalla sigue encendida mientras PocketNT está abierto.</string>
     <string name="awake_off">La pantalla se apaga según los ajustes de Android, salvo mientras la necesite un programa, como un reproductor de vídeo.</string>
     <string name="bar_keyboard">Teclado</string>

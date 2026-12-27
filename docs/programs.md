@@ -81,15 +81,31 @@ version where there is one: it starts faster and needs less memory.
 | [ScummVM](https://www.scummvm.org/) 2026.4.0 | the x64 zip | its window opens |
 | [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window opens. **No sound**: it wants XAudio2 |
 
+## For x86 (32-bit)
+
+32-bit programs run since 0.2.5, with Prism too, and so do their installers. A Windows installed by an earlier version gets the
+32-bit part of Windows when PocketNT is updated.
+
+| Program | What to get | Tried |
+| --- | --- | --- |
+| [Firefox](https://www.firefox.com/) 162.0.2 | the 32-bit installer | installs, and opens a web page |
+| [7-Zip](https://www.7-zip.org/) 26.06 | the x86 installer | installs, and its window opens |
+| [Notepad++](https://notepad-plus-plus.org/) 8.9.9.1 | the x86 installer | installs, and its window opens |
+| [WinMerge](https://winmerge.org/) 2.16.60.2 | the x86 installer | installs, and its window opens |
+| [VLC](https://www.videolan.org/) 3.0.24 | the win32 installer | installs, and its window opens |
+| [SumatraPDF](https://www.sumatrapdfreader.org/) 3.6.1 | the 32-bit installer | installs, and its window opens |
+| [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) 0.85 | the 32-bit `putty.exe` | its window opens |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x86 zip | its window opens |
+| [Python](https://www.python.org/) 3.15.3 | the win32 zip | a script |
+| Visual C++ libraries | Microsoft's `vc_redist.x86.exe` | installs |
+
 More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.
 
 ## What to know
 
 ### Installers
 
-PocketNT runs 64-bit programs. **The installer of a 64-bit program is often a 32-bit program (x86)**, which does not run; PocketNT says
-so, and offers *Take out the program*: it unpacks the 64-bit program inside and puts it into Start. That is tested with Firefox, Helium and Notepad++.
-Where it finds none, look for:
+The installer of a 64-bit program is often a 32-bit program (x86). Since 0.2.5 these run as on a PC. If one does not get to its end, look for:
 
 - an **MSI**, such as LibreOffice's, Neovim's and PuTTY's: open it as usual;
 - a **zip or 7z**, often called *portable*: unpack it into `C:\Program Files`, with the folder windows or 7-Zip.
@@ -97,10 +113,8 @@ Where it finds none, look for:
 7-Zip also opens many installers. A program that was unpacked has no entry in Start: use *Show more options* → *Send to* →
 *Desktop (create shortcut)* on its `.exe`.
 
-### Firefox
-
-The download is an ARM64 program with an x86 installer inside. Open it, and choose *Take out the program* in the message
-that comes, then `firefox.exe`. By hand: open it with 7-Zip (*Open archive*), and copy the folder `core` to `C:\Program Files`.
+As long as the 32-bit part of Windows is not there, PocketNT offers *Take out the program* instead: it unpacks the 64-bit program in the
+installer and puts it into Start.
 
 ### .NET
 
@@ -122,7 +136,6 @@ these libraries has it in `C:\Windows\System32`.
 
 | Program | Why |
 | --- | --- |
-| 32-bit programs (x86) | Windows' 32-bit DLLs are not installed; see the [roadmap](roadmap.md) |
 | Games and emulators that need OpenGL 3 or later, such as mGBA and Teeworlds | Windows itself brings OpenGL 1.1, the rest comes with a GPU's Windows driver |
 | Settings, the Store and other packaged apps | need Windows' package platform and XAML, which come [later](roadmap.md#later) |
 | Remote Desktop Connection | it asks for the password in a window made with XAML |
