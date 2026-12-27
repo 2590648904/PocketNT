@@ -41,4 +41,11 @@ bool host_process(int host_pid, HostProcess& out, bool with_threads, u32 fields 
 bool host_thread(int host_pid, u64 win_tid, HostThread& out);
 std::vector<int> host_thread_ids(int host_pid);
 
+std::vector<u8> cpu_classes(u32 n);
+
+struct HostMemory {
+    u64 total, available, committed, limit;
+};
+HostMemory host_memory();
+
 }  // namespace pn

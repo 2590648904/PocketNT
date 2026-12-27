@@ -134,13 +134,24 @@ NTSYS(NtSetThreadExecutionState) {
     return st::SUCCESS;
 }
 
-// NtPowerInformation(Level, In, InLength, Out, OutLength). Questions that are not here get zeros (no battery, no sleep
+// NtPowerInformation(Level, In, InLength, Out, OutLength). Questions that are not here get zeros (no sleep
 // states), and orders are obeyed by doing nothing.
 NTSYS(NtPowerInformation) {
     constexpr u32 ProcessorInformation = 11, ProcessorInformationEx = 46, SystemExecutionState = 16, PowerRequestCreate = 43, PowerRequestAction = 44, PlmPowerRequestCreate = 72;
     const u32 level = c.arg32(0), len = c.arg(3) ? c.arg32(4) : 0;
     PN_TRACE("    power level 0x%x, %u bytes in, %u out", level, c.arg32(2), len);
     if (len) std::memset(gp<void>(c.arg(3)), 0, len);
+    if (level == 5) {  // SystemBatteryState
+        if (len < 32) return st::BUFFER_TOO_SMALL;
+        const u32 b = display().battery.load();
+        if (b & 0x100) {
+            // Android gives us a percentage, not a charge rate or an estimate of time left.
+            const u32 flags = ((b >> 9) & 1) | 0x100 | (((b >> 10) & 1) << 16) | (((b >> 11) & 1) << 24);
+            const u32 state[8] = {flags, 0, 100, b & 255, 0x80000000u, 0xffffffffu, 0, 0};
+            std::memcpy(gp<void>(c.arg(3)), state, sizeof state);
+        }
+        return st::SUCCESS;
+    }
     if (level == PowerRequestAction && c.arg(1) && c.arg32(2) >= 16) {
         RequestAction a{};
         std::memcpy(&a, gp<void>(c.arg(1)), std::min<size_t>(c.arg32(2), sizeof a));
