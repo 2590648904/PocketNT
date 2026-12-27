@@ -61,11 +61,11 @@ int main() {
 
     uint32_t api_ver = 0;
     enum_ver(&api_ver);
-    std::printf("vulkan api: %u.%u.%u\n", api_ver >> 22, (api_ver >> 12) & 0x3FF, api_ver & 0xFFF);
+    std::printf("vulkan 1: %s\n", api_ver >> 22 == 1 ? "yes" : "no");
 
     VkInstance inst = nullptr;
     if (create_inst(nullptr, nullptr, &inst) != 0 || !inst) {
-        std::puts("no pntvk daemon running (vkCreateInstance failed)");
+        std::puts("gpu: none");
         return 0;  // clean skip on headless machines without a Vulkan device
     }
 
@@ -78,7 +78,11 @@ int main() {
         const char* name = reinterpret_cast<const char*>(props + 20);
         uint32_t qcount = 0;
         get_queues(devs[0], &qcount, nullptr);
-        std::printf("devices: %u, gpu: %s, queue families: %u\n", dev_count, name, qcount);
+        // Two limits every driver has: they are where a program looks for them only if the layout is Vulkan's.
+        uint32_t sets = *reinterpret_cast<uint32_t*>(props + 296 + 64);
+        uint64_t align = *reinterpret_cast<uint64_t*>(props + 296 + 320);
+        std::printf("gpu: %s, limits %s, queues %s\n", *name ? "named" : "no name",
+                    sets >= 4 && align && align <= 256 && !(align & (align - 1)) ? "right" : "wrong", qcount ? "yes" : "none");
     }
 
     destroy_inst(inst, nullptr);
