@@ -378,7 +378,8 @@ struct Outside {
         if (session_has(SLOT_CLIPBOARD) && clipboard_sequence() != clip) {
             clip = clipboard_sequence();
             std::u16string s;
-            if (clipboard_text(s) && s.size() < 100000) out.push_back("p " + escape(s));
+            if (auto image = clipboard_image(); !image.empty()) out.push_back(std::move(image));
+            else if (clipboard_text(s) && s.size() < 100000) out.push_back("p " + escape(s));
         }
         i32 n = 0;
         std::map<u64, Known> now;
@@ -868,7 +869,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         return;
     }
     if (!ready()) {
-        if (line[0] == 'p') {
+        if (line[0] == 'p' || line[0] == 'I') {
             std::lock_guard lk(g_held_mu);
             g_held_clip = line;
         }
@@ -879,7 +880,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         std::lock_guard lk(g_held_mu);
         std::swap(held, g_held_clip);
     }
-    if (!held.empty() && line[0] != 'p') input_line(held);
+    if (!held.empty() && line[0] != 'p' && line[0] != 'I') input_line(held);
     if (line[0] == 'x') {
         UserGuard g;
         if (Window* w = window(std::strtoull(line.c_str() + 1, nullptr, 10))) post_message(w, 0x112 /*WM_SYSCOMMAND*/, 0xF060 /*SC_CLOSE*/, 0);

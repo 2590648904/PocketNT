@@ -13,6 +13,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -101,6 +102,8 @@ final class Session implements Link.Listener {
             if (link != null && link == started && !link.ended()) onLost();
         }, 500));
         started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
+        ++clipVersion;
+        picture = null;
         shared = null;
         sendClipboard();
         if (!watchingBattery) {
@@ -434,12 +437,60 @@ final class Session implements Link.Listener {
     // ---- The clipboard ----
 
     private final ClipboardManager clipboard;
+    private volatile int clipVersion;
+    private Uri picture;
+    private final java.util.concurrent.ExecutorService images = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    @Override
+    public void onImage(String line) {
+        main.post(() -> {
+            int version = ++clipVersion;
+            Link target = link;
+            if (target == null) return;
+            images.execute(() -> {
+                if (version != clipVersion) return;
+                try {
+                    Uri uri = ClipboardImage.write(app, line);
+                    main.post(() -> {
+                        if (version != clipVersion || target != link) return;
+                        picture = uri;
+                        shared = null;
+                        clipboard.setPrimaryClip(new ClipData("PocketNT", new String[]{"image/png"}, new ClipData.Item(uri)));
+                    });
+                } catch (IOException | RuntimeException e) {
+                    Log.w(Kernel.TAG, "Cannot export clipboard image", e);
+                }
+            });
+        });
+    }
+
+    private void importImage(Uri uri) {
+        Link target = link;
+        picture = uri;
+        shared = null;
+        int version = ++clipVersion;
+        images.execute(() -> {
+            if (version != clipVersion) return;
+            try {
+                String line = ClipboardImage.read(app, uri);
+                main.post(() -> {
+                    if (version == clipVersion && target == link) target.image(line);
+                });
+            } catch (IOException | RuntimeException e) {
+                main.post(() -> { if (version == clipVersion) picture = null; });
+                Log.w(Kernel.TAG, "Cannot import clipboard image", e);
+            }
+        });
+    }
+
     private String shared;  // what both clipboards hold
 
     @Override
     public void onClipboard(String text) {
         main.post(() -> {
             if (text.equals(shared)) return;  // our own, coming back
+            ++clipVersion;
+            picture = null;
             shared = text;
             clipboard.setPrimaryClip(ClipData.newPlainText("PocketNT", text));
         });
@@ -450,11 +501,22 @@ final class Session implements Link.Listener {
         if (link == null) return;
         if (!clipboard.hasPrimaryClip()) {
             // Without focus Android can hide the clip. A real clear must let Windows copy the same text again.
-            if (front != null && front.hasWindowFocus()) shared = null;
+            if (front != null && front.hasWindowFocus()) {
+                shared = null;
+                ++clipVersion;
+                picture = null;
+            }
             return;
         }
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return;
+        Uri uri = clip.getItemAt(0).getUri();
+        if (uri != null && clip.getDescription().hasMimeType("image/*")) {
+            if ("content".equals(uri.getScheme()) && !uri.equals(picture)) importImage(uri);
+            return;
+        }
+        ++clipVersion;
+        picture = null;
         CharSequence c = clip.getItemAt(0).coerceToText(app);
         if (c == null || c.length() == 0 || c.length() > 100000) {
             shared = null;

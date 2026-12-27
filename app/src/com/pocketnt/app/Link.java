@@ -50,6 +50,8 @@ final class Link {
 
         // For the desktop's link only.
 
+        default void onImage(String line) { }
+
         default void onClipboard(String text) { }
 
         /** A window is new, or has another title or state. */
@@ -282,6 +284,9 @@ final class Link {
                 ended = true;
                 listener.onEnded(numbers(line)[0] != 0);
                 break;
+            case 'I':
+                listener.onImage(line);
+                break;
             case 'p':
                 listener.onClipboard(unescape(line.substring(2)));
                 break;
@@ -353,6 +358,10 @@ final class Link {
 
     void battery(int state) {
         send("B " + state);
+    }
+
+    void image(String line) {
+        send(line);
     }
 
     void clipboard(String s) {
