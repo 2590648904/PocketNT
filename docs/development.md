@@ -251,7 +251,8 @@ translator. What they print is the same.
 ./scripts/check_images.py
 ```
 
-asks whether Microsoft still has the Windows images the app downloads. GitHub runs it once a week.
+asks whether Microsoft still has the Windows images the app downloads. `scripts/check_programs.py` asks the
+makers of the programs in *Get programs* the same, and compares the checksums. GitHub runs both once a week.
 
 ## Rules for this code base
 

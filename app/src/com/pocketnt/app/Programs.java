@@ -4,17 +4,7 @@ import android.app.AlertDialog;
 import android.app.ProgressDialog;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.file.Files;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Programs that are known to work, installed with one tap. Each comes from its maker's own site; res/raw/get.cmd then
@@ -39,8 +29,8 @@ final class Programs {
         }
     }
 
-    private static final Program SEVEN_ZIP = new Program("7zip", "7-Zip", R.string.program_archives, "7zip.exe", "7-Zip/7z.exe",
-            2, 10, "036a00d478ef81f4b4b85fb37b0f934d558341f3f51aa7d36d2a26454740e625", "https://www.7-zip.org/a/7z2606-arm64.exe");
+    private static final Program SEVEN_ZIP = new Program("7zip", "7-Zip", R.string.program_archives, SevenZip.FILE, SevenZip.EXE,
+            2, 10, SevenZip.SHA256, SevenZip.ADDRESS);
 
     private static final Program[] ALL = {
         new Program("chrome", "Google Chrome", R.string.program_browser, "chrome.msi", "Google/Chrome/Application/chrome.exe",
@@ -53,13 +43,12 @@ final class Programs {
     };
 
     private final PanelActivity a;
-    private final File root, folder;
+    private final File root;
     private volatile boolean cancelled;
 
     private Programs(PanelActivity a, File root) {
         this.a = a;
         this.root = root;
-        folder = new File(root, "ProgramData/PocketNT");
     }
 
     static void show(MainActivity a, File root) {
@@ -70,7 +59,7 @@ final class Programs {
     static void unpack(PanelActivity a, File root, String installer) {
         Programs all = new Programs(a, root);
         Runnable go = () -> a.launch("pntshell.exe\tunpack\t" + installer);
-        if (all.has(SEVEN_ZIP)) go.run();
+        if (SevenZip.there(root)) go.run();
         else all.ask(SEVEN_ZIP, go);  // the shell installs what was downloaded (shell/files.cpp)
     }
 
@@ -110,20 +99,20 @@ final class Programs {
         shown.setButton(AlertDialog.BUTTON_NEGATIVE, a.getString(R.string.cancel), (d, w) -> cancelled = true);
         shown.show();
         new Thread(() -> {
-            String wrong = null;
-            List<Program> todo = new ArrayList<>();
-            if (p != SEVEN_ZIP && !has(SEVEN_ZIP)) todo.add(SEVEN_ZIP);  // unpacks the others
-            todo.add(p);
+            String wrong = null, line = null;
             try {
-                folder.mkdirs();
-                try (InputStream in = a.getResources().openRawResource(R.raw.get)) {
-                    Files.copy(in, new File(folder, "get.cmd").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
-                for (Program one : todo) load(one, one == p ? shown : null);
+                File to = new File(SevenZip.folder(a, root), p.file);
+                String first = p == SEVEN_ZIP ? "" : SevenZip.first(a, root, (done, all) -> !cancelled);
+                Download.get(a, p.address, p.sha256, to, (done, all) -> {
+                    if (all > 0) shown.setMax((int) (all >> 20));
+                    shown.setProgress((int) (done >> 20));
+                    return !cancelled;
+                });
+                line = first + SevenZip.install(p.id);
             } catch (IOException e) {
                 wrong = String.valueOf(e.getMessage());
             }
-            String why = wrong;
+            String why = wrong, run = line;
             a.runOnUiThread(() -> {
                 if (a.isDestroyed()) return;
                 shown.dismiss();
@@ -132,13 +121,8 @@ final class Programs {
                     fail(p, why);
                     return;
                 }
-                if (then != null) {
-                    then.run();
-                    return;
-                }
-                StringBuilder run = new StringBuilder("C:\\Windows\\System32\\cmd.exe\t/c\t");
-                for (Program one : todo) run.append(one == todo.get(0) ? "" : " & ").append("C:\\ProgramData\\PocketNT\\get.cmd ").append(one.id);
-                a.launch(run.toString());
+                if (then != null) then.run();
+                else a.launch("C:\\Windows\\System32\\cmd.exe\t/c\t" + run);
             });
         }, "pocketnt-program").start();
     }
@@ -146,40 +130,5 @@ final class Programs {
     private void fail(Program p, String why) {
         new AlertDialog.Builder(a).setTitle(a.getString(R.string.program_failed, p.name)).setMessage(why)
                 .setPositiveButton(R.string.close, null).show();
-    }
-
-    private void load(Program p, @SuppressWarnings("deprecation") ProgressDialog shown) throws IOException {
-        File to = new File(folder, p.file), part = new File(folder, p.file + ".part");
-        HttpURLConnection c = (HttpURLConnection) new URL(p.address).openConnection();
-        try {
-            c.setRequestProperty("User-Agent", "PocketNT");
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(30000);
-            if (c.getResponseCode() != 200) throw new IOException(p.address.split("/")[2] + ": " + c.getResponseCode());
-            long all = c.getContentLengthLong(), done = 0;
-            MessageDigest sum = MessageDigest.getInstance("SHA-256");
-            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
-                byte[] b = new byte[1 << 16];
-                for (int n; (n = in.read(b)) > 0; ) {
-                    if (cancelled) throw new IOException("cancelled");
-                    out.write(b, 0, n);
-                    sum.update(b, 0, n);
-                    done += n;
-                    if (shown == null) continue;
-                    if (all > 0) shown.setMax((int) (all >> 20));
-                    shown.setProgress((int) (done >> 20));
-                }
-            }
-            if (all > 0 && done != all) throw new IOException(a.getString(R.string.program_broken));
-            StringBuilder hex = new StringBuilder();
-            for (byte x : sum.digest()) hex.append(String.format("%02x", x));
-            if (p.sha256 != null && !p.sha256.contentEquals(hex)) throw new IOException(a.getString(R.string.program_broken));
-            if (!part.renameTo(to)) throw new IOException("rename " + part);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IOException(e);
-        } finally {
-            part.delete();
-            c.disconnect();
-        }
     }
 }

@@ -33,7 +33,7 @@ reports of a "crash".
 - A window gets no smaller than its program allows: Task Manager could be on the taskbar with a window of no size. A program in a window of
   its own no longer changes the size of the desktop behind it. Both by [@juliogiraldo](https://github.com/juliogiraldo).
 - Direct3D programs with smoothed edges (MSAA) no longer make a new picture for every frame. Trace sessions are remembered from their start to their
-  end, and files, processes and sockets answer a few more questions. By [@BaranBey1331](https://github.com/BaranBey1331).
+  end, sockets for IPv6 take IPv4 addresses, and files and processes answer a few more questions. By [@BaranBey1331](https://github.com/BaranBey1331).
 - Where the address of Windows' shared page is only kept by the system, as may be on Huawei's tablets, PocketNT takes it. Otherwise the log now says what is
   there ([#111](https://github.com/everettjf/PocketNT/issues/111)). Not tried on such a tablet yet.
 
