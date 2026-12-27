@@ -71,7 +71,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     for (const ke::StandIn& s : ke::stand_ins) {
         Entry e{s.name, s.pid, s.parent, {}};
         e.session = s.session;
-        e.host.created = system_time_100ns() - interrupt_time_100ns();
+        e.host.created = ke::boot_time();
         e.host.threads.push_back({s.pid + 4, 0, 0, e.host.created, false});
         all.push_back(std::move(e));
     }
@@ -204,7 +204,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
                 u64 BootTimeBias, SleepTimeBias;
             } t{};
             t.CurrentTime = system_time_100ns();
-            t.BootTime = t.CurrentTime - interrupt_time_100ns();
+            t.BootTime = ke::boot_time();
             t.TimeZoneBias = static_cast<u64>(timezone_bias(t.TimeZoneId));
             return put_fixed(buf, len, ret, t);
         }
@@ -220,6 +220,28 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
                 u64 v[6] = {cpus[i].idle, cpus[i].kernel + cpus[i].idle, cpus[i].user, 0, 0, 0};
                 std::memcpy(gp<void>(buf + i * 0x30), v, sizeof v);
             }
+            return st::SUCCESS;
+        }
+        case 0x58: {  // SystemProcessIdInformation {process id, where its program's name goes}
+            if (len < 0x18) return st::INFO_LENGTH_MISMATCH;
+            if (ret) *ret = 0x18;
+            const u64 pid = *gp<u64>(buf);
+            std::u16string path;
+            {
+                ke::Guard g;
+                for (ke::Cell* p : ke::processes())
+                    if (p->pid == pid) path.assign(p->nt_path.begin(), p->nt_path.end());
+            }
+            if (path.empty()) return st::INVALID_CID;
+            path = device_path(path);
+            auto* us = gp<UnicodeString>(buf + 8);
+            const u16 bytes = static_cast<u16>(path.size() * 2);
+            if (us->MaximumLength < bytes + 2 || !us->Buffer) {
+                us->MaximumLength = static_cast<u16>(bytes + 2);
+                return st::INFO_LENGTH_MISMATCH;
+            }
+            std::memcpy(gp<void>(us->Buffer), path.c_str(), bytes + 2);
+            us->Length = bytes;
             return st::SUCCESS;
         }
         case 0x53: {  // SystemProcessorIdleCycleTimeInformation

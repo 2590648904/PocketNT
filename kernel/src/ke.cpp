@@ -1,4 +1,5 @@
 #include "ke.hpp"
+#include "boot.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -50,6 +51,7 @@ struct State {
     Cell* cells = nullptr;
     smap<sstring, Cell*> names;
     smap<sstring, u32> directories;
+    std::atomic<u64> boot{0};
 };
 
 State& state() { return shared_state<State>(SLOT_KE); }
@@ -422,6 +424,13 @@ std::vector<std::pair<std::u16string, ObjType>> names_in(const std::u16string& d
 }
 
 // ---- processes ----------------------------------------------------------------------------
+
+u64 boot_time() {
+    std::atomic<u64>& boot = state().boot;
+    u64 none = 0;
+    if (!boot) boot.compare_exchange_strong(none, system_time_100ns() - interrupt_time_100ns());
+    return boot;
+}
 
 void attach(u64 parent_pid) {
     Guard g;

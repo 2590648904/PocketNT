@@ -6,6 +6,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "../hostinfo.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../win32k/session.hpp"
@@ -136,7 +137,7 @@ NTSYS(NtSetThreadExecutionState) {
 // NtPowerInformation(Level, In, InLength, Out, OutLength). Questions that are not here get zeros (no battery, no sleep
 // states), and orders are obeyed by doing nothing.
 NTSYS(NtPowerInformation) {
-    constexpr u32 SystemExecutionState = 16, PowerRequestCreate = 43, PowerRequestAction = 44, PlmPowerRequestCreate = 72;
+    constexpr u32 ProcessorInformation = 11, ProcessorInformationEx = 46, SystemExecutionState = 16, PowerRequestCreate = 43, PowerRequestAction = 44, PlmPowerRequestCreate = 72;
     const u32 level = c.arg32(0), len = c.arg(3) ? c.arg32(4) : 0;
     PN_TRACE("    power level 0x%x, %u bytes in, %u out", level, c.arg32(2), len);
     if (len) std::memset(gp<void>(c.arg(3)), 0, len);
@@ -148,6 +149,13 @@ NTSYS(NtPowerInformation) {
     if ((level == PowerRequestCreate || level == PlmPowerRequestCreate) && len >= 8)
         *gp<u64>(c.arg(3)) = handles().insert(std::make_shared<PowerRequest>(), 0x1F0003);
     if (level == 0x3A && len >= 8) *gp<u64>(c.arg(3)) = handles().insert(std::make_shared<Event>(true, false), 0x1F0003);
+    if (level == ProcessorInformation || level == ProcessorInformationEx) {  // {number, MHz at most, now, allowed, deepest idle state, the one now} of each
+        const auto cpus = cpu_times();
+        for (u32 i = 0; i < cpus.size() && (i + 1) * 24 <= len; ++i) {
+            const u32 v[6] = {i, cpus[i].max_mhz, cpus[i].mhz, cpus[i].max_mhz, 0, 0};
+            std::memcpy(gp<void>(c.arg(3) + i * 24), v, sizeof v);
+        }
+    }
     if (level == SystemExecutionState && len >= 4) *gp<u32>(c.arg(3)) = power_required(win32k::now_ms());
     return st::SUCCESS;
 }

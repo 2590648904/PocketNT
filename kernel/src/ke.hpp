@@ -97,6 +97,9 @@ void start();
 // It ends: what it held goes. The host does the same for processes that died.
 void detach(u32 status);
 void reap_dead();
+// When the phone started. Worked out once: programs know a process by its id and the time it began, which must not differ
+// from one question to the next.
+u64 boot_time();
 void kill_all();  // ends every process of the session at once
 std::vector<u32> user_programs();  // the ids of the processes that run as the user
 

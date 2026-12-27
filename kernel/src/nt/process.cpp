@@ -63,6 +63,8 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
     if (host_pid) {
         u32 fields = cls == 1 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
         if (fields) host_process(host_pid, h, false, fields);
+    } else {
+        h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
     }
     switch (cls) {
         case 1: {  // ProcessIoCounters {read, write, other operations; the bytes of each}
@@ -84,7 +86,7 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
         }
         case 0x13: return put_fixed<u32>(buf, len, ret, 0);  // ProcessWx86Information
         case 0x26: {  // ProcessCycleTime {accumulated, current}
-            u64 v[2] = {(h.user + h.kernel) * 200, 0};
+            u64 v[2] = {(h.user + h.kernel) * 200, interrupt_time_100ns() * 200};
             return put_fixed(buf, len, ret, v);
         }
     }
@@ -353,8 +355,8 @@ NTSYS(NtQueryInformationThread) {
                 v[0] = t.created, v[2] = t.kernel, v[3] = t.user;
             return put_fixed(buf, len, ret, v);
         }
-        case 0x17: {  // ThreadCycleTime {accumulated, current}
-            u64 v[2] = {};
+        case 0x17: {  // ThreadCycleTime {accumulated, the processor's counter now}: 2 GHz. By the second, time has passed.
+            u64 v[2] = {0, interrupt_time_100ns() * 200};
             HostThread t;
             if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
                 v[0] = (t.kernel + t.user) * 200;

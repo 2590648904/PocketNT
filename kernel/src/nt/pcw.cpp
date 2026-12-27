@@ -42,7 +42,7 @@ constexpr u64 kLarge = 1ull << 0 | 1ull << 1 | 1ull << 2 | 1ull << 4 | 1ull << 5
 // Performance is work done against that at the nominal speed, so it has to be summed up over time.
 struct Sum {
     u64 at = 0, busy = 0;
-    u64 performance = 0, utility = 0;  // percent times milliseconds
+    u64 performance = 0, utility = 0, frequency = 0;  // percent, or MHz, times 100 ns
 };
 
 std::vector<Processor> processors() {
@@ -58,8 +58,9 @@ std::vector<Processor> processors() {
         const CpuTimes& t = cpus[i];
         Sum& s = sums[i];
         u64 busy = t.user + t.kernel, percent = t.mhz * 100ull / t.max_mhz;
-        s.performance += (now - s.at) / 10'000 * percent;
-        if (busy > s.busy) s.utility += (busy - s.busy) / 10'000 * percent;
+        s.performance += (now - s.at) * percent;
+        s.frequency += (now - s.at) * t.mhz;
+        if (busy > s.busy) s.utility += (busy - s.busy) * percent;
         s.at = now;
         s.busy = std::max(s.busy, busy);
         Processor p;
@@ -71,9 +72,10 @@ std::vector<Processor> processors() {
         p.v[15] = t.idle;
         p.v[17] = t.mhz;
         p.v[18] = percent;
-        p.v[22] = p.v[25] = p.v[27] = p.v[29] = p.v[34] = now / 10'000;
+        p.v[22] = p.v[25] = p.v[27] = p.v[29] = p.v[34] = now;
         p.v[24] = s.performance;
-        p.v[26] = p.v[33] = s.utility;
+        p.v[26] = s.utility;
+        p.v[33] = s.frequency;
         p.v[28] = busy ? static_cast<u64>(static_cast<double>(s.utility) * static_cast<double>(t.kernel) / static_cast<double>(busy)) : 0;
         p.v[30] = 100;
         for (int k = 0; k < 64; ++k) total.v[k] += p.v[k];
@@ -151,7 +153,6 @@ std::string collect(Query& q) {
     }
     put(0, static_cast<u32>(out.size()));
     put(4, 8);
-    out.resize(out.size() + 0x10);  // a reader that skips to a first instance finds zeros, not the end
     return out;
 }
 
@@ -194,6 +195,16 @@ NTSTATUS pcw_ioctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u3
             std::lock_guard lk(q->mu);
             q->items.push_back(std::move(item));
             info = 4;
+            break;
+        }
+        case 0x22400F: {  // what the reader wants to find an item's data by {item, -, query:64, user data:64}
+            if (in_len < 0x18) return st::INVALID_PARAMETER;
+            NTSTATUS rs = st::SUCCESS;
+            auto q = query_of(rs, *gp<u64>(in + 8));
+            if (!q) return rs ? rs : st::INVALID_PARAMETER;
+            std::lock_guard lk(q->mu);
+            for (Item& item : q->items)
+                if (item.id == *gp<u32>(in)) item.user = *gp<u64>(in + 0x10);
             break;
         }
         case 0x224013: {  // collect data

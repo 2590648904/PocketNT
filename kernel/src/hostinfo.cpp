@@ -1,4 +1,5 @@
 #include "hostinfo.hpp"
+#include "ke.hpp"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -9,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <string>
 
 #include "boot.hpp"
@@ -83,14 +86,41 @@ u64 number_after(const char* s, const char* name) {
 }
 
 u64 created_at(u64 start_ticks) {
-    return system_time_100ns() - interrupt_time_100ns() + ticks(start_ticks);
+    return ke::boot_time() + ticks(start_ticks);
 }
 
 }  // namespace
 
+// Where Android does not say how busy the processors are: what this app's processes used, which are all that it sees.
+// Counted on, so that it does not go back when one ends.
+static CpuTimes used_here() {
+    static std::mutex mu;
+    static std::map<int, std::pair<u64, u64>> before;  // user and kernel time by process
+    static CpuTimes sum;
+    std::lock_guard lk(mu);
+    std::map<int, std::pair<u64, u64>> now;
+    if (DIR* d = opendir("/proc")) {
+        while (dirent* e = readdir(d)) {
+            HostProcess h;
+            const int pid = atoi(e->d_name);
+            if (!pid || !host_process(pid, h, false, HP_STAT)) continue;
+            auto was = before.find(pid);
+            const bool same = was != before.end() && h.user >= was->second.first && h.kernel >= was->second.second;
+            sum.user += h.user - (same ? was->second.first : 0);
+            sum.kernel += h.kernel - (same ? was->second.second : 0);
+            now[pid] = {h.user, h.kernel};
+        }
+        closedir(d);
+    }
+    before = std::move(now);
+    return sum;
+}
+
 std::vector<CpuTimes> cpu_times() {
     std::vector<CpuTimes> out(g_config.cpus);
     std::string stat = slurp("/proc/stat");
+    CpuTimes ours;
+    bool asked = false;
     u64 up = interrupt_time_100ns();
     for (u32 i = 0; i < out.size(); ++i) {
         CpuTimes& t = out[i];
@@ -110,9 +140,16 @@ std::vector<CpuTimes> cpu_times() {
                 if (s.empty()) break;
                 t.idle += strtoull(s.c_str(), nullptr, 10) * 10;
             }
-            if (!t.idle) t.idle = up;  // unknown: looks idle
-            t.idle = std::min(t.idle, up);
-            t.user = up - t.idle;
+            if (t.idle) {
+                t.idle = std::min(t.idle, up);
+                t.user = up - t.idle;
+            } else {
+                if (!asked) ours = used_here();
+                asked = true;
+                t.user = std::min(ours.user / out.size(), up);
+                t.kernel = std::min(ours.kernel / out.size(), up - t.user);
+                t.idle = up - t.user - t.kernel;
+            }
         }
         t.mhz = static_cast<u32>(strtoul(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/scaling_cur_freq", i).c_str(), nullptr, 10) / 1000);
         t.max_mhz = static_cast<u32>(strtoul(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_max_freq", i).c_str(), nullptr, 10) / 1000);
