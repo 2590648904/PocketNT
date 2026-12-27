@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- **Updates in the app**: when there is a new version, PocketNT shows what is new in it, and in those between. *Update* downloads it and opens
+  Android's installer, which asks before it installs. *Later* and *Skip this version* are there as before.
+
 ## 0.2.1
 
 **Windows stays open, and much of what you wrote for PocketNT is in it.**

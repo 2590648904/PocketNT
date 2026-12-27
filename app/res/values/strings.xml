@@ -187,7 +187,12 @@
     <string name="report_open">Open GitHub</string>
     <string name="report_copied">The report is copied. Paste it into the last field of the form.</string>
     <string name="update_title">PocketNT %1$s is out</string>
-    <string name="update_about">You have %1$s. Download the new version and open it to install it; Windows and your files stay.</string>
+    <string name="update_about">You have %1$s. Windows and your files stay.</string>
+    <string name="update_save">Installing ends Windows, so save your work there first.</string>
+    <string name="update_no_news">What is new could not be read. It is on the download page.</string>
+    <string name="update_now">Update</string>
+    <string name="update_loading">Downloading PocketNT %1$s</string>
+    <string name="update_failed">The update could not be downloaded</string>
     <string name="update_get">Download page</string>
     <string name="update_skip">Skip this version</string>
     <string name="update_looking">Looking for a new version…</string>

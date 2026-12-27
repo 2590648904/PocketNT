@@ -352,6 +352,7 @@ public final class MainActivity extends PanelActivity {
         Gpu.pretend = intent.getStringExtra("gpu");
         Updates.pretendCurrent = intent.getStringExtra("version");
         Updates.pretendLatest = intent.getStringExtra("latest");
+        Updates.pretendApk = intent.getStringExtra("apk");
     }
 
     private void receive(Intent intent) {
