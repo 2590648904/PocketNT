@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.2.3
 
 - **Faster on phones without ARMv8.1's atomic instructions**, such as those with a Snapdragon 680 or 685. Windows uses these instructions
   everywhere, and each one was a detour through the kernel. Now PocketNT puts code of its own in their place: taking a lock of Windows is about 40
@@ -11,6 +11,10 @@
 - **Services, and other consoles of Windows' administration**, no longer end when the properties of an entry are closed.
 - **White or garbled pages in Edge on phones with a Mali GPU** ([#148](https://github.com/everettjf/PocketNT/issues/148), [#182](https://github.com/everettjf/PocketNT/issues/182)): pictures are now kept without the compression that we
   suspect in older drivers (before r44). We have no such phone and could not try it there: please tell us.
+- **Edge has no thick black borders** any more after its window was resized ([#43](https://github.com/everettjf/PocketNT/issues/43)).
+- **The desktop's icons no longer lie on top of the windows**, and take their clicks. It happened now and then, when the desktop was started twice.
+- Fixes for the readers of Windows' image and of discs, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#193](https://github.com/everettjf/PocketNT/pull/193)), and for the Arabic texts, by
+  [@Alihkhawaher](https://github.com/Alihkhawaher) ([#192](https://github.com/everettjf/PocketNT/pull/192)): one of them ended the app when a wrong file was chosen.
 - **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots. *Mouse buttons* in the menu
   hides them altogether, for those who use only the gestures.
 - The handle of the menu keeps clear of a camera at the left edge. By [@felix021](https://github.com/felix021) ([#186](https://github.com/everettjf/PocketNT/pull/186)).

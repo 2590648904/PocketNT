@@ -115,21 +115,20 @@ The GPU of more phones.
 - The buttons of the virtual mouse fold and move; a mouse or trackpad can be kept for Windows only; the desktop can keep clear of the camera.
 - The app says which GPU draws. System Properties opens.
 
+## 0.2.3 (done)
+
+- Faster on processors without ARMv8.1's atomic instructions, such as the Snapdragon 680 and 685 ([#154](https://github.com/everettjf/PocketNT/issues/154)).
+- Edge without black borders ([#43](https://github.com/everettjf/PocketNT/issues/43)); Services stays open; one desktop only, always below the windows.
+- MSI installers accept their directory ([#189](https://github.com/everettjf/PocketNT/issues/189)); icons in Start are transparent where they should be.
+- The virtual mouse's buttons fold more easily and can be hidden.
+- White pages of Edge on phones with a Mali GPU ([#148](https://github.com/everettjf/PocketNT/issues/148), [#182](https://github.com/everettjf/PocketNT/issues/182)): an attempt, not tried on such a phone yet.
+
+Still open, and in need of their users' help: Edge's end right after the start on some phones ([#184](https://github.com/everettjf/PocketNT/issues/184)), the memory of the
+Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111), [#146](https://github.com/everettjf/PocketNT/issues/146)).
+
 ## 0.2.x: steady and easy to use
 
 Small versions, each released when it is finished and tested. What users report can change the order.
-
-### 0.2.3: Faster on older phones, and steady
-
-- **Faster on processors without ARMv8.1's atomic instructions**, such as the Snapdragon 680 and 685: they are replaced, not trapped each time
-  ([#154](https://github.com/everettjf/PocketNT/issues/154)).
-- **Edge**: white pages with the GPU ([#148](https://github.com/everettjf/PocketNT/issues/148), [#182](https://github.com/everettjf/PocketNT/issues/182)), and its end right after the start on some phones
-  ([#184](https://github.com/everettjf/PocketNT/issues/184)).
-- Icons in Start with black where they should be transparent, seen on a Samsung Tab A9.
-- MSI installers that say the directory "must be on a local hard drive" ([#189](https://github.com/everettjf/PocketNT/issues/189)).
-- **Phones that do not start or draw as they should**: black borders around
-  windows ([#43](https://github.com/everettjf/PocketNT/issues/43)), the memory of the Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets
-  ([#111](https://github.com/everettjf/PocketNT/issues/111), [#146](https://github.com/everettjf/PocketNT/issues/146)). Each needs its users' help, so what is not finished does not hold up the release.
 
 ### 0.2.4: More languages
 

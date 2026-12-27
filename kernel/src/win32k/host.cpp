@@ -305,7 +305,7 @@ void compose(const Rect& dirty) {
             }
             for (const Rect& r : mine) {
                 copy_window(w, r);
-                if (w->glass) show_glass(w, r);
+                show_glass(w, r);
                 if (w->overlays) lay_over(w, r);
                 subtract(left, r);
             }
