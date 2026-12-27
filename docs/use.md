@@ -45,13 +45,14 @@ directly; the choice is remembered. While the mouse is on, the three- and four-f
 ## The menu
 
 The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, the mouse, a window of
-its own, a shortcut, the phone's storage, installing Windows again, the log, and help and feedback.
+its own, a shortcut, the phone's storage, installing Windows again, the log, the app's language, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
 - **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *Turn the desktop with the phone* gives an upright desktop
   when the phone is held upright.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
+- **App language** is for PocketNT's own menus and messages, from Android 13 on. Windows keeps the language it was installed in.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
   PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
 - **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in Documents,

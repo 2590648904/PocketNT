@@ -121,6 +121,11 @@ final class Setup {
         return true;
     }
 
+    /** The app has another language now. The page at work goes on as it is. */
+    void onLanguage() {
+        if (page != Page.WORK) show(page);
+    }
+
     // ---- The pages ----
 
     private LinearLayout col;
@@ -145,6 +150,14 @@ final class Setup {
     }
 
     private void language() {
+        if (Language.canChoose()) {
+            Button b = button(R.string.language_name, v -> Language.choose(activity));
+            b.setText(string(R.string.language_sign, b.getText()));
+            b.setContentDescription(string(R.string.language_app) + ": " + string(R.string.language_name));
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-2, -2);
+            at.gravity = Gravity.END;
+            col.addView(b, at);
+        }
         title(back == null ? R.string.language_title : R.string.again_title);
         about(string(back == null ? R.string.language_about : R.string.again_about));
         String unfit = Kernel.unfit(activity);

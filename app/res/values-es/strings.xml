@@ -9,6 +9,11 @@
     <string name="next">Continuar</string>
     <string name="back">Atrás</string>
 
+    <!-- The language of the app itself -->
+    <string name="language_name">Español</string>
+    <string name="language_app">Idioma de la aplicación</string>
+    <string name="language_phone">El del móvil</string>
+
     <!-- Setup: the language -->
     <string name="language_title">Te damos la bienvenida a PocketNT</string>
     <string name="language_about">Usa programas de Windows para Arm en tu móvil. ¿En qué idioma quieres Windows?</string>
