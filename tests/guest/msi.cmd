@@ -2,7 +2,8 @@
 rem A package made here is installed and removed by the Windows Installer.
 del C:\t\sample.msi 2>nul
 cscript //nologo C:\t\msi.vbs
-msiexec /i C:\t\sample.msi /qn
+rem It is opened as by a double click: our shell finds a way around its 32-bit part, which the installer remembers.
+pntshell msi C:\t\sample.msi /qn
 echo install %errorlevel%
 type "C:\Program Files\PNTTEST\payload.txt"
 echo.
@@ -15,4 +16,4 @@ if not exist "C:\Program Files\PNTTEST\payload.txt" echo file gone
 if not exist "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\PocketNT Test Package.lnk" echo shortcut gone
 reg query HKLM\Software\PntTestPackage >nul 2>nul
 echo key %errorlevel%
-del C:\t\sample.msi C:\t\payload.txt
+del C:\t\sample.msi C:\t\payload.txt C:\t\x86.dll
