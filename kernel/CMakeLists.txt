@@ -48,7 +48,7 @@ if(ANDROID)
   target_link_options(pntvk PRIVATE --target=aarch64-linux-android33 -static-libstdc++)
   target_link_libraries(pntvk PRIVATE pntvk_bridge vulkan)
   # The standalone OpenGL ES 3.x daemon (probe + triangle self-test) for future OpenGL 3+ support.
-  add_executable(pntgl ../driver/gl/main.cpp)
+  add_executable(pntgl ../driver/gl/main.cpp ../driver/gl/glsl_es.cpp)
   target_compile_options(pntgl PRIVATE --target=aarch64-linux-android31
     -Wall -Wextra -Wno-unused-parameter -fno-rtti)
   target_link_options(pntgl PRIVATE --target=aarch64-linux-android31 -static-libstdc++)

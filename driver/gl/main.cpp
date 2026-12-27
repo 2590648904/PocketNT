@@ -6,6 +6,8 @@
 // Usage:
 //   pntgl --probe      prints vendor, renderer, version, glsl, ok
 //   pntgl --triangle   renders a 64x64 offscreen red triangle and verifies pixels
+#include "glsl_es.hpp"
+
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 
@@ -116,8 +118,14 @@ int run_probe(EglContext& egl) {
         const GLubyte* s = glGetString(e);
         return s ? reinterpret_cast<const char*>(s) : "unknown";
     };
-    std::printf("vendor %s\nrenderer %s\nversion %s\nglsl %s\nok\n",
-                str(GL_VENDOR), str(GL_RENDERER), str(GL_VERSION), str(GL_SHADING_LANGUAGE_VERSION));
+    GLint major = 0, minor = 0, max_tex = 0, max_ubo = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_tex);
+    glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &max_ubo);
+    std::printf("vendor %s\nrenderer %s\nversion %s\nglsl %s\ngles %d.%d\nmax_texture %d\nmax_ubo %d\nok\n",
+                str(GL_VENDOR), str(GL_RENDERER), str(GL_VERSION), str(GL_SHADING_LANGUAGE_VERSION),
+                major, minor, max_tex, max_ubo);
     return 0;
 }
 
@@ -126,8 +134,9 @@ int run_triangle(EglContext& egl) {
     const GLubyte* renderer = glGetString(GL_RENDERER);
     std::printf("gpu %s\n", renderer ? reinterpret_cast<const char*>(renderer) : "unknown");
 
+    // Author as desktop OpenGL 3.3 Core and translate to GLSL ES 3.00 to test the full path.
     static const char* kVertSrc =
-        "#version 300 es\n"
+        "#version 330 core\n"
         "void main() {\n"
         "    vec2 p = vec2(0.0, 0.6);\n"
         "    if (gl_VertexID == 0) p = vec2(-0.6, -0.6);\n"
@@ -135,15 +144,16 @@ int run_triangle(EglContext& egl) {
         "    gl_Position = vec4(p, 0.0, 1.0);\n"
         "}\n";
     static const char* kFragSrc =
-        "#version 300 es\n"
-        "precision mediump float;\n"
+        "#version 330 core\n"
         "out vec4 outColor;\n"
         "void main() {\n"
         "    outColor = vec4(1.0, 0.0, 0.0, 1.0);\n"
         "}\n";
 
-    GLuint vs = compile_shader(GL_VERTEX_SHADER, kVertSrc);
-    GLuint fs = vs ? compile_shader(GL_FRAGMENT_SHADER, kFragSrc) : 0;
+    const std::string vs_es = pntgl::translate_glsl_to_es3(kVertSrc, false);
+    const std::string fs_es = pntgl::translate_glsl_to_es3(kFragSrc, true);
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, vs_es.c_str());
+    GLuint fs = vs ? compile_shader(GL_FRAGMENT_SHADER, fs_es.c_str()) : 0;
     if (!vs || !fs) {
         if (vs) glDeleteShader(vs);
         if (fs) glDeleteShader(fs);
