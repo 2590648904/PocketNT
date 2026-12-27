@@ -8,6 +8,8 @@ basic information: 0, 48 bytes, id right
 suspended: 0, 2 times
 it ends: 0
 group: 1, has processors
+process subsystem: 0, 4 bytes, 0
+thread subsystem: 0, 4 bytes, 0
 region: 0, 100000 reserved, 3000 committed
 extra bytes: 11111111, 33333333, 22222222
 past the end: 1413
