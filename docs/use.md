@@ -46,6 +46,12 @@ Download programs with Edge, or on the phone, and open them as on a PC. Take the
 32-bit programs do not run; PocketNT says so when you open one. [Programs that work](programs.md) says what to get, and how to do without a
 32-bit installer.
 
+## Start, without the desktop
+
+A second icon among Android's apps, *Start*, lists the programs of Windows as the desktop's Start does, with those pinned there first. A tap opens one in an Android window of its own,
+or goes back to the window it has; Windows starts for it if it does not run, and the desktop is not shown. A long press puts the
+program on the home screen. The list comes from Start: it is there after the desktop has started once.
+
 ## Files
 
 A double tap opens a file in the best program that is installed: videos and music in VLC, pages and PDFs in Chrome, text in Notepad++ or

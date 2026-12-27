@@ -167,4 +167,14 @@
     <string name="update_turn_on">开启自动检查</string>
     <string name="old_title">PocketNT 需要 Android 12 或更高版本</string>
     <string name="old_about">这台设备是 Android %1$s。升级到 Android 12 或更高版本后，就可以使用 PocketNT。</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="no_window_yet">%1$s 还没有打开窗口。</string>
+    <string name="apps_title">开始</string>
+    <string name="apps_search">搜索程序</string>
+    <string name="apps_pinned">已固定</string>
+    <string name="apps_all">全部</string>
+    <string name="apps_desktop">桌面</string>
+    <string name="apps_off">关闭 Windows？程序中未保存的内容会丢失。</string>
+    <string name="apps_none">Windows 桌面启动一次后，这里会列出已安装的程序。</string>
 </resources>

@@ -184,4 +184,14 @@
     <string name="update_is_off">PocketNT does not look for new versions by itself.</string>
     <string name="update_turn_off">Turn off</string>
     <string name="update_turn_on">Turn on</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="no_window_yet">%1$s has not opened a window yet.</string>
+    <string name="apps_title">Start</string>
+    <string name="apps_search">Search programs</string>
+    <string name="apps_pinned">Pinned</string>
+    <string name="apps_all">All</string>
+    <string name="apps_desktop">Desktop</string>
+    <string name="apps_off">Turn off Windows? What its programs have not saved is lost.</string>
+    <string name="apps_none">The list of programs is made once the Windows desktop has started.</string>
 </resources>
