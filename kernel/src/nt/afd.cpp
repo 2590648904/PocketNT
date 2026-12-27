@@ -5,6 +5,8 @@
 // Lock order: net_mutex(), then wait_mutex().
 #include "afd.hpp"
 
+#include <arpa/inet.h>
+
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -178,7 +180,12 @@ u32 address_out(const sockaddr_storage& a, u64 p, u32 room) {
 
 std::string address_text(const sockaddr_storage& a) {
     char buf[80];
-    if (a.ss_family == AF_INET6) return "[v6]:" + std::to_string(ntohs(reinterpret_cast<const sockaddr_in6&>(a).sin6_port));
+    if (a.ss_family == AF_INET6) {
+        char ip[INET6_ADDRSTRLEN] = {};
+        auto& v6 = reinterpret_cast<const sockaddr_in6&>(a);
+        const char* s = inet_ntop(AF_INET6, &v6.sin6_addr, ip, sizeof ip);
+        return std::string("[") + (s ? s : "v6") + "]:" + std::to_string(ntohs(v6.sin6_port));
+    }
     auto& v4 = reinterpret_cast<const sockaddr_in&>(a);
     auto* b = reinterpret_cast<const u8*>(&v4.sin_addr);
     std::snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", b[0], b[1], b[2], b[3], ntohs(v4.sin_port));
@@ -1018,9 +1025,16 @@ NTSTATUS afd_ioctl(Call& c, const std::shared_ptr<File>& f, u64 event, u64 apc, 
             sockaddr_storage a;
             socklen_t len;
             if (in_len < 4 + 16 || !address_in(in + 4, a, len)) return 0xC0000207;
+            if (a.ss_family == AF_INET6 && in_len < 4 + sizeof(sockaddr_in6)) return 0xC0000207;
             if (*gp<u32>(in) == 1 && !ep->stream()) {
                 int on = 1;
                 setsockopt(ep->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+            }
+            // Linux rejects binding an IPv4-mapped IPv6 address (::ffff:a.b.c.d) with EINVAL when IPV6_V6ONLY is set.
+            if (a.ss_family == AF_INET6 && ep->family == AF_INET6 && !ep->bound &&
+                IN6_IS_ADDR_V4MAPPED(&reinterpret_cast<sockaddr_in6&>(a).sin6_addr)) {
+                int off = 0;
+                setsockopt(ep->fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
             }
             if (::bind(ep->fd, reinterpret_cast<sockaddr*>(&a), len) != 0) {
                 PN_INFO("[net] bind to %s: %s", address_text(a).c_str(), strerror(errno));
