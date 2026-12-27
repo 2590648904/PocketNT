@@ -70,7 +70,9 @@ final class Session implements Link.Listener {
     private long frontWindow;
     private boolean shellThere;
     private int dpi = 96;
-    private int edge, toldEdge;           // see PanelActivity.edge(), and what the shell knows of it
+    private String theme;                 // "dark" or "light"
+    private String told;                  // what the shell knows of the edge and the theme
+    private int edge;                     // see PanelActivity.edge()
 
     private Session(Context app) {
         this.app = app;
@@ -116,8 +118,19 @@ final class Session implements Link.Listener {
             if (state != null) battery.onReceive(app, state);
         }
         SessionService.start(app);
-        toldEdge = edge;
-        link.start(shell() + (hasShell() ? "\tedge\t" + edge : ""));
+        told = look();
+        link.start(shell() + (hasShell() ? told : ""));
+    }
+
+    /** What the shell is told, to start or later. */
+    private String look() {
+        return "\tedge\t" + edge + "\t" + theme;
+    }
+
+    /** The shell has the same as the app. */
+    void setTheme(String theme) {
+        this.theme = theme;
+        tellLook();
     }
 
     boolean hasShell() {
@@ -209,14 +222,14 @@ final class Session implements Link.Listener {
         if (width > 0) this.edge = edge;
         if (link == null) return;
         link.size(width, height);
-        tellEdge();
+        tellLook();
     }
 
-    /** The shell learns of another edge once it is there: until then this would start a second one. */
-    private void tellEdge() {
-        if (edge == toldEdge || !shellThere || !hasShell()) return;
-        toldEdge = edge;
-        link.start("pntshell.exe\tedge\t" + toldEdge);
+    /** The shell learns of another edge or theme once it is there: until then this would start a second one. */
+    private void tellLook() {
+        if (link == null || !shellThere || !hasShell() || look().equals(told)) return;
+        told = look();
+        link.start("pntshell.exe" + told);
     }
 
     // ---- Programs and their windows ----
@@ -373,7 +386,7 @@ final class Session implements Link.Listener {
         main.post(() -> {
             Link at = link;
             shellThere = true;
-            tellEdge();
+            tellLook();
             // Not while everything else starts, unless there is no list yet.
             main.postDelayed(() -> {
                 if (link == at) listPrograms();

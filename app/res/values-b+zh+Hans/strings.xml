@@ -105,6 +105,10 @@
     <string name="display_clear">避开摄像头和手势条</string>
     <string name="display_gpu">Direct3D 11 由手机 GPU 绘制：%1$s</string>
     <string name="display_no_gpu">Direct3D 由处理器绘制，没有用手机 GPU</string>
+    <string name="display_theme">主题</string>
+    <string name="theme_android">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
