@@ -6,7 +6,8 @@
   Android's installer, which asks before it installs. *Later* and *Skip this version* are there as before. Google Play Protect may offer to scan
   the new version first.
 - **Take out the program works for more installers**: Firefox's, Helium's and Notepad++'s for ARM64 are tested. The message that a 32-bit program
-  cannot run offers it, and when there is more than one program inside, the main one is first in the list. By
+  cannot run offers it, and when there is more than one program inside, the main one is first in the list. In Start it
+  has the name the program gives itself, so Helium is no longer *chrome*. By
   [@BaranBey1331](https://github.com/BaranBey1331) ([#171](https://github.com/everettjf/PocketNT/pull/171)).
 - **The virtual mouse takes less room**: its buttons are smaller, can be moved, and fold to one small button. Without them the gestures work: a tap
   with two fingers is the right button, two fingers scroll ([#173](https://github.com/everettjf/PocketNT/issues/173)).

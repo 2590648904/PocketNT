@@ -1029,7 +1029,11 @@ int unpack(const wchar_t *installer) {
     if (target_exe != best) {
         const std::wstring start_dir = env_path(L"%AppData%") + L"\\Microsoft\\Windows\\Start Menu\\Programs";
         SHCreateDirectoryExW(nullptr, start_dir.c_str(), nullptr);
-        std::wstring lnk = start_dir + L"\\" + stem_of(target_exe) + L".lnk";
+        // Many browsers are a chrome.exe, so the name is what the program calls itself, where that can be one of a file.
+        std::wstring name = programs::description(target_exe);
+        while (!name.empty() && (name.back() == L' ' || name.back() == L'.')) name.pop_back();
+        if (name.empty() || name.size() > 60 || name.find_first_of(L"\\/:*?\"<>|\t\r\n") != std::wstring::npos) name = stem_of(target_exe);
+        std::wstring lnk = start_dir + L"\\" + name + L".lnk";
         IShellLinkW *sl = nullptr;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) {
             sl->SetPath(target_exe.c_str());
