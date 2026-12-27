@@ -790,7 +790,7 @@ int name_match_tier(const std::wstring &low_stem, const std::wstring &low_app) {
 
 bool is_secondary_exe(const std::wstring &low_stem) {
     static const wchar_t *const kSecondary[] = {L"-agent", L"-container", L"pingsender", L"service",
-                                                L"proxy", L"reporter", L"broker"};
+                                                L"proxy", L"reporter", L"broker", L"pwa_launcher", L"notification"};
     for (const wchar_t *tok : kSecondary)
         if (low_stem.find(tok) != std::wstring::npos) return true;
     return false;
@@ -935,7 +935,10 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
     child(L"STATIC", in_language(kChoose), 0, 0, edge, edge, w - 2 * edge, ui::px(36), 0);
     st.list = child(L"LISTBOX", nullptr, WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, edge, edge + ui::px(40),
                     w - 2 * edge, h - 3 * edge - ui::px(40) - tall, 100);
-    const std::wstring prefix = staging + L"\\";
+    // Only where the paths differ: the folders of the archives they were in say nothing.
+    std::wstring prefix = found.empty() ? staging + L"\\" : dir_of(found[0].path) + L"\\";
+    for (const Candidate &c : found)
+        while (prefix.size() > staging.size() + 1 && c.path.rfind(prefix, 0) != 0) prefix = dir_of(prefix.substr(0, prefix.size() - 1)) + L"\\";
     for (const Candidate &c : found) {
         const wchar_t *arch = c.machine == IMAGE_FILE_MACHINE_ARM64 ? L"[ARM64] " : L"[x64] ";
         std::wstring label = arch + (c.path.rfind(prefix, 0) == 0 ? c.path.substr(prefix.size()) : c.path);
