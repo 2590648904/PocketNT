@@ -57,6 +57,7 @@ struct Endpoint {
     int fd = -1;
     int family = AF_INET, type = SOCK_STREAM, proto = 0;  // the host's
     bool bound = false, listening = false, connected = false, nonblocking = false, connecting = false;
+    bool v6only_set = false;  // guest explicitly called setsockopt(IPPROTO_IPV6, IPV6_V6ONLY)
     bool send_closed = false, receive_closed = false;
     bool closed = false;  // the last handle is gone
     NTSTATUS connect_status = 0;
@@ -783,6 +784,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         const void* p = data && data_len > 4 ? gp<void>(data) : &v;
         socklen_t n = data && data_len > 4 ? static_cast<socklen_t>(data_len) : sizeof v;
         if (setsockopt(ep.fd, o->host_level, o->host_name, p, n) != 0) return net_status(errno);
+        if (o->host_level == IPPROTO_IPV6 && o->host_name == IPV6_V6ONLY) ep.v6only_set = true;
         return done(io, st::SUCCESS);
     }
     if (kind == 2) {  // getsockopt
@@ -1030,7 +1032,8 @@ NTSTATUS afd_ioctl(Call& c, const std::shared_ptr<File>& f, u64 event, u64 apc, 
                 setsockopt(ep->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
             }
             // Linux rejects binding an IPv4-mapped IPv6 address (::ffff:a.b.c.d) with EINVAL when IPV6_V6ONLY is set.
-            if (a.ss_family == AF_INET6 && ep->family == AF_INET6 && !ep->bound &&
+            // Clear PocketNT's default IPV6_V6ONLY unless the program explicitly configured it.
+            if (a.ss_family == AF_INET6 && ep->family == AF_INET6 && !ep->bound && !ep->v6only_set &&
                 IN6_IS_ADDR_V4MAPPED(&reinterpret_cast<sockaddr_in6&>(a).sin6_addr)) {
                 int off = 0;
                 setsockopt(ep->fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
