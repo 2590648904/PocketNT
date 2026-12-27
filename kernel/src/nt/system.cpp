@@ -3,6 +3,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <mutex>
+#include <unordered_map>
+
 #include "../timezone.hpp"
 #include "../boot.hpp"
 #include "../fs.hpp"
@@ -747,8 +750,37 @@ NTSYS(NtQueryDirectoryObject) {
 
 // ---- tracing, telemetry, licensing -------------------------------------------------------
 
-// NtTraceControl(Code, In, InLength, Out, OutLength, ReturnLength). Nobody ever listens to a trace,
-// but services do not start when they cannot register to write one.
+namespace {
+
+struct TraceSession {
+    u64 handle = 0;
+    u32 buffer_size = 64;
+    u32 min_buffers = 2;
+    u32 max_buffers = 32;
+};
+
+std::mutex g_trace_mu;
+std::unordered_map<std::u16string, TraceSession> g_trace_by_name;
+std::unordered_map<u64, std::u16string> g_trace_name_by_id;
+u64 g_next_trace_id = 0x10;
+
+u64 trace_id_for_eventlog(const std::u16string& name) {
+    return 0x10 + (std::hash<std::u16string>{}(name) & 0x1F);
+}
+
+void write_trace_metrics(u32* w, const TraceSession& s) {
+    if (!w[12]) w[12] = s.buffer_size;          // BufferSize, KB
+    if (!w[13]) w[13] = s.min_buffers;          // MinimumBuffers
+    if (!w[14]) w[14] = s.max_buffers;          // MaximumBuffers
+    w[22] = w[23] = w[13];                      // NumberOfBuffers, FreeBuffers
+}
+
+}  // namespace
+
+// NtTraceControl(Code, In, InLength, Out, OutLength, ReturnLength). No events flow through trace
+// sessions, but services and tools such as Resource Monitor start, query, update, flush, and stop
+// named sessions (including "NT Kernel Logger" and "EVENTLOG-*") and expect their handles and
+// metadata to persist for the lifetime of the session.
 NTSYS(NtTraceControl) {
     switch (c.arg32(0)) {
         case 0x0F: {  // register a provider: its handle, and that it is not enabled
@@ -758,26 +790,77 @@ NTSYS(NtTraceControl) {
             if (c.arg(5)) *gp<u32>(c.arg(5)) = 0xA0;
             return st::SUCCESS;
         }
-        // Trace sessions. No events flow through them, but whoever makes one, or asks for one of those
-        // Windows starts with (the event log service does), finds it there. The buffer is a
-        // WMI_LOGGER_INFORMATION; the session's number goes to Wnode.HistoricalContext.
-        case 1: case 3: case 4: case 5: {  // start, query, update, flush
+        // Trace sessions: WMI_LOGGER_INFORMATION, with the session handle at Wnode.HistoricalContext (+0x08).
+        case 1: case 2: case 3: case 4: case 5: {  // start, stop, query, update, flush
+            const u32 code = c.arg32(0);
             const u64 in = c.arg(1), out = c.arg(3);
-            if (!in || !out || c.arg32(2) < 0xB0 || c.arg32(4) < 0xB0) return st::BUFFER_TOO_SMALL;
-            if (out != in) std::memmove(gp<void>(out), gp<void>(in), std::min(c.arg32(2), c.arg32(4)));
+            const u32 in_len = c.arg32(2), out_len = c.arg32(4);
+            if (!in || !out || in_len < 0xB0 || out_len < 0xB0) return st::BUFFER_TOO_SMALL;
+            if (out != in) std::memmove(gp<void>(out), gp<void>(in), std::min(in_len, out_len));
             const std::u16string name = upcase(read_ustr(in + 0x90));
-            PN_INFO("[trace] session '%s', code %u", narrow(name).c_str(), c.arg32(0));
-            if (c.arg32(0) != 1 && name.rfind(u"EVENTLOG-", 0) != 0 && !*gp<u64>(in + 8)) return 0xC0000296;  // STATUS_WMI_INSTANCE_NOT_FOUND
-            if (!*gp<u64>(out + 8)) *gp<u64>(out + 8) = 0x10 + (std::hash<std::u16string>{}(name) & 0x1F);
+            const u64 req_handle = *gp<u64>(in + 8);
+            PN_INFO("[trace] session '%s', code %u, handle %llx", narrow(name).c_str(), code,
+                    static_cast<unsigned long long>(req_handle));
             u32* w = gp<u32>(out);
-            if (!w[12]) w[12] = 64;                         // BufferSize, KB
-            if (!w[13]) w[13] = 2, w[14] = 32;              // buffers
-            w[22] = w[23] = w[13];                          // NumberOfBuffers, FreeBuffers
-            if (c.arg(5)) *gp<u32>(c.arg(5)) = c.arg32(4);
+            TraceSession info{};
+            {
+                std::lock_guard lk(g_trace_mu);
+                auto find_session = [&]() -> std::unordered_map<std::u16string, TraceSession>::iterator {
+                    if (!name.empty()) {
+                        auto it = g_trace_by_name.find(name);
+                        if (it != g_trace_by_name.end()) return it;
+                    }
+                    if (req_handle) {
+                        auto nit = g_trace_name_by_id.find(req_handle);
+                        if (nit != g_trace_name_by_id.end()) return g_trace_by_name.find(nit->second);
+                    }
+                    return g_trace_by_name.end();
+                };
+                if (code == 1) {  // start
+                    auto it = find_session();
+                    if (it == g_trace_by_name.end()) {
+                        TraceSession s{};
+                        s.handle = req_handle ? req_handle : g_next_trace_id++;
+                        if (g_next_trace_id <= s.handle && req_handle) g_next_trace_id = s.handle + 1;
+                        if (w[12]) s.buffer_size = w[12];
+                        if (w[13]) s.min_buffers = w[13];
+                        if (w[14]) s.max_buffers = w[14];
+                        std::u16string key = name;
+                        if (key.empty()) {
+                            key = u"__ANON_";
+                            for (char ch : std::to_string(s.handle)) key.push_back(static_cast<char16_t>(ch));
+                        }
+                        g_trace_name_by_id[s.handle] = key;
+                        it = g_trace_by_name.emplace(key, s).first;
+                    }
+                    info = it->second;
+                } else {
+                    auto it = find_session();
+                    const bool is_eventlog = name.rfind(u"EVENTLOG-", 0) == 0;
+                    if (it == g_trace_by_name.end() && !is_eventlog && !req_handle) {
+                        return 0xC0000296;  // STATUS_WMI_INSTANCE_NOT_FOUND
+                    }
+                    if (it != g_trace_by_name.end()) {
+                        if (code == 4) {  // update
+                            if (w[12]) it->second.buffer_size = w[12];
+                            if (w[13]) it->second.min_buffers = w[13];
+                            if (w[14]) it->second.max_buffers = w[14];
+                        }
+                        info = it->second;
+                        if (code == 2) {  // stop
+                            g_trace_name_by_id.erase(it->second.handle);
+                            g_trace_by_name.erase(it);
+                        }
+                    } else {
+                        info.handle = req_handle ? req_handle : trace_id_for_eventlog(name);
+                    }
+                }
+            }
+            *gp<u64>(out + 8) = info.handle;
+            write_trace_metrics(w, info);
+            if (c.arg(5)) *gp<u32>(c.arg(5)) = out_len;
             return st::SUCCESS;
         }
-        case 2:  // stop
-            return st::SUCCESS;
         case 0xC: {  // a new activity id
             if (!c.arg(3) || c.arg32(4) < 16) return st::BUFFER_TOO_SMALL;
             static std::atomic<u32> n{0};
