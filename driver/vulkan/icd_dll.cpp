@@ -5,6 +5,10 @@
 // Clean-room self-contained ABI definitions: no external Vulkan SDK headers required.
 #include <windows.h>
 
+#ifndef VKAPI_CALL
+#define VKAPI_CALL WINAPI
+#endif
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

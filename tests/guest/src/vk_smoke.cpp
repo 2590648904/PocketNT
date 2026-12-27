@@ -2,6 +2,10 @@
 // Loads the ICD, negotiates the loader interface, and exercises Phase 1 discovery queries.
 #include <windows.h>
 
+#ifndef VKAPI_CALL
+#define VKAPI_CALL WINAPI
+#endif
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
