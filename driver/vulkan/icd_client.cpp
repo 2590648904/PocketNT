@@ -1,5 +1,6 @@
 #include "icd_client.hpp"
 
+#include <cstring>
 #include <utility>
 
 namespace pntvk {
@@ -49,6 +50,61 @@ bool IcdClient::query(Op op, const void* in, u32 in_size, void* out, u32 out_siz
     if (escape_(e) != 0) return false;
     if (bytes_written) *bytes_written = qb.bytes_written;
     return true;
+}
+
+bool IcdClient::get_instance_version(u32& out_version) {
+    u32 written = 0;
+    return query(Op::GetInstanceVersion, nullptr, 0, &out_version, sizeof(out_version), &written) && written == sizeof(out_version);
+}
+
+bool IcdClient::enumerate_instance_extensions(std::vector<ExtensionPropertyPayload>& out_exts) {
+    out_exts.clear();
+    const u32 max_items = kMaxQueryBytes / sizeof(ExtensionPropertyPayload);
+    std::vector<ExtensionPropertyPayload> buf(max_items);
+    u32 written = 0;
+    if (!query(Op::EnumerateInstanceExtensions, nullptr, 0, buf.data(), static_cast<u32>(buf.size() * sizeof(ExtensionPropertyPayload)), &written))
+        return false;
+    const size_t count = written / sizeof(ExtensionPropertyPayload);
+    buf.resize(count);
+    out_exts = std::move(buf);
+    return true;
+}
+
+bool IcdClient::enumerate_physical_devices(std::vector<u64>& out_handles) {
+    out_handles.clear();
+    std::vector<u64> buf(16);
+    u32 written = 0;
+    if (!query(Op::EnumeratePhysicalDevices, nullptr, 0, buf.data(), static_cast<u32>(buf.size() * sizeof(u64)), &written))
+        return false;
+    buf.resize(written / sizeof(u64));
+    out_handles = std::move(buf);
+    return true;
+}
+
+bool IcdClient::get_physical_device_properties(u64 device, PhysicalDevicePropsPayload& out_props) {
+    u32 written = 0;
+    return query(Op::GetPhysicalDeviceProperties, &device, sizeof(device), &out_props, sizeof(out_props), &written) && written == sizeof(out_props);
+}
+
+bool IcdClient::get_physical_device_queue_families(u64 device, std::vector<QueueFamilyPropsPayload>& out_queues) {
+    out_queues.clear();
+    std::vector<QueueFamilyPropsPayload> buf(32);
+    u32 written = 0;
+    if (!query(Op::GetPhysicalDeviceQueueFamilies, &device, sizeof(device), buf.data(), static_cast<u32>(buf.size() * sizeof(QueueFamilyPropsPayload)), &written))
+        return false;
+    buf.resize(written / sizeof(QueueFamilyPropsPayload));
+    out_queues = std::move(buf);
+    return true;
+}
+
+bool IcdClient::get_physical_device_memory_properties(u64 device, MemoryPropertiesPayload& out_memory) {
+    u32 written = 0;
+    return query(Op::GetPhysicalDeviceMemoryProperties, &device, sizeof(device), &out_memory, sizeof(out_memory), &written) && written == sizeof(out_memory);
+}
+
+bool IcdClient::get_physical_device_features(u64 device, PhysicalDeviceFeaturesPayload& out_features) {
+    u32 written = 0;
+    return query(Op::GetPhysicalDeviceFeatures, &device, sizeof(device), &out_features, sizeof(out_features), &written) && written == sizeof(out_features);
 }
 
 bool IcdClient::map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr) {

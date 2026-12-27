@@ -19,11 +19,19 @@ transport pattern used by `driver/gpu/` and `driver/umd/`.
 ## What this foundation adds
 
 - `driver/common/vk_protocol.hpp`: shared wire format (`Header`, `Escape`, `Op`, command structs,
-  `min_command_size()`, and `is_valid_command_header()`), aligned to 8-byte boundaries.
+  Phase 1 query payloads, `ControlHeader` / `ControlReply`, and validation helpers).
 - `driver/vulkan/ring.hpp`: lock-free single-producer / single-consumer ring buffer (`RingView`)
-  with wrap-safe unsigned arithmetic, `Op::Pad` wrap handling, and release/acquire ordering.
-- `driver/vulkan/server_dispatch.{hpp,cpp}`: bounds-checked `drain_ring()` dispatcher that rejects
-  truncated, unaligned, oversized, or unknown commands before invoking the backend.
+  with wrap-safe unsigned arithmetic, `Op::Pad` wrap handling, and acquire/release ordering.
+- `driver/vulkan/handle_table.hpp`: thread-safe generation-keyed `HandleTable<T>`.
+- `driver/vulkan/server_dispatch.{hpp,cpp}`: bounds-checked `drain_ring()` dispatcher.
+- `driver/vulkan/daemon_loop.{hpp,cpp}`: `serve_control_once()` / `serve_ring_once()` daemon loop.
+- `driver/vulkan/icd_client.{hpp,cpp}`: portable `IcdClient` with typed Phase 1 discovery helpers.
+- `driver/vulkan/main.cpp`: Android **`pntvk`** daemon executable (supports `pntvk --probe`,
+  creates `VkInstance`, enumerates physical devices/properties/queues/memory/features, and serves
+  the control socket + command ring).
+- `kernel/src/win32k/vulkan.{hpp,cpp}` & `kernel/src/spawn.{hpp,cpp}`: `PNVK` kernel escape
+  bridge, `memfd` ring setup, `SOCK_SEQPACKET` RPC forwarding, `SCM_RIGHTS` memory FD mapping, and
+  futex `Wake`/`Wait` with daemon-loss detection.
 
 ## Phased plan
 

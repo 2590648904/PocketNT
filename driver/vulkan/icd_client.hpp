@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 #include "../common/vk_protocol.hpp"
 #include "ring.hpp"
@@ -28,6 +29,15 @@ public:
 
     // Synchronous control-socket query forwarded by the kernel to the pntvk daemon.
     bool query(Op op, const void* in, u32 in_size, void* out, u32 out_size, u32* bytes_written = nullptr);
+
+    // Typed Phase 1 discovery helpers matching driver/vulkan/main.cpp.
+    bool get_instance_version(u32& out_version);
+    bool enumerate_instance_extensions(std::vector<ExtensionPropertyPayload>& out_exts);
+    bool enumerate_physical_devices(std::vector<u64>& out_handles);
+    bool get_physical_device_properties(u64 device, PhysicalDevicePropsPayload& out_props);
+    bool get_physical_device_queue_families(u64 device, std::vector<QueueFamilyPropsPayload>& out_queues);
+    bool get_physical_device_memory_properties(u64 device, MemoryPropertiesPayload& out_memory);
+    bool get_physical_device_features(u64 device, PhysicalDeviceFeaturesPayload& out_features);
 
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);
