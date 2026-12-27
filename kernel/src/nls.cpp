@@ -172,7 +172,7 @@ const Language& installed_language() {
         {u"et-EE", 0x425, 1257, 775}, {u"fi-FI", 0x40B, 1252, 850}, {u"fr-CA", 0xC0C, 1252, 850},
         {u"fr-FR", 0x40C, 1252, 850}, {u"he-IL", 0x40D, 1255, 862}, {u"hr-HR", 0x41A, 1250, 852},
         {u"hu-HU", 0x40E, 1250, 852}, {u"it-IT", 0x410, 1252, 850},
-        {u"ja-JP", 0x411, 932, 932, u"Yu Gothic UI", "YuGothM.ttc"},
+        {u"ja-JP", 0x411, 932, 932, u"Yu Gothic UI", "yugothm.ttc"},
         {u"ko-KR", 0x412, 949, 949, u"Malgun Gothic", "malgun.ttf"}, {u"lt-LT", 0x427, 1257, 775},
         {u"lv-LV", 0x426, 1257, 775}, {u"nb-NO", 0x414, 1252, 850}, {u"nl-NL", 0x413, 1252, 850},
         {u"pl-PL", 0x415, 1250, 852}, {u"pt-BR", 0x416, 1252, 850}, {u"pt-PT", 0x816, 1252, 850},

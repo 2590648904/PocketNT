@@ -31,7 +31,8 @@ Files open, and Windows is more stable.
   middle of a call, and everything that needs it failed from then on. A program that was ended could also stop all of Windows.
 - **Programs for Intel and AMD processors get a clear message**, instead of "not a valid application". Many installers that have ARM64 in
   their name are such programs themselves; the message says what to do then.
-- **Japanese text is no longer boxes**: fonts are found whatever the case of their file's name.
+- **Japanese text is no longer boxes**, by [@motookofuji-beep](https://github.com/motookofuji-beep): fonts are found whatever the case of
+  their file's name.
 - Programs that read performance counters get values, where they crashed or saw nothing. Task Manager shows the processors' speed and
   all processes; its use of the CPU in percent still stays at 0.
 - Reading what processes use costs less, by [@BaranBey1331](https://github.com/BaranBey1331).

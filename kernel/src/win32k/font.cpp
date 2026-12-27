@@ -488,13 +488,16 @@ std::map<std::string, std::shared_ptr<FontFile>> g_files;
 std::map<std::string, std::shared_ptr<FontInstance>> g_instances;
 
 std::shared_ptr<FontFile> load(const char* file, u32 index) {
-    std::string key = std::string(file) + "#" + std::to_string(index);
+    std::string name = file;
+    for (auto& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    std::string key = name + "#" + std::to_string(index);
     auto it = g_files.find(key);
     if (it != g_files.end()) return it->second;
     std::shared_ptr<FontFile> f;
     for (auto& have : all_fonts()) {
         std::string base = have->path.substr(have->path.rfind('/') + 1);
-        if (!strcasecmp(base.c_str(), file) && have->index == index) f = have;
+        for (auto& ch : base) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (base == name && have->index == index) f = have;
     }
     if (!f) PN_INFO("[font] cannot load %s", file);
     g_files[key] = f;
