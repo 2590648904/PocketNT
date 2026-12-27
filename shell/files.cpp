@@ -28,19 +28,24 @@ static constexpr wchar_t kPictures[] = L".jpg .jpeg .jpe .jfif .png .gif .bmp .d
 
 bool picture(const wchar_t *file) { return one_of(file, kPictures); }
 
+static WORD pe_machine(const std::wstring &full) {
+    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    BYTE head[2048] = {};
+    DWORD got = 0;
+    ReadFile(f, head, sizeof head, &got, nullptr);
+    CloseHandle(f);
+    if (got < 0x40) return 0;
+    const DWORD pe = *reinterpret_cast<DWORD *>(head + 0x3C);
+    return pe < got - 6 ? *reinterpret_cast<WORD *>(head + pe + 4) : 0;
+}
+
 // Its path, if it is there and not a 32-bit program.
 static std::wstring usable(const std::wstring &path) {
     wchar_t full[MAX_PATH] = L"";
     ExpandEnvironmentStringsW(path.c_str(), full, MAX_PATH);
     PathUnquoteSpacesW(full);
-    HANDLE f = CreateFileW(full, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return {};
-    BYTE head[2048] = {};
-    DWORD got = 0;
-    ReadFile(f, head, sizeof head, &got, nullptr);
-    CloseHandle(f);
-    const DWORD pe = *reinterpret_cast<DWORD *>(head + 0x3C);
-    const WORD machine = pe < sizeof head - 6 ? *reinterpret_cast<WORD *>(head + pe + 4) : 0;
+    const WORD machine = pe_machine(full);
     return machine == IMAGE_FILE_MACHINE_ARM64 || machine == IMAGE_FILE_MACHINE_AMD64 ? full : L"";
 }
 
@@ -565,6 +570,7 @@ bool is_helper_exe(const std::wstring &low_stem) {
 
 struct Candidate {
     std::wstring path;
+    WORD machine;
     int score;
 };
 
@@ -581,10 +587,11 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
             continue;
         }
         if (!one_of(fd.cFileName, L".exe ")) continue;
-        if (usable(full).empty()) continue;
+        const WORD machine = pe_machine(full);
+        if (machine != IMAGE_FILE_MACHINE_ARM64 && machine != IMAGE_FILE_MACHINE_AMD64) continue;
         std::wstring low_stem = lower_copy(stem_of(full));
         if (is_helper_exe(low_stem)) continue;
-        int score = 0;
+        int score = machine == IMAGE_FILE_MACHINE_ARM64 ? 2000 : 0;  // prefer native ARM64 over x64
         if (low_stem == low_app) score += 1000;
         else if (!low_app.empty() && (low_stem.find(low_app) != std::wstring::npos || low_app.find(low_stem) != std::wstring::npos))
             score += 400;
@@ -592,7 +599,7 @@ void find_arm64_exes(const std::wstring &dir, int depth, const std::wstring &low
         const ULONGLONG bytes = (ULONGLONG(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
         score += static_cast<int>(std::min<ULONGLONG>(bytes / (1024ull * 1024ull), 200));
         score -= depth * 10;
-        out.push_back({full, score});
+        out.push_back({full, machine, score});
     } while (FindNextFileW(h, &fd));
     FindClose(h);
 }
@@ -641,12 +648,12 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 
     PickerState st;
     const int w = ui::px(520), h = ui::px(330);
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Choose ARM64 program",
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Choose program",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, w, h, nullptr,
                                 nullptr, wc.hInstance, &st);
     if (!hwnd) return 0;
     CreateWindowExW(0, L"STATIC",
-                    L"Multiple ARM64 programs were found. Choose which one to run (installer steps and registry changes are skipped):",
+                    L"Multiple programs were found. Choose which one to run (installer steps and registry changes are skipped):",
                     WS_CHILD | WS_VISIBLE, ui::px(12), ui::px(10), w - ui::px(36), ui::px(38), hwnd, nullptr, wc.hInstance, nullptr);
     st.list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", nullptr,
                               WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
@@ -654,7 +661,8 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
                               wc.hInstance, nullptr);
     const std::wstring prefix = staging + L"\\";
     for (const Candidate &c : found) {
-        std::wstring label = c.path.rfind(prefix, 0) == 0 ? c.path.substr(prefix.size()) : c.path;
+        const wchar_t *arch = c.machine == IMAGE_FILE_MACHINE_ARM64 ? L"[ARM64] " : L"[x64] ";
+        std::wstring label = arch + (c.path.rfind(prefix, 0) == 0 ? c.path.substr(prefix.size()) : c.path);
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendMessageW(st.list, LB_SETCURSEL, 0, 0);
@@ -758,7 +766,7 @@ int unpack(const wchar_t *installer) {
     std::vector<Candidate> found;
     find_arm64_exes(staging, 0, low_app, found);
     if (found.empty()) {
-        MessageBoxW(nullptr, L"No ARM64 program was found inside this installer.", L"Not an ARM64 app", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(nullptr, L"No ARM64 or x64 program was found inside this installer.", L"No supported program", MB_OK | MB_ICONINFORMATION);
         remove_tree(staging);
         return 1;
     }
@@ -776,7 +784,18 @@ int unpack(const wchar_t *installer) {
     const std::wstring best = found[static_cast<size_t>(chosen)].path;
     const std::wstring exe_name = PathFindFileNameW(best.c_str());
     const std::wstring app_src_dir = dir_of(best);
-    const std::wstring install_dir = env_path(L"%LocalAppData%") + L"\\Programs\\" + app_name;
+    const std::wstring programs_root = env_path(L"%LocalAppData%") + L"\\Programs";
+    std::wstring install_dir = programs_root + L"\\" + app_name;
+    // Never delete an existing %LocalAppData%\Programs\<name> folder — pick a free sibling name instead.
+    if (GetFileAttributesW(install_dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        for (int n = 2; n < 1000; ++n) {
+            std::wstring candidate = programs_root + L"\\" + app_name + L" (" + std::to_wstring(n) + L")";
+            if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                install_dir = std::move(candidate);
+                break;
+            }
+        }
+    }
     const std::wstring install_tmp = install_dir + L".installing";
     remove_tree(install_tmp);
     const bool from_root = lower_copy(app_src_dir) == lower_copy(staging);
@@ -789,9 +808,8 @@ int unpack(const wchar_t *installer) {
                     L"Install failed", MB_OK | MB_ICONWARNING);
         return 1;
     }
-    remove_tree(install_dir);
     std::wstring target_exe = install_dir + L"\\" + exe_name;
-    if (!MoveFileExW(install_tmp.c_str(), install_dir.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (!MoveFileExW(install_tmp.c_str(), install_dir.c_str(), 0)) {
         remove_tree(install_tmp);
         target_exe = best;
     } else {
@@ -799,6 +817,23 @@ int unpack(const wchar_t *installer) {
     }
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    // Add a Start Menu shortcut so the user can launch the unpacked program again later.
+    if (target_exe != best) {
+        const std::wstring start_dir = env_path(L"%AppData%") + L"\\Microsoft\\Windows\\Start Menu\\Programs";
+        SHCreateDirectoryExW(nullptr, start_dir.c_str(), nullptr);
+        std::wstring lnk = start_dir + L"\\" + stem_of(target_exe) + L".lnk";
+        IShellLinkW *sl = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) {
+            sl->SetPath(target_exe.c_str());
+            sl->SetWorkingDirectory(dir_of(target_exe).c_str());
+            IPersistFile *pf = nullptr;
+            if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf)))) {
+                pf->Save(lnk.c_str(), TRUE);
+                pf->Release();
+            }
+            sl->Release();
+        }
+    }
     const bool ok = start(target_exe, L"", target_exe.c_str());
     CoUninitialize();
     return ok ? 0 : 1;
