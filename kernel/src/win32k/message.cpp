@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "narrow.hpp"
 #include "../boot.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
@@ -190,7 +191,18 @@ static void sync_cti(Call& c, Queue& q) {
     *gp<u32>(q.cti + cti::fsWakeBits) = queue_bits(q) | (q.timers.empty() ? 0 : QS_TIMER);
 }
 
+// The table of the 32-bit ntdll, which has as wide entries: where DefWindowProc is the second, the fifth and the sixth.
+static u64 table32(const char* def) {
+    const u32 proc = static_cast<u32>(pe_export(g_ntdll32, def));
+    const u64 end = g_ntdll32 + 0x4000;
+    for (u64 at = g_ntdll32 + 0x1000; proc && at < end; at += 8)
+        if (*gp<u64>(at) == proc && *gp<u64>(at + 0x18) == proc && *gp<u64>(at + 0x20) == proc) return at - 8;
+    logf("[win32k] %s is in no table", def);
+    return 0;
+}
+
 u64 client_pfn(Call& c, int index, bool ansi) {
+    if (g_wow && !g_pfn_w) g_pfn_a = table32("NtdllDefWindowProc_A"), g_pfn_w = table32("NtdllDefWindowProc_W");
     if (!g_pfn_w) {
         u64 ntdll = g_ntdll.base;
         u64 fn = pe_export(ntdll, "RtlRetrieveNtUserPfn");
@@ -257,6 +269,7 @@ static u64 call_window(Call& c, Window* w, u32 msg, u64 wp, u64 lp) {
 
 u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u64 lp) {
     u64 pfn = client_pfn(c, PFN_DispatchMessage, ansi);
+    const Narrow narrow(msg, wp, lp);
     struct {
         u64 pwnd;
         u32 msg, pad;

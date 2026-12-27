@@ -246,7 +246,8 @@ constexpr u32 ExceptionList = 0x0, StackBase = 0x8, StackLimit = 0x10, Self = 0x
 }
 
 // Of a 32-bit process: the 32-bit ntdll, and what it is started with.
-static u64 g_ntdll32 = 0, g_start32 = 0;
+u64 g_ntdll32 = 0;
+static u64 g_start32 = 0;
 
 // The 32-bit TEB, stack and registers of a thread. The registers are where wow64.dll takes them from, at the top of the other stack.
 static bool wow_thread(Thread* th, u64 reserve) {
