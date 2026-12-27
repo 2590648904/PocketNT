@@ -34,6 +34,9 @@ Ten more ARM64 programs were tried: Everything, KeePassXC, DB Browser for SQLite
 - Batch files (.cmd, .bat) open from the desktop, and from programs.
 - **The screen no longer freezes when a window is closed, minimized or scrolled** at the moment a timer runs out, as in Task Manager ([#105](https://github.com/everettjf/PocketNT/issues/105)).
 - File Explorer opens also when it is the first thing you open, right after Windows has started.
+- **From the phone**, by [@villager1314](https://github.com/villager1314): the same text can be copied again after Android has cleared its
+  clipboard; programs learn at once when the battery's state changes, and which processors are the fast ones; sound plays also on phones that
+  refuse the fast path; and correcting a word while it is being composed no longer drops the rest of it.
 - The desktop no longer restarts when a program tells all windows of a changed setting, as LibreOffice does at its start.
 - Programs with WPF windows no longer end with an error now and then when they are closed.
 - Programs learn that Windows' H.264 decoder is not available, instead of trying it in vain. Those with a decoder of their own use that.

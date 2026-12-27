@@ -161,6 +161,8 @@ Apart from what the next versions are about:
 - Edge's pages do not run in app containers, which need the firewall's service, and its first-run pages
   are turned off. Restricted tokens and integrity levels are kept but not enforced, so its sandbox
   protects less than on Windows.
+- Edge's own PDF viewer stays empty ([#112](https://github.com/everettjf/PocketNT/issues/112)): its process asks for 64 GB of addresses in one
+  piece, and an Android process has 512 GB in all, which are divided already. Another PDF program works.
 - Textures cannot be shared between processes that draw with Direct3D 11 on the GPU.
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.
