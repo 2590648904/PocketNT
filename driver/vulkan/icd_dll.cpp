@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -80,30 +81,41 @@ struct VkPhysicalDeviceMemoryProperties {
     uint32_t memoryHeapCount;
     VkMemoryHeap memoryHeaps[16];
 };
+static_assert(sizeof(VkPhysicalDeviceMemoryProperties) == 520);
 
 struct VkPhysicalDeviceFeatures {
     VkBool32 fields[55];
 };
+static_assert(sizeof(VkPhysicalDeviceFeatures) == 220);
 
+// Exact Khronos Vulkan 1.0 VkPhysicalDeviceLimits ABI layout (504 bytes).
 struct VkPhysicalDeviceLimits {
-    uint32_t maxImageDimension1D;
-    uint32_t maxImageDimension2D;
-    uint32_t maxImageDimension3D;
-    uint32_t maxImageDimensionCube;
-    uint32_t maxImageArrayLayers;
-    uint32_t maxTexelBufferElements;
-    uint32_t maxUniformBufferRange;
-    uint32_t maxStorageBufferRange;
-    uint32_t maxPushConstantsSize;
-    uint32_t maxMemoryAllocationCount;
-    uint32_t maxSamplerAllocationCount;
-    VkDeviceSize bufferImageGranularity;
-    VkDeviceSize sparseAddressSpaceSize;
-    uint32_t maxBoundDescriptorSets;
-    uint32_t pad[92];  // remaining fields zero-initialized until populated by daemon
-    VkDeviceSize minUniformBufferOffsetAlignment;
-    VkDeviceSize minStorageBufferOffsetAlignment;
+    uint32_t maxImageDimension1D;                 // +0
+    uint32_t maxImageDimension2D;                 // +4
+    uint32_t maxImageDimension3D;                 // +8
+    uint32_t maxImageDimensionCube;               // +12
+    uint32_t maxImageArrayLayers;                 // +16
+    uint32_t maxTexelBufferElements;              // +20
+    uint32_t maxUniformBufferRange;               // +24
+    uint32_t maxStorageBufferRange;               // +28
+    uint32_t maxPushConstantsSize;                // +32
+    uint32_t maxMemoryAllocationCount;            // +36
+    uint32_t maxSamplerAllocationCount;           // +40
+    uint32_t pad_pre_granularity;                 // +44 (align 8)
+    VkDeviceSize bufferImageGranularity;          // +48
+    VkDeviceSize sparseAddressSpaceSize;          // +56
+    uint32_t maxBoundDescriptorSets;              // +64
+    uint32_t pad_mid[23];                         // +68 .. +159
+    VkDeviceSize minUniformBufferOffsetAlignment; // +160
+    VkDeviceSize minStorageBufferOffsetAlignment; // +168
+    uint32_t pad_tail[82];                        // +176 .. +503
 };
+static_assert(sizeof(VkPhysicalDeviceLimits) == 504);
+static_assert(offsetof(VkPhysicalDeviceLimits, maxImageDimension2D) == 4);
+static_assert(offsetof(VkPhysicalDeviceLimits, maxPushConstantsSize) == 32);
+static_assert(offsetof(VkPhysicalDeviceLimits, maxBoundDescriptorSets) == 64);
+static_assert(offsetof(VkPhysicalDeviceLimits, minUniformBufferOffsetAlignment) == 160);
+static_assert(offsetof(VkPhysicalDeviceLimits, minStorageBufferOffsetAlignment) == 168);
 
 struct VkPhysicalDeviceProperties {
     uint32_t apiVersion;
@@ -116,6 +128,9 @@ struct VkPhysicalDeviceProperties {
     VkPhysicalDeviceLimits limits;
     uint8_t sparseProperties[20];
 };
+static_assert(sizeof(VkPhysicalDeviceProperties) == 824);
+static_assert(offsetof(VkPhysicalDeviceProperties, deviceName) == 20);
+static_assert(offsetof(VkPhysicalDeviceProperties, limits) == 296);
 
 D3DKMTEscapeFn g_escape_fn = nullptr;
 SRWLOCK g_lock = SRWLOCK_INIT;
