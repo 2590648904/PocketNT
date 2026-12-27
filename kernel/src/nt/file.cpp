@@ -1005,8 +1005,8 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
         while (dirent* e = readdir(d)) f->entries.emplace_back(e->d_name);
         closedir(d);
         std::sort(f->entries.begin(), f->entries.end(), [](const std::string& a, const std::string& b) {
-            if (a == "." || b == "..") return a == "." || (a == ".." && b != ".");
-            if (b == "." || a == "..") return false;
+            auto rank = [](const std::string& n) { return n == "." ? 0 : n == ".." ? 1 : 2; };  // programs count on these coming first
+            if (rank(a) != rank(b)) return rank(a) < rank(b);
             return upcase(widen(a)) < upcase(widen(b));
         });
         f->listed = true;
