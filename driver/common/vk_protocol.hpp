@@ -173,4 +173,67 @@ inline constexpr bool is_valid_command_header(const Command& cmd) {
     return min_sz != 0 && cmd.size >= min_sz;
 }
 
+// Phase 1 query response payloads returned over the daemon's reply socket (no Vulkan headers needed).
+constexpr u32 kMaxNameBytes = 256;
+constexpr u32 kMaxMemoryTypes = 32;
+constexpr u32 kMaxMemoryHeaps = 16;
+
+struct ExtensionPropertyPayload {
+    char name[kMaxNameBytes];
+    u32 spec_version;
+    u32 reserved;
+};
+static_assert(sizeof(ExtensionPropertyPayload) == 264);
+
+struct PhysicalDevicePropsPayload {
+    u32 api_version;
+    u32 driver_version;
+    u32 vendor_id;
+    u32 device_id;
+    u32 device_type;
+    u32 max_image_dimension_2d;
+    u32 max_bound_descriptor_sets;
+    u32 max_push_constants_size;
+    u64 min_uniform_buffer_offset_alignment;
+    u64 min_storage_buffer_offset_alignment;
+    char device_name[kMaxNameBytes];
+    u8 pipeline_cache_uuid[16];
+};
+static_assert(sizeof(PhysicalDevicePropsPayload) == 320);
+
+struct QueueFamilyPropsPayload {
+    u32 queue_flags;
+    u32 queue_count;
+    u32 timestamp_valid_bits;
+    u32 min_image_transfer_granularity[3];
+};
+static_assert(sizeof(QueueFamilyPropsPayload) == 24);
+
+struct MemoryTypePayload {
+    u32 property_flags;
+    u32 heap_index;
+};
+static_assert(sizeof(MemoryTypePayload) == 8);
+
+struct MemoryHeapPayload {
+    u64 size;
+    u32 flags;
+    u32 reserved;
+};
+static_assert(sizeof(MemoryHeapPayload) == 16);
+
+struct MemoryPropertiesPayload {
+    u32 memory_type_count;
+    u32 memory_heap_count;
+    MemoryTypePayload memory_types[kMaxMemoryTypes];
+    MemoryHeapPayload memory_heaps[kMaxMemoryHeaps];
+};
+static_assert(sizeof(MemoryPropertiesPayload) == 520);
+
+struct PhysicalDeviceFeaturesPayload {
+    u64 bitmask_lo;  // packed core Vulkan 1.0 VkPhysicalDeviceFeatures flags
+    u64 bitmask_hi;
+};
+static_assert(sizeof(PhysicalDeviceFeaturesPayload) == 16);
+
 }  // namespace pntvk
