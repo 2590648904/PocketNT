@@ -350,7 +350,7 @@ NTSYS(NtGdiCreateSessionMappedDIBSection) {
     auto sec = ref_as<Section>(c.arg(1), pn::ObjType::Section, s);
     if (!sec) return 0;
     u64 at = c.arg32(2), size = u64(d.stride) * d.height;
-    if (at + size > sec->size) return 0;
+    if (size > sec->size || at > sec->size - size) return 0;
     auto& t = session_dibs();
     if (t.next >= 0x10000) return 0;
     u64 bits;

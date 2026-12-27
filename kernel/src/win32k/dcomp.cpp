@@ -422,7 +422,11 @@ bool Channel::draw() {
         }
         w->top()->overlays = true;
         // Drawn aside first: only what is different from before goes to the screen.
-        sheet.assign(size_t(cx) * cy, 0);
+        const size_t need = size_t(cx) * size_t(cy);
+        if (sheet.capacity() > need * 4 && sheet.capacity() > (256u << 10))
+            std::vector<u32>(need, 0).swap(sheet);
+        else
+            sheet.assign(need, 0);
         Canvas cv{sheet.data(), cx, cy, now_ns()};
         visual(cv, *root, {}, {0, 0, float(cx), float(cy)}, 1, 0);
         moves |= cv.moves;
