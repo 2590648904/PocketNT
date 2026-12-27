@@ -73,7 +73,7 @@ export default function Home() {
 
           <section>
             <h2>Programs you know</h2>
-            <p>These run with version 0.1.10.</p>
+            <p>These run with version 0.2.0.</p>
             <div className={styles.two}>
               <Picture name="firefox" alt="Firefox showing the website of PocketNT">Firefox. Microsoft Edge runs too.</Picture>
               <Picture name="vscode" alt="Visual Studio Code with a small web server in JavaScript">Visual Studio Code, an Electron program.</Picture>
@@ -117,7 +117,7 @@ export default function Home() {
             <dl className={styles.limits}>
               <div><dt>Young</dt><dd>The first public version came out on 25 December 2026. Many programs will not start yet.</dd></div>
               <div><dt>One phone</dt><dd>It is developed and tested on a Pixel 10 Pro. On other phones it depends on what their owners report. <Link to={`${github}/issues`}>Tell us how yours does.</Link></dd></div>
-              <div><dt>64-bit only</dt><dd>ARM64 programs run best. x64 programs run since 0.1.10, and few have been tried yet. 32-bit programs do not run, and many installers are such programs.</dd></div>
+              <div><dt>64-bit only</dt><dd>ARM64 programs run best. x64 programs run since 0.2.0, and fewer of them have been tried. 32-bit programs do not run, and many installers are such programs.</dd></div>
               <div><dt>No Store apps</dt><dd>Settings, the Store and other packaged apps do not run.</dd></div>
               <div><dt>Security</dt><dd>Windows programs have the rights of the app and no more, but the walls Windows puts between programs are not enforced. Open only what you trust.</dd></div>
             </dl>

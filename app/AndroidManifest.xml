@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pocketnt.app"
     android:versionCode="26"
-    android:versionName="0.1.10">
+    android:versionName="0.2.0">
 
     <!-- It needs Android 12 (31). On older ones it can be installed to say so: OldAndroid. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />

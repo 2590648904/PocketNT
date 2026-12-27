@@ -14,7 +14,8 @@ add_executable(pocketnt ${POCKETNT_SOURCES})
 target_compile_options(pocketnt PRIVATE -ffixed-x18 -fno-sanitize=shadow-call-stack
   -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti)
 # Static, so the only host code the seccomp filter lets through is this binary and the vDSO.
-target_link_options(pocketnt PRIVATE -static -Wl,-z,noexecstack)
+# Far from where programs are: those that cannot be moved are for 0x400000, where static programs are too.
+target_link_options(pocketnt PRIVATE -static -Wl,-z,noexecstack -Wl,--image-base=0x1F00000000)
 
 # Makes the root filesystem from an image, in the app and on a computer.
 file(GLOB PNTSETUP_SOURCES CONFIGURE_DEPENDS ../setup/*.cpp)

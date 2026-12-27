@@ -38,7 +38,7 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
 | Programs | Microsoft Edge, Firefox, Visual Studio Code, LibreOffice, Paint.NET, VLC, 7-Zip, Notepad++, Git, Node.js, Python and [more](docs/programs.md); Windows' own Notepad, Registry Editor and Task Manager |
-| x64 programs | Through Prism, with Direct3D 11 on the GPU and sound: 7-Zip, Notepad++, MPC-HC, Chocolate Doom, Node.js, Python, PowerShell 7 |
+| x64 programs | Through Prism, with Direct3D 11 on the GPU and sound: LibreOffice, Audacity, Obsidian, qBittorrent, RetroArch, ScummVM, Chocolate Doom, MPC-HC, Notepad++, Node.js, Python and [more](docs/programs.md#for-x64) |
 | Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; management consoles such as Services and Event Viewer |
 | Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
@@ -47,7 +47,7 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 9 and 12 on the processor |
 | Sound | Programs play and record through Android's audio |
 
-PocketNT runs 64-bit programs: ARM64 ones, and since 0.1.10 also x64 ones, which is new and less tested. Where a program has an
+PocketNT runs 64-bit programs: ARM64 ones, and since 0.2.0 also x64 ones, which is new and less tested. Where a program has an
 ARM64 version, take that: it starts faster. 32-bit programs (x86) do not run, and that includes the installers of many 64-bit
 programs. [Programs that work](docs/programs.md) says what to get instead.
 

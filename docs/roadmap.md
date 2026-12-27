@@ -94,14 +94,17 @@ The GPU of more phones.
 - Edge and RPCSS no longer end when many threads start, or programs end, at the same time.
 - Programs for Intel and AMD get a clear message.
 
-## 0.1.10 (done)
+## 0.2.0 (done)
 
 - **x64 programs run**, with Windows' own translator: windows, Direct3D on the GPU, sound, threads, exceptions, .NET, JIT compilers.
   All tests that have a program of their own pass with it built for x64 too.
+- Twenty more programs tried, ten for each processor, and what they needed added. LibreOffice has a test of what it does, in both
+  versions: texts, sheets, slides and drawings, made, saved and read again.
 
 ## Next: more x64 programs, and games
 
-- A list of x64 programs, each with a smoke test, as there is for ARM64 ones.
+- More programs on the [list](programs.md), for both processors, each with a smoke test.
+- OpenGL 3 and later: games and emulators ask for it, and Windows brings only version 1.1.
 - Games: Direct3D 11 first, then what they need of controllers, full screen, and speed.
 - Shorter starts: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
 - The drivers for graphics and sound as ARM64EC code, so that x64 programs do not translate them.
@@ -119,7 +122,7 @@ has no version of its own, and goes as far as reports from users carry it.
 - Also not tried for real yet: drive D: inside the app, a microphone, an external display with mouse and keyboard, and
   Android's split screen.
 
-## 0.2.0: Known to work on other phones
+## 0.3.0: Known to work on other phones
 
 This number waits until users have confirmed that the desktop and Direct3D 11 on the GPU work on at least one phone with
 Adreno and one with Mali.

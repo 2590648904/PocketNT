@@ -1,6 +1,8 @@
 // What is different for x64 programs, which run with the translator that comes with Windows: exceptions and their registers,
 // code made at run time, other threads' registers, functions the kernel calls, and children of the other kind. Always built for x64.
 #include <windows.h>
+#include <immintrin.h>
+#include <stdlib.h>
 #include <intrin.h>
 #include <cstdint>
 #include <cstdio>
@@ -55,6 +57,34 @@ static size_t committed() {
     return sum;
 }
 
+// A function may leave values in xmm6 to xmm15 while it calls others, also when one of them throws and another catches.
+__attribute__((noinline)) static void throw_one(int i) {
+    if (i) throw i;
+}
+__attribute__((noinline)) static void catches(int i) {
+    try {
+        throw_one(i);
+    } catch (int) {
+    }
+}
+static int compare(const void *, const void *) { throw 1; }
+static void kept() {
+    register __m128i a asm("xmm6") = _mm_set1_epi8(0x66), b asm("xmm7") = _mm_set1_epi8(0x77), c asm("xmm15") = _mm_set1_epi8(0x15);
+    asm volatile("" : "+x"(a), "+x"(b), "+x"(c));
+    catches(1);
+    asm volatile("" : "+x"(a), "+x"(b), "+x"(c));
+    const long long x = _mm_cvtsi128_si64(a), y = _mm_cvtsi128_si64(_mm_unpackhi_epi64(b, b)), z = _mm_cvtsi128_si64(c);
+    int v[4] = {3, 2, 1, 0};
+    a = _mm_set1_epi8(0x44), b = _mm_set1_epi8(0x55);
+    asm volatile("" : "+x"(a), "+x"(b), "+x"(c));
+    try {
+        qsort(v, 4, sizeof *v, compare);
+    } catch (int) {
+    }
+    asm volatile("" : "+x"(a), "+x"(b), "+x"(c));
+    printf("kept while others throw: %llx %llx %llx, through Windows' code %llx %llx\n", x, y, z, _mm_cvtsi128_si64(a), _mm_cvtsi128_si64(b));
+}
+
 int main(int count, char **) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     int id[4];
@@ -85,6 +115,45 @@ int main(int count, char **) {
     code[2] = 0x8A;  // rcx * 4
     FlushInstructionCache(GetCurrentProcess(), code, 4);
     printf("changed code: %d\n", made(20, 2));
+
+    // Code that has run often is translated once more, by a thread of the translator. It may still change, as when a JavaScript engine
+    // moves an object: tests and jumps, then mov rax, imm64; ret.
+    int old = 0;
+    for (int n = 0; n < 6; n++) {
+        auto *room = static_cast<uint8_t *>(VirtualAlloc(nullptr, 0x100000, MEM_RESERVE, PAGE_NOACCESS)) + 0x40000;
+        VirtualAlloc(room, 0x40000, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        const uint8_t step[] = {0x48, 0x85, 0xE4, 0x74, 0x05, 0xB8, 1, 0, 0, 0};
+        uint8_t *p = room + 0x40;
+        for (int i = 0; i < 9; i++, p += sizeof step) memcpy(p, step, sizeof step);
+        *p++ = 0x48, *p++ = 0xB8;
+        auto *value = reinterpret_cast<volatile uint64_t *>(p);
+        p[8] = 0xC3;
+        auto *hot = reinterpret_cast<uint64_t (*)()>(room + 0x40);
+        *value = 1;
+        for (uint64_t v = 2; v < 12; v++) {
+            for (int k = 0; k < 20000; k++) hot();
+            *value = v * 0x123456789;
+            old += hot() != v * 0x123456789;
+        }
+    }
+    printf("hot code that changed: %d old results\n", old);
+
+    kept();
+
+    // Libraries that take each other's place: their code is at the same address, and what it reads is not.
+    int answers[4] = {};
+    bool same = true;
+    HMODULE first = nullptr;
+    for (int i = 0; i < 4; i++) {
+        HMODULE m = LoadLibraryW(i % 2 ? L"C:\\t\\x64b.dll" : L"C:\\t\\x64a.dll");
+        if (!m) { printf("no library, error %lu\n", GetLastError()); break; }
+        if (!first) first = m;
+        same &= m == first;
+        auto *f = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "answer"));
+        for (int k = 0; k < 1000; k++) answers[i] = f(5);
+        FreeLibrary(m);
+    }
+    printf("libraries at one place %d: %d %d %d %d\n", same, answers[0], answers[1], answers[2], answers[3]);
 
     // Values at addresses that are not aligned, across two cache lines too.
     alignas(64) static uint8_t bytes[128];

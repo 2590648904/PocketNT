@@ -100,9 +100,10 @@ void context_to_uc(const Context& c, ucontext_t* uc) {
         // Only the condition flags come from user mode.
         uc->uc_mcontext.pstate = (uc->uc_mcontext.pstate & ~0xF0000000ull) | (c.Cpsr & 0xF0000000u);
     }
-    if ((fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
+    const bool all = (fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT;
+    if (all || (fl & CONTEXT_FLOATING_POINT_X64) == CONTEXT_FLOATING_POINT_X64) {
         if (auto* f = fpsimd_of(uc)) {
-            std::memcpy(f->vregs, c.V, sizeof(c.V));
+            std::memcpy(f->vregs, c.V, all ? sizeof(c.V) : sizeof(c.V) / 2);
             f->fpcr = c.Fpcr;
             f->fpsr = c.Fpsr;
         }
@@ -403,6 +404,12 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 logf("[exception] %s (%s %llx) at pc=%llx",
                      rec.ExceptionCode == st::DATATYPE_MISALIGNMENT ? "unaligned" : "access violation",
                      kind == 1 ? "write" : kind == 8 ? "execute" : "read", (unsigned long long)addr, (unsigned long long)pc);
+            if (g_verbose >= 1) {
+                MemInfo m;
+                if (kind != 8 && AddressSpace::get().query(addr & ~0xFFFull, m))
+                    logf("[exception]   there: %s from %llx, %llx bytes, protection %x, of %llx", m.State == MEM_COMMIT ? "memory" : m.State == MEM_RESERVE ? "reserved" : "nothing",
+                         (unsigned long long)m.BaseAddress, (unsigned long long)m.RegionSize, m.Protect, (unsigned long long)m.AllocationBase);
+            }
             if (g_verbose >= 2) dump_state(uc, addr);
             break;
         }
@@ -671,8 +678,9 @@ static void merge_context(const Context& from, Context& to) {
         to.Pc = from.Pc;
         to.Cpsr = from.Cpsr;
     }
-    if ((fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
-        std::memcpy(to.V, from.V, sizeof to.V);
+    const bool all = (fl & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT;
+    if (all || (fl & CONTEXT_FLOATING_POINT_X64) == CONTEXT_FLOATING_POINT_X64) {
+        std::memcpy(to.V, from.V, all ? sizeof to.V : sizeof to.V / 2);
         to.Fpcr = from.Fpcr;
         to.Fpsr = from.Fpsr;
     }
@@ -1023,14 +1031,12 @@ u64 next_client_id() {
     for (void* s : th->callout_stacks) munmap(s, kAltStack);
     u64 b = th->stack_alloc, z = 0;
     if (b) AddressSpace::get().free(b, z, MEM_RELEASE);
-    if (g_ec) {  // the translator's area and stack
+    if (g_ec) {  // what the translator had for it, its stack too
         u64 area;
         {
             std::lock_guard lk(wait_mutex());  // for who looks for the doorbell
             area = std::exchange(*gp<u64>(th->teb + kTebChpeV2CpuAreaInfo), 0);
         }
-        u64 stack = area ? *gp<u64>(area + 0x10) : 0;
-        if (stack) AddressSpace::get().free(stack, z = 0, MEM_RELEASE);
         if (area) AddressSpace::get().free(area, z = 0, MEM_RELEASE);
     }
     while (main_thread) pause();

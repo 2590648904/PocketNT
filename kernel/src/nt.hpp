@@ -161,6 +161,7 @@ constexpr u32 CONTEXT_CONTROL = CONTEXT_ARM64 | 0x1;
 constexpr u32 CONTEXT_INTEGER = CONTEXT_ARM64 | 0x2;
 constexpr u32 CONTEXT_FLOATING_POINT = CONTEXT_ARM64 | 0x4;
 constexpr u32 CONTEXT_DEBUG_REGISTERS = CONTEXT_ARM64 | 0x8;
+constexpr u32 CONTEXT_FLOATING_POINT_X64 = CONTEXT_ARM64 | 0x40;  // of an x64 program: V0 to V15 are its xmm registers, the others are not known
 constexpr u32 CONTEXT_FULL = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_FLOATING_POINT;
 
 struct alignas(16) Context {

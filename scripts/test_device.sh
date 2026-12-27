@@ -58,6 +58,8 @@ if command -v zig >/dev/null; then
     mkdir -p build/guest/x64
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest changes
+    guest starting
+    guest keys -luser32
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc
@@ -81,6 +83,11 @@ if command -v zig >/dev/null; then
     guest opening -lshlwapi -luser32 -ladvapi32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
+    for v in a:1:0x300000 b:2:64; do  # its two libraries
+        IFS=: read -r l value room <<<"$v"
+        zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room -o build/guest/x64/x64$l.dll tests/guest/src/x64dll.c
+        adb push -q build/guest/x64/x64$l.dll "$PNT_DIR/rootfs/t/"
+    done
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
 fi

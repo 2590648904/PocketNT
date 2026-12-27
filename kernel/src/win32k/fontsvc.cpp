@@ -1,11 +1,16 @@
 // Font services: enumeration, metrics, character maps, table data, glyph bitmaps.
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 #include "../boot.hpp"
+#include "../fs.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "draw.hpp"
 #include "font.hpp"
 #include "window.hpp"
@@ -293,6 +298,79 @@ NTSYS(NtGdiGetOutlineTextMetricsInternalW) {
     return std::min(size, total);
 }
 
+// A glyph's contours as programs get them: for each a TTPOLYGONHEADER {bytes, 24, start}, then TTPOLYCURVEs {type, points, point...}:
+// lines (1), and the font's quadratic splines (2) or Bezier curves (3). Coordinates are 16.16, with y up, through the MAT2 at `mat`.
+static std::string native_outline(FontInstance& f, u16 id, u64 mat, bool bezier) {
+    using P = FontFile::Point;
+    std::vector<std::vector<P>> contours;
+    const bool linked = f.is_linked(id);
+    const FontFile& file = linked ? *f.fallback : *f.file;
+    const float scale = linked ? f.fb_scale : f.scale, slant = f.italic && !file.italic ? 0.2f : 0;
+    file.outline(linked ? id - kLinkedGlyph : id, contours);
+    float m[4] = {1, 0, 0, 1};
+    if (mat)
+        for (u32 i = 0; i < 4; ++i) m[i] = static_cast<float>(*gp<i32>(mat + 4 * i)) / 65536;
+    std::string out;
+    auto put16 = [&](u32 v) { out.append(reinterpret_cast<const char*>(&v), 2); };
+    auto put32 = [&](u32 v) { out.append(reinterpret_cast<const char*>(&v), 4); };
+    auto put = [&](const P& p) {
+        const float x = (p.x + p.y * slant) * scale, y = p.y * scale;
+        put32(static_cast<u32>(std::lround((x * m[0] + y * m[2]) * 65536)));
+        put32(static_cast<u32>(std::lround((x * m[1] + y * m[3]) * 65536)));
+    };
+    auto middle = [](const P& a, const P& b) { return P{(a.x + b.x) / 2, (a.y + b.y) / 2, true}; };
+    for (auto& ct : contours) {
+        const size_t n = ct.size();
+        if (n < 2) continue;
+        // From a point on the curve round to it again; where there is none, from between two others.
+        size_t s = 0;
+        while (s < n && !ct[s].on) ++s;
+        const P start = s == n ? middle(ct[n - 1], ct[0]) : ct[s];
+        std::vector<P> way;
+        for (size_t i = s == n ? 0 : 1; i < n; ++i) way.push_back(ct[(s + i) % n]);
+        way.push_back(start);
+        const size_t header = out.size();
+        put32(0);
+        put32(24);
+        put(start);
+        P at = start;
+        for (size_t i = 0; i < way.size();) {
+            size_t e = i;
+            if (way[i].on) {
+                while (e < way.size() && way[e].on) ++e;
+                if (e == way.size() && e - i == 1 && way[i].x == at.x && way[i].y == at.y) break;  // it is there already
+                put16(1);
+                put16(static_cast<u32>(e - i));
+                for (size_t k = i; k < e; ++k) put(way[k]);
+            } else {
+                while (!way[e].on) ++e;  // the last one is
+                ++e;
+                if (!bezier) {
+                    put16(2);
+                    put16(static_cast<u32>(e - i));
+                    for (size_t k = i; k < e; ++k) put(way[k]);
+                } else {
+                    put16(3);
+                    put16(static_cast<u32>((e - i - 1) * 3));
+                    P from = at;
+                    for (size_t k = i; k + 1 < e; ++k) {
+                        const P c = way[k], to = way[k + 1].on ? way[k + 1] : middle(c, way[k + 1]);
+                        put({from.x + (c.x - from.x) * 2 / 3, from.y + (c.y - from.y) * 2 / 3, false});
+                        put({to.x + (c.x - to.x) * 2 / 3, to.y + (c.y - to.y) * 2 / 3, false});
+                        put(to);
+                        from = to;
+                    }
+                }
+            }
+            at = way[e - 1];
+            i = e;
+        }
+        const u32 bytes = static_cast<u32>(out.size() - header);
+        std::memcpy(out.data() + header, &bytes, 4);
+    }
+    return out;
+}
+
 // NtGdiGetGlyphOutline(hdc, char, format, GLYPHMETRICS*, size, buffer, MAT2*, ignoreRotation)
 NTSYS(NtGdiGetGlyphOutline) {
     auto d = dc_get(c.arg(0));
@@ -302,7 +380,8 @@ NTSYS(NtGdiGetGlyphOutline) {
     auto f = dc_font(*d, ky);  // in the device's units
     if (!f) return 0xFFFFFFFF;
     u32 ch = c.arg32(1), fmt = c.arg32(2);
-    const Glyph& g = fmt & 0x80 ? f->glyph_by_id(static_cast<u16>(ch)) : f->glyph(ch);
+    const u16 glyph = fmt & 0x80 ? static_cast<u16>(ch) : f->glyph_id(ch);
+    const Glyph& g = f->glyph_by_id(glyph);
     fmt &= 0x7F;
     u32 w = static_cast<u32>(std::max(1, g.width)), h = static_cast<u32>(std::max(1, g.height));
     if (u64 gm = c.arg(3)) {
@@ -314,6 +393,13 @@ NTSYS(NtGdiGetGlyphOutline) {
         *gp<u16>(gm + 0x12) = 0;
     }
     if (fmt == 0) return 1;  // GGO_METRICS
+    if (fmt == 2 || fmt == 3) {  // GGO_NATIVE, GGO_BEZIER
+        const std::string data = native_outline(*f, glyph, c.arg(6), fmt == 3);
+        if (!c.arg(5) || !c.arg32(4)) return data.size();
+        if (c.arg32(4) < data.size()) return 0xFFFFFFFF;
+        std::memcpy(gp<void>(c.arg(5)), data.data(), data.size());
+        return data.size();
+    }
     u32 levels = fmt == 4 ? 4 : fmt == 5 ? 16 : fmt == 6 ? 64 : 0;
     if (fmt != 1 && !levels) {
         PN_INFO("[win32k] glyph outline format %u is not implemented", fmt);
@@ -354,6 +440,7 @@ NTSYS(NtGdiEnumFonts) {
     std::vector<std::u16string> seen;
     bool ex = c.arg32(1) == 3;  // EnumFontFamiliesEx tells of every character set
     for (auto& f : all_fonts()) {
+        if (f->removed) continue;
         std::u16string fam = upcase(f->family);
         if (want.empty()) {
             if (std::find(seen.begin(), seen.end(), fam) != seen.end()) continue;
@@ -434,7 +521,86 @@ NTSYS(NtGdiEnumFonts) {
 
 NTSYS(NtGdiAnyLinkedFonts) { return 0; }
 NTSYS(NtGdiGetKerningPairs) { return 0; }
-NTSYS(NtGdiAddFontResourceW) { return 0; }
+
+// ---- a program's own fonts ----
+
+// Files as the services have them: NT paths with a zero after each.
+static std::vector<std::string> font_files(u64 names, u32 chars, u32 count) {
+    std::vector<std::string> out;
+    const char16_t* s = names ? gp<char16_t>(names) : nullptr;
+    for (u32 at = 0; s && at < chars && out.size() < count;) {
+        std::u16string one;
+        while (at < chars && s[at]) one += s[at++];
+        ++at;
+        ResolvedPath rp;
+        if (nt_success(resolve_nt_path(one.starts_with(u"\\") ? one : dos_to_nt(one), rp)) && rp.exists) out.push_back(rp.host);
+    }
+    return out;
+}
+
+// (names, characters, files, flags, thread, design vector). They are for this process only, also without FR_PRIVATE.
+NTSYS(NtGdiAddFontResourceW) {
+    int n = 0;
+    for (auto& f : font_files(c.arg(0), c.arg32(1), c.arg32(2))) n += add_fonts(f);
+    return static_cast<u64>(n);
+}
+NTSYS(NtGdiRemoveFontResourceW) {
+    bool any = false;
+    for (auto& f : font_files(c.arg(0), c.arg32(1), c.arg32(2))) any |= remove_fonts(f);
+    return any;
+}
+
+// (memory, bytes, design vector, its size, how many*) -> a handle: here the descriptor of a file in memory, which stays, as
+// the font's name in the lists.
+NTSYS(NtGdiAddFontMemResourceEx) {
+    const u64 from = c.arg(0), size = c.arg32(1);
+    if (!size || !AddressSpace::get().readable(from, size)) return 0;
+    const int fd = memfd_create("font", MFD_CLOEXEC);
+    if (fd < 0) return 0;
+    int n = pwrite(fd, gp<void>(from), size, 0) == static_cast<ssize_t>(size) ? add_fonts("/proc/self/fd/" + std::to_string(fd)) : 0;
+    if (c.arg(4)) *gp<u32>(c.arg(4)) = static_cast<u32>(n);
+    if (!n) return ::close(fd), 0;
+    return static_cast<u64>(fd) + 0x10000;
+}
+NTSYS(NtGdiRemoveFontMemResourceEx) { return remove_fonts("/proc/self/fd/" + std::to_string(static_cast<i64>(c.arg(0)) - 0x10000)); }
+
+// What GetFontResourceInfoW asks: (names, characters, files, bytes there are, bytes there would be*, buffer, what).
+NTSYS(NtGdiGetFontResourceInfoInternalW) {
+    const u32 room = c.arg32(3), what = c.arg32(6);
+    const u64 buf = c.arg(5);
+    std::vector<std::shared_ptr<FontFile>> faces;
+    for (auto& path : font_files(c.arg(0), c.arg32(1), c.arg32(2)))
+        for (auto& f : all_fonts())
+            if (f->path == path && !f->removed) faces.push_back(f);
+    if (faces.empty()) return 0;
+    std::vector<u8> out;
+    auto put = [&](const void* p, size_t n) { out.insert(out.end(), static_cast<const u8*>(p), static_cast<const u8*>(p) + n); };
+    if (what == 0) {
+        const u32 n = static_cast<u32>(faces.size());
+        put(&n, 4);
+    } else if (what == 1) {  // their full names
+        std::u16string s;
+        for (auto& f : faces) s += (s.empty() ? u"" : u" & ") + f->full;
+        put(s.c_str(), s.size() * 2 + 2);
+    } else if (what == 2) {  // LOGFONTW of each
+        for (auto& f : faces) {
+            u8 lf[92] = {};
+            const i32 weight = f->weight_class;
+            std::memcpy(lf + 16, &weight, 4);
+            lf[20] = f->italic ? 0xFF : 0;
+            lf[23] = font_charsets(*f)[0];
+            lf[27] = static_cast<u8>((pitch_and_family(*f) & 0xF0) | (f->fixed ? 1 : 2));
+            write_string(reinterpret_cast<u64>(lf + 28), 32, f->family);
+            put(lf, sizeof lf);
+        }
+    } else {
+        return 0;
+    }
+    if (c.arg(4)) *gp<u32>(c.arg(4)) = static_cast<u32>(out.size());
+    if (buf && room) std::memcpy(gp<void>(buf), out.data(), std::min<size_t>(room, out.size()));
+    return 1;
+}
+NTSYS(NtGdiGetPublicFontTableChangeCookie) { return 1; }  // the fonts of Windows stay the same
 NTSYS(NtGdiGetRasterizerCaps) {  // {size, flags: available and enabled, language}
     if (c.arg(0)) {
         *gp<u16>(c.arg(0)) = 6;
