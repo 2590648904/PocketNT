@@ -5,4 +5,8 @@
         <item name="android:windowSplashScreenBackground">@color/start</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/nothing</item>
     </style>
+    <style name="Apps" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/start</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nothing</item>
+    </style>
 </resources>

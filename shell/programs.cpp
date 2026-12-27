@@ -103,7 +103,7 @@ static void add(std::vector<Program> &all, const std::wstring &path, std::wstrin
     }
     for (const Program &p : all)
         if (same(p.name, name)) return;
-    all.push_back({name, path, icon_of(path), place, stem(path) + L" " + stem(target)});
+    all.push_back({name, path, icon_of(path), place, stem(path) + L" " + stem(target), target});
 }
 
 static void look_in(std::vector<Program> &all, std::vector<std::wstring> &targets, const std::wstring &dir, int depth) {
@@ -149,6 +149,68 @@ void start(const Program &p) {
     if (same(p.place, kControlPanel)) return ui::open(L"explorer.exe", (std::wstring(L"shell:") + kControlPanel).c_str());
     if (same(stem(p.path), L"Administrative Tools")) return ui::open(L"explorer.exe", L"\"shell:Common Administrative Tools\"");
     ui::open(p.path.c_str());
+}
+
+static std::string utf8(const std::wstring &s) {
+    std::string out(WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), static_cast<int>(out.size()), nullptr, nullptr);
+    return out;
+}
+
+// "<size> <hex>" as the host sends a window's icon, eight digits a pixel; "0 " without one.
+static std::string pixels_of(HICON icon) {
+    ICONINFO info{};
+    if (!icon || !GetIconInfo(icon, &info)) return "0 ";
+    BITMAP b{};
+    std::string out = "0 ";
+    if (info.hbmColor && GetObjectW(info.hbmColor, sizeof b, &b) && b.bmWidth > 0 && b.bmWidth == b.bmHeight && b.bmWidth <= 256) {
+        const int n = b.bmWidth;
+        BITMAPINFO want{};
+        want.bmiHeader = {sizeof want.bmiHeader, n, -n, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+        std::vector<DWORD> color(size_t(n) * n), mask(size_t(n) * n);
+        HDC dc = GetDC(nullptr);
+        if (GetDIBits(dc, info.hbmColor, 0, n, color.data(), &want, DIB_RGB_COLORS)) {
+            // Old icons have no alpha, but a mask of what is not drawn.
+            if (std::none_of(color.begin(), color.end(), [](DWORD c) { return c >> 24; })) {
+                if (!GetDIBits(dc, info.hbmMask, 0, n, mask.data(), &want, DIB_RGB_COLORS)) std::fill(mask.begin(), mask.end(), 0);
+                for (size_t i = 0; i < color.size(); ++i) color[i] = mask[i] & 0xFFFFFF ? 0 : color[i] | 0xFF000000;
+            }
+            static const char kHex[] = "0123456789abcdef";
+            out = std::to_string(n) + " ";
+            for (DWORD c : color)
+                for (int shift = 28; shift >= 0; shift -= 4) out += kHex[c >> shift & 15];
+        }
+        ReleaseDC(nullptr, dc);
+    }
+    if (info.hbmColor) DeleteObject(info.hbmColor);
+    if (info.hbmMask) DeleteObject(info.hbmMask);
+    return out;
+}
+
+// A line for each: what to open, the program behind it, the name, the icon; with tabs between. Places of the shell
+// are left out: they are no programs, and have no window of their own to wait for.
+int list_for_android() {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    std::vector<Program> *all = find();
+    std::string text = "1\n";  // the format
+    for (const Program &p : *all) {
+        if (!p.place.empty() || p.target.empty()) continue;
+        std::wstring name = p.name;
+        std::replace_if(name.begin(), name.end(), [](wchar_t c) { return c < L' '; }, L' ');
+        text += utf8(p.path) + "\t" + utf8(p.target) + "\t" + utf8(name) + "\t" + pixels_of(p.icon) + "\n";
+    }
+    CoUninitialize();
+    wchar_t dir[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%ProgramData%\\PocketNT", dir, MAX_PATH)) return 1;
+    CreateDirectoryW(dir, nullptr);
+    const std::wstring to = std::wstring(dir) + L"\\programs.txt", part = to + L".new";
+    HANDLE f = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return 1;
+    DWORD done = 0;
+    const bool ok = WriteFile(f, text.data(), static_cast<DWORD>(text.size()), &done, nullptr) && done == text.size();
+    CloseHandle(f);
+    // The app may read the old one meanwhile: it never sees half a list.
+    return ok && MoveFileExW(part.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) ? 0 : 1;
 }
 
 std::vector<std::wstring> pins() {

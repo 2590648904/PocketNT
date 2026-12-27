@@ -3,6 +3,7 @@
 #include "files.hpp"
 #include "logon.hpp"
 #include "native.hpp"
+#include "programs.hpp"
 #include "taskbar.hpp"
 #include "viewer.hpp"
 #include "wallpaper.hpp"
@@ -120,6 +121,7 @@ static void CALLBACK space_icons(HWND progman, UINT, UINT_PTR timer, DWORD) {
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (!wcscmp(line, L"logon")) return log_user_on();
     if (!wcscmp(line, L"native")) return native::run(true);
+    if (!wcscmp(line, L"programs")) return programs::list_for_android();
     int count = 0;
     wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
     if (args && count == 4 && !wcscmp(args[1], L"android")) return ui::to_android(args[2], args[3]) ? 0 : 1;  // open|share PATH

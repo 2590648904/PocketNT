@@ -39,6 +39,12 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, and
   it into a text file in the phone's `Download/PocketNT` folder, together with the whole logs of the last three starts, to attach to an
   issue; *Share* hands the file to another app. Names of your files and web addresses are taken out, and nothing is sent by itself.
 
+## Windows apps
+
+A second icon among Android's apps, *Windows apps*, lists the programs of Windows. A tap opens one in an Android window of its own,
+or goes back to the window it has; Windows starts for it if it does not run, and the desktop is not shown. A long press puts the
+program on the home screen. The list comes from Start: it is there after the desktop has started once.
+
 ## Files
 
 A double tap opens a file in the best program that is installed: videos and music in VLC, pages and PDFs in Chrome, text in Notepad++ or

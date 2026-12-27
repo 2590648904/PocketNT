@@ -23,7 +23,8 @@ import java.io.IOException;
  * shortcuts the user made with it, can have programs started.
  */
 public final class ProgramActivity extends PanelActivity {
-    private static final String RUN = "com.pocketnt.app.RUN", PROGRAM = "program";
+    private static final String RUN = "com.pocketnt.app.RUN", PROGRAM = "program",
+            TARGET = "target", NAME = "name";  // of one from the list of programs
 
     private long hwnd;
     private Link view;
@@ -58,8 +59,15 @@ public final class ProgramActivity extends PanelActivity {
             finishAndRemoveTask();
             return;
         }
+        String target = getIntent().getStringExtra(TARGET), name = getIntent().getStringExtra(NAME);
+        Session.Window there = target == null ? null : session.windowOf(target);
+        if (there != null) {  // as Android does with an app that runs
+            session.bringUp(this, there.hwnd);
+            finishAndRemoveTask();
+            return;
+        }
         makePanel();
-        TextView t = text(getString(R.string.starting, program.substring(program.lastIndexOf('\\') + 1)), 16, 0xFFCFD8DC);
+        TextView t = text(getString(R.string.starting, name != null ? name : program.substring(program.lastIndexOf('\\') + 1)), 16, 0xFFCFD8DC);
         waiting = t;
         ((FrameLayout) panel.getParent()).addView(t, 1, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         panel.post(() -> Gpu.ask(this, () -> {
@@ -67,7 +75,7 @@ public final class ProgramActivity extends PanelActivity {
             try {
                 int[] size = desktopSize();
                 session.start(Math.max(size[0], size[1]), Math.min(Math.max(size[0], size[1]), Math.max(600, Math.min(size[0], size[1]))), desktopDpi());
-                session.startFor(this, program);
+                session.startFor(this, program, target != null ? target : program);
             } catch (IOException e) {
                 showLost(R.string.not_started, e.getMessage(), null);
             }
@@ -138,20 +146,28 @@ public final class ProgramActivity extends PanelActivity {
                 .putExtra(PROGRAM, program).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
     }
 
+    /** The same for one from the list of programs, which the shell opens: a shortcut can have arguments. */
+    static Intent starter(Context ctx, WindowsApps.App a) {
+        return starter(ctx, "pntshell.exe\trun\t" + a.path).putExtra(TARGET, a.target).putExtra(NAME, a.name);
+    }
+
     static void makeShortcut(Context ctx, Session.Window w) {
+        String name = w.file().replaceAll("(?i)\\.exe$", "");
+        // "Untitled - Notepad": the program's name is mostly the last part.
+        String[] parts = w.title.split(" [-–—] ");
+        String label = parts.length > 1 ? parts[parts.length - 1] : name;
+        pin(ctx, w.program, label, w.icon, starter(ctx, w.program));
+    }
+
+    static void pin(Context ctx, String program, String label, Bitmap picture, Intent i) {
         ShortcutManager m = ctx.getSystemService(ShortcutManager.class);
         if (m == null || !m.isRequestPinShortcutSupported()) {
             Toast.makeText(ctx, R.string.no_shortcuts, Toast.LENGTH_LONG).show();
             return;
         }
-        String name = w.file().replaceAll("(?i)\\.exe$", "");
-        // "Untitled - Notepad": the program's name is mostly the last part.
-        String[] parts = w.title.split(" [-–—] ");
-        String label = parts.length > 1 ? parts[parts.length - 1] : name;
-        Intent i = starter(ctx, w.program);
-        Icon icon = w.icon == null ? Icon.createWithResource(ctx, R.drawable.ic_launcher)
-                : Icon.createWithBitmap(Bitmap.createScaledBitmap(w.icon, 144, 144, true));
-        m.requestPinShortcut(new ShortcutInfo.Builder(ctx, "program:" + w.program).setShortLabel(label)
+        Icon icon = picture == null ? Icon.createWithResource(ctx, R.drawable.ic_launcher)
+                : Icon.createWithBitmap(Bitmap.createScaledBitmap(picture, 144, 144, true));
+        m.requestPinShortcut(new ShortcutInfo.Builder(ctx, "program:" + program).setShortLabel(label)
                 .setLongLabel(label).setIcon(icon).setIntent(i).build(), null);
     }
 

@@ -74,7 +74,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- A program's window by itself: from the desktop's bar, or a shortcut on the home screen. -->
+        <!-- The programs of Windows, as an app of its own among those of Android. -->
+        <activity
+            android:name=".AppsActivity"
+            android:enabled="@bool/fits"
+            android:exported="true"
+            android:label="@string/apps_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.pocketnt.app.apps"
+            android:theme="@style/Apps"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- A program's window by itself: from the list of programs, the desktop's bar, or a shortcut on the home screen. -->
         <activity
             android:name=".ProgramActivity"
             android:exported="false"
