@@ -242,8 +242,8 @@ get from Microsoft and install for the run; nothing of it is kept ([build.yml](.
 (`kernel/src/oldlinux.hpp`).
 
 `OLD_CPU=1 ./scripts/test_device.sh` runs them as on a processor of ARMv8.0, which most budget phones up to the Snapdragon 680
-have: the atomic instructions of ARMv8.1 in Windows and in programs are replaced, or made illegal where they are not, and the kernel does
-their work (`kernel/src/oldcpu.hpp`). It uses several hundred MB for libraries of its own in `rootfs.images-old-cpu`.
+have: the atomic instructions of ARMv8.1 in Windows and in programs are replaced, and the few that are not are made illegal, so that the
+kernel does their work (`kernel/src/oldcpu.hpp`). It uses several hundred MB for libraries of its own in `rootfs.images-old-cpu`.
 
 `X64=1 ./scripts/test_device.sh` builds the programs of the tests for x64, so that all they check is also checked through Windows'
 translator. What they print is the same.

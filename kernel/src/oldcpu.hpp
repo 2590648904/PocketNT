@@ -36,7 +36,4 @@ void pieces_unmapped(u64 start);
 // instruction, or behind it when its work is done.
 void leave_piece(ucontext_t* uc);
 
-// For POCKETNT_OLD_CPU: makes those instructions in a program's code illegal, in a way run_atomic understands.
-void take_atomics_away(void* code, size_t size);
-
 }  // namespace pn

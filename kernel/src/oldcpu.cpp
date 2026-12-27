@@ -146,12 +146,6 @@ bool run_atomic(ucontext_t* uc) {
     return true;
 }
 
-void take_atomics_away(void* code, size_t size) {
-    auto* p = static_cast<u32*>(code);
-    for (size_t i = 0; i < size / 4; ++i)
-        if ((is_one(p[i]) || is_cas(p[i])) && !is_constant(p[i])) p[i] = hide(p[i]);
-}
-
 // ---- pieces of code in the place of the instructions ----
 
 bool no_atomics() {
@@ -397,7 +391,11 @@ std::vector<u32> replace_atomics(u8* image, u32 size, const std::vector<std::pai
         }
         Piece p;
         const i64 there = i64(at) + i64(pieces.size()) * 4, way = there - i64(i) * 4;
-        if (way >= (i64(127) << 20) || !make_piece(w, p)) continue;
+        if (way >= (i64(127) << 20) || !make_piece(w, p)) {
+            // Such a processor traps on it. Only here, where it is code for sure: D3DCompiler has tables within its functions.
+            if (old_cpu()) w = hide(w), std::memcpy(image + size_t(i) * 4, &w, 4);
+            continue;
+        }
         const i64 back = i64(i) * 4 + 4 - (there + i64(p.count) * 4);
         p.put(0x14000000 | (u32(back / 4) & 0x3FFFFFF));
         while (p.count < kPiece - 1) p.put(0xD4200000);

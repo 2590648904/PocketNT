@@ -384,8 +384,6 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
         const auto code = arm64_code(image, img);
         pieces = replace_atomics(image, img.size_of_image, code.functions, code.starts,
                                  static_cast<u32>(align_up(img.size_of_image, kPage)));
-        if (old_cpu())
-            for (auto [begin, size] : code.functions) take_atomics_away(image + begin, size);
     }
     return true;
 }
