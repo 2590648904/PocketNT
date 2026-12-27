@@ -180,6 +180,7 @@ void accels_gone(u32 pid) {
             ++it;
             continue;
         }
+        if (u64 obj = handle_object(it->first, TYPE_ACCELTABLE)) heap_free(obj);
         handle_free(it->first);
         it = accels().erase(it);
     }
@@ -222,6 +223,7 @@ NTSYS(NtUserCopyAcceleratorTable) {
 
 NTSYS(NtUserDestroyAcceleratorTable) {
     if (!accels().erase(c.arg(0))) return 0;
+    if (u64 obj = handle_object(c.arg(0), TYPE_ACCELTABLE)) heap_free(obj);
     handle_free(c.arg(0));
     return 1;
 }

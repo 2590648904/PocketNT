@@ -438,6 +438,21 @@ void visual(Canvas& cv, const Resource& v, const Matrix& parent, Box clip, float
 bool Channel::draw() {
     UserGuard user;  // first, as in every service that comes here
     std::lock_guard lk(mu);
+    size_t max_need = 0;
+    for (auto& [hwnd, root] : roots) {
+        if (!root) continue;
+        Window* w = window(hwnd);
+        if (!w) continue;
+        i32 cx = w->client().width(), cy = w->client().height();
+        if (cx <= 0 || cy <= 0 || cx > 8192 || cy > 8192) continue;
+        max_need = std::max(max_need, size_t(cx) * size_t(cy));
+    }
+    if (max_need == 0) {
+        if (!sheet.empty()) std::vector<u32>().swap(sheet);
+        return false;
+    }
+    if (sheet.capacity() > max_need * 4 && sheet.capacity() > (256u << 10))
+        std::vector<u32>(max_need, 0).swap(sheet);
     bool moves = false;
     for (auto& [hwnd, root] : roots) {
         if (!root) continue;
@@ -454,7 +469,7 @@ bool Channel::draw() {
         }
         w->top()->overlays = true;
         // Drawn aside first: only what is different from before goes to the screen.
-        sheet.assign(size_t(cx) * cy, 0);
+        sheet.assign(size_t(cx) * size_t(cy), 0);
         Canvas cv{sheet.data(), cx, cy, now_ns()};
         visual(cv, *root, {}, {0, 0, float(cx), float(cy)}, 1, 0);
         moves |= cv.moves;
