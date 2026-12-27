@@ -11,7 +11,7 @@
 - **The virtual mouse takes less room**: its buttons are smaller, can be moved, and fold to one small button. Without them the gestures work: a tap
   with two fingers is the right button, two fingers scroll ([#173](https://github.com/everettjf/PocketNT/issues/173)).
 - **Mouse and trackpad for Windows only**: a choice in the menu while one is connected. Android then keeps no gestures and no edges of the
-  screen for itself. After an idea and code by [@xuzhunzhi](https://github.com/xuzhunzhi) ([#155](https://github.com/everettjf/PocketNT/pull/155)). Tested with a simulated mouse; please
+  screen for itself. After an idea and code by [@xuzhunzhi](https://github.com/xuzhunzhi) ([#155](https://github.com/everettjf/PocketNT/pull/155)). Tested with a simulated mouse and trackpad; please
   say how your trackpad does.
 - **Keep clear of the camera and the gesture bar**: a choice in *Display*, for phones where they cover a part of the desktop ([#176](https://github.com/everettjf/PocketNT/issues/176)).
 - **Which GPU draws** is said in *Display*. Task Manager does not list the GPU, also where Windows is drawn with it ([#75](https://github.com/everettjf/PocketNT/issues/75)).

@@ -11,6 +11,7 @@ import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -99,6 +100,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     protected void onStart() {
         super.onStart();
+        getSystemService(InputManager.class).registerInputDeviceListener(devices, null);
+        matchCapture();
         shown = true;
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
@@ -108,6 +111,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     @Override
     protected void onStop() {
+        getSystemService(InputManager.class).unregisterInputDeviceListener(devices);
         super.onStop();
         shown = false;
         onSize();
@@ -146,12 +150,33 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private void matchCapture() {
         if (panel == null) return;
         boolean on = wantsCapture() && hasWindowFocus() && bar.getVisibility() != View.VISIBLE && hasMouse();
-        if (on && !panel.hasPointerCapture()) panel.requestPointerCapture();
-        else if (!on && panel.hasPointerCapture()) panel.releasePointerCapture();
+        if (on && !panel.hasPointerCapture()) {
+            // From 17 on Android makes a mouse out of a trackpad, unless asked for its fingers.
+            if (Build.VERSION.SDK_INT >= 37) panel.requestPointerCapture(View.POINTER_CAPTURE_MODE_ABSOLUTE);
+            else panel.requestPointerCapture();
+        } else if (!on && panel.hasPointerCapture()) panel.releasePointerCapture();
         if (captureButton == null) return;
         captureButton.setVisibility(hasMouse() ? View.VISIBLE : View.GONE);
         captureButton.setText(wantsCapture() ? "\u2713 " + getString(R.string.bar_capture) : getString(R.string.bar_capture));
     }
+
+    // One that is connected while the desktop is there counts, too.
+    private final InputManager.InputDeviceListener devices = new InputManager.InputDeviceListener() {
+        @Override
+        public void onInputDeviceAdded(int id) {
+            matchCapture();
+        }
+
+        @Override
+        public void onInputDeviceRemoved(int id) {
+            matchCapture();
+        }
+
+        @Override
+        public void onInputDeviceChanged(int id) {
+            matchCapture();
+        }
+    };
 
     private static boolean hasMouse() {
         for (int id : InputDevice.getDeviceIds()) {

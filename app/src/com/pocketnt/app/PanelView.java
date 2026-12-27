@@ -779,8 +779,10 @@ final class PanelView extends View {
                 break;
             }
             case MotionEvent.ACTION_UP:
-                if (virtualButtons == 0 && buttons == 0 && !padMoved && padMost <= 2 && SystemClock.uptimeMillis() - padDownTime < 250)
-                    virtualClick(padMost == 2 ? MB_RIGHT : MB_LEFT);
+                if (virtualButtons == 0 && buttons == 0 && !padMoved && SystemClock.uptimeMillis() - padDownTime < 250) {
+                    if (padMost <= 2) virtualClick(padMost == 2 ? MB_RIGHT : MB_LEFT);
+                    else sendChord(VK_LWIN, 0, padMost == 3 ? VK_S : VK_N);
+                }
                 break;
             default:
         }
