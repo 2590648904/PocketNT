@@ -124,11 +124,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel == null) return;
         if (!focused) {
             panel.releaseKeys();
+            matchPointerCapture();
             return;
         }
         session.nowAt(this);
         session.sendClipboard();
         if (link() != null) link().focus();
+        matchPointerCapture();
     }
 
     /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
@@ -312,6 +314,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         hideSystemBars();
         panel.requestFocus();
         matchAwake();
+        panel.post(this::matchPointerCapture);
     }
 
     private long barLeft;  // when a touch beside the bar hid it
@@ -319,6 +322,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     protected void showBar(boolean on) {
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        matchPointerCapture();
         if (!on) return;
         if (hint != null) ((ViewGroup) hint.getParent()).removeView(hint);
         hint = null;
@@ -385,6 +389,38 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             Toast.makeText(this, session.wantsAwake() ? R.string.awake_on : R.string.awake_off, Toast.LENGTH_LONG).show();
         });
         matchAwake();
+    }
+
+    private TextView captureButton;
+
+    private boolean wantsPointerCapture() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("capture pointer", false);
+    }
+
+    /** Captures mice and touchpads only when asked and while the panel has focus without the bar over it. */
+    void matchPointerCapture() {
+        boolean want = wantsPointerCapture();
+        if (captureButton != null) {
+            captureButton.setText(want ? "\u2713 " + getString(R.string.bar_capture) : getString(R.string.bar_capture));
+        }
+        if (panel == null) return;
+        boolean active = want && hasWindowFocus() && bar.getVisibility() != View.VISIBLE;
+        if (active) {
+            if (!panel.hasPointerCapture()) {
+                panel.requestFocus();
+                panel.requestPointerCapture();
+            }
+        } else if (panel.hasPointerCapture()) {
+            panel.releasePointerCapture();
+        }
+    }
+
+    protected void addCaptureButton() {
+        captureButton = (TextView) barButton(R.string.bar_capture, () -> {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("capture pointer", !wantsPointerCapture()).apply();
+            matchPointerCapture();
+        });
+        matchPointerCapture();
     }
 
     private void hideSystemBars() {

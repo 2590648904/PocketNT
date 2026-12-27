@@ -108,6 +108,7 @@ public final class ProgramActivity extends PanelActivity {
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
         addAwakeButton();
         barButton(R.string.bar_mouse, this::toggleMouseMode);
+        addCaptureButton();
         barButton(R.string.bar_shortcut, this::addShortcut);
         barButton(R.string.bar_desktop, this::toDesktop);
     }

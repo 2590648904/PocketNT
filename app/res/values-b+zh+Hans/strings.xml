@@ -103,6 +103,7 @@
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
+    <string name="bar_capture">捕获指针</string>
     <string name="bar_own_window">独立窗口</string>
     <string name="bar_shortcut">添加到主屏幕</string>
     <string name="bar_storage">手机存储</string>

@@ -115,6 +115,7 @@
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
     <string name="bar_mouse">Mouse</string>
+    <string name="bar_capture">Capture pointer</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_storage">Phone storage</string>

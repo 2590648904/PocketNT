@@ -121,7 +121,7 @@ final class PanelView extends View {
             canvas.drawBitmap(b, null, dst, paint);
         }
         if (!composing.isEmpty()) drawComposing(canvas, scale);
-        if (mouseMode && !hardwarePointer) drawCursor(canvas);
+        if (hasPointerCapture() || (mouseMode && !hardwarePointer)) drawCursor(canvas);
     }
 
     /** Fits the frame into the view, with zoom and pan; the same rectangle maps touches to the desktop. */
@@ -165,7 +165,8 @@ final class PanelView extends View {
         if (x < -dp(24) || y < -dp(24) || x > getWidth() + dp(24) || y > getHeight() + dp(24)) return;
         float z = Math.min(1f, Math.max(0f, (zoom - 1f) / 2f));
         float size = dp(24) * (0.42f + 0.58f * z);
-        boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
+        if (hasPointerCapture()) size = Math.max(size, dp(16));
+        boolean pressed = virtualButtons != 0 || capturedButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
     }
 
@@ -628,6 +629,186 @@ final class PanelView extends View {
         link.key(0x11, false);
     }
 
+    private int capturedButtons;
+    private boolean capTouchActive, capTouchMoved, capMultiFired;
+    private int capTouchMax;
+    private float capLastX, capLastY, capDownX, capDownY, capScrollX, capScrollY;
+    private long capDownTime;
+
+    private static int mouseButtons(MotionEvent e, int action) {
+        if (action == MotionEvent.ACTION_CANCEL) return 0;
+        int pressed = e.getButtonState(), buttons = 0;
+        if ((pressed & MotionEvent.BUTTON_PRIMARY) != 0) buttons |= 1;
+        if ((pressed & MotionEvent.BUTTON_SECONDARY) != 0) buttons |= 2;
+        if ((pressed & MotionEvent.BUTTON_TERTIARY) != 0) buttons |= 4;
+        return buttons;
+    }
+
+    private void moveCapturedBy(float dx, float dy, int buttons) {
+        Bitmap b = shown;
+        if (b == null || link == null) return;
+        ensureCursor();
+        cursorX += dx;
+        cursorY += dy;
+        clampCursor();
+        keepCursorInView();
+        capturedButtons = buttons;
+        link.pointer(Math.round(cursorX), Math.round(cursorY), buttons);
+        lastLocalCursor = SystemClock.uptimeMillis();
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    public void onPointerCaptureChange(boolean hasCapture) {
+        super.onPointerCaptureChange(hasCapture);
+        if (!hasCapture) {
+            if (capturedButtons != 0 && link != null && cursorX >= 0) {
+                link.pointer(Math.round(cursorX), Math.round(cursorY), 0);
+            }
+            capturedButtons = 0;
+            capTouchActive = false;
+            capScrollX = capScrollY = 0;
+        } else {
+            ensureCursor();
+            lastLocalCursor = SystemClock.uptimeMillis();
+        }
+        invalidate();
+    }
+
+    @Override
+    public boolean onCapturedPointerEvent(MotionEvent e) {
+        if (link == null) return true;
+        if (e.isFromSource(InputDevice.SOURCE_TOUCHPAD) && !e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
+            return onCapturedTouchpad(e);
+        }
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_SCROLL) {
+            wheelUp += e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120;
+            wheelRight += e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120;
+            int up = (int) wheelUp, right = (int) wheelRight;
+            wheelUp -= up;
+            wheelRight -= right;
+            if (up != 0) link.wheel(up);
+            if (right != 0) link.wheelSideways(right);
+            return true;
+        }
+        int buttons = mouseButtons(e, action);
+        float dx = (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) ? e.getX() : 0;
+        float dy = (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) ? e.getY() : 0;
+        moveCapturedBy(dx, dy, buttons);
+        return true;
+    }
+
+    /** Raw multi-finger touchpad events delivered directly while pointer capture is active. */
+    private boolean onCapturedTouchpad(MotionEvent e) {
+        Bitmap b = shown;
+        if (b == null || link == null) return true;
+        ensureCursor();
+        int action = e.getActionMasked();
+        int count = e.getPointerCount();
+        int buttons = mouseButtons(e, action);
+        float scaleX = 1f, scaleY = 1f;
+        InputDevice dev = e.getDevice();
+        if (dev != null) {
+            InputDevice.MotionRange rx = dev.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_TOUCHPAD);
+            InputDevice.MotionRange ry = dev.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_TOUCHPAD);
+            if (rx != null && rx.getRange() > 0) scaleX = (b.getWidth() * 1.15f) / rx.getRange();
+            if (ry != null && ry.getRange() > 0) scaleY = (b.getHeight() * 1.15f) / ry.getRange();
+        }
+        float ax = averageAll(e, true), ay = averageAll(e, false);
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                capTouchActive = true;
+                capTouchMoved = false;
+                capMultiFired = false;
+                capTouchMax = count;
+                capDownX = capLastX = ax;
+                capDownY = capLastY = ay;
+                capDownTime = SystemClock.uptimeMillis();
+                capScrollX = capScrollY = 0;
+                if (buttons != capturedButtons) moveCapturedBy(0, 0, buttons);
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (count > capTouchMax) capTouchMax = count;
+                capDownX = capLastX = ax;
+                capDownY = capLastY = ay;
+                capScrollX = capScrollY = 0;
+                if (buttons != capturedButtons) moveCapturedBy(0, 0, buttons);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                if (!capTouchActive) return true;
+                float dx = (ax - capLastX) * scaleX, dy = (ay - capLastY) * scaleY;
+                capLastX = ax;
+                capLastY = ay;
+                if (Math.hypot((ax - capDownX) * scaleX, (ay - capDownY) * scaleY) > 6f * unit) capTouchMoved = true;
+                if (count == 1 && capTouchMax == 1) {
+                    moveCapturedBy(dx, dy, buttons);
+                } else if (count == 2) {
+                    float step = STEP * unit;
+                    capScrollX += dx;
+                    capScrollY += dy;
+                    int nx = (int) (capScrollX / step), ny = (int) (capScrollY / step);
+                    capScrollX -= nx * step;
+                    capScrollY -= ny * step;
+                    if (ny != 0) link.wheel(ny * STEP_WHEEL);
+                    if (nx != 0) link.wheelSideways(-nx * STEP_WHEEL);
+                } else if (count >= 3 && !capMultiFired) {
+                    float tdx = (ax - capDownX) * scaleX, tdy = (ay - capDownY) * scaleY;
+                    if (Math.hypot(tdx, tdy) >= 60f * unit) {
+                        capMultiFired = true;
+                        boolean horiz = Math.abs(tdx) > Math.abs(tdy);
+                        if (capTouchMax >= 4) {
+                            if (horiz) sendChord(VK_LWIN, 0, tdx < 0 ? VK_LEFT : VK_RIGHT);
+                            else sendChord(VK_LWIN, 0, tdy < 0 ? VK_UP : VK_DOWN);
+                        } else {
+                            if (horiz) sendChord(VK_MENU, tdx < 0 ? VK_SHIFT : 0, VK_TAB);
+                            else sendChord(VK_LWIN, 0, tdy < 0 ? VK_TAB : VK_D);
+                        }
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_POINTER_UP: {
+                // Re-anchor remaining fingers so lifting one finger does not jump the cursor.
+                float sx = 0, sy = 0;
+                int upIdx = e.getActionIndex(), rem = 0;
+                for (int i = 0; i < count; i++) {
+                    if (i == upIdx) continue;
+                    sx += e.getX(i);
+                    sy += e.getY(i);
+                    rem++;
+                }
+                if (rem > 0) {
+                    capLastX = sx / rem;
+                    capLastY = sy / rem;
+                }
+                if (buttons != capturedButtons) moveCapturedBy(0, 0, buttons);
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+                if (capTouchActive && !capTouchMoved && capturedButtons == 0
+                        && SystemClock.uptimeMillis() - capDownTime < 250) {
+                    if (capTouchMax >= 4) sendChord(VK_LWIN, 0, VK_N);
+                    else if (capTouchMax == 3) sendChord(VK_LWIN, 0, VK_S);
+                    else {
+                        pulseCursor();
+                        link.click(Math.round(cursorX), Math.round(cursorY), capTouchMax == 2 ? 2 : 1);
+                    }
+                } else if (capturedButtons != 0) {
+                    moveCapturedBy(0, 0, 0);
+                }
+                capTouchActive = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (capturedButtons != 0) moveCapturedBy(0, 0, 0);
+                capTouchActive = false;
+                return true;
+            default:
+                if (buttons != capturedButtons) moveCapturedBy(0, 0, buttons);
+                return true;
+        }
+    }
+
     private boolean onMouse(MotionEvent e) {
         if (link == null) return true;
         int action = e.getActionMasked();
@@ -678,7 +859,7 @@ final class PanelView extends View {
     /** The desktop has no pointer of its own: Android's takes the shape Windows wants. */
     void setPointerShape(int shape) {
         cursorShape = shape;
-        if (mouseMode) invalidate();
+        if (mouseMode || hasPointerCapture()) invalidate();
         switch (shape) {
             case 0: pointer = PointerIcon.TYPE_NULL; break;
             case 32513: pointer = PointerIcon.TYPE_TEXT; break;
@@ -764,11 +945,12 @@ final class PanelView extends View {
     /** The host says where the pointer is. While our own gesture drives it, its word is a little behind. */
     void setCursor(int x, int y, int buttons) {
         if (x != 0 || y != 0) cursorKnown = true;
-        if (mouseMode && (mouseTouching || mDoing != M_NONE || SystemClock.uptimeMillis() - lastLocalCursor < 120)) return;
+        boolean drawn = mouseMode || hasPointerCapture();
+        if (drawn && (mouseTouching || mDoing != M_NONE || capTouchActive || SystemClock.uptimeMillis() - lastLocalCursor < 120)) return;
         cursorX = x;
         cursorY = y;
         clampCursor();
-        if (mouseMode) invalidate();
+        if (drawn) invalidate();
     }
 
     private void ensureCursor() {
@@ -841,7 +1023,8 @@ final class PanelView extends View {
         float sx = dst.left + cursorX * dst.width() / b.getWidth();
         float sy = dst.top + cursorY * dst.height() / b.getHeight();
         float margin = Math.min(dp(24), Math.min(getWidth() * 0.12f, getHeight() * 0.12f));
-        float right = getWidth() - margin, bottom = Math.max(margin, getHeight() - margin - dp(96));
+        float dockReserve = (mouseMode && !hasPointerCapture()) ? dp(96) : 0;
+        float right = getWidth() - margin, bottom = Math.max(margin, getHeight() - margin - dockReserve);
         float dx = 0, dy = 0;
         if (sx < margin) dx = margin - sx;
         else if (sx > right) dx = right - sx;

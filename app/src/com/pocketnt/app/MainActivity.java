@@ -201,6 +201,7 @@ public final class MainActivity extends PanelActivity {
         addAwakeButton();
         barButton(R.string.bar_display, this::showDisplaySettings);
         barButton(R.string.bar_mouse, this::toggleMouseMode);
+        addCaptureButton();
         barButton(R.string.bar_own_window, this::popOut);
         barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();
