@@ -353,6 +353,18 @@ NTSYS(NtQueryInformationThread) {
                   affinity_mask(), 8, 0};
             return put_fixed(buf, len, ret, tbi);
         }
+        case 0x1D: {  // ThreadWow64Context: wow64.dll keeps what the 32-bit code had when it last called, behind a machine word
+            constexpr u32 kSize = 0x2CC;  // WOW64_CONTEXT
+            if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+            if (len != kSize) return st::INFO_LENGTH_MISMATCH;
+            const u64 cpu = *gp<u64>(th->teb + 0x1488);  // TlsSlots[WOW64_TLS_CPURESERVED]
+            if (!cpu || !AddressSpace::get().readable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
+            const u32 flags = *gp<u32>(buf);
+            std::memcpy(gp<void>(buf), gp<void>(cpu + 4), kSize);
+            *gp<u32>(buf) = flags;
+            if (ret) *ret = kSize;
+            return st::SUCCESS;
+        }
         case 1: {  // ThreadTimes {created, exited, kernel, user}
             u64 v[4] = {};
             HostThread t;
