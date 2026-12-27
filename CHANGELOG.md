@@ -1,11 +1,44 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
-- **Get programs**: Google Chrome, VLC, Notepad++ and 7-Zip are installed with one tap, from their makers' own sites, also where
-  the installer is a 32-bit program, which does not run here.
-- **Windows features**: choose what Windows does beside running programs, by what it is good for. What is off starts no services.
-- The app in Arabic.
+**Windows stays open, and much of what you wrote for PocketNT is in it.**
+
+Android allows all apps together 32 processes of the kind PocketNT uses, and ends Windows when there are more. That was behind most
+reports of a "crash".
+
+- **Fewer processes**: 20 where there were 29 with a video playing in Edge, on the Pixel 10 Pro. More of Windows' services share a process, and
+  Edge and Chrome are started as on a phone with little memory: services within the browser, no page in waiting, and tabs that share
+  processes. Pages of different sites stay apart as before.
+- **.NET's libraries are compiled only while there is room.** This work of the first minutes used to run into whatever you opened. It waits
+  now, and after a restart it goes on where it was, instead of from the beginning.
+- **Less memory**: leaks in the session are gone, by [@BaranBey1331](https://github.com/BaranBey1331).
+
+**New**
+
+- **A virtual mouse**, by [@yuzi0915](https://github.com/yuzi0915): *Mouse* in the menu turns the screen into a trackpad, with a pointer and buttons.
+- **Get programs**, by [@Alihkhawaher](https://github.com/Alihkhawaher): Google Chrome, VLC, Notepad++ and 7-Zip with one tap, from their
+  makers' own sites. **Windows features** says what Windows does beside running programs; what is off starts no services.
+- **The app in Arabic**, by the same author. Please say so where a text is wrong.
+- **Start**, a second icon among Android's apps, by [@juliogiraldo](https://github.com/juliogiraldo): Windows' programs in a list, and each opens in a window
+  of its own without the desktop.
+- **Pictures in the clipboard**, by [@villager1314](https://github.com/villager1314): copy one in Android and paste it in Windows, and the other way round. Large
+  ones from Android are made smaller, to three million pixels.
+- **Programs inside 32-bit installers**, by [@BaranBey1331](https://github.com/BaranBey1331): when you open one, *Take out the program* unpacks the ARM64 or x64 program in it
+  and puts it into Start. 7-Zip is fetched when it is not there.
+- **An upright desktop**, by the same author: *Display* → *Turn the desktop with the phone*.
+
+**Fixed**
+
+- A window gets no smaller than its program allows: Task Manager could be on the taskbar with a window of no size. A program in a window of
+  its own no longer changes the size of the desktop behind it. Both by [@juliogiraldo](https://github.com/juliogiraldo).
+- Direct3D programs with smoothed edges (MSAA) no longer make a new picture for every frame. Trace sessions are remembered from their start to their
+  end, and files, processes and sockets answer a few more questions. By [@BaranBey1331](https://github.com/BaranBey1331).
+- Where the address of Windows' shared page is only kept by the system, as may be on Huawei's tablets, PocketNT takes it. Otherwise the log now says what is
+  there ([#111](https://github.com/everettjf/PocketNT/issues/111)). Not tried on such a tablet yet.
+
+For developers: readers for ISO 9660 and UDF discs, the first part of USB drives for CD and DVD
+([#124](https://github.com/everettjf/PocketNT/issues/124)). Nothing uses them yet.
 
 ## 0.2.0
 

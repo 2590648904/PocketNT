@@ -109,7 +109,7 @@ void clipboard_gone(u32 pid) {
 }
 
 // Only packed, uncompressed CF_DIB. Bound both the shared allocation and the line sent to the display.
-constexpr size_t kMaxDib = 40 + 2 * 1024 * 1024;
+constexpr size_t kMaxDib = 40 + 12 * 1024 * 1024;
 static bool valid_dib(const char* data, size_t size) {
     if (size < 40 || size > kMaxDib) return false;
     u32 h[10];

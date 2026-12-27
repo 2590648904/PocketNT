@@ -13,7 +13,7 @@ import java.nio.ByteOrder;
 
 /** A bounded, opaque CF_DIB on the session's line protocol. Never decode on the UI thread. */
 final class ClipboardImage {
-    private static final int MAX = 2 * 1024 * 1024;
+    private static final int MAX = 12 * 1024 * 1024;  // three million pixels, as in kernel/src/win32k/clipboard.cpp
     private static final String HEX = "0123456789abcdef";
 
     static String pack(int w, int h, int[] pixels) {
@@ -59,7 +59,8 @@ final class ClipboardImage {
         ImageDecoder.Source src = ImageDecoder.createSource(ctx.getContentResolver(), uri);
         Bitmap bitmap = ImageDecoder.decodeBitmap(src, (decoder, info, source) -> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-            if (w > 4096 || h > 4096 || (long) w * h > MAX / 4) throw new IllegalArgumentException("Image too large");
+            double fit = Math.min(Math.sqrt(MAX / 4.0 / ((double) w * h)), Math.min(4096.0 / w, 4096.0 / h));
+            if (fit < 1) decoder.setTargetSize(Math.max(1, (int) (w * fit)), Math.max(1, (int) (h * fit)));
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
         int w = bitmap.getWidth(), h = bitmap.getHeight();

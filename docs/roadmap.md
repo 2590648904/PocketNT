@@ -101,32 +101,24 @@ The GPU of more phones.
 - Twenty more programs tried, ten for each processor, and what they needed added. LibreOffice has a test of what it does, in both
   versions: texts, sheets, slides and drawings, made, saved and read again.
 
+## 0.2.1 (done)
+
+- Windows stays open: with a video in Edge there are 20 processes instead of 29, and .NET's libraries are compiled only while there is room.
+- What users wrote: a virtual mouse, programs with one tap, Start among Android's apps, pictures in the clipboard, programs out of 32-bit
+  installers, an upright desktop, Arabic, and less memory.
+
 ## 0.2.x: steady and easy to use
 
 Small versions, each released when it is finished and tested. What users report can change the order.
 
-### 0.2.1: Windows stays open
+### 0.2.2: Keyboard, trackpad and the desktop
 
-Most reports of a "crash" are Android ending Windows, because all apps together may have 32 processes of this kind.
-
-- Fewer processes, first of all while Edge plays a video ([#6](https://github.com/everettjf/PocketNT/issues/6),
-  [#43](https://github.com/everettjf/PocketNT/issues/43)), and .NET's libraries are not compiled while programs need the room.
-- Less memory: leaks in the session, and memory that is given back ([#113](https://github.com/everettjf/PocketNT/pull/113)).
-- Phones on which nothing starts or draws: the shared page on Huawei tablets
-  ([#111](https://github.com/everettjf/PocketNT/issues/111)), the memory of the Adreno 619
-  ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows (#43).
-- Small calls that programs ask for ([#114](https://github.com/everettjf/PocketNT/pull/114),
-  [#116](https://github.com/everettjf/PocketNT/pull/116), [#118](https://github.com/everettjf/PocketNT/pull/118)).
-
-### 0.2.2: Fingers, keyboard and mouse
-
-- A virtual mouse ([#8](https://github.com/everettjf/PocketNT/pull/8)), and portrait mode
-  ([#127](https://github.com/everettjf/PocketNT/issues/127)).
 - Hardware keyboards ([#129](https://github.com/everettjf/PocketNT/issues/129)); scrolling with a trackpad, and the desktop's
   icons ([#110](https://github.com/everettjf/PocketNT/issues/110)).
-- Pictures in the clipboard ([#107](https://github.com/everettjf/PocketNT/pull/107)).
-- Easier ways to get programs: known ones with one tap ([#70](https://github.com/everettjf/PocketNT/pull/70)), and what is
-  inside 32-bit installers ([#120](https://github.com/everettjf/PocketNT/pull/120)).
+- Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
+  ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
+  ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
+- The groundwork for Vulkan ([#134](https://github.com/everettjf/PocketNT/pull/134), [#135](https://github.com/everettjf/PocketNT/pull/135)), reviewed.
 
 ### 0.2.3: Windows' own tools, and shorter starts
 
@@ -134,7 +126,6 @@ Most reports of a "crash" are Android ending Windows, because all apps together 
   [#75](https://github.com/everettjf/PocketNT/issues/75)); Resource Monitor
   ([#126](https://github.com/everettjf/PocketNT/issues/126)).
 - Edge's PDF viewer ([#112](https://github.com/everettjf/PocketNT/issues/112)).
-- Windows' programs in Android's launcher ([#104](https://github.com/everettjf/PocketNT/pull/104)).
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
 
 ### 0.2.5: More languages

@@ -44,11 +44,12 @@ directly; the choice is remembered. While the mouse is on, the three- and four-f
 
 ## The menu
 
-The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, a window of
+The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, the mouse, a window of
 its own, a shortcut, the phone's storage, installing Windows again, the log, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
-- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again.
+- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *Turn the desktop with the phone* gives an upright desktop
+  when the phone is held upright.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
@@ -62,7 +63,7 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, and
 ## Programs
 
 Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
-32-bit programs do not run; PocketNT says so when you open one. [Programs that work](programs.md) says what to get, and how to do without a
+32-bit programs do not run; PocketNT says so when you open one, and can take out the 64-bit program that many 32-bit installers bring. [Programs that work](programs.md) says what to get, and how to do without a
 32-bit installer.
 
 ## Start, without the desktop

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -45,6 +46,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        turn();
         boolean fresh = state == null && !session.running();
         session.attach(this);
         pretend(getIntent());
@@ -411,6 +413,15 @@ public final class MainActivity extends PanelActivity {
     private static final int[] SCALE_PRESETS = {0, 100, 125, 150, 175, 200, 225, 250, 300};
     private static final int SCALE_STEP = 5;
 
+    /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
+    private boolean turns() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("turns", false);
+    }
+
+    private void turn() {
+        setRequestedOrientation(turns() ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     private void showDisplaySettings() {
         final int[] chosen = {savedDisplayScale()};
         final int autoDpi = autoDpi();
@@ -533,6 +544,14 @@ public final class MainActivity extends PanelActivity {
         nlp.topMargin = dp(4);
         root.addView(smoothNote, nlp);
 
+        CheckBox turnBox = new CheckBox(dlgCtx);
+        turnBox.setText(R.string.display_turn);
+        turnBox.setChecked(turns());
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(12);
+        root.addView(turnBox, tlp);
+
         refresh.run();
 
         builder
@@ -543,8 +562,10 @@ public final class MainActivity extends PanelActivity {
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
+                            .putBoolean("turns", turnBox.isChecked())
                             .apply();
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
+                    turn();
                     boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
                     if (session.running() && scaleChanged) {
                         new AlertDialog.Builder(this)

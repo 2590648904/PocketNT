@@ -101,6 +101,7 @@
     <string name="display_scale_custom_value">الحجم: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">تنعيم الصورة عند التكبير</string>
     <string name="display_smooth_zoom_about">العرض بالحجم الأصلي (1:1) واضح دائماً. أوقف هذا الخيار لتبقى حواف النقاط حادة حتى عند التكبير.</string>
+    <string name="display_turn">تدوير سطح المكتب مع الهاتف</string>
     <string name="display_apply">تطبيق</string>
     <string name="display_restart_about">يسري الحجم الجديد بعد إعادة تشغيل ويندوز.</string>
     <string name="bar_keyboard">لوحة المفاتيح</string>
