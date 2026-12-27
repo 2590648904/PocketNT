@@ -270,8 +270,18 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** A 32-bit program was started: what that means, and what may help. */
     void wrongProcessor(String program) {
         if (isFinishing()) return;
-        new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, program))
-                .setPositiveButton(android.R.string.ok, null).show();
+        int sep = Math.max(program.lastIndexOf('\\'), program.lastIndexOf('/'));
+        String shown = sep >= 0 ? program.substring(sep + 1) : program;
+        boolean hasPath = program.length() > 3 && program.charAt(1) == ':' && (program.charAt(2) == '\\' || program.charAt(2) == '/');
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, shown))
+                .setPositiveButton(android.R.string.ok, null);
+        if (hasPath) {
+            d.setNeutralButton(R.string.x86_unpack, (dlg, which) -> {
+                Link l = session.link();
+                if (l != null) l.start("pntshell.exe\tunpack\t" + program);
+            });
+        }
+        d.show();
     }
 
     /** Says where the bar is, until the user has opened it once. */
