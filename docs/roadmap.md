@@ -137,6 +137,12 @@ Most reports of a "crash" are Android ending Windows, because all apps together 
 - Windows' programs in Android's launcher ([#104](https://github.com/everettjf/PocketNT/pull/104)).
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
 
+### 0.2.5: More languages
+
+- The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese, German, Spanish, Traditional
+  Chinese, Korean, French, Portuguese, Russian and others. Arabic came with 0.2.1.
+- Windows in the first of these, each after a pass of all tests: fonts, keyboards and the names of folders differ.
+
 ## 0.3.0: Games
 
 What people ask for is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). The order:
@@ -171,8 +177,6 @@ Goal: enough programs, well enough tested, to rely on.
 
 ## Later
 
-- **More languages** for Windows and the app, each after a pass of all tests
-  ([#130](https://github.com/everettjf/PocketNT/issues/130)). Who can check the texts decides the order.
 - **Packaged apps** ([#131](https://github.com/everettjf/PocketNT/issues/131)): the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
   Settings and the Store's apps need them.
   They would also bring Windows' own Start menu and taskbar, which are XAML programs in such packages; until then

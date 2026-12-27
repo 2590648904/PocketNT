@@ -699,12 +699,15 @@ static const std::unordered_map<std::u16string, u32>& chosen_services() {
 
 // Android ends processes of an app that has more than 32, the oldest first, which is the session's: so services
 // share processes. These have a group of their own for the account or the protection it has, and here all have
-// the same; what their groups say about COM is no more than what the group says they go to.
+// the same. Dnscache stays apart, as it waits for ZTHelper when it starts, and a process starts one service at a time; so does
+// CoreMessagingRegistrar, which the desktop needs early. What their groups say about COM is what the new group says.
 static const std::map<std::u16string, std::u16string>& regrouped() {
     static const std::map<std::u16string, std::u16string> groups = {
         {u"EVENTSYSTEM", u"LocalService"}, {u"EVENTLOG", u"LocalService"}, {u"DHCP", u"LocalService"},
         {u"SSDPSRV", u"LocalService"}, {u"NETPROFM", u"LocalService"}, {u"WINHTTPAUTOPROXYSVC", u"LocalService"},
-        {u"PROFSVC", u"netsvcs"}, {u"CAMSVC", u"appmodel"}};
+        {u"CRYPTSVC", u"LocalService"}, {u"ZTHELPER", u"LocalService"},
+        {u"PROFSVC", u"netsvcs"}, {u"CAMSVC", u"netsvcs"},
+        {u"STATEREPOSITORY", u"netsvcs"}, {u"APPXSVC", u"netsvcs"}, {u"CLIPSVC", u"netsvcs"}};
     return groups;
 }
 

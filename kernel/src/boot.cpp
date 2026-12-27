@@ -104,8 +104,25 @@ static void setup_kusd() {
     const int fd = win32k::kTimeFd;
     map_kusd();
     u64 at = kUserSharedData;
-    if (!nt_success(AddressSpace::get().map_view(at, kPage, MEM_PRIVATE, PAGE_READONLY, fd, 0, true, nullptr)))
-        fatal("cannot map KUSER_SHARED_DATA at 0x7FFE0000");
+    auto map = [&] { return nt_success(AddressSpace::get().map_view(at, kPage, MEM_PRIVATE, PAGE_READONLY, fd, 0, true, nullptr)); };
+    if (!map()) {
+        // On a tablet of Huawei's something is there already. What is only kept, and not used, makes room.
+        const int why = errno;
+        bool kept = false;
+        if (FILE* f = std::fopen("/proc/self/maps", "re")) {
+            char line[512];
+            unsigned long long a, b;
+            char how[8];
+            while (std::fgets(line, sizeof line, f)) {
+                if (std::sscanf(line, "%llx-%llx %7s", &a, &b, how) != 3 || a >= 1ull << 32) continue;
+                PN_INFO("[vm] there already: %.*s", static_cast<int>(std::strcspn(line, "\n")), line);
+                kept |= a <= at && at + kPage <= b && !std::strncmp(how, "---", 3);
+            }
+            std::fclose(f);
+        }
+        if (!kept || munmap(reinterpret_cast<void*>(at), kPage) != 0 || !map())
+            fatal("cannot map KUSER_SHARED_DATA at 0x7FFE0000: %s", strerror(why));
+    }
 
     u8* k = g_kusd_rw;
     *reinterpret_cast<u32*>(k + kusd::TickCountMultiplier) = 0x0FA00000;
@@ -421,6 +438,22 @@ static void install_inherited(const BootSpec& spec) {
     }
 }
 
+// Android allows all apps together 32 processes of this kind, and a browser alone makes a dozen. What Chromium does on a phone
+// with little memory is asked for here: services within the browser, no page in waiting, and pages that share processes from
+// a few on. Pages of different sites stay apart as before. Whoever chooses features themselves has their way.
+// Gives the command line back, with that in it.
+static std::u16string fewer_processes(const std::u16string& image, const std::u16string& line) {
+    const std::u16string name = upcase(image.substr(image.rfind(u'\\') + 1));
+    if ((name != u"MSEDGE.EXE" && name != u"CHROME.EXE") || line.find(u"--type=") != line.npos || line.find(u"able-features") != line.npos ||
+        line.find(u"--renderer-process-limit") != line.npos)
+        return line;
+    // After the program: what follows --single-argument is an address, whatever it is.
+    size_t at = line.rfind(u'"', 0) == 0 ? line.find(u'"', 1) : line.find(u' ');
+    at = at == line.npos ? line.size() : at + (line[at] == u'"');
+    return line.substr(0, at) + u" --renderer-process-limit=3 --enable-features=NetworkServiceInProcess2 --disable-features=RendererAppContainer,"
+           u"SpareRendererForSitePerProcess,AudioServiceOutOfProcess,StorageServiceOutOfProcess,msEntityExtraction" + line.substr(at);
+}
+
 [[noreturn]] void boot(const BootSpec& spec) {
     auto& as = AddressSpace::get();
     auto& proc = process();
@@ -606,7 +639,7 @@ static void install_inherited(const BootSpec& spec) {
     }
 
     // Process parameters, normalized: every pointer is absolute.
-    const std::u16string& cmdline = spec.cmdline;
+    const std::u16string cmdline = fewer_processes(spec.image, spec.cmdline);
     // The environment: a child's block as its parent gave it, else ours, sorted as Windows keeps it.
     std::vector<std::u16string> env;
     if (!spec.environment.empty()) {
