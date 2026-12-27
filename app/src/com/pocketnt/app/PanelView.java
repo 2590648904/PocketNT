@@ -6,12 +6,14 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
@@ -134,6 +136,41 @@ final class PanelView extends View {
             canvas.drawBitmap(b, null, dst, paint);
         }
         if (!composing.isEmpty()) drawComposing(canvas, scale);
+        if (hasPointerCapture() && pointer != PointerIcon.TYPE_NULL) drawCursor(canvas, scale);
+    }
+
+    private final Paint cursorFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cursorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path cursorPath = new Path();
+
+    /** Draws a software pointer while Android hides its own cursor during pointer capture. */
+    private void drawCursor(Canvas canvas, float scale) {
+        float x = dst.left + cursorX * scale, y = dst.top + cursorY * scale;
+        float s = Math.max(1f, unit * scale);
+        cursorFill.setStyle(Paint.Style.FILL);
+        cursorFill.setColor(Color.WHITE);
+        cursorStroke.setStyle(Paint.Style.STROKE);
+        cursorStroke.setColor(Color.BLACK);
+        cursorStroke.setStrokeWidth(Math.max(1.2f, 1.3f * s));
+        cursorStroke.setStrokeJoin(Paint.Join.MITER);
+        if (pointer == PointerIcon.TYPE_TEXT) {
+            float h = 9f * s, w = 3f * s;
+            canvas.drawLine(x, y - h, x, y + h, cursorStroke);
+            canvas.drawLine(x - w, y - h, x + w, y - h, cursorStroke);
+            canvas.drawLine(x - w, y + h, x + w, y + h, cursorStroke);
+            return;
+        }
+        cursorPath.rewind();
+        cursorPath.moveTo(x, y);
+        cursorPath.lineTo(x, y + 17f * s);
+        cursorPath.lineTo(x + 4.2f * s, y + 13.2f * s);
+        cursorPath.lineTo(x + 7.2f * s, y + 19.5f * s);
+        cursorPath.lineTo(x + 9.6f * s, y + 18.4f * s);
+        cursorPath.lineTo(x + 6.6f * s, y + 12.2f * s);
+        cursorPath.lineTo(x + 12.2f * s, y + 12.2f * s);
+        cursorPath.close();
+        canvas.drawPath(cursorPath, cursorFill);
+        canvas.drawPath(cursorPath, cursorStroke);
     }
 
     /** What the input method composes, underlined at the caret, as Windows shows it inline. */
@@ -260,7 +297,7 @@ final class PanelView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (link == null) return true;
-        if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
+        if (isPointerEvent(e)) return onMouse(e);
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return onPen(e);
         if (multiActive) return onMultiGesture(e);
         if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= 3 && zoom <= 1.05f) {
@@ -544,13 +581,216 @@ final class PanelView extends View {
         return true;
     }
 
-    /** A mouse: its buttons are the desktop's, and it is followed while none is down too. */
+    // Android 14+ touchpad gesture constants; inlined so the app stays compatible with API 31 checks.
+    private static final int CLASSIFICATION_TWO_FINGER_SWIPE = 3;
+    private static final int AXIS_GESTURE_SCROLL_X_DISTANCE = 50;
+    private static final int AXIS_GESTURE_SCROLL_Y_DISTANCE = 51;
+
+    private float padScrollX, padScrollY;
+    private boolean padGesturing;
+
+    // Software cursor and raw touchpad state while View.requestPointerCapture() is active.
+    private float cursorX = -1, cursorY = -1;
+    private int capturedButtons;
+    private boolean capTouchActive, capTouchMoved, capMultiFired;
+    private int capTouchMax;
+    private float capLastX, capLastY, capDownX, capDownY;
+    private long capDownTime;
+
+    private static boolean isPointerEvent(MotionEvent e) {
+        return e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_TOUCHPAD);
+    }
+
+    private void ensureCursorInit() {
+        Bitmap b = shown;
+        if (b == null) return;
+        if (cursorX < 0 || cursorY < 0) {
+            cursorX = b.getWidth() / 2f;
+            cursorY = b.getHeight() / 2f;
+        }
+    }
+
+    private void moveCursorBy(float dx, float dy, int buttons) {
+        Bitmap b = shown;
+        if (b == null || link == null) return;
+        ensureCursorInit();
+        cursorX = Math.max(0, Math.min(b.getWidth() - 1, cursorX + dx));
+        cursorY = Math.max(0, Math.min(b.getHeight() - 1, cursorY + dy));
+        capturedButtons = buttons;
+        link.pointer((int) cursorX, (int) cursorY, buttons);
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    public void onPointerCaptureChange(boolean hasCapture) {
+        super.onPointerCaptureChange(hasCapture);
+        if (!hasCapture) {
+            if (capturedButtons != 0 && link != null && cursorX >= 0) {
+                link.pointer((int) cursorX, (int) cursorY, 0);
+            }
+            capturedButtons = 0;
+            capTouchActive = false;
+            padScrollX = padScrollY = 0;
+        } else {
+            ensureCursorInit();
+        }
+        invalidate();
+    }
+
+    @Override
+    public boolean onCapturedPointerEvent(MotionEvent e) {
+        if (link == null) return true;
+        if (e.isFromSource(InputDevice.SOURCE_TOUCHPAD) && !e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
+            return onCapturedTouchpad(e);
+        }
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_SCROLL) {
+            int up = Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120);
+            int right = Math.round(e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120);
+            if (up != 0) link.wheel(up);
+            if (right != 0) link.wheelSideways(right);
+            return true;
+        }
+        int buttons = mouseButtons(e, action);
+        float dx = (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) ? e.getX() : 0;
+        float dy = (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) ? e.getY() : 0;
+        moveCursorBy(dx, dy, buttons);
+        return true;
+    }
+
+    /** Raw multi-finger touchpad events delivered directly while pointer capture is active. */
+    private boolean onCapturedTouchpad(MotionEvent e) {
+        Bitmap b = shown;
+        if (b == null || link == null) return true;
+        ensureCursorInit();
+        int action = e.getActionMasked();
+        int count = e.getPointerCount();
+        int buttons = mouseButtons(e, action);
+        // Scale raw touchpad coordinates to desktop pixels using the pad's reported range.
+        float scaleX = 1f, scaleY = 1f;
+        InputDevice dev = e.getDevice();
+        if (dev != null) {
+            InputDevice.MotionRange rx = dev.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_TOUCHPAD);
+            InputDevice.MotionRange ry = dev.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_TOUCHPAD);
+            if (rx != null && rx.getRange() > 0) scaleX = (b.getWidth() * 1.15f) / rx.getRange();
+            if (ry != null && ry.getRange() > 0) scaleY = (b.getHeight() * 1.15f) / ry.getRange();
+        }
+        float ax = averageAll(e, true), ay = averageAll(e, false);
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                capTouchActive = true;
+                capTouchMoved = false;
+                capMultiFired = false;
+                capTouchMax = count;
+                capDownX = capLastX = ax;
+                capDownY = capLastY = ay;
+                capDownTime = SystemClock.uptimeMillis();
+                padScrollX = padScrollY = 0;
+                if (buttons != capturedButtons) moveCursorBy(0, 0, buttons);
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (count > capTouchMax) capTouchMax = count;
+                capDownX = capLastX = ax;
+                capDownY = capLastY = ay;
+                padScrollX = padScrollY = 0;
+                if (buttons != capturedButtons) moveCursorBy(0, 0, buttons);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                if (!capTouchActive) return true;
+                float dx = (ax - capLastX) * scaleX, dy = (ay - capLastY) * scaleY;
+                capLastX = ax;
+                capLastY = ay;
+                if (Math.hypot((ax - capDownX) * scaleX, (ay - capDownY) * scaleY) > 6f * unit) capTouchMoved = true;
+                if (count == 1 && capTouchMax == 1) {
+                    moveCursorBy(dx, dy, buttons);
+                } else if (count == 2) {
+                    float step = STEP * unit;
+                    padScrollX += dx;
+                    padScrollY += dy;
+                    int nx = (int) (padScrollX / step), ny = (int) (padScrollY / step);
+                    padScrollX -= nx * step;
+                    padScrollY -= ny * step;
+                    if (ny != 0) link.wheel(ny * STEP_WHEEL);
+                    if (nx != 0) link.wheelSideways(-nx * STEP_WHEEL);
+                } else if (count >= 3 && !capMultiFired) {
+                    float tdx = (ax - capDownX) * scaleX, tdy = (ay - capDownY) * scaleY;
+                    if (Math.hypot(tdx, tdy) >= 60f * unit) {
+                        capMultiFired = true;
+                        boolean horiz = Math.abs(tdx) > Math.abs(tdy);
+                        if (capTouchMax >= 4) {
+                            if (horiz) sendChord(VK_LWIN, 0, tdx < 0 ? VK_LEFT : VK_RIGHT);
+                            else sendChord(VK_LWIN, 0, tdy < 0 ? VK_UP : VK_DOWN);
+                        } else {
+                            if (horiz) sendChord(VK_MENU, tdx < 0 ? VK_SHIFT : 0, VK_TAB);
+                            else sendChord(VK_LWIN, 0, tdy < 0 ? VK_TAB : VK_D);
+                        }
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_POINTER_UP: {
+                // Re-anchor remaining fingers so lifting one finger does not jump the cursor.
+                float sx = 0, sy = 0;
+                int upIdx = e.getActionIndex(), rem = 0;
+                for (int i = 0; i < count; i++) {
+                    if (i == upIdx) continue;
+                    sx += e.getX(i);
+                    sy += e.getY(i);
+                    rem++;
+                }
+                if (rem > 0) {
+                    capLastX = sx / rem;
+                    capLastY = sy / rem;
+                }
+                if (buttons != capturedButtons) moveCursorBy(0, 0, buttons);
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+                if (capTouchActive && !capTouchMoved && capturedButtons == 0
+                        && SystemClock.uptimeMillis() - capDownTime < 250) {
+                    int btn = capTouchMax >= 2 ? 2 : 1;
+                    link.click((int) cursorX, (int) cursorY, btn);
+                } else if (capturedButtons != 0) {
+                    moveCursorBy(0, 0, 0);
+                }
+                capTouchActive = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (capturedButtons != 0) moveCursorBy(0, 0, 0);
+                capTouchActive = false;
+                return true;
+            default:
+                if (buttons != capturedButtons) moveCursorBy(0, 0, buttons);
+                return true;
+        }
+    }
+
+    private static int mouseButtons(MotionEvent e, int action) {
+        if (action == MotionEvent.ACTION_CANCEL) return 0;
+        int pressed = e.getButtonState(), buttons = 0;
+        if ((pressed & MotionEvent.BUTTON_PRIMARY) != 0) buttons |= 1;
+        if ((pressed & MotionEvent.BUTTON_SECONDARY) != 0) buttons |= 2;
+        if ((pressed & MotionEvent.BUTTON_TERTIARY) != 0) buttons |= 4;
+        return buttons;
+    }
+
+    /** A mouse or touchpad when pointer capture is not active. */
     private boolean onMouse(MotionEvent e) {
         if (link == null) return true;
         int action = e.getActionMasked();
+        int cls = e.getClassification();
+        if (cls == CLASSIFICATION_TWO_FINGER_SWIPE) {
+            return onTouchpadScroll(e, action);
+        }
+        if (padGesturing && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+            padGesturing = false;
+            padScrollX = padScrollY = 0;
+            return true;
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             requestFocus();
             touched.run();
+            if (!hasPointerCapture()) requestPointerCapture();
         }
         if (action == MotionEvent.ACTION_SCROLL) {
             int up = Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120);
@@ -559,18 +799,47 @@ final class PanelView extends View {
             if (right != 0) link.wheelSideways(right);
             return true;
         }
-        int pressed = e.getButtonState(), buttons = 0;
-        if ((pressed & MotionEvent.BUTTON_PRIMARY) != 0) buttons |= 1;
-        if ((pressed & MotionEvent.BUTTON_SECONDARY) != 0) buttons |= 2;
-        if ((pressed & MotionEvent.BUTTON_TERTIARY) != 0) buttons |= 4;
-        if (action == MotionEvent.ACTION_CANCEL) buttons = 0;
-        link.pointer((int) toDesktopX(e.getX()), (int) toDesktopY(e.getY()), buttons);
+        int buttons = mouseButtons(e, action);
+        cursorX = toDesktopX(e.getX());
+        cursorY = toDesktopY(e.getY());
+        link.pointer((int) cursorX, (int) cursorY, buttons);
+        return true;
+    }
+
+    /** Fallback for Android 14+ TouchpadInputMapper two-finger scroll when pointer capture is inactive. */
+    private boolean onTouchpadScroll(MotionEvent e, int action) {
+        if (action == MotionEvent.ACTION_DOWN) {
+            requestFocus();
+            touched.run();
+            padGesturing = true;
+            padScrollX = padScrollY = 0;
+            cursorX = toDesktopX(e.getX());
+            cursorY = toDesktopY(e.getY());
+            link.pointer((int) cursorX, (int) cursorY, 0);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            padGesturing = false;
+            padScrollX = padScrollY = 0;
+            return true;
+        }
+        if (action != MotionEvent.ACTION_MOVE) return true;
+        float dx = e.getAxisValue(AXIS_GESTURE_SCROLL_X_DISTANCE);
+        float dy = e.getAxisValue(AXIS_GESTURE_SCROLL_Y_DISTANCE);
+        float step = STEP * unit;
+        padScrollX += dx;
+        padScrollY += dy;
+        int nx = (int) (padScrollX / step), ny = (int) (padScrollY / step);
+        padScrollX -= nx * step;
+        padScrollY -= ny * step;
+        if (ny != 0) link.wheel(-ny * STEP_WHEEL);
+        if (nx != 0) link.wheelSideways(nx * STEP_WHEEL);
         return true;
     }
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent e) {
-        if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
+        if (isPointerEvent(e)) return onMouse(e);
         if (link != null && e.isFromSource(InputDevice.SOURCE_STYLUS) && e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
             press(e.getX(), e.getY(), 0);
             return true;
@@ -719,6 +988,15 @@ final class PanelView extends View {
 
     private final Map<Integer, Integer> held = new TreeMap<>();  // Android's code and the key that is down
 
+    /** Handles physical keyboard events before Android view focus navigation can consume Tab or arrows. */
+    boolean handleHardwareKey(KeyEvent event) {
+        if (link == null || event.getDeviceId() == KeyCharacterMap.VIRTUAL_KEYBOARD) return false;
+        int action = event.getAction();
+        if (action == KeyEvent.ACTION_DOWN) return onKeyDown(event.getKeyCode(), event);
+        if (action == KeyEvent.ACTION_UP) return onKeyUp(event.getKeyCode(), event);
+        return false;
+    }
+
     /**
      * Keys go down and up as they are, so shortcuts and games see them. Windows has a US layout
      * here: a character that layout does not give the key is sent as text.
@@ -824,6 +1102,7 @@ final class PanelView extends View {
         if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) return 'A' + keyCode - KeyEvent.KEYCODE_A;
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) return '0' + keyCode - KeyEvent.KEYCODE_0;
         if (keyCode >= KeyEvent.KEYCODE_F1 && keyCode <= KeyEvent.KEYCODE_F12) return 0x70 + keyCode - KeyEvent.KEYCODE_F1;
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_9) return 0x60 + keyCode - KeyEvent.KEYCODE_NUMPAD_0;
         for (int i = 0; i < MARKS.length; i++)
             if (MARKS[i] == keyCode) return MARK_KEYS[i];
         switch (keyCode) {
@@ -837,6 +1116,7 @@ final class PanelView extends View {
             case KeyEvent.KEYCODE_CTRL_RIGHT: return 0x11;
             case KeyEvent.KEYCODE_ALT_LEFT: return 0x12;  // the right one types characters on many layouts
             case KeyEvent.KEYCODE_BREAK: return 0x13;
+            case KeyEvent.KEYCODE_CAPS_LOCK: return 0x14;
             case KeyEvent.KEYCODE_ESCAPE: return 0x1B;
             case KeyEvent.KEYCODE_SPACE: return 0x20;
             case KeyEvent.KEYCODE_PAGE_UP: return 0x21;
@@ -853,6 +1133,13 @@ final class PanelView extends View {
             case KeyEvent.KEYCODE_META_LEFT:
             case KeyEvent.KEYCODE_META_RIGHT: return 0x5B;
             case KeyEvent.KEYCODE_MENU: return 0x5D;
+            case KeyEvent.KEYCODE_NUMPAD_MULTIPLY: return 0x6A;
+            case KeyEvent.KEYCODE_NUMPAD_ADD: return 0x6B;
+            case KeyEvent.KEYCODE_NUMPAD_SUBTRACT: return 0x6D;
+            case KeyEvent.KEYCODE_NUMPAD_DOT: return 0x6E;
+            case KeyEvent.KEYCODE_NUMPAD_DIVIDE: return 0x6F;
+            case KeyEvent.KEYCODE_NUM_LOCK: return 0x90;
+            case KeyEvent.KEYCODE_SCROLL_LOCK: return 0x91;
             default: return 0;
         }
     }

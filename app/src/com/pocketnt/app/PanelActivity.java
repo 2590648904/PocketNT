@@ -18,6 +18,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.RoundedCorner;
 import android.view.View;
@@ -96,7 +97,27 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         }
         session.nowAt(this);
         session.sendClipboard();
+        enableKeyboardCapture();
+        if (bar.getVisibility() != View.VISIBLE) panel.requestPointerCapture();
         if (link() != null) link().focus();
+    }
+
+    /** Send physical keyboard keys straight to Windows so Tab and arrows do not move Android focus. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (panel != null && bar.getVisibility() != View.VISIBLE && panel.handleHardwareKey(event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** Ask Android 16+ to deliver capturable system shortcuts to Windows instead of the host. */
+    private void enableKeyboardCapture() {
+        if (Build.VERSION.SDK_INT < 36) return;
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            WindowManager.LayoutParams.class.getMethod("setKeyboardCaptureEnabled", boolean.class).invoke(lp, true);
+            getWindow().setAttributes(lp);
+        } catch (ReflectiveOperationException ignored) {
+        }
     }
 
     protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
@@ -245,9 +266,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         });
 
         getWindow().setDecorFitsSystemWindows(false);
+        enableKeyboardCapture();
         setContentView(frame);
         hideSystemBars();
         panel.requestFocus();
+        panel.requestPointerCapture();
         matchAwake();
     }
 
@@ -256,6 +279,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     protected void showBar(boolean on) {
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (panel != null) {
+            if (on) panel.releasePointerCapture();
+            else if (hasWindowFocus()) panel.requestPointerCapture();
+        }
         if (!on) return;
         if (hint != null) ((ViewGroup) hint.getParent()).removeView(hint);
         hint = null;
