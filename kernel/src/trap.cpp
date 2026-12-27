@@ -276,17 +276,21 @@ void dump_state(ucontext_t* uc, u64 addr) {
         logf("  x%-2d %016llx %016llx %016llx %016llx", r, (unsigned long long)m.regs[r],
              (unsigned long long)m.regs[r + 1], (unsigned long long)(r + 2 < 31 ? m.regs[r + 2] : 0),
              (unsigned long long)(r + 3 < 31 ? m.regs[r + 3] : 0));
-    if (g_wow && AddressSpace::get().readable(m.regs[28], 0x800)) {  // xtajit.dll has ESP there: what may be return addresses
-        std::string calls;
-        for (u32 i = 0, n = 0; i < 0x200 && n < 24; ++i) {
-            const u32 v = gp<u32>(m.regs[28])[i];
+    if (g_wow) {
+        u64 esp = m.regs[28];  // xtajit.dll has ESP there; in a system call it is in what wow64.dll keeps
+        if (const u64 cpu = t_self && t_self->teb ? *gp<u64>(t_self->teb + 0x1488) : 0; (esp < 0x10000 || esp >> 32 || !AddressSpace::get().readable(esp, 0x800)) && cpu)
+            esp = *gp<u32>(cpu + 4 + 0xC4);
+        std::string calls;  // what may be return addresses
+        for (u32 i = 0, n = 0; i < 0x400 && n < 48; ++i) {
+            if (!(i & 0x3F) && !AddressSpace::get().readable(esp + i * 4, 0x100)) break;
+            const u32 v = gp<u32>(esp)[i];
             MemInfo at;
-            if (v < 0x10000 || v >= 0x80000000 || !AddressSpace::get().query(v, at) || !(at.Protect & 0xF0)) continue;
+            if (v < 0x10000 || !AddressSpace::get().query(v, at) || !(at.Protect & 0xF0)) continue;
             char one[16];
             std::snprintf(one, sizeof one, " %x", v);
             calls += one, ++n;
         }
-        logf("  32-bit: esp=%llx ebp=%llx, calls%s", (unsigned long long)m.regs[28], (unsigned long long)m.regs[29], calls.c_str());
+        logf("  32-bit: esp=%llx, calls%s", (unsigned long long)esp, calls.c_str());
     }
     // At -vv, the memory x0, x1, x19 and x20 point at (often the object being worked on).
     if (g_verbose >= 2)

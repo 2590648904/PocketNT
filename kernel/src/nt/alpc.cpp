@@ -78,6 +78,25 @@ constexpr u32 DataLength = 0, TotalLength = 2, Type = 4, DataInfoOffset = 6, Cli
               CallbackId = 0x20, Size = 0x28;
 }
 
+// A 32-bit program's message may begin with a PORT_MESSAGE of its own, whose identities have 32 bits: the marks ntdll.dll and
+// rpcrt4.dll put on a call say which it is. Between ports all messages have the long one.
+namespace pm32 {
+constexpr u32 ClientId = 8, MessageId = 0x10, CallbackId = 0x14, Size = 0x18;
+}
+constexpr u32 ALPC_MSGFLG_WOW64_CALL = 0x80000000, LONG_MESSAGE = 0x40000000;
+bool short_message(u32 flags) { return g_wow && (flags & ALPC_MSGFLG_WOW64_CALL) && !(flags & LONG_MESSAGE); }
+
+// The same for calls that have no such marks. The message is one that came, so its lengths are right.
+bool short_message_at(u64 msg) {
+    return g_wow && *gp<u16>(msg + pm::TotalLength) - *gp<u16>(msg + pm::DataLength) < static_cast<int>(pm::Size);
+}
+u32& message_id(u64 msg, bool brief) { return *gp<u32>(msg + (brief ? pm32::MessageId : pm::MessageId)); }
+u32 message_id(u64 msg) { return message_id(msg, short_message_at(msg)); }
+std::pair<u64, u64> message_client(u64 msg) {
+    if (short_message_at(msg)) return {*gp<u32>(msg + pm32::ClientId), *gp<u32>(msg + pm32::ClientId + 4)};
+    return {*gp<u64>(msg + pm::ClientId), *gp<u64>(msg + pm::ClientId + 8)};
+}
+
 constexpr u16 LPC_REQUEST = 1, LPC_REPLY = 2, LPC_DATAGRAM = 3, LPC_PORT_CLOSED = 5, LPC_CONNECTION_REQUEST = 10,
               LPC_CONNECTION_REPLY = 11, LPC_CANCELED = 12, LPC_CONTINUATION_REQUIRED = 0x2000, LPC_KERNELMODE_MESSAGE = 0x8000;
 
@@ -445,10 +464,19 @@ NTSTATUS attach(Outgoing& o, u32 flags, u64 h, u32 type, u32 access) {
     return st::SUCCESS;
 }
 
-NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o) {
+NTSTATUS gather(u64 msg, u64 attrs, Outgoing& o, bool brief) {
     u16 total = *gp<u16>(msg + pm::TotalLength), len = *gp<u16>(msg + pm::DataLength);
-    if (total < pm::Size) total = static_cast<u16>(pm::Size + len);
-    o.data.assign(gp<u8>(msg), gp<u8>(msg) + total);
+    if (brief) {
+        if (total < pm32::Size) total = static_cast<u16>(pm32::Size + len);
+        const u16 full = static_cast<u16>(total + pm::Size - pm32::Size);
+        o.data.assign(full, 0);
+        std::memcpy(o.data.data(), gp<void>(msg), 8);
+        std::memcpy(o.data.data() + pm::TotalLength, &full, 2);
+        std::memcpy(o.data.data() + pm::Size, gp<void>(msg + pm32::Size), total - pm32::Size);
+    } else {
+        if (total < pm::Size) total = static_cast<u16>(pm::Size + len);
+        o.data.assign(gp<u8>(msg), gp<u8>(msg) + total);
+    }
     if (!attrs) return st::SUCCESS;
     u32 valid = *gp<u32>(attrs + 4);
     if (valid & ATTR_SECURITY)
@@ -581,8 +609,22 @@ Received receive(const Attached& from) {
     return {o ? handles().insert(o, access) : 0, from.type, access};
 }
 
-void give(Port* p, Incoming& in, u64 msg, u64 attrs) {
-    std::memcpy(gp<void>(msg), in.data.data(), in.data.size());
+// What a message takes in the buffer of the one who asks.
+u64 room_for(size_t size, bool brief) { return size - (brief ? pm::Size - pm32::Size : 0); }
+
+void give(Port* p, Incoming& in, u64 msg, u64 attrs, bool brief) {
+    if (brief) {
+        const u64 size = room_for(in.data.size(), true);
+        std::memcpy(gp<void>(msg), in.data.data(), 8);
+        *gp<u16>(msg + pm::TotalLength) = static_cast<u16>(size);
+        *gp<u32>(msg + pm32::ClientId) = static_cast<u32>(in.pid);
+        *gp<u32>(msg + pm32::ClientId + 4) = static_cast<u32>(in.tid);
+        *gp<u32>(msg + pm32::MessageId) = in.id;
+        *gp<u32>(msg + pm32::CallbackId) = 0;
+        std::memcpy(gp<void>(msg + pm32::Size), in.data.data() + pm::Size, in.data.size() - pm::Size);
+    } else {
+        std::memcpy(gp<void>(msg), in.data.data(), in.data.size());
+    }
     if (!attrs) return;
     u32 valid = 0;
     if (Attribute a = attribute(attrs, ATTR_CONTEXT)) {
@@ -665,12 +707,12 @@ void trace(const char* what, Port* p, u32 id, u16 type, size_t n) {
 NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
     int side = p->kind != Port::Client;
     Outgoing o;
-    NTSTATUS s = gather(send, attrs, o);
+    NTSTATUS s = gather(send, attrs, o, short_message(flags));
     if (!nt_success(s)) return s;
     std::lock_guard lk(wait_mutex());
     Guard g;
     if (p->disconnected) return st2::PORT_DISCONNECTED;
-    u32 id = *gp<u32>(send + pm::MessageId);
+    u32 id = message_id(send, short_message(flags));
     AlpcMessage* m = nullptr;
     if (id) {
         auto it = alpc().messages.find(id);
@@ -699,7 +741,7 @@ NTSTATUS send_message(Port* p, u32 flags, u64 send, u64 attrs, u32& wait_id) {
     trace("sends to", p, m->id, m->type, m->data.size());
     if (flags & ALPC_MSGFLG_SYNC_REQUEST) wait_id = m->id;
     // What the program sent now has its identity.
-    *gp<u32>(send + pm::MessageId) = m->id;
+    message_id(send, short_message(flags)) = m->id;
     // Its context too: rpcrt4 cancels an asynchronous call by it, and waits until it is there.
     if (Attribute a = attribute(attrs, ATTR_CONTEXT); a && (*gp<u32>(attrs + 4) & ATTR_CONTEXT)) {
         a.word(0x10, 0);
@@ -886,7 +928,7 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
     }
     Outgoing o;
     if (msg) {
-        NTSTATUS s = gather(msg, out_attrs, o);
+        NTSTATUS s = gather(msg, out_attrs, o, short_message(flags));
         if (!nt_success(s)) return s;
     } else {
         o.data.assign(pm::Size, 0);
@@ -955,8 +997,10 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
     }
     if (!ok) return st2::PORT_CONNECTION_REFUSED;
     if (msg && in.data.size() >= pm::Size) {
-        if (!len_ptr || *gp<u64>(len_ptr) >= in.data.size()) give(p, in, msg, in_attrs);
-        if (len_ptr) *gp<u64>(len_ptr) = in.data.size();
+        const bool brief = short_message(flags);
+        const u64 size = room_for(in.data.size(), brief);
+        if (!len_ptr || *gp<u64>(len_ptr) >= size) give(p, in, msg, in_attrs, brief);
+        if (len_ptr) *gp<u64>(len_ptr) = size;
     }
     put_word(out, handles().insert(obj, 0x1F0001));
     return st::SUCCESS;
@@ -1083,9 +1127,9 @@ NTSYS(NtAlpcAcceptConnectPort) {
     u64 msg = c.arg(6);
     bool accept = c.flag(8);
     Outgoing o;
-    NTSTATUS s = gather(msg, c.arg(7), o);
+    NTSTATUS s = gather(msg, c.arg(7), o, short_message(c.arg32(2)));
     if (!nt_success(s)) return s;
-    u32 id = *gp<u32>(msg + pm::MessageId);
+    u32 id = message_id(msg, short_message(c.arg32(2)));
     auto request = [&]() -> AlpcMessage* {
         auto it = alpc().messages.find(id);
         return it == alpc().messages.end() || (it->second->type & 0xFFF) != LPC_CONNECTION_REQUEST ? nullptr : it->second;
@@ -1176,8 +1220,9 @@ NTSYS(NtAlpcSendWaitReceivePort) {
             }
             m = p->queue.front();
         }
-        if (len_ptr) *gp<u64>(len_ptr) = m->data.size();
-        if (m->data.size() > room) {
+        const u64 size = room_for(m->data.size(), short_message(flags));
+        if (len_ptr) *gp<u64>(len_ptr) = size;
+        if (size > room) {
             result = st::BUFFER_TOO_SMALL;
             return true;
         }
@@ -1202,7 +1247,7 @@ NTSYS(NtAlpcSendWaitReceivePort) {
         return s;
     }
     if (result != st::SUCCESS) return result;
-    give(p, in, recv, c.arg(6));
+    give(p, in, recv, c.arg(6), short_message(flags));
     return st::SUCCESS;
 }
 
@@ -1315,7 +1360,7 @@ NTSYS(NtAlpcQueryInformationMessage) {
     u64 token = 0;
     {
         Guard g;
-        auto it = alpc().messages.find(*gp<u32>(c.arg(1) + pm::MessageId));
+        auto it = alpc().messages.find(message_id(c.arg(1)));
         if (it != alpc().messages.end()) token = it->second->token;
     }
     switch (cls) {
@@ -1336,7 +1381,7 @@ NTSYS(NtAlpcQueryInformationMessage) {
             if (ret) *ret = 0x14;
             if (len < 0x14) return st::INFO_LENGTH_MISMATCH;
             std::lock_guard lk(g_received_mutex);
-            auto it = g_received.find(*gp<u32>(c.arg(1) + pm::MessageId));
+            auto it = g_received.find(message_id(c.arg(1)));
             if (it == g_received.end() || gp<u32>(info)[0] >= it->second.size()) return st::INVALID_PARAMETER;
             const Received& one = it->second[gp<u32>(info)[0]];
             gp<u32>(info)[1] = 0;
@@ -1359,7 +1404,7 @@ static NTSTATUS impersonate(Call& c) {
     u64 token = 0;
     {
         Guard g;
-        auto it = c.arg(1) ? alpc().messages.find(*gp<u32>(c.arg(1) + pm::MessageId)) : alpc().messages.end();
+        auto it = c.arg(1) ? alpc().messages.find(message_id(c.arg(1))) : alpc().messages.end();
         if (it != alpc().messages.end()) token = it->second->token;
         else if (po->port->peer) token = po->port->peer->token;
         else return st::INVALID_PARAMETER;
@@ -1376,7 +1421,7 @@ NTSYS(NtAlpcImpersonateClientContainerOfPort) { return st::SUCCESS; }
 
 // NtAlpcOpenSenderProcess(ProcessHandle, PortHandle, PortMessage, Flags, DesiredAccess, ObjectAttributes)
 NTSYS(NtAlpcOpenSenderProcess) {
-    u64 pid = *gp<u64>(c.arg(2) + pm::ClientId);
+    const u64 pid = message_client(c.arg(2)).first;
     std::shared_ptr<Object> p = pid == process().pid ? process_ref() : ke::open_process(pid);
     if (!p) return st::INVALID_CID;
     put_word(c.arg(0), handles().insert(p, c.arg32(4)));
@@ -1385,7 +1430,7 @@ NTSYS(NtAlpcOpenSenderProcess) {
 
 // NtAlpcOpenSenderThread(ThreadHandle, PortHandle, PortMessage, Flags, DesiredAccess, ObjectAttributes)
 NTSYS(NtAlpcOpenSenderThread) {
-    u64 pid = *gp<u64>(c.arg(2) + pm::ClientId), tid = *gp<u64>(c.arg(2) + pm::ClientId + 8);
+    const auto [pid, tid] = message_client(c.arg(2));
     auto t = open_thread(pid, tid);
     if (!t) return st::INVALID_CID;
     put_word(c.arg(0), handles().insert(t, c.arg32(4)));
