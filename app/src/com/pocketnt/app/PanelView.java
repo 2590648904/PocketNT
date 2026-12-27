@@ -701,10 +701,8 @@ final class PanelView extends View {
 
             @Override
             public boolean deleteSurroundingText(int before, int after) {
-                if (!composing.isEmpty()) {
-                    setComposing("");
-                    return true;
-                }
+                // The preedit is drawn locally. Surrounding text belongs to Windows.
+                if (before < 0 || after < 0 || link == null) return false;
                 for (int i = 0; i < before; i++) link.press(8);
                 for (int i = 0; i < after; i++) link.press(46);
                 return true;
