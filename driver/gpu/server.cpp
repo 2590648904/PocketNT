@@ -161,6 +161,10 @@ u32 find_memory(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoi
         }
     return ~0u;
 }
+// The drivers of Mali up to r43 or so lose track of what they have compressed in images that are drawn to and read in one layout,
+// VK_IMAGE_LAYOUT_GENERAL: parts of Edge's pages were patterns, in units of the compression (r38 on a Mali-G57, #148).
+bool g_uncompressed = false, g_compression_control = false;
+
 u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
     u32 t = find_memory(bits, want, avoid);
     if (t == ~0u) die("no such memory");
@@ -243,6 +247,9 @@ void init_device() {
     if (want("VK_KHR_maintenance5")) chain(m5);
     VkPhysicalDeviceCustomBorderColorFeaturesEXT border{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
     if (want("VK_EXT_custom_border_color")) chain(border);
+    VkPhysicalDeviceImageCompressionControlFeaturesEXT compression{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT};
+    g_uncompressed = (g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 44) || lacks("compression");
+    if (g_uncompressed && want("VK_EXT_image_compression_control")) chain(compression);
     vkGetPhysicalDeviceFeatures2(g_physical, &f);
     bool draws_streamed = false;
     if (has_xfb) {
@@ -252,6 +259,8 @@ void init_device() {
         g_stream_queries = xp.transformFeedbackQueries;
         draws_streamed = xp.transformFeedbackDraw;
     }
+    g_compression_control = compression.imageCompressionControl;
+    if (g_uncompressed && (g_probe || g_verbose)) log("[gpu] images are not compressed%s", g_compression_control ? ", as the driver is told" : "");
     g_custom_border = border.customBorderColors && border.customBorderColorWithoutFormat;
     g_divisor = divisor.vertexAttributeInstanceRateDivisor && !lacks("divisor");
     g_null = robust.nullDescriptor && !lacks("null");
@@ -562,11 +571,11 @@ struct MemoryBlock {
 };
 std::vector<MemoryBlock> g_blocks;
 
-Piece take_memory(const VkMemoryRequirements& r) {
+Piece take_memory(const VkMemoryRequirements& r, bool own = false) {
     u32 t = memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
     u64 align = std::max<u64>(r.alignment, 4096), size = (r.size + 4095) & ~4095ull;
     for (u32 pass = 0; pass < 2; ++pass) {
-        for (u32 b = 0; b < g_blocks.size(); ++b) {
+        for (u32 b = 0; b < g_blocks.size() && !own; ++b) {
             auto& m = g_blocks[b];
             if (m.type != t || !m.memory) continue;
             for (size_t i = 0; i < m.free.size(); ++i) {
@@ -582,14 +591,15 @@ Piece take_memory(const VkMemoryRequirements& r) {
         if (pass) break;
         MemoryBlock m;
         m.type = t;
-        m.size = std::max<u64>(size, size > 16u << 20 ? size : 64u << 20);
+        m.size = own || size > 16u << 20 ? size : 64u << 20;
         VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, m.size, t};
         if (VkResult e = vkAllocateMemory(g_dev, &ma, nullptr, &m.memory)) die("out of memory", e);
-        m.free.push_back({0, m.size});
+        if (!own) m.free.push_back({0, m.size});
         u32 at = 0;
         while (at < g_blocks.size() && g_blocks[at].memory) ++at;
         if (at == g_blocks.size()) g_blocks.push_back({});
         g_blocks[at] = std::move(m);
+        if (own) return {at, 0, size};
     }
     die("memory allocation");
 }
@@ -2135,18 +2145,41 @@ void create_image(const ImageCmd& c) {
     if (c.bind & 0x20) i.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (im->deep && (c.bind & 0x40)) i.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (c.bind & 0x80) i.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    VkImageCompressionControlEXT plain{VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT, nullptr, VK_IMAGE_COMPRESSION_DISABLED_EXT};
+    if (g_uncompressed) {
+        if (g_compression_control) i.pNext = &plain;
+        // What shaders write to at any place is not compressed either, and every driver knows that.
+        VkImageFormatProperties p;
+        if (!im->deep && i.samples == VK_SAMPLE_COUNT_1_BIT && im->format.block == 1 &&
+            !vkGetPhysicalDeviceImageFormatProperties(g_physical, i.format, i.imageType, i.tiling, i.usage | VK_IMAGE_USAGE_STORAGE_BIT, i.flags, &p) &&
+            i.extent.width <= p.maxExtent.width && i.extent.height <= p.maxExtent.height && i.mipLevels <= p.maxMipLevels && i.arrayLayers <= p.maxArrayLayers)
+            i.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
     if (VkResult r = vkCreateImage(g_dev, &i, nullptr, &im->image)) {
         log("[gpu] an image of format %u, %ux%u, bind %x cannot be made (%d)", c.format, c.width, c.height, c.bind, r);
         return;
     }
     VkMemoryRequirements r;
     vkGetImageMemoryRequirements(g_dev, im->image, &r);
-    im->memory = take_memory(r);
+    im->memory = take_memory(r, g_uncompressed && r.size >= 256 << 10);
     VK(vkBindImageMemory(g_dev, im->image, g_blocks[im->memory.block].memory, im->memory.offset));
     end_rendering();
     VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, 0, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                            VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, im->image, {im->aspects(), 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}};
     vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+    // Windows hands out memory that is zero, and programs count on it. Here it can be what an image before left, or, with the
+    // compression of Mali, what is no picture at all. Blocks cannot be cleared.
+    if (im->format.block == 1 || im->format.decode) {
+        barrier();
+        const VkImageSubresourceRange all{im->aspects(), 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        VkClearColorValue none{};
+        if (lacks("zero")) none = {{1, 0, 1, 1}};
+        const VkClearDepthStencilValue near{};
+        if (im->aspects() & VK_IMAGE_ASPECT_COLOR_BIT) vkCmdClearColorImage(g_cmd, im->image, VK_IMAGE_LAYOUT_GENERAL, &none, 1, &all);
+        else vkCmdClearDepthStencilImage(g_cmd, im->image, VK_IMAGE_LAYOUT_GENERAL, &near, 1, &all);
+        barrier();
+        g_dirty = true;
+    }
     g_images[c.id] = im;
 }
 

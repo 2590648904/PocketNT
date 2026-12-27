@@ -1,6 +1,7 @@
 package com.pocketnt.app;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.system.Os;
@@ -11,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -213,6 +215,12 @@ final class Kernel {
         pb.environment().put("POCKETNT_SERVICES", Services.setting(ctx));
         pb.environment().put("POCKETNT_LOGTIME", "1");
         if (Gpu.unfit()) pb.environment().put("POCKETNT_GPU", "0");
+        if ((ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {  // files/environment: NAME=value lines, for tests
+            File more = new File(ctx.getFilesDir(), "environment");
+            if (more.exists())
+                for (String line : new String(Files.readAllBytes(more.toPath()), StandardCharsets.UTF_8).split("\n"))
+                    if (line.indexOf('=') > 0) pb.environment().put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1).trim());
+        }
         exit = null;
         seen = 0;
         began = SystemClock.elapsedRealtime();
