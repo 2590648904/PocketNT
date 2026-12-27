@@ -11,6 +11,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -98,6 +99,8 @@ NTSTATUS vk_connect(Escape& e) {
             ::close(mem);
             return st::INSUFFICIENT_RESOURCES;
         }
+        const timeval patience{10, 0};  // a daemon that hangs is one that is lost
+        setsockopt(sv[0], SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
         int pid = spawn_vulkan({sv[1], mem, log_fd()});
         ::close(sv[1]);
         ::close(mem);
@@ -114,6 +117,11 @@ NTSTATUS vk_connect(Escape& e) {
         logf("[vulkan] daemon did not start");
         mark_lost_locked();
         return st::UNSUCCESSFUL;
+    }
+    if (g_vk_header->version != kProtocolVersion) {
+        logf("[vulkan] daemon speaks version %u, not %u", g_vk_header->version, kProtocolVersion);
+        mark_lost_locked();
+        return st::NOT_SUPPORTED;
     }
     e.a = g_vk_header->version;
     e.b = g_vk_header->api_version;
@@ -221,35 +229,42 @@ NTSTATUS vulkan_escape(Escape& e) {
         return st::SUCCESS;
     }
     if (e.op == Escape::QueryInfo) return vk_query_info(e);
-    if (!g_vk_header) return st::INVALID_PARAMETER;
+    // Its memory stays when another thread disconnects, so what is read here once is good to the end.
+    Header* header;
+    {
+        std::lock_guard lk(g_vk_mu);
+        header = g_vk_header;
+    }
+    if (!header) return st::INVALID_PARAMETER;
     switch (e.op) {
     case Escape::MapMemoryFd: return vk_map_memory_fd(e);
     case Escape::Query: return vk_query(e);
     case Escape::Wake:
-        syscall(SYS_futex, &g_vk_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
+        syscall(SYS_futex, &header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
         return st::SUCCESS;
     case Escape::Wait: {
-        __atomic_fetch_add(&g_vk_header->waiting, 1, __ATOMIC_SEQ_CST);
+        __atomic_fetch_add(&header->waiting, 1, __ATOMIC_SEQ_CST);
         NTSTATUS s = st::SUCCESS;
         for (;;) {
-            u32 seen = __atomic_load_n(&g_vk_header->completed, __ATOMIC_ACQUIRE);
-            if (__atomic_load_n(&g_vk_header->lost, __ATOMIC_ACQUIRE)) {
+            u32 seen = __atomic_load_n(&header->completed, __ATOMIC_ACQUIRE);
+            if (__atomic_load_n(&header->lost, __ATOMIC_ACQUIRE)) {
                 s = st::UNSUCCESSFUL;
                 break;
             }
             if (static_cast<i32>(seen - e.a) >= 0) break;
-            if (!wait_vk_word(&g_vk_header->completed, seen, e.b)) {
-                if (sock_dead(g_vk_sock)) {
+            if (!wait_vk_word(&header->completed, seen, e.b)) {
+                std::lock_guard lk(g_vk_mu);
+                if (header != g_vk_header || sock_dead(g_vk_sock)) {
                     logf("[vulkan] daemon has ended");
-                    std::lock_guard lk(g_vk_mu);
-                    mark_lost_locked();
-                    continue;
+                    if (header == g_vk_header) mark_lost_locked();
+                    s = st::UNSUCCESSFUL;
+                    break;
                 }
                 s = st::TIMEOUT;
                 break;
             }
         }
-        __atomic_fetch_sub(&g_vk_header->waiting, 1, __ATOMIC_SEQ_CST);
+        __atomic_fetch_sub(&header->waiting, 1, __ATOMIC_SEQ_CST);
         return s;
     }
     default:

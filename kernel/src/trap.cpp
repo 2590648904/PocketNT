@@ -16,6 +16,7 @@
 #include <vector>
 #include <unordered_map>
 
+#include "boot.hpp"
 #include "debug.hpp"
 #include "console.hpp"
 #include "image.hpp"
@@ -319,7 +320,9 @@ static bool emulate_sysreg(ucontext_t* uc) {
     if (op != 0xD5300000) return false;  // MRS
     u64 value;
     switch (sysreg) {
-        case 0x5CE8:  // PMCCNTR_EL0 (S3_3_C9_C13_0): virtual count stands in for the cycle counter
+        case 0x5CE8:  // PMCCNTR_EL0 (S3_3_C9_C13_0), the cycle counter: 2 GHz, as the cycles of threads and processes are
+            value = interrupt_time_100ns() * 200;
+            break;
         case 0x5F01:  // CNTPCT_EL0 (S3_3_C14_C0_1): some kernels restrict physical counter access
         case 0x5F02:  // CNTVCT_EL0 (S3_3_C14_C0_2)
             asm volatile("mrs %0, cntvct_el0" : "=r"(value));

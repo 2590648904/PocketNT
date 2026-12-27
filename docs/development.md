@@ -158,6 +158,7 @@ Environment variables for debugging:
 | `POCKETNT_SOUND=file.wav` | what programs play goes into this file, not to the speaker |
 | `POCKETNT_GPU_LOG=1` | `pntgpu` logs every command it is given |
 | `POCKETNT_GPU_OLD=1` | `pntgpu` does without what Vulkan 1.1 lacks |
+| `POCKETNT_SERVICES=Themes=4,WerSvc=3` | when services start: 2 with Windows, 3 when a program wants them, 4 never |
 | `POCKETNT_GPU_MEMORY=imported` | this way of sharing memory with the GPU and no other: `exported`, `plain`, `dmabuf` or `imported` |
 | `POCKETNT_GPU_LACKS=null,d24` | the GPU is one without these: `null` descriptors, instance `divisor`, `demote`, 24 bits of depth (`d24`), the block formats 1 to 3 (`bc`), 4 and 5 (`rgtc`), 6 and 7 (`bptc`) |
 
@@ -191,7 +192,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `clients` | Services go on when many of their clients end, some of them in the middle of a call |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
-| `placement` | `GetWindowPlacement` with a work area smaller than the screen |
+| `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
+| `pictures` | A picture in the clipboard, given in one format and asked for in another |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
@@ -250,7 +252,8 @@ translator. What they print is the same.
 ./scripts/check_images.py
 ```
 
-asks whether Microsoft still has the Windows images the app downloads. GitHub runs it once a week.
+asks whether Microsoft still has the Windows images the app downloads. `scripts/check_programs.py` asks the
+makers of the programs in *Get programs* the same, and compares the checksums. GitHub runs both once a week.
 
 ## Rules for this code base
 

@@ -23,15 +23,41 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 
+## Mouse
+
+*Mouse* in the menu turns touches on the desktop into a trackpad for a pointer drawn over the picture:
+
+| You do | Windows gets |
+| --- | --- |
+| one finger moves | the pointer moves, faster the faster the finger goes |
+| tap | a click where the pointer is |
+| long press | the left button held, to drag |
+| two fingers move | the wheel, or a zoom of the view |
+| two fingers apart or together | zoom |
+| tap with two fingers | the right button |
+| three fingers move | panning the view, when zoomed in |
+
+A dock at the bottom holds the left and right buttons and the wheel: hold a button and slide to drag, drag the wheel to
+scroll or hold it to scroll further, and tap the wheel for the middle button. It hides while the keyboard is up. An
+outside mouse or pen hides the drawn pointer and points for itself. *Mouse* again goes back to touching the desktop
+directly; the choice is remembered. While the mouse is on, the three- and four-finger gestures above do not apply.
+
+## Keyboard, mouse and trackpad
+
+What you connect to the phone works in Windows. On a trackpad two fingers scroll, and moving them apart or together zooms, where the program can
+do that. Android keeps some shortcuts for itself; from Android 17 on, Win and Alt+Tab come to Windows. A keyboard types with the layout chosen in Android.
+
 ## The menu
 
-The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, a window of
-its own, a shortcut, the phone's storage, installing Windows again, the log, and help and feedback.
+The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, the mouse, a window of
+its own, a shortcut, the phone's storage, installing Windows again, the log, the app's language, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
-- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again.
+- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *Turn the desktop with the phone* gives an upright desktop
+  when the phone is held upright.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
+- **App language** is for PocketNT's own menus and messages, from Android 13 on. Windows keeps the language it was installed in.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
   PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
 - **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in Documents,
@@ -43,8 +69,14 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, and
 ## Programs
 
 Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
-32-bit programs do not run; PocketNT says so when you open one. [Programs that work](programs.md) says what to get, and how to do without a
+32-bit programs do not run; PocketNT says so when you open one, and can take out the 64-bit program that many 32-bit installers bring. [Programs that work](programs.md) says what to get, and how to do without a
 32-bit installer.
+
+## Start, without the desktop
+
+A second icon among Android's apps, *Start*, lists the programs of Windows as the desktop's Start does, with those pinned there first. A tap opens one in an Android window of its own,
+or goes back to the window it has; Windows starts for it if it does not run, and the desktop is not shown. A long press puts the
+program on the home screen. The list comes from Start: it is there after the desktop has started once.
 
 ## Files
 

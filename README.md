@@ -42,7 +42,7 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 
 | Area | Works today |
 | --- | --- |
-| Phone | Setup on the phone alone, with the download of Windows; the app in English and Simplified Chinese, touch, programs as Android windows, the phone's files as a drive |
+| Phone | Setup on the phone alone, with the download of Windows; the app in English, Simplified Chinese and Spanish, touch, programs as Android windows, the phone's files as a drive |
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
@@ -81,9 +81,10 @@ You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free 
 
 ## Use
 
-A tap is a click, a long press a right click. One finger scrolls, two zoom. The keyboard appears when you tap where text goes. The handle
-at the left edge opens a bar with everything else: a window of its own for a program, the phone's storage as a drive, a report
-to copy when something fails.
+A tap is a click, a long press a right click. One finger scrolls, two zoom. *Mouse* in the bar turns touches into a
+trackpad for a pointer drawn on the desktop, with a dock for its buttons and wheel. The keyboard appears when you tap
+where text goes. The handle at the left edge opens a bar with everything else: a window of its own for a program, the
+phone's storage as a drive, a report to copy when something fails.
 
 [Use](docs/use.md) goes through it, with files, displays, keyboards, and what the app asks of the network.
 

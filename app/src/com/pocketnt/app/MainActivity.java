@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -17,6 +18,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -43,6 +46,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        turn();
         boolean fresh = state == null && !session.running();
         session.attach(this);
         pretend(getIntent());
@@ -142,10 +146,7 @@ public final class MainActivity extends PanelActivity {
         askedForStorage = false;
         if (Environment.isExternalStorageManager() && panel != null && session.running() && !session.kernel.hasDriveD())
             new AlertDialog.Builder(this).setMessage(R.string.drive_about)
-                    .setPositiveButton(R.string.drive_restart, (d, w) -> {
-                        session.stop();
-                        launch(null);
-                    })
+                    .setPositiveButton(R.string.drive_restart, (d, w) -> restart())
                     .setNegativeButton(R.string.later, null).show();
     }
 
@@ -187,9 +188,19 @@ public final class MainActivity extends PanelActivity {
 
     private void showDesktop() {
         showPanel();
+        fillBar();
+        // Once the view has its size, so the display can match it.
+        String first = program(getIntent());
+        panel.post(() -> launch(first, () -> receive(getIntent())));
+    }
+
+    @Override
+    protected void fillBar() {
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barButton(R.string.bar_programs, () -> Programs.show(this, session.kernel.root()));
         addAwakeButton();
         barButton(R.string.bar_display, this::showDisplaySettings);
+        barButton(R.string.bar_mouse, this::toggleMouseMode);
         barButton(R.string.bar_own_window, this::popOut);
         barButton(R.string.bar_shortcut, () -> {
             Session.Window w = session.frontWindow();
@@ -198,12 +209,20 @@ public final class MainActivity extends PanelActivity {
         });
         View storage = barButton(R.string.bar_storage, this::askForStorage);
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
+        barButton(R.string.bar_features, () -> Services.show(this));
         barButton(R.string.bar_again, () -> showSetup(false, true));
         barButton(R.string.bar_log, this::showLog);
+        if (Language.canChoose()) {
+            TextView t = (TextView) barButton(R.string.language_app, () -> Language.choose(this));
+            t.setText(getString(R.string.language_sign, t.getText()));
+        }
         barButton(R.string.help, () -> Help.show(this));
-        // Once the view has its size, so the display can match it.
-        String first = program(getIntent());
-        panel.post(() -> launch(first, () -> receive(getIntent())));
+    }
+
+    @Override
+    protected void onLanguage() {
+        super.onLanguage();
+        if (setup != null) setup.onLanguage();
     }
 
     /** The window in front becomes an Android window. */
@@ -225,7 +244,21 @@ public final class MainActivity extends PanelActivity {
         session.showDesktop(size[0], size[1], edge());
     }
 
+    /** Ends Windows and starts it again. */
+    void restart() {
+        session.stop();
+        launch(null);
+    }
+
+    /** An entry of a list: what it is, and below in small letters more about it. */
+    static CharSequence twoLines(String first, String second) {
+        SpannableString s = new SpannableString(first + "\n" + second);
+        s.setSpan(new RelativeSizeSpan(0.75f), first.length() + 1, s.length(), 0);
+        return s;
+    }
+
     /** Has Windows run, and starts a program if there is one to start. */
+    @Override
     void launch(String program) {
         launch(program, null);
     }
@@ -395,6 +428,15 @@ public final class MainActivity extends PanelActivity {
     private static final int[] SCALE_PRESETS = {0, 100, 125, 150, 175, 200, 225, 250, 300};
     private static final int SCALE_STEP = 5;
 
+    /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
+    private boolean turns() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("turns", false);
+    }
+
+    private void turn() {
+        setRequestedOrientation(turns() ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     private void showDisplaySettings() {
         final int[] chosen = {savedDisplayScale()};
         final int autoDpi = autoDpi();
@@ -517,6 +559,14 @@ public final class MainActivity extends PanelActivity {
         nlp.topMargin = dp(4);
         root.addView(smoothNote, nlp);
 
+        CheckBox turnBox = new CheckBox(dlgCtx);
+        turnBox.setText(R.string.display_turn);
+        turnBox.setChecked(turns());
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(12);
+        root.addView(turnBox, tlp);
+
         refresh.run();
 
         builder
@@ -527,8 +577,10 @@ public final class MainActivity extends PanelActivity {
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
+                            .putBoolean("turns", turnBox.isChecked())
                             .apply();
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
+                    turn();
                     boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
                     if (session.running() && scaleChanged) {
                         new AlertDialog.Builder(this)

@@ -11,6 +11,12 @@
     <string name="next">Continue</string>
     <string name="back">Back</string>
 
+    <!-- The language of the app itself -->
+    <string name="language_sign" translatable="false">🌐 %1$s</string>
+    <string name="language_name">English</string>
+    <string name="language_app">App language</string>
+    <string name="language_phone">As on the phone</string>
+
     <!-- Setup: the language -->
     <string name="language_title">Welcome to PocketNT</string>
     <string name="language_about">Run Windows on Arm programs on your phone. Which language should Windows have?</string>
@@ -94,6 +100,7 @@
     <string name="bar_awake">Keep the screen on</string>
     <string name="x86_title">A 32-bit program</string>
     <string name="x86_about">%1$s is a 32-bit program (x86). PocketNT runs 64-bit programs: for ARM64, and for Intel and AMD (x64).\n\nMany 64-bit programs come in a 32-bit installer. Then take the program\'s ZIP, portable or MSI download, or unpack the installer with 7-Zip.</string>
+    <string name="x86_unpack">Take out the program</string>
     <string name="awake_on">The screen stays on while PocketNT is open.</string>
     <string name="awake_off">The screen turns off as set in Android, but not while a program such as a video player needs it.</string>
     <string name="bar_keyboard">Keyboard</string>
@@ -104,8 +111,10 @@
     <string name="display_scale_custom_value">Scale: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Smooth scaling when zoomed</string>
     <string name="display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>
+    <string name="display_turn">Turn the desktop with the phone</string>
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
+    <string name="bar_mouse">Mouse</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_storage">Phone storage</string>
@@ -114,6 +123,11 @@
     <string name="bar_desktop">To the desktop</string>
     <string name="no_window">Open a program first.</string>
     <string name="no_shortcuts">This home screen takes no shortcuts.</string>
+
+    <!-- The mouse dock -->
+    <string name="mouse_dock">Mouse buttons</string>
+    <string name="mouse_left">Left</string>
+    <string name="mouse_right">Right</string>
 
     <!-- Windows starts and ends -->
     <string name="starting">Starting %1$s…</string>
@@ -184,4 +198,48 @@
     <string name="update_is_off">PocketNT does not look for new versions by itself.</string>
     <string name="update_turn_off">Turn off</string>
     <string name="update_turn_on">Turn on</string>
+    <string name="bar_programs">Get programs</string>
+    <string name="bar_features">Windows features</string>
+    <string name="program_browser">Browse the web</string>
+    <string name="program_video">Play videos and music</string>
+    <string name="program_text">Write and edit text</string>
+    <string name="program_archives">Open ZIP and other archives</string>
+    <string name="program_there">installed</string>
+    <string name="program_size">%1$d MB</string>
+    <string name="program_about">It is downloaded from %1$s (about %2$d MB) and then installed in Windows. Installing needs up to %3$d MB of free space; part of it is free again afterwards.</string>
+    <string name="program_get">Install</string>
+    <string name="program_again">Install again</string>
+    <string name="program_loading">Downloading…</string>
+    <string name="program_space">There is not enough free space on the phone: about %1$d MB are needed.</string>
+    <string name="program_failed">%1$s was not installed</string>
+    <string name="program_broken">The download did not arrive whole. Please try again.</string>
+    <string name="features_keep">Save</string>
+    <string name="features_usual">Recommended</string>
+    <string name="features_restart">This takes effect when Windows starts again. What is open in Windows will be closed.</string>
+    <string name="feature_install">Install and remove programs</string>
+    <string name="feature_install_about">For programs that come as MSI packages</string>
+    <string name="feature_packages">Modern apps</string>
+    <string name="feature_packages_about">For apps that come as MSIX or APPX packages</string>
+    <string name="feature_look">Look of windows</string>
+    <string name="feature_look_about">Themes and colors</string>
+    <string name="feature_health">System information and event log</string>
+    <string name="feature_health_about">For programs that check or manage Windows</string>
+    <string name="feature_devices">Find devices on the network</string>
+    <string name="feature_devices_about">TVs, media servers and others nearby</string>
+    <string name="feature_reports">Error reports</string>
+    <string name="feature_reports_about">Windows collects details when a program crashes</string>
+    <string name="feature_place">Location and phone</string>
+    <string name="feature_place_about">Few programs need it; most work without it</string>
+    <string name="feature_fingerprint">Fingerprint and face sign-in</string>
+    <string name="feature_fingerprint_about">For Windows only; the phone\u2019s own sensor is not used</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="no_window_yet">%1$s has not opened a window yet.</string>
+    <string name="apps_title">Start</string>
+    <string name="apps_search">Search programs</string>
+    <string name="apps_pinned">Pinned</string>
+    <string name="apps_all">All</string>
+    <string name="apps_desktop">Desktop</string>
+    <string name="apps_off">Turn off Windows? What its programs have not saved is lost.</string>
+    <string name="apps_none">The list of programs is made once the Windows desktop has started.</string>
 </resources>

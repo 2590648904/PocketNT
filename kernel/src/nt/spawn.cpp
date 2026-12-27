@@ -237,7 +237,8 @@ static void wrong_machine(const std::u16string& nt_path, u16 machine) {
         last = nt_path;
         when = now;
     }
-    win32k::tell_display("x86 " + narrow(nt_path.substr(nt_path.rfind(u'\\') + 1)));
+    std::u16string shown = nt_path.rfind(u"\\??\\", 0) == 0 ? nt_path.substr(4) : nt_path;
+    win32k::tell_display("x86 " + narrow(shown));
 }
 
 // (ProcessHandle, ThreadHandle, ProcessDesiredAccess, ThreadDesiredAccess, ProcessObjectAttributes,

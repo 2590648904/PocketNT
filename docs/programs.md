@@ -5,7 +5,14 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.2.0 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
+Last tested with PocketNT 0.2.1 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
+
+## With one tap
+
+**Get programs** in the menu installs Google Chrome, VLC, Notepad++ and 7-Zip. The app downloads each from its maker's own site and
+unpacks it inside Windows ([get.cmd](../app/res/raw/get.cmd)), so a 32-bit installer is no obstacle, and puts it on
+the desktop and in Start. Everything but Chrome, which is always the newest, is checked against a known SHA-256. Chrome installed
+this way does not update itself: install it again for a newer one.
 
 ## With windows
 

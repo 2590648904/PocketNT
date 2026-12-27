@@ -5,6 +5,8 @@
 // Lock order: net_mutex(), then wait_mutex().
 #include "afd.hpp"
 
+#include <arpa/inet.h>
+
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -55,6 +57,7 @@ struct Endpoint {
     int fd = -1;
     int family = AF_INET, type = SOCK_STREAM, proto = 0;  // the host's
     bool bound = false, listening = false, connected = false, nonblocking = false, connecting = false;
+    bool v6only_set = false;  // guest explicitly called setsockopt(IPPROTO_IPV6, IPV6_V6ONLY)
     bool send_closed = false, receive_closed = false;
     bool closed = false;  // the last handle is gone
     NTSTATUS connect_status = 0;
@@ -178,7 +181,12 @@ u32 address_out(const sockaddr_storage& a, u64 p, u32 room) {
 
 std::string address_text(const sockaddr_storage& a) {
     char buf[80];
-    if (a.ss_family == AF_INET6) return "[v6]:" + std::to_string(ntohs(reinterpret_cast<const sockaddr_in6&>(a).sin6_port));
+    if (a.ss_family == AF_INET6) {
+        char ip[INET6_ADDRSTRLEN] = {};
+        auto& v6 = reinterpret_cast<const sockaddr_in6&>(a);
+        const char* s = inet_ntop(AF_INET6, &v6.sin6_addr, ip, sizeof ip);
+        return std::string("[") + (s ? s : "v6") + "]:" + std::to_string(ntohs(v6.sin6_port));
+    }
     auto& v4 = reinterpret_cast<const sockaddr_in&>(a);
     auto* b = reinterpret_cast<const u8*>(&v4.sin_addr);
     std::snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", b[0], b[1], b[2], b[3], ntohs(v4.sin_port));
@@ -776,6 +784,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         const void* p = data && data_len > 4 ? gp<void>(data) : &v;
         socklen_t n = data && data_len > 4 ? static_cast<socklen_t>(data_len) : sizeof v;
         if (setsockopt(ep.fd, o->host_level, o->host_name, p, n) != 0) return net_status(errno);
+        if (o->host_level == IPPROTO_IPV6 && o->host_name == IPV6_V6ONLY) ep.v6only_set = true;
         return done(io, st::SUCCESS);
     }
     if (kind == 2) {  // getsockopt
@@ -864,6 +873,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         }
         case 0x9800000C: case 0x98000010: case 0x9800000F: case 0x88000009:  // UDP reset reports, loopback fast path
         case 0x98000011: case 0x98000017:  // the first retransmission's time, how often to acknowledge: Linux decides
+        case 0x98000016:                   // SIO_TCP_SET_ICW (_WSAIOW(IOC_VENDOR, 22)): initial congestion window, Linux decides
             return done(io, st::SUCCESS);
         default: break;
     }
@@ -1017,9 +1027,17 @@ NTSTATUS afd_ioctl(Call& c, const std::shared_ptr<File>& f, u64 event, u64 apc, 
             sockaddr_storage a;
             socklen_t len;
             if (in_len < 4 + 16 || !address_in(in + 4, a, len)) return 0xC0000207;
+            if (a.ss_family == AF_INET6 && in_len < 4 + sizeof(sockaddr_in6)) return 0xC0000207;
             if (*gp<u32>(in) == 1 && !ep->stream()) {
                 int on = 1;
                 setsockopt(ep->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+            }
+            // Linux rejects binding an IPv4-mapped IPv6 address (::ffff:a.b.c.d) with EINVAL when IPV6_V6ONLY is set.
+            // Clear PocketNT's default IPV6_V6ONLY unless the program explicitly configured it.
+            if (a.ss_family == AF_INET6 && ep->family == AF_INET6 && !ep->bound && !ep->v6only_set &&
+                IN6_IS_ADDR_V4MAPPED(&reinterpret_cast<sockaddr_in6&>(a).sin6_addr)) {
+                int off = 0;
+                setsockopt(ep->fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
             }
             if (::bind(ep->fd, reinterpret_cast<sockaddr*>(&a), len) != 0) {
                 PN_INFO("[net] bind to %s: %s", address_text(a).c_str(), strerror(errno));

@@ -14,6 +14,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.LocaleList;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
@@ -24,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -41,14 +43,19 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected Session session;
     protected PanelView panel;
     protected LinearLayout bar;
+    private MouseDock mouseDock;
+    private boolean keyboardShown;
     protected final Handler main = new Handler(Looper.getMainLooper());
     private boolean shown;
     private static boolean keepsCrashes;
+    private LocaleList language;
+    private View handle;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         session = Session.get(this);
+        language = getResources().getConfiguration().getLocales();
         if (!keepsCrashes) Report.keepCrashes(getApplicationContext());
         keepsCrashes = true;
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -57,6 +64,31 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
         }
     }
+
+    /**
+     * Another language does not make a new activity, as it would by itself: without the old one Windows would be turned
+     * off, or its program started once more.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.getLocales().equals(language)) return;
+        language = c.getLocales();
+        onLanguage();
+        Language.changed(this, session);
+    }
+
+    /** The texts that stay on the screen are to be in another language. */
+    protected void onLanguage() {
+        if (panel == null) return;
+        handle.setContentDescription(getString(R.string.bar_handle));
+        bar.setVisibility(View.GONE);
+        bar.removeAllViews();
+        fillBar();
+    }
+
+    /** What the bar has, in the language of now. */
+    protected abstract void fillBar();
 
     boolean isShown() {
         return shown;
@@ -97,6 +129,22 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         session.nowAt(this);
         session.sendClipboard();
         if (link() != null) link().focus();
+    }
+
+    /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (panel != null && panel.isShown() && !panel.hasFocus() && bar.getVisibility() != View.VISIBLE && PanelView.fromKeyboard(e))
+            panel.requestFocus();
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** Win, Alt+Tab and the like come to Windows, where Android can leave them to an app (from 17 on). */
+    private void captureKeys() {
+        if (Build.VERSION.SDK_INT < 37) return;
+        WindowManager.LayoutParams at = getWindow().getAttributes();
+        at.setKeyboardCaptureEnabled(true);
+        getWindow().setAttributes(at);
     }
 
     protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
@@ -182,7 +230,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     // ---- The panel ----
 
     protected void showPanel() {
+        captureKeys();
         FrameLayout frame = new FrameLayout(this);
+        frame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);  // the bar is at the left edge in every language
         frame.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
         panel.setSmoothWhenZoomed(savedSmoothZoom());
@@ -229,6 +279,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 return true;
             }
         });
+        this.handle = handle;
         frame.addView(handle, new FrameLayout.LayoutParams(dp(24), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
         panel.onTouched(() -> {
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
@@ -238,11 +289,23 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         KeyRow keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
+
+        MouseDock dock = new MouseDock(this, panel);
+        mouseDock = dock;
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        mp.bottomMargin = dp(12);
+        frame.addView(dock, mp);
+        dock.setVisibility(View.GONE);
+
         panel.onKeyboard(height -> {
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
             keys.setTranslationY(-height);
+            keyboardShown = height > 0;
+            refreshMouseDock();
             return height > 0 ? dp(40) : 0;
         });
+        panel.onMouseMode(this::refreshMouseDock);
+        refreshMouseDock();
 
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(frame);
@@ -267,11 +330,24 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
     }
 
+    /** Starts a program of Windows, with its arguments after tabs. */
+    void launch(String program) {
+        Link l = session.link();
+        if (l != null) l.start(program);
+    }
+
     /** A 32-bit program was started: what that means, and what may help. */
     void wrongProcessor(String program) {
         if (isFinishing()) return;
-        new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, program))
-                .setPositiveButton(android.R.string.ok, null).show();
+        int sep = Math.max(program.lastIndexOf('\\'), program.lastIndexOf('/'));
+        String shown = sep >= 0 ? program.substring(sep + 1) : program;
+        boolean hasPath = program.length() > 3 && program.charAt(1) == ':' && (program.charAt(2) == '\\' || program.charAt(2) == '/');
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, shown))
+                .setPositiveButton(android.R.string.ok, null);
+        if (hasPath) {
+            d.setNeutralButton(R.string.x86_unpack, (dlg, which) -> Programs.unpack(this, session.kernel.root(), program));
+        }
+        d.show();
     }
 
     /** Says where the bar is, until the user has opened it once. */
@@ -318,6 +394,18 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
+    /** The bar's mouse button: touches become a trackpad with a pointer, or the desktop is touched directly. */
+    protected void toggleMouseMode() {
+        if (panel == null) return;
+        panel.toggleMouse();
+        refreshMouseDock();
+    }
+
+    private void refreshMouseDock() {
+        if (mouseDock == null || panel == null) return;
+        mouseDock.setVisibility(panel.mouseMode() && !keyboardShown ? View.VISIBLE : View.GONE);
+    }
+
     // ---- What the session tells us (on the link's thread) ----
 
     @Override
@@ -344,6 +432,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     public void onPointerShape(int shape) {
         main.post(() -> {
             if (panel != null) panel.setPointerShape(shape);
+        });
+    }
+
+    @Override
+    public void onCursor(int x, int y, int buttons) {
+        main.post(() -> {
+            if (panel != null) panel.setCursor(x, y, buttons);
         });
     }
 

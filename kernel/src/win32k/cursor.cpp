@@ -409,6 +409,10 @@ NTSYS(NtUserGetClipCursor) {
     *gp<Rect>(c.arg(0)) = desktop()->rect();
     return 1;
 }
+// NtUserGetRequiredCursorSizes(cursor, ...): the sizes in which a cursor is wanted besides its own, for other displays. There
+// is one display, so none; what the other parameters are is not known, and nothing is written there.
+NTSYS(NtUserGetRequiredCursorSizes) { return 0; }
+
 // Typing hides the pointer until it moves; there is none drawn.
 NTSYS(NtUserHideCursorNoCapture) { return 0; }
 

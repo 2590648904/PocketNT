@@ -269,6 +269,9 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
             if (host_reserve(start, len) == MAP_FAILED) return st::CONFLICTING_ADDRESSES;
         } else {
             len = align_up(size, kPage);
+            // Browsers keep room for a sandbox, half as much each time that there is not enough. With 39 bits the first that
+            // fits is a quarter of everything, and what comes later, such as Edge's PDF viewer with 64 GB, finds none.
+            if (limit_ <= 1ull << 39 && len >= limit_ / 4) return st::NO_MEMORY;
             u64 lim = zero_bits_limit(where.zero_bits, limit_ - kAllocationGranularity);
             if (where.highest) lim = std::min(lim, where.highest + 1);
             for (int tries = 0;; ++tries) {

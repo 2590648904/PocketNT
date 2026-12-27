@@ -13,6 +13,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -67,6 +68,7 @@ final class Session implements Link.Listener {
     private final Map<ProgramActivity, String> starting = new LinkedHashMap<>();  // whose window is still to come
     private final Map<Long, Bitmap> icons = new HashMap<>();
     private long frontWindow;
+    private boolean shellThere;
     private int dpi = 96;
     private int edge, toldEdge;           // see PanelActivity.edge(), and what the shell knows of it
 
@@ -95,12 +97,15 @@ final class Session implements Link.Listener {
         windows.clear();
         icons.clear();
         frontWindow = 0;
+        shellThere = false;
         this.dpi = dpi;
         kernel.start(width, height, dpi, () -> main.postDelayed(() -> {
             // When it ends before there is a connection, nothing else tells.
             if (link != null && link == started && !link.ended()) onLost();
         }, 500));
         started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
+        ++clipVersion;
+        picture = null;
         shared = null;
         sendClipboard();
         if (!watchingBattery) {
@@ -215,6 +220,17 @@ final class Session implements Link.Listener {
         return windows.get(hwnd);
     }
 
+    /** A window of this program, null for none. */
+    Window windowOf(String program) {
+        if (running()) for (Window w : windows.values()) if (w.program.equalsIgnoreCase(program)) return w;
+        return null;
+    }
+
+    /** Has the shell write down which programs there are; see {@link WindowsApps}. */
+    void listPrograms() {
+        if (running() && shellThere && hasShell()) link.start("pntshell.exe\tprograms");
+    }
+
     /** The window in front on the desktop, null for none. */
     Window frontWindow() {
         return windows.get(frontWindow);
@@ -225,9 +241,9 @@ final class Session implements Link.Listener {
         if ((app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) Log.i(Kernel.TAG, "[test] " + what);
     }
 
-    /** Starts a program whose first window goes to this activity. */
-    void startFor(ProgramActivity a, String program) {
-        starting.put(a, program);
+    /** Starts a program. The first window of `target`, which is mostly the same, goes to this activity. */
+    void startFor(ProgramActivity a, String program, String target) {
+        starting.put(a, target);
         link.start(program);
     }
 
@@ -245,22 +261,33 @@ final class Session implements Link.Listener {
             for (ProgramActivity p : programs) if (p.hwnd() == hwnd) p.describe(w);
             if (known) return;
             tell("window " + hwnd + " " + w.file() + " " + title);
-            ProgramActivity to = null;
             for (Map.Entry<ProgramActivity, String> s : starting.entrySet()) {
                 String want = s.getValue().split("\t")[0];
-                want = want.substring(want.lastIndexOf('\\') + 1);
-                if (to == null || want.equalsIgnoreCase(w.file())) to = s.getKey();
-                if (want.equalsIgnoreCase(w.file())) break;
+                if (!want.substring(want.lastIndexOf('\\') + 1).equalsIgnoreCase(w.file())) continue;
+                give(s.getKey(), w);
+                return;
             }
-            if (to != null) {
-                starting.remove(to);
-                to.show(w);
-                tell("alone " + hwnd);
-            } else if (front instanceof ProgramActivity && front.isShown()) {
-                // What a program in a window of its own opens gets one too.
-                bringUp(front, hwnd);
-            }
+            // Some programs show their window through another one, as those for the console do. But it can also be of
+            // a program that has nothing to do with it, so the right one has a moment to come.
+            final Window other = w;
+            if (starting.isEmpty()) placeOther(other);
+            else main.postDelayed(() -> placeOther(other), 1500);
         });
+    }
+
+    private void give(ProgramActivity to, Window w) {
+        starting.remove(to);
+        to.show(w);
+        tell("alone " + w.hwnd);
+    }
+
+    /** A window that nobody waits for by its program's name. */
+    private void placeOther(Window w) {
+        if (windows.get(w.hwnd) != w) return;  // gone meanwhile
+        for (ProgramActivity p : programs) if (p.hwnd() == w.hwnd) return;
+        if (!starting.isEmpty()) give(starting.keySet().iterator().next(), w);
+        // What a program in a window of its own opens gets one too.
+        else if (front instanceof ProgramActivity && front.isShown()) bringUp(front, w.hwnd);
     }
 
     @Override
@@ -330,8 +357,22 @@ final class Session implements Link.Listener {
     }
 
     @Override
+    public void onCursor(int x, int y, int buttons) {
+        MainActivity d = desktop;
+        if (d != null) d.onCursor(x, y, buttons);
+    }
+
+    @Override
     public void onShell() {
         tell("shell");
+        main.post(() -> {
+            Link at = link;
+            shellThere = true;
+            // Not while everything else starts, unless there is no list yet.
+            main.postDelayed(() -> {
+                if (link == at) listPrograms();
+            }, WindowsApps.file(app).isFile() ? 20000 : 1000);
+        });
         MainActivity d = desktop;
         if (d != null) d.onShell();
     }
@@ -434,12 +475,60 @@ final class Session implements Link.Listener {
     // ---- The clipboard ----
 
     private final ClipboardManager clipboard;
+    private volatile int clipVersion;
+    private Uri picture;
+    private final java.util.concurrent.ExecutorService images = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    @Override
+    public void onImage(String line) {
+        main.post(() -> {
+            int version = ++clipVersion;
+            Link target = link;
+            if (target == null) return;
+            images.execute(() -> {
+                if (version != clipVersion) return;
+                try {
+                    Uri uri = ClipboardImage.write(app, line);
+                    main.post(() -> {
+                        if (version != clipVersion || target != link) return;
+                        picture = uri;
+                        shared = null;
+                        clipboard.setPrimaryClip(new ClipData("PocketNT", new String[]{"image/png"}, new ClipData.Item(uri)));
+                    });
+                } catch (IOException | RuntimeException e) {
+                    Log.w(Kernel.TAG, "Cannot export clipboard image", e);
+                }
+            });
+        });
+    }
+
+    private void importImage(Uri uri) {
+        Link target = link;
+        picture = uri;
+        shared = null;
+        int version = ++clipVersion;
+        images.execute(() -> {
+            if (version != clipVersion) return;
+            try {
+                String line = ClipboardImage.read(app, uri);
+                main.post(() -> {
+                    if (version == clipVersion && target == link) target.image(line);
+                });
+            } catch (IOException | RuntimeException e) {
+                main.post(() -> { if (version == clipVersion) picture = null; });
+                Log.w(Kernel.TAG, "Cannot import clipboard image", e);
+            }
+        });
+    }
+
     private String shared;  // what both clipboards hold
 
     @Override
     public void onClipboard(String text) {
         main.post(() -> {
             if (text.equals(shared)) return;  // our own, coming back
+            ++clipVersion;
+            picture = null;
             shared = text;
             clipboard.setPrimaryClip(ClipData.newPlainText("PocketNT", text));
         });
@@ -450,11 +539,22 @@ final class Session implements Link.Listener {
         if (link == null) return;
         if (!clipboard.hasPrimaryClip()) {
             // Without focus Android can hide the clip. A real clear must let Windows copy the same text again.
-            if (front != null && front.hasWindowFocus()) shared = null;
+            if (front != null && front.hasWindowFocus()) {
+                shared = null;
+                ++clipVersion;
+                picture = null;
+            }
             return;
         }
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return;
+        Uri uri = clip.getItemAt(0).getUri();
+        if (uri != null && clip.getDescription().hasMimeType("image/*")) {
+            if ("content".equals(uri.getScheme()) && !uri.equals(picture)) importImage(uri);
+            return;
+        }
+        ++clipVersion;
+        picture = null;
         CharSequence c = clip.getItemAt(0).coerceToText(app);
         if (c == null || c.length() == 0 || c.length() > 100000) {
             shared = null;

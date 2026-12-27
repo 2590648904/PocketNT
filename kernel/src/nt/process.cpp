@@ -263,6 +263,7 @@ NTSYS(NtQueryInformationProcess) {
         case 0x2D: return put_fixed<u32>(buf, len, ret, 0);         // ProcessCookie-like flags (ProcessTlsInformation etc.)
         case 0x58: return put_fixed<u32>(buf, len, ret, 0);         // ProcessEnableReadWriteVmLogging
         case 0x5C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessUptimeInformation-ish
+        case 0x4B: return put_fixed<u32>(buf, len, ret, 0);         // ProcessSubsystemInformation: SubsystemInformationTypeWin32
     }
     PN_INFO("[process] NtQueryInformationProcess class 0x%x not supported", cls);
     return st::INVALID_INFO_CLASS;
@@ -408,6 +409,7 @@ NTSYS(NtQueryInformationThread) {
             return put_fixed(buf, len, ret, ga);
         }
         case 0x2A: return put_fixed<u32>(buf, len, ret, 0);  // ThreadDynamicCodePolicyInfo
+        case 0x2D: return put_fixed<u32>(buf, len, ret, 0);  // ThreadSubsystemInformation: SubsystemInformationTypeWin32
     }
     PN_INFO("[thread] NtQueryInformationThread class 0x%x not supported", cls);
     return st::INVALID_INFO_CLASS;

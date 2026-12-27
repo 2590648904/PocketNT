@@ -1,8 +1,10 @@
 // Questions programs ask Windows about sockets, jobs, processes, memory and window classes, and what they are told.
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <winternl.h>
 #include <pdh.h>
+#include <evntrace.h>
 #include <stdio.h>
 #include <string>
 #pragma comment(lib, "ws2_32")
@@ -38,6 +40,22 @@ static void sockets() {
     r = getsockopt(s, SOL_SOCKET, SO_LINGER, (char*)&m, &n);
     printf("linger: %d %d, %d for %d s\n", set, r, m.l_onoff, m.l_linger);
     closesocket(s);
+    // IPv4-mapped IPv6 bind: allowed unless IPV6_V6ONLY was explicitly enabled.
+    SOCKET v6 = socket(AF_INET6, SOCK_STREAM, 0);
+    sockaddr_in6 a6 = {};
+    a6.sin6_family = AF_INET6;
+    a6.sin6_addr.u.Byte[10] = 0xFF;
+    a6.sin6_addr.u.Byte[11] = 0xFF;
+    a6.sin6_addr.u.Byte[12] = 127;
+    a6.sin6_addr.u.Byte[15] = 1;
+    int b_default = bind(v6, (sockaddr*)&a6, sizeof a6);
+    closesocket(v6);
+    v6 = socket(AF_INET6, SOCK_STREAM, 0);
+    DWORD v6only = 1;
+    setsockopt(v6, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&v6only, sizeof v6only);
+    int b_strict = bind(v6, (sockaddr*)&a6, sizeof a6);
+    printf("v6 mapped bind: default %d, strict %s\n", b_default, b_strict != 0 ? "rejected" : "allowed");
+    closesocket(v6);
 }
 
 static void job() {
@@ -70,6 +88,12 @@ static void processes() {
     printf("it ends: %lu\n", WaitForSingleObject(t, 5000));
     GROUP_AFFINITY g = {};
     printf("group: %d, %s\n", GetThreadGroupAffinity(GetCurrentThread(), &g), g.Mask ? "has processors" : "no processors");
+    ULONG sub = 99;
+    s = process(GetCurrentProcess(), 0x4B, &sub, 4, &n);
+    printf("process subsystem: %lx, %lu bytes, %lu\n", s, n, sub);
+    sub = 99;
+    s = thread(GetCurrentThread(), 0x2D, &sub, 4, &n);
+    printf("thread subsystem: %lx, %lu bytes, %lu\n", s, n, sub);
 }
 
 static void memory() {
@@ -137,6 +161,32 @@ static void numbers() {
     printf("processes keep the time they began: %s\n", all && same == all ? "yes" : "no");
 }
 
+// A trace session is there from its start to its end, by name and by number.
+static void trace() {
+    struct { EVENT_TRACE_PROPERTIES p; WCHAR name[64]; } t;
+    auto fresh = [&] {
+        memset(&t, 0, sizeof t);
+        t.p.Wnode.BufferSize = sizeof t;
+        t.p.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+        t.p.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+        t.p.LoggerNameOffset = offsetof(decltype(t), name);
+    };
+    TRACEHANDLE h = 0;
+    fresh();
+    printf("trace before: %lu", ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY));
+    fresh();
+    t.p.BufferSize = 128;
+    ULONG e = StartTraceW(&h, L"PocketNT test", &t.p);
+    printf(", start: %lu %s", e, h ? "with a number" : "without");
+    fresh();
+    e = ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY);
+    printf(", query: %lu %lu KB", e, t.p.BufferSize);
+    fresh();
+    printf(", stop: %lu", ControlTraceW(h, nullptr, &t.p, EVENT_TRACE_CONTROL_STOP));
+    fresh();
+    printf(", after: %lu\n", ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY));
+}
+
 int main() {
     setvbuf(stdout, 0, _IONBF, 0);
     sockets();
@@ -145,5 +195,6 @@ int main() {
     memory();
     classes();
     numbers();
+    trace();
     return 0;
 }

@@ -600,6 +600,14 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
             }
             return st::SUCCESS;
         }
+        case 71:  // FileCaseSensitiveInformation: Flags = 0 (case-insensitive)
+            if (!need(4)) return st::INFO_LENGTH_MISMATCH;
+            *gp<u32>(buf) = 0;
+            return st::SUCCESS;
+        case 74:  // FileStorageReserveIdInformation: StorageReserveIdNone (0)
+            if (!need(4)) return st::INFO_LENGTH_MISMATCH;
+            *gp<u32>(buf) = 0;
+            return st::SUCCESS;
         case 77: {  // FileStatBasicInformation: as above, with the volume and the long file number instead of the rights
             if (!need(0x68)) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, 0x68);
@@ -768,6 +776,8 @@ NTSYS(NtSetInformationFile) {
             f->nt_path = name;
             break;
         }
+        case 74:  // FileStorageReserveIdInformation: no storage reserves, accept quietly
+            break;
         default:
             PN_INFO("[file] NtSetInformationFile class %u ignored", cls);
     }

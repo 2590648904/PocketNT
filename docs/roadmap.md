@@ -21,7 +21,7 @@ The first public version. A phone is all it takes to get to a Windows desktop an
 | Graphics | Direct3D 11 on the phone's GPU, Direct2D, DirectWrite; Direct3D 9 and 12 on the processor |
 | Frameworks | .NET Framework, PowerShell, MSI installers, sound, Microsoft Edge |
 | Phone | Setup that downloads Windows, touch and keyboard, programs as Android windows, the phone's files as a drive |
-| Languages | English and Simplified Chinese, for Windows and for the app. All tests pass with both |
+| Languages | English and Simplified Chinese, for Windows and for the app. All tests pass with both. The app is also in Spanish |
 
 ## 0.1.1 (done)
 
@@ -101,31 +101,58 @@ The GPU of more phones.
 - Twenty more programs tried, ten for each processor, and what they needed added. LibreOffice has a test of what it does, in both
   versions: texts, sheets, slides and drawings, made, saved and read again.
 
-## Next: more x64 programs, and games
+## 0.2.1 (done)
 
-- More programs on the [list](programs.md), for both processors, each with a smoke test.
-- OpenGL 3 and later: games and emulators ask for it, and Windows brings only version 1.1.
-- Games: Direct3D 11 first, then what they need of controllers, full screen, and speed.
-- Shorter starts: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
-- The drivers for graphics and sound as ARM64EC code, so that x64 programs do not translate them.
+- Windows stays open: with a video in Edge there are 20 processes instead of 29, and .NET's libraries are compiled only while there is room.
+- What users wrote: a virtual mouse, programs with one tap, Start among Android's apps, pictures in the clipboard, programs out of 32-bit
+  installers, an upright desktop, Arabic, Spanish, and less memory.
+- Hardware keyboards and trackpads, icons that stay where they are put, and PDF files in Edge.
 
-What users report decides the order. Fixes go into small versions of their own.
+## 0.2.x: steady and easy to use
+
+Small versions, each released when it is finished and tested. What users report can change the order.
+
+### 0.2.2: Phones
+
+- Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
+  ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
+  ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
+
+### 0.2.3: More languages
+
+- The app in more languages ([#130](https://github.com/everettjf/PocketNT/issues/130)): Japanese, German, Traditional Chinese,
+  Korean, French, Portuguese, Russian and others. Arabic and Spanish came with 0.2.1.
+- Windows in the first of these, each after a pass of all tests: fonts, keyboards and the names of folders differ.
+
+### After that: Windows' own tools, and shorter starts
+
+- Task Manager: the use of the processor, which it shows as 0 %, and the GPU ([#13](https://github.com/everettjf/PocketNT/issues/13),
+  [#75](https://github.com/everettjf/PocketNT/issues/75)).
+- Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have yet.
+- x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
+
+## 0.3.0: Games
+
+What people ask for is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). The order:
+
+1. A list of ten free games with Direct3D 11, for ARM64 and x64, each measured, so that progress can be seen.
+2. Input: raw mouse input, a pointer that stays inside the window, and game controllers.
+3. Full screen, even frame times, and the drivers for graphics and sound as ARM64EC code, so that x64 games do not translate them.
+4. OpenGL 3 and later, which games and emulators ask for; Windows brings only version 1.1.
+5. Vulkan for Windows programs, and with it a way to Direct3D 9 and 12 on the GPU.
+
+**Done when** the ten games can be played on the Pixel, and users have confirmed some of them on Adreno and on Mali.
+Games that need an anti-cheat driver will not work, and 32-bit games are not planned.
 
 ## All along: more phones
 
-PocketNT is developed on one phone, a Pixel 10 Pro with a PowerVR GPU; there is none with Adreno or Mali to test on. So this
-has no version of its own, and goes as far as reports from users carry it.
+PocketNT is developed on one phone, a Pixel 10 Pro with a PowerVR GPU; there is none with Adreno or Mali to test on. Users have
+confirmed that the desktop runs and programs draw with the GPU on phones with Adreno and with Mali. More phones have no version of
+their own, and go as far as reports from users carry them.
 
 - Reports from other phones come first among the fixes. The app makes them: *Help and feedback* → *Report a problem*.
 - Where a GPU fails its check, the processor draws, so that the desktop and ordinary programs can be used.
-- The emulator stands in for other Androids, but not for their GPUs.
-- Also not tried for real yet: drive D: inside the app, a microphone, an external display with mouse and keyboard, and
-  Android's split screen.
-
-## 0.3.0: Known to work on other phones
-
-This number waits until users have confirmed that the desktop and Direct3D 11 on the GPU work on at least one phone with
-Adreno and one with Mali.
+- Also not tried for real yet: a microphone, an external display with mouse and keyboard, and Android's split screen.
 
 ## 1.0: Everyday use
 
@@ -138,12 +165,12 @@ Goal: enough programs, well enough tested, to rely on.
 
 ## Later
 
-- **More languages** for Windows and the app, each after a pass of all tests: Traditional Chinese, Japanese and Korean first.
-- **Packaged apps**: the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
+- **Packaged apps** ([#131](https://github.com/everettjf/PocketNT/issues/131)): the package platform and XAML, with `Windows.UI.Composition` drawn on the GPU.
   Settings and the Store's apps need them.
   They would also bring Windows' own Start menu and taskbar, which are XAML programs in such packages; until then
   PocketNT has its own. XAML talks to the compositor in an undocumented protocol, and the packages need
   identity, a state repository and activation, so this is a project of its own.
+- **Discs**: ISO files as drives, then USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124)).
 
 ## Known limits
 

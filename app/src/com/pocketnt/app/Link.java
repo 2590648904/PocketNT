@@ -43,12 +43,17 @@ final class Link {
         /** The pointer's shape, one of Windows' IDC_ numbers. */
         default void onPointerShape(int shape) { }
 
+        /** Where the pointer is now, in Windows pixels; buttons: 1 left, 2 right, 4 middle. */
+        default void onCursor(int x, int y, int buttons) { }
+
         /** A view's window was closed, or minimized. */
         default void onWindowGone() { }
 
         default void onWindowMinimized() { }
 
         // For the desktop's link only.
+
+        default void onImage(String line) { }
 
         default void onClipboard(String text) { }
 
@@ -214,9 +219,10 @@ final class Link {
             }
         }
         stride = v[2] / 4;
-        frame = Bitmap.createBitmap(v[0], v[1], Bitmap.Config.ARGB_8888);
-        frame.setHasAlpha(false);
-        copy(0, 0, v[0], v[1]);
+        // What is in the memory can be of another size still. All of it is drawn next, and shown then.
+        Bitmap b = Bitmap.createBitmap(v[0], v[1], Bitmap.Config.ARGB_8888);
+        b.setHasAlpha(false);
+        frame = b;
     }
 
     private void take(String line) {
@@ -243,6 +249,11 @@ final class Link {
             case 'q':
                 listener.onPointerShape(numbers(line)[0]);
                 break;
+            case 'c': {
+                int[] v = numbers(line);
+                listener.onCursor(v[0], v[1], v[2]);
+                break;
+            }
             case 'l': {
                 String[] f = line.split("\t", 3);
                 int[] v = numbers(f[0]);
@@ -281,6 +292,9 @@ final class Link {
             case 'x':
                 ended = true;
                 listener.onEnded(numbers(line)[0] != 0);
+                break;
+            case 'I':
+                listener.onImage(line);
                 break;
             case 'p':
                 listener.onClipboard(unescape(line.substring(2)));
@@ -353,6 +367,10 @@ final class Link {
 
     void battery(int state) {
         send("B " + state);
+    }
+
+    void image(String line) {
+        send(line);
     }
 
     void clipboard(String s) {

@@ -180,6 +180,7 @@ void accels_gone(u32 pid) {
             ++it;
             continue;
         }
+        if (u64 obj = handle_object(it->first, TYPE_ACCELTABLE)) heap_free(obj);
         handle_free(it->first);
         it = accels().erase(it);
     }
@@ -222,6 +223,7 @@ NTSYS(NtUserCopyAcceleratorTable) {
 
 NTSYS(NtUserDestroyAcceleratorTable) {
     if (!accels().erase(c.arg(0))) return 0;
+    if (u64 obj = handle_object(c.arg(0), TYPE_ACCELTABLE)) heap_free(obj);
     handle_free(c.arg(0));
     return 1;
 }
@@ -881,6 +883,17 @@ NTSYS(NtUserCreateActivationObject) {
     return 1;
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
+
+// NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): what the message came from that the thread took last. A finger
+// is a mouse here, as in the messages themselves.
+NTSYS(NtUserGetCurrentInputMessageSource) {
+    if (!c.arg(0)) return 0;
+    const u32 m = queue_of(w32(c).tid).last.message;
+    const bool key = m >= 0x100 && m <= 0x109, mouse = (m >= 0x200 && m <= 0x20E) || (m >= 0xA0 && m <= 0xAD), touch = m >= 0x240 && m <= 0x257;
+    gp<u32>(c.arg(0))[0] = key ? 1 : mouse ? 2 : touch ? 4 : 0;  // IMDT_KEYBOARD, _MOUSE, _TOUCH, _UNAVAILABLE
+    gp<u32>(c.arg(0))[1] = key || mouse || touch ? 1 : 0;        // IMO_HARDWARE, IMO_UNAVAILABLE
+    return 1;
+}
 
 // NtUserConsoleControl(what, info, size): what a console host tells of its window: the caret, the foreground,
 // which program the window belongs to. Nothing here depends on it.
