@@ -373,7 +373,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
-    if (g_ec && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
+    if ((g_ec || g_wow) && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
     if (sig == SIGILL) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
@@ -420,7 +420,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             break;
         }
         case SIGILL:
-            if (g_ec && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
+            if ((g_ec || g_wow) && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
                 if (const u32 r = *gp<u32>(pc) & 31; r != 31) uc->uc_mcontext.regs[r] = 0;
                 uc->uc_mcontext.pc += 4;
                 return;
@@ -448,13 +448,13 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 uc->uc_mcontext.pc += 4;
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
-            } else if (g_ec && imm >= 0xF800 && imm <= 0xF803) {
+            } else if ((g_ec || g_wow) && imm >= 0xF800 && imm <= 0xF803) {
                 if (run_split_lock(uc, imm & 3)) return;
                 rec.ExceptionCode = st::ACCESS_VIOLATION;
                 rec.NumberParameters = 2;
                 rec.ExceptionInformation[0] = 1;
                 rec.ExceptionInformation[1] = uc->uc_mcontext.regs[0];
-            } else if (g_ec && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
+            } else if ((g_ec || g_wow) && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
                 rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             } else {
                 rec.ExceptionCode = st::BREAKPOINT;

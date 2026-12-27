@@ -178,7 +178,11 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
     switch (cls) {
         case 0x00:    // SystemBasicInformation
         case 0x3E:    // SystemEmulationBasicInformation
-            return put_fixed(buf, len, ret, basic_info());
+        {
+            SystemBasicInformation b = basic_info();
+            if (cls == 0x3E && g_wow) b.MaximumUserModeAddress = process().image.ImageCharacteristics & 0x20 ? 0xFFFEFFFF : 0x7FFEFFFF;
+            return put_fixed(buf, len, ret, b);
+        }
         case 0x01:    // SystemProcessorInformation
         case 0x3F: {  // SystemEmulationProcessorInformation
             struct {
@@ -187,6 +191,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             } p{12, 0x0D, 0x0001, static_cast<u16>(g_config.cpus), 0};
             // x64 programs are to believe that the processor is one of theirs. Some installers take any other for 32-bit.
             if (cls == 0x3F && g_ec) p.Architecture = 9;
+            if (cls == 0x3F && g_wow) p.Architecture = 0;
             return put_fixed(buf, len, ret, p);
         }
         case 0x02: {  // SystemPerformanceInformation: zeros with plausible memory counts
@@ -368,6 +373,18 @@ NTSYS(NtQuerySystemInformationEx) {
     u32* ret = out_ptr<u32>(c.arg(5));
     if (cls == 0xB5 || cls == 0xE6) {  // SystemSupportedProcessorArchitectures(2), for the process whose handle comes in
         // {Machine:16, KernelMode:1, UserMode:1, Native:1, Process:1, ...}, up to an empty entry: ARM64 only.
+        if (x86_allowed()) {  // WoW64Container is bit 20
+            if (ret) *ret = 12;
+            if (len < 12) return st::BUFFER_TOO_SMALL;
+            bool wow = g_wow;
+            if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
+                if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
+                    wow = static_cast<Process*>(o.get())->image.Machine == IMAGE_FILE_MACHINE_I386;
+            std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
+            *gp<u32>(buf) = wow ? 0x7AA64 : 0xFAA64;
+            *gp<u32>(buf + 4) = wow ? 0x1A014C : 0x12014C;
+            return st::SUCCESS;
+        }
         if (ret) *ret = 8;
         if (len < 8) return st::BUFFER_TOO_SMALL;
         std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
@@ -549,7 +566,7 @@ void ensure_namespace() {
     for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\1",
                               u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
                               u"\\GLOBAL??", u"\\??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
-                              u"\\Sessions\\BNOLINKS", u"\\KnownDlls",
+                              u"\\Sessions\\BNOLINKS", u"\\KnownDlls", u"\\KnownDlls32",
                               u"\\Security", u"\\DriverStore", u"\\DriverStore\\Nodes"})
         directory(d);
     std::shared_ptr<Object> ex;
@@ -582,6 +599,7 @@ void ensure_namespace() {
     ResolvedPath lsm;
     if (nt_success(resolve_nt_path(u"\\SystemRoot\\System32\\lsm.dll", lsm)) && lsm.exists) ke::permanent_event(u"\\BaseNamedObjects\\TermSrvReadyEvent");
     Namespace::get().insert(u"\\KnownDlls\\KnownDllPath", std::make_shared<SymbolicLink>(u"C:\\Windows\\System32"), ex);
+    Namespace::get().insert(u"\\KnownDlls32\\KnownDllPath", std::make_shared<SymbolicLink>(u"C:\\Windows\\SysWOW64"), ex);
 }
 
 NTSYS(NtOpenDirectoryObject) {

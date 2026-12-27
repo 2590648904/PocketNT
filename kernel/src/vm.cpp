@@ -274,9 +274,14 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
             // fits is a quarter of everything, and what comes later, such as Edge's PDF viewer with 64 GB, finds none.
             if (limit_ <= 1ull << 39 && len >= limit_ / 4) return st::NO_MEMORY;
             u64 lim = zero_bits_limit(where.zero_bits, limit_ - kAllocationGranularity);
+            // The translator takes addresses of 32 bits for granted, also where it does not ask for them. What is not for the
+            // program goes above the 2 GB that most 32-bit programs can use.
+            u64 lowest = where.lowest;
+            if (g_wow_up && !where.zero_bits && !where.highest && !lowest) lowest = 1ull << 31, lim = std::min<u64>(lim, 1ull << 32);
             if (where.highest) lim = std::min(lim, where.highest + 1);
             for (int tries = 0;; ++tries) {
-                start = find_free(len, where.lowest, lim, where.alignment, type & MEM_TOP_DOWN);
+                start = find_free(len, lowest, lim, where.alignment, type & MEM_TOP_DOWN);
+                if (!start && lowest == 1ull << 31) start = find_free(len, lowest = 1ull << 32, lim = limit_ - kAllocationGranularity, where.alignment, false);
                 if (!start) return st::NO_MEMORY;
                 if (host_reserve(start, len) != MAP_FAILED) break;
                 if (tries > 8) return st::NO_MEMORY;
@@ -480,9 +485,13 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
         // relative to the code. .NET's gives that up for good when it fails once, which is to be early: that it fails first
         // in a dynamic method, late, makes .NET crash when the method is freed.
         u64 low = g_ec && type == MEM_IMAGE && !zero_bits ? 0x3000000000 : 0;
+        if (g_wow_up && !zero_bits) {  // as in allocate(); the DLLs of ARM64 code are above
+            low = type == MEM_IMAGE ? 1ull << 32 : 1ull << 31;
+            if (type != MEM_IMAGE) lim = 1ull << 32;
+        }
         for (int tries = 0;; ++tries) {
             start = find_free(len, low, lim, 0, false);
-            if (!start && low) start = find_free(len, low = 0, lim, 0, false);
+            if (!start && low) start = find_free(len, low = 0, lim = std::max(lim, zero_bits_limit(zero_bits, limit_ - kAllocationGranularity)), 0, false);
             if (!start) return st::NO_MEMORY;
             if (map_at(start, len, host_prot(prot), flags, fd, offset) != MAP_FAILED) break;
             if (tries > 8) return st::NO_MEMORY;

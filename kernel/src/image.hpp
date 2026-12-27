@@ -10,6 +10,7 @@
 namespace pn {
 
 constexpr u16 IMAGE_FILE_MACHINE_ARM64 = 0xAA64;
+constexpr u16 IMAGE_FILE_MACHINE_I386 = 0x14C;
 constexpr u16 IMAGE_FILE_MACHINE_AMD64 = 0x8664;
 constexpr u16 IMAGE_FILE_DLL = 0x2000;
 
@@ -39,6 +40,8 @@ struct ImageInfo {
     std::vector<Sec> sections;
     // .NET code for any CPU: a 32-bit header, but no machine code. The loader in ntdll and the runtime do the rest.
     bool il_only = false;
+    bool wide = true;  // PE32+
+    bool x86() const { return machine == 0x14C && !il_only; }
     // A file with two views, x64 as it is on disk and ARM64 with these changes made (ARM64X).
     struct Change {
         u32 rva;
@@ -102,6 +105,14 @@ bool x64_allowed();                              // the translator is there
 void ec_mark(u64 at, u64 size, bool native);     // in the map of what is ARM64 code
 void ec_mark_image(u64 base);
 bool ec_native(u64 at);
+
+// ---- 32-bit programs ------------------------------------------------------------------------
+// Windows brings what they need: their DLLs in SysWOW64, wow64.dll, which makes 64-bit system calls of theirs, and a translator,
+// xtajit.dll. To the kernel such a process is an ARM64 one with more in the low 4 GB: a second ntdll, PEB, TEB and stack.
+extern bool g_wow;    // this is one
+extern bool g_wow_up;  // and is set up: what has no wish for its address goes above 2 GB
+bool x86_allowed();
+constexpr u32 kWowTeb = 0x2000, kWowPeb = 0x1000;  // where the 32-bit ones are from the others
 extern u64 g_translator, g_translator_end;  // where xtajit64 is
 NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.

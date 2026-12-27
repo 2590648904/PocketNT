@@ -257,10 +257,25 @@ const Wim::Edition& edition(const Wim& wim, const char* index) {
     fail("The image has no edition %s.", index);
 }
 
+void unpack(const Entry& root, const Wim& wim, const std::string& out);
+
 void install(const Wim& wim, const char* index, const std::string& out, bool edge) {
     const Wim::Edition& e = edition(wim, index);
     const std::unique_ptr<Node> image = wim.tree(e.index);
-    const Entry root = choose(*image, e.language.empty() ? "en-US" : e.language, edge);
+    unpack(choose(*image, e.language.empty() ? "en-US" : e.language, edge), wim, out);
+}
+
+// One file or directory of the image, to where it belongs below `out`.
+void add(const Wim& wim, const char* index, const std::string& out, const std::string& part) {
+    const std::unique_ptr<Node> image = wim.tree(edition(wim, index).index);
+    const Node* n = at(*image, part);
+    if (!n) fail("The image has no %s.", part.c_str());
+    Entry root;
+    root.path(part).put(*n);
+    unpack(root, wim, out);
+}
+
+void unpack(const Entry& root, const Wim& wim, const std::string& out) {
     std::vector<std::unique_ptr<Output>> files;
     lay_out(root, out, wim, files);
     u64 total = 0;
@@ -333,8 +348,8 @@ void verify(const Wim& wim, const char* index, const std::string& dir) {
 
 int run(int argc, char** argv) {
     const std::string what = argc > 1 ? argv[1] : "";
-    if (!((what == "list" && argc == 3) || ((what == "install" || what == "verify") && argc >= 5))) {
-        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n"
+    if (!((what == "list" && argc == 3) || (what == "add" && argc == 6) || ((what == "install" || what == "verify") && argc >= 5))) {
+        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n       pntsetup add IMAGE EDITION OUT PART\n"
                              "       pntsetup verify IMAGE EDITION DIR\n");
         return 2;
     }
@@ -354,6 +369,9 @@ int run(int argc, char** argv) {
                         e.architecture, e.build, e.kind.c_str());
     } else if (what == "install") {
         install(wim, argv[3], argv[4], argc > 5 && std::strcmp(argv[5], "--edge") == 0);
+        std::printf("ok\n");
+    } else if (what == "add") {
+        add(wim, argv[3], argv[4], argv[5]);
         std::printf("ok\n");
     } else {
         verify(wim, argv[3], argv[4]);
