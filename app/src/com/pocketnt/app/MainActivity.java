@@ -187,6 +187,14 @@ public final class MainActivity extends PanelActivity {
 
     private void showDesktop() {
         showPanel();
+        fillBar();
+        // Once the view has its size, so the display can match it.
+        String first = program(getIntent());
+        panel.post(() -> launch(first, () -> receive(getIntent())));
+    }
+
+    @Override
+    protected void fillBar() {
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
         addAwakeButton();
         barButton(R.string.bar_display, this::showDisplaySettings);
@@ -200,10 +208,17 @@ public final class MainActivity extends PanelActivity {
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_again, () -> showSetup(false, true));
         barButton(R.string.bar_log, this::showLog);
+        if (Language.canChoose()) {
+            TextView t = (TextView) barButton(R.string.language_app, () -> Language.choose(this));
+            t.setText(getString(R.string.language_sign, t.getText()));
+        }
         barButton(R.string.help, () -> Help.show(this));
-        // Once the view has its size, so the display can match it.
-        String first = program(getIntent());
-        panel.post(() -> launch(first, () -> receive(getIntent())));
+    }
+
+    @Override
+    protected void onLanguage() {
+        super.onLanguage();
+        if (setup != null) setup.onLanguage();
     }
 
     /** The window in front becomes an Android window. */

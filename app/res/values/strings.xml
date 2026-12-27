@@ -11,6 +11,12 @@
     <string name="next">Continue</string>
     <string name="back">Back</string>
 
+    <!-- The language of the app itself -->
+    <string name="language_sign" translatable="false">🌐 %1$s</string>
+    <string name="language_name">English</string>
+    <string name="language_app">App language</string>
+    <string name="language_phone">As on the phone</string>
+
     <!-- Setup: the language -->
     <string name="language_title">Welcome to PocketNT</string>
     <string name="language_about">Run Windows on Arm programs on your phone. Which language should Windows have?</string>

@@ -14,6 +14,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.LocaleList;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
@@ -44,11 +45,14 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected final Handler main = new Handler(Looper.getMainLooper());
     private boolean shown;
     private static boolean keepsCrashes;
+    private LocaleList language;
+    private View handle;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         session = Session.get(this);
+        language = getResources().getConfiguration().getLocales();
         if (!keepsCrashes) Report.keepCrashes(getApplicationContext());
         keepsCrashes = true;
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -57,6 +61,31 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
         }
     }
+
+    /**
+     * Another language does not make a new activity, as it would by itself: without the old one Windows would be turned
+     * off, or its program started once more.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.getLocales().equals(language)) return;
+        language = c.getLocales();
+        onLanguage();
+        Language.changed(this, session);
+    }
+
+    /** The texts that stay on the screen are to be in another language. */
+    protected void onLanguage() {
+        if (panel == null) return;
+        handle.setContentDescription(getString(R.string.bar_handle));
+        bar.setVisibility(View.GONE);
+        bar.removeAllViews();
+        fillBar();
+    }
+
+    /** What the bar has, in the language of now. */
+    protected abstract void fillBar();
 
     boolean isShown() {
         return shown;
@@ -229,6 +258,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 return true;
             }
         });
+        this.handle = handle;
         frame.addView(handle, new FrameLayout.LayoutParams(dp(24), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
         panel.onTouched(() -> {
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();

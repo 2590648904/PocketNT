@@ -76,6 +76,11 @@ public final class ProgramActivity extends PanelActivity {
 
     private void makePanel() {
         showPanel();
+        fillBar();
+    }
+
+    @Override
+    protected void fillBar() {
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
         addAwakeButton();
         barButton(R.string.bar_shortcut, this::addShortcut);
