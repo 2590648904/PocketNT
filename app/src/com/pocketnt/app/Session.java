@@ -351,6 +351,10 @@ final class Session implements Link.Listener {
                 if (front != null) front.menuAsked();
                 return;
             }
+            if (verb.equals("x86")) {
+                if (front != null) front.wrongProcessor(what);
+                return;
+            }
             Context from = front != null ? front : app;
             try {
                 Intent i = WindowsFiles.intent(from, verb, what);

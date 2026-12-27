@@ -9,15 +9,18 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <mutex>
 #include <thread>
 
 #include "../boot.hpp"
 #include "../console.hpp"
 #include "../file.hpp"
+#include "../fs.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../syscall.hpp"
+#include "../win32k/host.hpp"
 #include "condrv.hpp"
 #include "token.hpp"
 
@@ -205,6 +208,38 @@ NTSTATUS start_console_host(const std::shared_ptr<File>& server) {
     return st::SUCCESS;
 }
 
+// What processor a program is for, from its headers. 0 if it is no program.
+static u16 machine_of(const std::u16string& nt_path) {
+    ResolvedPath rp;
+    if (!nt_success(resolve_nt_path(nt_path, rp)) || !rp.exists) return 0;
+    const int fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    u8 dos[0x40], pe[6];
+    u32 at = 0;
+    bool ok = pread(fd, dos, sizeof dos, 0) == sizeof dos && dos[0] == 'M' && dos[1] == 'Z';
+    if (ok) std::memcpy(&at, dos + 0x3C, 4);
+    ok = ok && pread(fd, pe, sizeof pe, at) == sizeof pe && !std::memcmp(pe, "PE\0", 4);
+    ::close(fd);
+    return ok ? static_cast<u16>(pe[4] | pe[5] << 8) : 0;
+}
+
+// The user started a program for another processor: the app says so in words. Windows' own message only says that it is
+// "not valid", and many installers of ARM64 programs are x86 programs themselves.
+static void wrong_machine(const std::u16string& nt_path, u16 machine) {
+    static std::mutex mu;
+    static std::u16string last;
+    static u64 when = 0;
+    if (machine != 0x14C && machine != 0x8664) return;
+    const u64 now = interrupt_time_100ns();
+    {
+        std::lock_guard lk(mu);  // who starts a program may try more than once
+        if (nt_path == last && now - when < 50'000'000) return;
+        last = nt_path;
+        when = now;
+    }
+    win32k::tell_display("x86 " + narrow(nt_path.substr(nt_path.rfind(u'\\') + 1)));
+}
+
 // (ProcessHandle, ThreadHandle, ProcessDesiredAccess, ThreadDesiredAccess, ProcessObjectAttributes,
 //  ThreadObjectAttributes, ProcessFlags, ThreadFlags, ProcessParameters, CreateInfo, AttributeList)
 NTSYS(NtCreateUserProcess) {
@@ -274,12 +309,15 @@ NTSYS(NtCreateUserProcess) {
         set_create_state(ci, s == 0xC000012F || s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
                                                                                : PsCreateFailOnFileOpen);
         if (ci && s != 0xC000012F && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
-        PN_INFO("[process] cannot start %s: 0x%x", narrow(image_nt).c_str(), s);
+        const u16 machine = s == st::INVALID_IMAGE_FORMAT ? machine_of(image_nt) : 0;
+        PN_INFO("[process] cannot start (0x%x, machine %x) %s", s, machine, narrow(image_nt).c_str());
+        if (machine) wrong_machine(image_nt, machine);
         return s;
     }
     if (!sec->img.runs()) {
         set_create_state(ci, PsCreateFailExeFormat);
-        PN_INFO("[process] %s is not an ARM64 program (machine %x)", narrow(image_nt).c_str(), sec->img.machine);
+        PN_INFO("[process] cannot start (not for ARM64, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
+        wrong_machine(image_nt, sec->img.machine);
         return st::INVALID_IMAGE_FORMAT;
     }
 

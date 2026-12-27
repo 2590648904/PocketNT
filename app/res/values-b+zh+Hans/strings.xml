@@ -82,6 +82,8 @@
     <string name="bar_handle">显示或隐藏菜单</string>
     <string name="bar_hint">点这里打开菜单：键盘、程序等</string>
     <string name="bar_awake">保持屏幕常亮</string>
+    <string name="x86_title">这不是 ARM64 程序</string>
+    <string name="x86_about">%1$s 是给 Intel 和 AMD 处理器用的。PocketNT 运行 Windows ARM64 程序。\n\n有些 ARM64 程序的安装包本身不是 ARM64 的。请改下 ARM64 的 ZIP 或便携版，或者用 ARM64 版 7-Zip 解开安装包。</string>
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
     <string name="bar_keyboard">键盘</string>

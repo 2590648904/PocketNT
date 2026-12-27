@@ -267,6 +267,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
     }
 
+    /** A program that is not for ARM64 was started: what that means, and what may help. */
+    void wrongProcessor(String program) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, program))
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
     /** Says where the bar is, until the user has opened it once. */
     protected void showHint() {
         if (panel == null || hint != null || getSharedPreferences("app", MODE_PRIVATE).getBoolean("knows the bar", false)) return;
