@@ -13,6 +13,8 @@
   suspect in older drivers (before r44). We have no such phone and could not try it there: please tell us.
 - **Edge has no thick black borders** any more after its window was resized ([#43](https://github.com/everettjf/PocketNT/issues/43)).
 - **The desktop's icons no longer lie on top of the windows**, and take their clicks. It happened now and then, when the desktop was started twice.
+- x64 programs hear that the processor is x64, as on Windows. Some installers took it for a 32-bit one. By
+  [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#198](https://github.com/everettjf/PocketNT/pull/198)).
 - Fixes for the readers of Windows' image and of discs, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#193](https://github.com/everettjf/PocketNT/pull/193)), and for the Arabic texts, by
   [@Alihkhawaher](https://github.com/Alihkhawaher) ([#192](https://github.com/everettjf/PocketNT/pull/192)): one of them ended the app when a wrong file was chosen.
 - **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots. *Mouse buttons* in the menu
