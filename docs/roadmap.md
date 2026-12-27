@@ -108,20 +108,16 @@ The GPU of more phones.
   installers, an upright desktop, Arabic, Spanish, and less memory.
 - Hardware keyboards and trackpads, icons that stay where they are put, and PDF files in Edge.
 
+## 0.2.2 (done)
+
+- Updates in the app: what is new is shown, and one button downloads the new version and opens Android's installer.
+- Programs are taken out of more installers, such as Firefox's and Helium's.
+- The buttons of the virtual mouse fold and move; a mouse or trackpad can be kept for Windows only; the desktop can keep clear of the camera.
+- The app says which GPU draws. System Properties opens.
+
 ## 0.2.x: steady and easy to use
 
 Small versions, each released when it is finished and tested. What users report can change the order.
-
-### 0.2.2: Quick improvements
-
-A small version that comes soon. If Android still ends Windows for many with 0.2.1, that goes first.
-
-- **Updates in the app** (done): what is new is shown, and one button downloads the new version and opens Android's installer.
-- **The virtual mouse takes less room** ([#173](https://github.com/everettjf/PocketNT/issues/173)): its buttons can be folded and moved, and gestures work without them.
-- **The GPU can be seen**: the app says whether Windows is drawn with it, and Task Manager shows it ([#75](https://github.com/everettjf/PocketNT/issues/75), [#13](https://github.com/everettjf/PocketNT/issues/13)).
-  Many reports of a GPU that does not work come from phones where it does.
-- **More installers**: programs are taken out of installers such as Firefox's ([#171](https://github.com/everettjf/PocketNT/pull/171)).
-- **Keyboards and trackpads**: what [#155](https://github.com/everettjf/PocketNT/pull/155) has beyond 0.2.1.
 
 ### 0.2.3: Phones, and faster on older ones
 
@@ -140,7 +136,7 @@ A small version that comes soon. If Android still ends Windows for many with 0.2
 ### 0.2.5: Programs and Windows' own tools
 
 - Disc images (ISO) and USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)).
-- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)).
+- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
 
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
