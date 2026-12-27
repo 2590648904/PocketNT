@@ -1231,11 +1231,10 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(text, u"", u"Text Document");
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
 
-    // Many packages have the dialogs of the WiX Toolset. The check of the folder in them is a library for 32-bit programs, also in
-    // packages for x64 and ARM64. Those do not run here, so no folder would be right. The property is WiX's own way to do without.
+    // Many packages for x64 and ARM64 have parts for 32-bit programs, which our shell finds a way around (shell/packages.cpp).
     if (RegNode* package = reg_child(*classes, u"Msi.Package"))
         set_sz(ensure(ensure(ensure(*package, u"shell", false), u"Open", false), u"command", false), u"",
-               u"\"%SystemRoot%\\System32\\msiexec.exe\" /i \"%1\" WIXUI_DONTVALIDATEPATH=1 %*", reg::REG_EXPAND_SZ);
+               u"\"%SystemRoot%\\System32\\pntshell.exe\" msi \"%1\" %*", reg::REG_EXPAND_SZ);
 
     // Every file can go to Android's programs, from its menu. What no program here opens goes there right away.
     const bool chinese = g_config.lcid == 0x804;

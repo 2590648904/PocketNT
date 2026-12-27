@@ -3,6 +3,7 @@
 #include "files.hpp"
 #include "logon.hpp"
 #include "native.hpp"
+#include "packages.hpp"
 #include "programs.hpp"
 #include "taskbar.hpp"
 #include "viewer.hpp"
@@ -241,6 +242,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"unpack")) return files::unpack(args[2]);
+    if (args && count >= 3 && !wcscmp(args[1], L"msi")) return packages::install(args[2]);  // msi PATH, and what msiexec.exe takes
     if (args && count == 3 && !wcscmp(args[1], L"view")) return viewer::run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"background")) return files::background(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"settings")) return files::settings(args[2]);
