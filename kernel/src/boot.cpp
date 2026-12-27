@@ -481,7 +481,7 @@ static void install_inherited(const BootSpec& spec) {
     std::u16string image_dos = spec.image;
     auto exe = open_image_section(dos_to_nt(image_dos), s);
     if (!exe) fatal("cannot open %s (0x%x)", narrow(image_dos).c_str(), s);
-    if (!exe->img.runs()) fatal("%s is not an ARM64 program", narrow(image_dos).c_str());
+    if (!exe->img.runs()) fatal("%s is not a 64-bit program", narrow(image_dos).c_str());
     u64 eb = 0;
     s = map_image(exe, eb);
     if (!nt_success(s)) fatal("cannot map %s (0x%x)", narrow(image_dos).c_str(), s);

@@ -243,6 +243,9 @@ get from Microsoft and install for the run; nothing of it is kept ([build.yml](.
 have: the atomic instructions of ARMv8.1 in Windows and in programs are made illegal, and the kernel does their work
 (`kernel/src/oldcpu.hpp`). It uses about 100 MB for libraries of its own in `rootfs.images-old-cpu`.
 
+`X64=1 ./scripts/test_device.sh` builds the programs of the tests for x64, so that all they check is also checked through Windows'
+translator. What they print is the same.
+
 ```bash
 ./scripts/check_images.py
 ```
@@ -255,4 +258,4 @@ asks whether Microsoft still has the Windows images the app downloads. GitHub ru
   behaviour. Do not copy Microsoft code. Disassembly is for understanding an interface
   while debugging, not a source to transcribe.
 - Never commit Windows files. The root is built from the user's own install image.
-- No translation or JIT: PocketNT runs native ARM64 Windows code only.
+- No translator of our own: ARM64 code runs as it is, and x64 code with Prism, unmodified, from the user's Windows.

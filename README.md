@@ -2,11 +2,12 @@
 
 # PocketNT
 
-**Run Windows on ARM64 programs natively on Android.**
+**Run Windows programs on Android: ARM64 natively, x64 with Windows' own translator.**
 
 PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Microsoft's own DLLs
-into ordinary Android processes, where they run directly on the phone's CPU, and it answers the
-system calls they make. There is no virtual machine, no instruction translation and no JIT.
+into ordinary Android processes, where ARM64 code runs directly on the phone's CPU, and it answers the
+system calls they make. There is no virtual machine. Programs for Intel and AMD (x64) run too: Windows 11 for Arm brings
+a translator for them, Prism, and PocketNT runs it.
 
 [![Watch the video on YouTube: PocketNT on a Pixel 10 Pro, from the download of Windows to its programs](site/static/images/video.jpg)](https://youtu.be/SWrLO1bKi5s)
 
@@ -37,6 +38,7 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
 | Programs | Microsoft Edge, Firefox, Visual Studio Code, LibreOffice, Paint.NET, VLC, 7-Zip, Notepad++, Git, Node.js, Python and [more](docs/programs.md); Windows' own Notepad, Registry Editor and Task Manager |
+| x64 programs | Through Prism, with Direct3D 11 on the GPU and sound: 7-Zip, Notepad++, MPC-HC, Chocolate Doom, Node.js, Python, PowerShell 7 |
 | Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; management consoles such as Services and Event Viewer |
 | Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
@@ -45,9 +47,9 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 9 and 12 on the processor |
 | Sound | Programs play and record through Android's audio |
 
-PocketNT runs ARM64 programs only, by design: x86 and x64 programs are not a goal. Many programs
-have an ARM64 version to download, though its installer is often an x86 program. [Programs that work](docs/programs.md) says what to
-get instead.
+PocketNT runs 64-bit programs: ARM64 ones, and since 0.1.10 also x64 ones, which is new and less tested. Where a program has an
+ARM64 version, take that: it starts faster. 32-bit programs (x86) do not run, and that includes the installers of many 64-bit
+programs. [Programs that work](docs/programs.md) says what to get instead.
 
 Not supported yet: Store and other packaged apps (the Windows 11 Start menu, taskbar and Settings are
 such apps), printing, AAC sound, and Windows' own firewall and task scheduler. The
@@ -78,10 +80,12 @@ to copy when something fails.
 
 ## How it works
 
-![PocketNT's architecture, from top to bottom: unmodified ARM64 programs; Windows' own DLLs; system calls, caught with seccomp; PocketNT with its kernel, drivers and shell; Android with the Linux kernel, Vulkan and AAudio](docs/images/architecture.svg)
+![PocketNT's architecture, from top to bottom: unmodified programs; Windows' own DLLs; system calls, caught with seccomp; PocketNT with its kernel, drivers and shell; Android with the Linux kernel, Vulkan and AAudio](docs/images/architecture.svg)
 
 - **Loading.** PocketNT maps `ntdll.dll` and the program, sets up what Windows would, and lets
   Microsoft's own loader do the rest.
+- **x64 programs.** Windows' DLLs have a second view for them, still ARM64 code, and only the program's own code goes through
+  Prism. PocketNT does for Prism what Windows' kernel does.
 - **System calls.** Each `svc` instruction in Windows code raises a signal, and PocketNT serves the
   call. It reads the call numbers from the DLLs at start, so it is not tied to one Windows build.
 - **Processes.** Every Windows process is an Android process. Windows, registry changes and shared

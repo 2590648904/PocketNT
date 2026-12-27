@@ -20,16 +20,16 @@ function Picture({name, alt, children}: {name: string; alt: string; children: Re
 
 export default function Home() {
   return (
-    <Layout description="PocketNT is a user-mode NT kernel for Android. It runs unmodified Windows on ARM64 programs as ordinary Android processes: no virtual machine, no translation, no JIT.">
+    <Layout description="PocketNT is a user-mode NT kernel for Android. It runs unmodified Windows programs as ordinary Android processes, without a virtual machine: ARM64 natively, x64 with the translator that comes with Windows.">
       <Head>
-        <title>PocketNT: Windows on Arm programs, natively on Android</title>
+        <title>PocketNT: Windows programs on Android, without a virtual machine</title>
       </Head>
       <div className={styles.wrap}>
         <header>
-          <h1 className={styles.title}>Windows on Arm programs, natively on Android</h1>
+          <h1 className={styles.title}>Windows programs on Android, without a virtual machine</h1>
           <p className={styles.lead}>
-            PocketNT is an NT kernel that runs as an ordinary Android app. Unmodified ARM64 programs run on the phone's own
-            processor, with no virtual machine, no translation and no JIT.
+            PocketNT is an NT kernel that runs as an ordinary Android app. ARM64 programs run on the phone's own processor as they
+            are. Programs for Intel and AMD (x64) run too, with Prism, the translator that Windows 11 for Arm brings.
           </p>
           <div className={styles.go}>
             <Link className={styles.main} to={`${github}/releases/latest`}>Download the APK</Link>
@@ -63,7 +63,7 @@ export default function Home() {
               </p>
             </div>
             <div className={styles.stack}>
-              <div><strong>A Windows program</strong><span>unmodified, ARM64</span></div>
+              <div><strong>A Windows program</strong><span>unmodified, ARM64 or x64</span></div>
               <div><strong>Windows' own DLLs</strong><span>ntdll, kernel32, user32, d3d11 and the rest</span></div>
               <div className={styles.cross}>svc: system calls, caught with seccomp</div>
               <div className={styles.ours}><strong>PocketNT</strong><span>NT kernel, window manager, GDI, graphics and sound drivers</span></div>
@@ -73,7 +73,7 @@ export default function Home() {
 
           <section>
             <h2>Programs you know</h2>
-            <p>These run with version 0.1.9.</p>
+            <p>These run with version 0.1.10.</p>
             <div className={styles.two}>
               <Picture name="firefox" alt="Firefox showing the website of PocketNT">Firefox. Microsoft Edge runs too.</Picture>
               <Picture name="vscode" alt="Visual Studio Code with a small web server in JavaScript">Visual Studio Code, an Electron program.</Picture>
@@ -117,7 +117,7 @@ export default function Home() {
             <dl className={styles.limits}>
               <div><dt>Young</dt><dd>The first public version came out on 25 December 2026. Many programs will not start yet.</dd></div>
               <div><dt>One phone</dt><dd>It is developed and tested on a Pixel 10 Pro. On other phones it depends on what their owners report. <Link to={`${github}/issues`}>Tell us how yours does.</Link></dd></div>
-              <div><dt>ARM64 only</dt><dd>Programs for Intel and AMD processors do not run, by design. Many programs have an ARM64 version.</dd></div>
+              <div><dt>64-bit only</dt><dd>ARM64 programs run best. x64 programs run since 0.1.10, and few have been tried yet. 32-bit programs do not run, and many installers are such programs.</dd></div>
               <div><dt>No Store apps</dt><dd>Settings, the Store and other packaged apps do not run.</dd></div>
               <div><dt>Security</dt><dd>Windows programs have the rights of the app and no more, but the walls Windows puts between programs are not enforced. Open only what you trust.</dd></div>
             </dl>

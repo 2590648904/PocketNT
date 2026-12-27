@@ -4,8 +4,9 @@ The aim: run real Windows software on Android, more of it with each version, and
 
 Two decisions stand:
 
-- **ARM64 only.** PocketNT runs native ARM64 programs. x86 and x64 programs are not a goal, neither by a
-  translator of its own nor by hosting the one in Windows.
+- **64-bit only, and no translator of our own.** ARM64 programs run natively. x64 programs run with Prism, the translator that
+  Windows 11 for Arm brings, since so many asked for them. 32-bit programs (x86) are not planned: they need Windows' 32-bit DLLs and
+  another layer in the kernel, and most of what is new is 64-bit.
 - **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
   Chinese stays supported, and other languages follow.
 
@@ -93,7 +94,19 @@ The GPU of more phones.
 - Edge and RPCSS no longer end when many threads start, or programs end, at the same time.
 - Programs for Intel and AMD get a clear message.
 
-What comes next is decided by what users report. Fixes go into small versions of their own.
+## 0.1.10 (done)
+
+- **x64 programs run**, with Windows' own translator: windows, Direct3D on the GPU, sound, threads, exceptions, .NET, JIT compilers.
+  All tests that have a program of their own pass with it built for x64 too.
+
+## Next: more x64 programs, and games
+
+- A list of x64 programs, each with a smoke test, as there is for ARM64 ones.
+- Games: Direct3D 11 first, then what they need of controllers, full screen, and speed.
+- Shorter starts: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
+- The drivers for graphics and sound as ARM64EC code, so that x64 programs do not translate them.
+
+What users report decides the order. Fixes go into small versions of their own.
 
 ## All along: more phones
 

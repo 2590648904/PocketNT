@@ -179,6 +179,29 @@ static bool run_unaligned(ucontext_t* uc) {
     return true;
 }
 
+// x64's locked instructions work at any address, ARM64's atomic ones only within 16 bytes. Where one would reach beyond, the
+// translator asks the kernel, with brk #0xF800 + log2 of the size: x0 is the address, and the new value is
+// ((old & ~x4) ^ x3) + x2, or with x1 = 1, x2 if the old one is x3. The old value goes back in x0, or the new one with x1 = 2. (Seen by running each
+// of them.) They exclude each other; other instructions see the two halves change one after the other.
+static bool run_split_lock(ucontext_t* uc, u32 size) {
+    static std::atomic_flag busy;
+    auto& r = uc->uc_mcontext.regs;
+    const u64 at = r[0], bytes = 1ull << size;
+    if (!AddressSpace::get().writable(at, bytes)) return false;
+    u64 old = 0;
+    while (busy.test_and_set(std::memory_order_acquire)) sched_yield();
+    std::memcpy(&old, gp<void>(at), bytes);
+    const u64 mask = ~0ull >> (64 - 8 * bytes);
+    const bool differs = r[1] == 1 && old != (r[3] & mask);
+    const u64 now = r[1] == 1 ? r[2] : ((old & ~r[4]) ^ r[3]) + r[2];
+    if (!differs) std::memcpy(gp<void>(at), &now, bytes);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    busy.clear(std::memory_order_release);
+    r[0] = r[1] == 2 ? now & mask : old;
+    uc->uc_mcontext.pc += 4;
+    return true;
+}
+
 // In an x64 program: when the thread is to go on in x64 code, the translator takes it there.
 static void to_emulator(ucontext_t* uc) {
     if (!g_ec || ec_native(uc->uc_mcontext.pc) || !g_ntdll.KiUserEmulationDispatcher) return;
@@ -410,7 +433,13 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 uc->uc_mcontext.pc += 4;
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
-            } else if (g_ec && imm == 0xF00F) {  // the translator's own; only 0xF000 is a breakpoint
+            } else if (g_ec && imm >= 0xF800 && imm <= 0xF803) {
+                if (run_split_lock(uc, imm & 3)) return;
+                rec.ExceptionCode = st::ACCESS_VIOLATION;
+                rec.NumberParameters = 2;
+                rec.ExceptionInformation[0] = 1;
+                rec.ExceptionInformation[1] = uc->uc_mcontext.regs[0];
+            } else if (g_ec && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
                 rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             } else {
                 rec.ExceptionCode = st::BREAKPOINT;
@@ -663,13 +692,19 @@ static u32* doorbell(const Thread& th) {
 static bool translating(const Thread& th, const ucontext_t* uc) {
     if (!doorbell(th) || !ec_native(uc->uc_mcontext.pc)) return false;
     auto ours = [](u64 at) { return at >= g_translator && at < g_translator_end; };
-    return *gp<u8>(*gp<u64>(th.teb + 6024)) || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
+    const bool entering = uc->uc_mcontext.pc - g_ntdll.KiUserEmulationDispatcher < 0x40;
+    return *gp<u8>(*gp<u64>(th.teb + 6024)) || entering || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
 }
 
 // This thread is about to run its program again at uc: what others asked for happens first.
 static void obey(Thread* th, ucontext_t* uc) {
     {
         std::unique_lock lk(wait_mutex());
+        if (g_ec && uc->uc_mcontext.pc == g_ntdll.KiUserEmulationDispatcher) {  // on its way there: still where it was
+            Context ctx;
+            std::memcpy(&ctx, gp<void>(uc->uc_mcontext.sp), sizeof ctx);
+            context_to_uc(ctx, uc);
+        }
         if (translating(*th, uc) && ++th->rings < (th->ending ? 80 : 500)) {  // who wants it to stop asks again soon
             __atomic_store_n(doorbell(*th), 1, __ATOMIC_SEQ_CST);
             return;

@@ -55,7 +55,7 @@ if command -v zig >/dev/null; then
         fi
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
-    mkdir -p $dir
+    mkdir -p build/guest/x64
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest changes
     guest messages -luser32
@@ -80,6 +80,7 @@ if command -v zig >/dev/null; then
     guest awake -lpowrprof
     guest opening -lshlwapi -luser32 -ladvapi32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
+    cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
 fi

@@ -1,5 +1,5 @@
 name: A program does not work
-description: An ARM64 Windows program that does not start, crashes, or does something wrong.
+description: A 64-bit Windows program that does not start, crashes, or does something wrong.
 title: "[Program] "
 labels: [program]
 body:
@@ -7,7 +7,7 @@ body:
     id: program
     attributes:
       label: Program, version, and where to get it
-      description: ARM64 programs only.
+      description: 64-bit programs only, for ARM64 or x64. Say which of the two it is.
     validations: { required: true }
   - type: input
     id: version

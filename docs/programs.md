@@ -5,7 +5,7 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.1.9 and Windows 11 26H2 (English).
+Last tested with PocketNT 0.1.10 and Windows 11 26H2 (English).
 
 ## With windows
 
@@ -38,12 +38,26 @@ Last tested with PocketNT 0.1.9 and Windows 11 26H2 (English).
 | [ImageMagick](https://imagemagick.org/) 7.1.2-39 | the portable ARM64 7z, with 7-Zip | makes and reads a picture. Needs [`vcomp140.dll`](#visual-c-libraries) |
 | 7-Zip 26.06 | see above | packs and unpacks |
 
+## For x64
+
+Programs for Intel and AMD processors run since 0.1.10, with Prism, the translator that Windows 11 for Arm brings. Take the ARM64
+version where there is one: it starts faster and needs less memory.
+
+| Program | What to get | Tried |
+| --- | --- | --- |
+| [Chocolate Doom](https://www.chocolate-doom.org/) 3.1.1 | the win64 zip, and a game such as [Freedoom](https://freedoom.github.io/) | plays, with sound |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x64 zip | its window |
+| Notepad++ 8.9.9.1, 7-Zip 26.06, PuTTY 0.85 | the x64 zip, MSI and `.exe` | their windows; 7-Zip's benchmark reaches 80 % of its ARM64 version |
+| Node.js 26.15.1, Python 3.15.3, PowerShell 7.7.1, MinGit 2.56.1.2 | the x64 zips | a script or a commit each |
+
+More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.
+
 ## What to know
 
 ### Installers
 
-PocketNT runs ARM64 programs only. **The installer of an ARM64 program is often an x86 program**, which ends with *is not a valid
-Win32 application* or does nothing. Then look for:
+PocketNT runs 64-bit programs. **The installer of a 64-bit program is often a 32-bit program (x86)**, which does not run; PocketNT says
+so. Then look for:
 
 - an **MSI**, such as LibreOffice's, Neovim's and PuTTY's: open it as usual;
 - a **zip or 7z**, often called *portable*: unpack it into `C:\Program Files`, with the folder windows or 7-Zip.
@@ -76,7 +90,7 @@ these libraries has it in `C:\Windows\System32`.
 
 | Program | Why |
 | --- | --- |
-| Anything for x86 or x64 only | by design, see the [roadmap](roadmap.md) |
+| 32-bit programs (x86) | Windows' 32-bit DLLs are not installed; see the [roadmap](roadmap.md) |
 | Settings, the Store and other packaged apps | need Windows' package platform and XAML, which come [later](roadmap.md#later) |
 | Remote Desktop Connection | it asks for the password in a window made with XAML |
 | Programs with a driver, such as virtual machines and some VPNs | drivers run in Windows' kernel, and there is none |

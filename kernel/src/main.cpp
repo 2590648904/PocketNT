@@ -1,4 +1,4 @@
-// pocketnt: runs an ARM64 Windows program natively on Linux/Android, with this process
+// pocketnt: runs a 64-bit Windows program natively on Linux/Android, with this process
 // standing in for the NT kernel.
 #include <sys/stat.h>
 #include <unistd.h>

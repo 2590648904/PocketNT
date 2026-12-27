@@ -223,13 +223,13 @@ static u16 machine_of(const std::u16string& nt_path) {
     return ok ? static_cast<u16>(pe[4] | pe[5] << 8) : 0;
 }
 
-// The user started a program for another processor: the app says so in words. Windows' own message only says that it is
-// "not valid", and many installers of ARM64 programs are x86 programs themselves.
+// The user started a 32-bit program: the app says so in words. Windows' own message only says that it is
+// "not valid", and many installers of 64-bit programs are 32-bit programs themselves.
 static void wrong_machine(const std::u16string& nt_path, u16 machine) {
     static std::mutex mu;
     static std::u16string last;
     static u64 when = 0;
-    if (machine != 0x14C && machine != 0x8664) return;
+    if (machine != 0x14C) return;
     const u64 now = interrupt_time_100ns();
     {
         std::lock_guard lk(mu);  // who starts a program may try more than once
@@ -316,7 +316,7 @@ NTSYS(NtCreateUserProcess) {
     }
     if (!sec->img.runs() && !(x64_allowed() && (sec->img.machine == 0x8664 || sec->img.machine == 0xAA64))) {
         set_create_state(ci, PsCreateFailExeFormat);
-        PN_INFO("[process] cannot start (not for ARM64, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
+        PN_INFO("[process] cannot start (for another processor, machine %x) %s", sec->img.machine, narrow(image_nt).c_str());
         wrong_machine(image_nt, sec->img.machine);
         return st::INVALID_IMAGE_FORMAT;
     }
