@@ -70,6 +70,12 @@ static void processes() {
     printf("it ends: %lu\n", WaitForSingleObject(t, 5000));
     GROUP_AFFINITY g = {};
     printf("group: %d, %s\n", GetThreadGroupAffinity(GetCurrentThread(), &g), g.Mask ? "has processors" : "no processors");
+    ULONG sub = 99;
+    s = process(GetCurrentProcess(), 0x4B, &sub, 4, &n);
+    printf("process subsystem: %lx, %lu bytes, %lu\n", s, n, sub);
+    sub = 99;
+    s = thread(GetCurrentThread(), 0x2D, &sub, 4, &n);
+    printf("thread subsystem: %lx, %lu bytes, %lu\n", s, n, sub);
 }
 
 static void memory() {
