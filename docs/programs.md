@@ -114,7 +114,8 @@ The installer of a 64-bit program is often a 32-bit program (x86). Since 0.2.5 t
 *Desktop (create shortcut)* on its `.exe`.
 
 As long as the 32-bit part of Windows is not there, PocketNT offers *Take out the program* instead: it unpacks the 64-bit program in the
-installer and puts it into Start.
+installer and puts it into Start. That is tested with Firefox, Helium and Notepad++. It cannot take programs out of installers made with
+Inno Setup, such as Telegram's, and says so.
 
 ### .NET
 

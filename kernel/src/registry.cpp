@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <map>
 #include <set>
+#include <string_view>
 #include <unordered_map>
 
 #include "boot.hpp"
@@ -195,12 +196,23 @@ std::vector<std::unique_ptr<Hive>> g_hives;
 int g_journal = -1;
 bool g_replaying = false;
 
-bool name_less(const std::shared_ptr<RegNode>& a, const std::u16string& upname) { return upcase(a->name) < upname; }
+// Names in the order of their upcased form. Some keys have tens of thousands below them, which every process sorts and
+// searches: no upcased copies are made for it.
+int compare_names(std::u16string_view a, std::u16string_view b) {
+    auto up = [](char16_t c) { return c >= u'a' && c <= u'z' ? c - 32 : c + 0; };
+    const size_t n = std::min(a.size(), b.size());
+    for (size_t i = 0; i < n; ++i)
+        if (a[i] != b[i] && up(a[i]) != up(b[i])) return up(a[i]) - up(b[i]);
+    return a.size() == b.size() ? 0 : a.size() < b.size() ? -1 : 1;
+}
+
+bool same_name(std::u16string_view a, std::u16string_view b) { return a.size() == b.size() && !compare_names(a, b); }
+
+bool name_less(const std::shared_ptr<RegNode>& a, std::u16string_view name) { return compare_names(a->name, name) < 0; }
 
 void insert_kid(RegNode& parent, std::shared_ptr<RegNode> kid) {
     kid->parent = &parent;
-    std::u16string up = upcase(kid->name);
-    auto it = std::lower_bound(parent.kids.begin(), parent.kids.end(), up, name_less);
+    auto it = std::lower_bound(parent.kids.begin(), parent.kids.end(), std::u16string_view(kid->name), name_less);
     parent.kids.insert(it, std::move(kid));
 }
 
@@ -829,8 +841,9 @@ void reg_load(RegNode& n) {
             kid->parent = &n;
             n.kids.push_back(std::move(kid));
         }
-        std::sort(n.kids.begin(), n.kids.end(),
-                  [](const auto& a, const auto& b) { return upcase(a->name) < upcase(b->name); });
+        // Windows keeps them sorted, too, but by its own table of capital letters.
+        auto less = [](const auto& a, const auto& b) { return compare_names(a->name, b->name) < 0; };
+        if (!std::is_sorted(n.kids.begin(), n.kids.end(), less)) std::sort(n.kids.begin(), n.kids.end(), less);
     }
     // Values.
     u32 vcount = rd<u32>(p, nk::ValueCount);
@@ -876,8 +889,7 @@ std::u16string reg_path(const RegNode& n) {
 
 RegNode* reg_child(RegNode& n, const std::u16string& name) {
     reg_load(n);
-    std::u16string up = upcase(name);
-    if (up.find(u'\\') != std::u16string::npos) {  // a relative path, for internal callers
+    if (name.find(u'\\') != std::u16string::npos) {  // a relative path, for internal callers
         RegNode* cur = &n;
         for (auto& part : split(name)) {
             cur = reg_child(*cur, part);
@@ -885,15 +897,17 @@ RegNode* reg_child(RegNode& n, const std::u16string& name) {
         }
         return cur;
     }
-    auto it = std::lower_bound(n.kids.begin(), n.kids.end(), up, name_less);
-    if (it != n.kids.end() && upcase((*it)->name) == up) return it->get();
+    auto it = std::lower_bound(n.kids.begin(), n.kids.end(), std::u16string_view(name), name_less);
+    if (it != n.kids.end() && same_name((*it)->name, name)) return it->get();
     return nullptr;
 }
 
 static std::shared_ptr<RegNode> shared_of(RegNode* n) {
     if (!n->parent) return g_root;
-    for (auto& k : n->parent->kids)
-        if (k.get() == n) return k;
+    auto& kids = n->parent->kids;
+    for (auto it = std::lower_bound(kids.begin(), kids.end(), std::u16string_view(n->name), name_less);
+         it != kids.end() && same_name((*it)->name, n->name); ++it)
+        if (it->get() == n) return *it;
     return nullptr;
 }
 
@@ -1053,9 +1067,8 @@ NTSTATUS reg_rename(RegNode& n, const std::u16string& name) {
 
 const RegValue* reg_value(RegNode& n, const std::u16string& name) {
     reg_load(n);
-    std::u16string up = upcase(name);
     for (auto& v : n.values)
-        if (upcase(v.name) == up) return &v;
+        if (same_name(v.name, name)) return &v;
     return nullptr;
 }
 
@@ -1083,9 +1096,8 @@ NTSTATUS reg_delete_value(RegNode& n, const std::u16string& name) {
     RegistryLock lk;
     reg_load(n);
     if (n.deleted) return reg::KEY_DELETED;
-    std::u16string up = upcase(name);
     for (auto it = n.values.begin(); it != n.values.end(); ++it) {
-        if (upcase(it->name) == up) {
+        if (same_name(it->name, name)) {
             journal(kDeleteValue, n, name, 0, nullptr, 0);
             n.values.erase(it);
             n.last_write = system_time_100ns();
@@ -1274,11 +1286,11 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(text, u"", u"Text Document");
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
 
-    // Many packages have the dialogs of the WiX Toolset. The check of the folder in them is a library for 32-bit programs, also in
-    // packages for x64 and ARM64. Without Windows' 32-bit part it does not run, and no folder would be right. The property is WiX's own way to do without.
+    // Many packages for x64 and ARM64 have parts for 32-bit programs. Without Windows' 32-bit part
+    // our shell finds a way around them (shell/packages.cpp).
     if (RegNode* package = reg_child(*classes, u"Msi.Package"))
         set_sz(ensure(ensure(ensure(*package, u"shell", false), u"Open", false), u"command", false), u"",
-               u"\"%SystemRoot%\\System32\\msiexec.exe\" /i \"%1\" WIXUI_DONTVALIDATEPATH=1 %*", reg::REG_EXPAND_SZ);
+               u"\"%SystemRoot%\\System32\\pntshell.exe\" msi \"%1\" %*", reg::REG_EXPAND_SZ);
 
     // Every file can go to Android's programs, from its menu. What no program here opens goes there right away.
     const bool chinese = g_config.lcid == 0x804;

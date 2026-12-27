@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
@@ -59,7 +58,6 @@ final class Setup {
     static final int PICK = 2;  // the request code of the file chooser
     private static final String TERMS = "https://www.microsoft.com/useterms";
     private static final long ROOT = 7_700_000_000L;  // the files of Windows, with some room to start
-    private static final int LIGHT = 0xFFB4C2DC, ACCENT = 0xFF4CC2FF, WARNING = 0xFFF2A541;
 
     private enum Page { LANGUAGE, AGREE, GET, WORK, READY }
 
@@ -105,7 +103,6 @@ final class Setup {
     View view() {
         scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF0A1530);
         scroll.setFitsSystemWindows(true);
         // After an interrupted download the user has been through the first pages.
         boolean goOn = back == null && prefs.getBoolean("terms accepted", false) && image.part(activity) > 0;
@@ -121,9 +118,13 @@ final class Setup {
         return true;
     }
 
-    /** The app has another language now. The page at work goes on as it is. */
-    void onLanguage() {
+    /** The app has another language or theme now. The page at work goes on as it is. */
+    void onLook() {
         if (page != Page.WORK) show(page);
+    }
+
+    private int color(int id) {
+        return activity.getColor(id);
     }
 
     // ---- The pages ----
@@ -133,6 +134,7 @@ final class Setup {
     private void show(Page p) {
         if (p != Page.GET) problem = null;
         page = p;
+        scroll.setBackgroundColor(color(R.color.back));
         col = new LinearLayout(activity);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_VERTICAL);
@@ -161,13 +163,13 @@ final class Setup {
         title(back == null ? R.string.language_title : R.string.again_title);
         about(string(back == null ? R.string.language_about : R.string.again_about));
         String unfit = Kernel.unfit(activity);
-        if (unfit != null) card().addView(text(unfit, 15, WARNING));  // better to know before the download
+        if (unfit != null) card().addView(text(unfit, 15, R.color.warning));  // better to know before the download
         RadioGroup group = new RadioGroup(activity);
         for (int i = 0; i < WindowsImage.ALL.length; i++) {
             RadioButton b = new RadioButton(activity);
             b.setId(i + 1);
             b.setText(WindowsImage.ALL[i].name);
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(color(R.color.ink));
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             b.setMinHeight(dp(48));
             b.setPadding(dp(8), 0, dp(24), 0);
@@ -176,7 +178,7 @@ final class Setup {
         }
         group.setOnCheckedChangeListener((g, id) -> image = WindowsImage.ALL[id - 1]);
         col.addView(group);
-        TextView note = text(string(R.string.language_note), 13, LIGHT);
+        TextView note = text(string(R.string.language_note), 13, R.color.faint);
         note.setPadding(0, dp(4), 0, dp(16));
         col.addView(note);
         Button next = mainButton(R.string.next, v -> {
@@ -190,18 +192,18 @@ final class Setup {
     private void agree() {
         title(R.string.agree_title);
         LinearLayout card = card();
-        card.addView(text(string(R.string.agree_windows), 15, Color.WHITE));
-        TextView space = text(string(R.string.agree_space, gb(needed()), gb(free())), 15, needed() > free() ? WARNING : LIGHT);
+        card.addView(text(string(R.string.agree_windows), 15, R.color.ink));
+        TextView space = text(string(R.string.agree_space, gb(needed()), gb(free())), 15, needed() > free() ? R.color.warning : R.color.faint);
         space.setPadding(0, dp(6), 0, 0);
         card.addView(space);
         CheckBox box = new CheckBox(activity);
         box.setText(string(R.string.agree_box));
-        box.setTextColor(Color.WHITE);
+        box.setTextColor(color(R.color.ink));
         box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         box.setMinHeight(dp(48));
         box.setChecked(prefs.getBoolean("terms accepted", false));
         col.addView(box);
-        TextView first = text("", 13, WARNING);
+        TextView first = text("", 13, R.color.warning);
         first.setPadding(0, 0, 0, dp(8));
         first.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(first);
@@ -221,7 +223,7 @@ final class Setup {
         about(string(R.string.get_about, image.version, image.name));
         if (problem != null) {
             LinearLayout card = card();
-            TextView t = text(problem, 15, WARNING);
+            TextView t = text(problem, 15, R.color.warning);
             t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             card.addView(t);
             Button report = button(R.string.help_report, v -> Report.show(activity));
@@ -265,11 +267,11 @@ final class Setup {
         for (int i = 0; i < 3; i++) {
             LinearLayout line = new LinearLayout(activity);
             line.setPadding(0, dp(4), 0, 0);
-            line.addView(text(string(names[i]), 15, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1));
-            line.addView(amounts[i] = text("", 15, LIGHT));
+            line.addView(text(string(names[i]), 15, R.color.ink), new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(amounts[i] = text("", 15, R.color.faint));
             bars[i] = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
             bars[i].setMax(1000);
-            bars[i].setProgressTintList(ColorStateList.valueOf(ACCENT));
+            bars[i].setProgressTintList(ColorStateList.valueOf(color(R.color.accent)));
             if (i == 0 && !downloads) continue;
             card.addView(line);
             card.addView(bars[i], new LinearLayout.LayoutParams(-1, -2));
@@ -285,13 +287,13 @@ final class Setup {
         about(string(R.string.ready_about));
         LinearLayout card = card();
         for (int s : new int[] {R.string.ready_tap, R.string.ready_scroll, R.string.ready_bar}) {
-            TextView t = text(string(s), 15, Color.WHITE);
+            TextView t = text(string(s), 15, R.color.ink);
             t.setPadding(0, dp(3), 0, dp(3));
             card.addView(t);
         }
         if (kept != null) {
             LinearLayout line = card();
-            TextView t = text(string(R.string.ready_kept, WindowsImage.FOLDER, gb(image.size)), 14, LIGHT);
+            TextView t = text(string(R.string.ready_kept, WindowsImage.FOLDER, gb(image.size)), 14, R.color.faint);
             line.addView(t);
             Button[] delete = {null};
             delete[0] = button(R.string.ready_delete, v -> {
@@ -601,13 +603,13 @@ final class Setup {
     }
 
     private void title(int id) {
-        TextView t = text(string(id), 26, Color.WHITE);
+        TextView t = text(string(id), 26, R.color.ink);
         t.setAccessibilityHeading(true);
         col.addView(t);
     }
 
     private void about(String s) {
-        TextView t = text(s, 15, LIGHT);
+        TextView t = text(s, 15, R.color.faint);
         t.setPadding(0, dp(4), 0, dp(12));
         col.addView(t);
     }
@@ -617,7 +619,7 @@ final class Setup {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(12), dp(16), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF14234A);
+        bg.setColor(color(R.color.card));
         bg.setCornerRadius(dp(12));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -633,10 +635,10 @@ final class Setup {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView n = text(name, 16, Color.WHITE);
+        TextView n = text(name, 16, R.color.ink);
         n.setTypeface(Typeface.DEFAULT_BOLD);
         words.addView(n);
-        words.addView(text(about, 14, LIGHT));
+        words.addView(text(about, 14, R.color.faint));
         card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         for (Button b : buttons) add(card, b);
     }
@@ -655,11 +657,11 @@ final class Setup {
         to.addView(b, lp);
     }
 
-    private TextView text(String s, int sp, int color) {
+    private TextView text(String s, int sp, int colorId) {
         TextView t = new TextView(activity);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
+        t.setTextColor(color(colorId));
         return t;
     }
 
@@ -667,8 +669,8 @@ final class Setup {
         Button b = new Button(activity);
         b.setText(string(label));
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(ColorStateList.valueOf(0xFF2A3D6B));
+        b.setTextColor(color(R.color.ink));
+        b.setBackgroundTintList(ColorStateList.valueOf(color(R.color.button)));
         b.setOnClickListener(l);
         return b;
     }
@@ -676,8 +678,8 @@ final class Setup {
     /** The one most people want. */
     private Button mainButton(int label, View.OnClickListener l) {
         Button b = button(label, l);
-        b.setTextColor(0xFF00202E);
-        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        b.setTextColor(color(R.color.on_accent));
+        b.setBackgroundTintList(ColorStateList.valueOf(color(R.color.accent)));
         return b;
     }
 

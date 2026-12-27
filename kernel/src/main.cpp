@@ -139,6 +139,8 @@ int main(int argc, char** argv) {
     }
     if (!std::getenv("POCKETNT_SCREEN") && session_socket.empty())
         setenv("POCKETNT_SCREEN", (root + "/../screen.bmp").c_str(), 1);
+    // Where the GPU's process keeps the pipelines it has made: an app's own directory is /, where nothing can be written.
+    if (!child) setenv("POCKETNT_GPU_CACHE", (root + ".pipelines").c_str(), 0);
     // The desktop this program shares with others. Serving a socket, this does not return.
     win32k::session_init(g_config.screen_w, g_config.screen_h, session_socket, kernel_args);
     // Before any thread exists and before the seccomp filter: the zygote that starts children.

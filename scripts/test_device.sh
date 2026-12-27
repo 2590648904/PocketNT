@@ -80,6 +80,8 @@ if command -v zig >/dev/null; then
     guest clients -lole32 -luser32 -luuid
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
     guest vk_smoke
+    guest vk_triangle
+    guest vk_objects
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1
     guest display -ldxgi -luser32
@@ -96,6 +98,8 @@ if command -v zig >/dev/null; then
         zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room -o build/guest/x64/x64$l.dll tests/guest/src/x64dll.c
         adb push -q build/guest/x64/x64$l.dll "$PNT_DIR/rootfs/t/"
     done
+    zig cc -target x86-windows-gnu -O1 -s -w -shared -o build/guest/msi86.dll tests/guest/src/msi86.c  # for msi
+    adb push -q build/guest/msi86.dll "$PNT_DIR/rootfs/t/"
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"
 fi

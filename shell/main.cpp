@@ -3,6 +3,7 @@
 #include "files.hpp"
 #include "logon.hpp"
 #include "native.hpp"
+#include "packages.hpp"
 #include "programs.hpp"
 #include "taskbar.hpp"
 #include "viewer.hpp"
@@ -241,19 +242,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"unpack")) return files::unpack(args[2]);
+    if (args && count >= 3 && !wcscmp(args[1], L"msi")) return packages::install(args[2]);  // msi PATH, and what msiexec.exe takes
     if (args && count == 3 && !wcscmp(args[1], L"view")) return viewer::run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"background")) return files::background(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"settings")) return files::settings(args[2]);
     // One shell per session: a second one's desktop would lie on top of all windows. Held until this process ends.
     CreateMutexW(nullptr, TRUE, L"Local\\PocketNT.Shell");
     const bool first = GetLastError() != ERROR_ALREADY_EXISTS;
-    // edge PIXELS: how much of the left and the right is lost to the round corners of the screen.
-    if (args && count == 3 && !wcscmp(args[1], L"edge")) {
+    // edge PIXELS [dark|light]: how much of the left and the right is lost to the round corners of the screen, and the colours.
+    if (args && (count == 3 || count == 4) && !wcscmp(args[1], L"edge")) {
         int edge = std::max(0, _wtoi(args[2]));
+        if (count == 4) ui::keep_theme(args[3]);
         // One that starts at this moment has no taskbar yet.
         for (int i = 0; !first && i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); ++i) Sleep(100);
         if (HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr)) {
-            SendMessageW(bar, taskbar::edge_message(), edge, 0);
+            SendMessageW(bar, taskbar::look_message(), edge, 0);
             return 0;
         }
         taskbar::set_edge(edge);

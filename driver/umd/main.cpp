@@ -877,6 +877,7 @@ void query_command(Use& u, Op op, const Query& q) {
 void WINAPI destroy_query(Handle h, Handle o) {
     Use u(h);
     auto& q = *static_cast<Query*>(o.p);
+    if (measured(q)) u.object(Op::DestroyQuery, q.id);
     u.c.give(q.result);
     u.c.free_id(Queries, q.id);
 }

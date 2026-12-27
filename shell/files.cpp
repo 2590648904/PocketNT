@@ -28,8 +28,13 @@ static constexpr wchar_t kPictures[] = L".jpg .jpeg .jpe .jfif .png .gif .bmp .d
 
 bool picture(const wchar_t *file) { return one_of(file, kPictures); }
 
+// Windows takes paths of 260 characters and more only in this form. What is in an archive in an installer gets there soon.
+static std::wstring long_path(const std::wstring &path) {
+    return path.size() < 240 || path.rfind(L"\\\\", 0) == 0 ? path : L"\\\\?\\" + path;
+}
+
 static WORD pe_machine(const std::wstring &full) {
-    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    HANDLE f = CreateFileW(long_path(full).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return 0;
     BYTE head[2048] = {};
     DWORD got = 0;
@@ -394,11 +399,13 @@ std::wstring relative_lower(const std::wstring &low_full, const std::wstring &lo
 
 bool ensure_dir(const std::wstring &path) {
     if (path.empty()) return false;
+    if (CreateDirectoryW(long_path(path).c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) return true;
     return SHCreateDirectoryExW(nullptr, path.c_str(), nullptr) == ERROR_SUCCESS || GetLastError() == ERROR_ALREADY_EXISTS ||
            GetLastError() == ERROR_FILE_EXISTS;
 }
 
-void remove_tree(const std::wstring &dir) {
+void remove_tree(const std::wstring &folder) {
+    const std::wstring dir = long_path(folder);
     DWORD attrs = GetFileAttributesW(dir.c_str());
     if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
         // Remove the symlink/junction itself without descending into its target.
@@ -407,16 +414,16 @@ void remove_tree(const std::wstring &dir) {
         return;
     }
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    HANDLE h = FindFirstFileW(long_path(folder + L"\\*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
-            std::wstring full = dir + L"\\" + fd.cFileName;
+            const std::wstring inner = folder + L"\\" + fd.cFileName, full = long_path(inner);
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
                 if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryW(full.c_str());
                 else DeleteFileW(full.c_str());
             } else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                remove_tree(full);
+                remove_tree(inner);
             } else {
                 SetFileAttributesW(full.c_str(), FILE_ATTRIBUTE_NORMAL);
                 DeleteFileW(full.c_str());
@@ -428,25 +435,26 @@ void remove_tree(const std::wstring &dir) {
     RemoveDirectoryW(dir.c_str());
 }
 
-bool copy_tree(const std::wstring &from, const std::wstring &to, bool skip_installer_junk) {
+// What an installer has for itself, and not for the program.
+constexpr const wchar_t *kInstallersOwn[] = {L"$PLUGINSDIR", L"$TEMP"};
+
+bool copy_tree(const std::wstring &from, const std::wstring &to) {
     if (!ensure_dir(to)) return false;
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW((from + L"\\*").c_str(), &fd);
+    HANDLE h = FindFirstFileW(long_path(from + L"\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return false;
     bool ok = true;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
         // Never follow symlinks or junctions during installation.
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
-        std::wstring low = lower_copy(fd.cFileName);
-        if (skip_installer_junk && (low == L"$pluginsdir" || low == L"$temp")) continue;
+        if (std::any_of(std::begin(kInstallersOwn), std::end(kInstallersOwn), [&](const wchar_t *own) { return !lstrcmpiW(own, fd.cFileName); })) continue;
         std::wstring src = from + L"\\" + fd.cFileName;
         std::wstring dst = to + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (!copy_tree(src, dst, skip_installer_junk)) ok = false;
-        } else {
-            if (skip_installer_junk && one_of(fd.cFileName, L".7z .zip .cab .tar .gz .xz ")) continue;
-            if (!CopyFileW(src.c_str(), dst.c_str(), FALSE)) ok = false;
+            if (!copy_tree(src, dst)) ok = false;
+        } else if (!CopyFileW(long_path(src).c_str(), long_path(dst).c_str(), FALSE)) {
+            ok = false;
         }
     } while (FindNextFileW(h, &fd));
     FindClose(h);
@@ -459,7 +467,7 @@ constexpr size_t kMaxArchiveEntries = 50000;                       // 50,000 cum
 // Holds a read-only handle without write/delete sharing so the archive cannot be swapped or altered
 // between the safety scan (`7z l -slt`) and extraction (`7z x`).
 HANDLE lock_archive_read(const std::wstring &path) {
-    return CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    return CreateFileW(long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
 bool unsafe_archive_path(const std::string &path) {
@@ -582,7 +590,7 @@ bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, con
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(sevenz.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
         return false;
-    WaitForSingleObject(pi.hProcess, 180000);
+    WaitForSingleObject(pi.hProcess, INFINITE);  // a big program takes a phone many minutes; 7-Zip has nothing to ask
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
@@ -591,7 +599,7 @@ bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, con
 }
 
 bool has_archive_magic(const std::wstring &full) {
-    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    HANDLE f = CreateFileW(long_path(full).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
     BYTE head[6] = {};
     DWORD got = 0;
@@ -606,6 +614,28 @@ bool has_archive_magic(const std::wstring &full) {
         return true;  // xz
     if (head[0] == 0x1F && head[1] == 0x8B) return true;  // gzip
     return false;
+}
+
+// Inno Setup packs programs in a form of its own. 7-Zip takes only the installer itself apart, and reports no error.
+bool made_with_inno(const std::wstring &full) {
+    static constexpr char kMark[] = "Inno Setup Setup Data (";
+    constexpr size_t kLen = sizeof kMark - 1;
+    HANDLE f = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    std::vector<char> buf(1 << 20);
+    size_t kept = 0;  // the end of the last piece, since the mark may lie across two
+    DWORD got = 0;
+    bool found = false;
+    while (!found && ReadFile(f, buf.data() + kept, static_cast<DWORD>(buf.size() - kept), &got, nullptr) && got) {
+        const auto end = buf.begin() + static_cast<ptrdiff_t>(kept + got);
+        found = std::search(buf.begin(), end, kMark, kMark + kLen) != end;
+        const size_t keep = std::min(kept + got, kLen - 1);
+        std::copy(end - static_cast<ptrdiff_t>(keep), end, buf.begin());
+        kept = keep;
+    }
+    CloseHandle(f);
+    return found;
 }
 
 struct ArchiveEntry {
@@ -639,6 +669,50 @@ int archive_payload_tier(const std::wstring &low_path, const wchar_t *file_name)
     return 1;
 }
 
+// The installers made with Squirrel have the program in a NuGet package, where names have %20 for a space and %40 for @.
+void unescape_names(const std::wstring &dir) {
+    std::vector<std::pair<std::wstring, bool>> names;
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(long_path(dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+        names.push_back({fd.cFileName, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    for (const auto &[name, folder] : names) {
+        if (folder) unescape_names(dir + L"\\" + name);
+        std::wstring real;
+        for (size_t i = 0; i < name.size(); ++i) {
+            if (name[i] != L'%' || i + 2 >= name.size() || !iswxdigit(name[i + 1]) || !iswxdigit(name[i + 2])) {
+                real += name[i];
+                continue;
+            }
+            const wchar_t c = static_cast<wchar_t>(wcstoul(name.substr(i + 1, 2).c_str(), nullptr, 16));
+            // Only what can be in a name: nothing may leave its folder this way.
+            if (c < L' ' || c > L'~' || wcschr(L"\\/:*?\"<>|", c)) {
+                real.clear();
+                break;
+            }
+            real += c;
+            i += 2;
+        }
+        if (!real.empty() && real != name && real != L"." && real != L"..")
+            MoveFileExW(long_path(dir + L"\\" + name).c_str(), long_path(dir + L"\\" + real).c_str(), 0);
+    }
+}
+
+// The folder that belongs to a program, at most `top`: with one in bin, what it needs is beside bin.
+std::wstring program_folder(const std::wstring &exe, const std::wstring &top) {
+    size_t from = top.size() + 1;
+    for (size_t to; (to = exe.find(L'\\', from)) != std::wstring::npos; from = to + 1) {
+        const std::wstring part = lower_copy(exe.substr(from, to - from));
+        if (part == L"bin" || part == L"bin64" || part == L"binaries") return exe.substr(0, from - 1);
+    }
+    return dir_of(exe);
+}
+
 bool archive_better(const ArchiveEntry &a, const ArchiveEntry &b) {
     if (a.arch_tier != b.arch_tier) return a.arch_tier > b.arch_tier;
     if (a.payload_tier != b.payload_tier) return a.payload_tier > b.payload_tier;
@@ -648,9 +722,9 @@ bool archive_better(const ArchiveEntry &a, const ArchiveEntry &b) {
 }
 
 void find_archives(const std::wstring &dir, const std::wstring &low_root, int depth, std::vector<ArchiveEntry> &out) {
-    if (depth > 3) return;
+    if (depth > 4) return;
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    HANDLE h = FindFirstFileW(long_path(dir + L"\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
@@ -658,7 +732,7 @@ void find_archives(const std::wstring &dir, const std::wstring &low_root, int de
         std::wstring full = dir + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             find_archives(full, low_root, depth + 1, out);
-        } else if (one_of(fd.cFileName, L".7z .zip .cab .tar .gz .xz ") ||
+        } else if (one_of(fd.cFileName, L".7z .zip .cab .tar .gz .xz .nupkg ") ||
                    (!*PathFindExtensionW(fd.cFileName) && has_archive_magic(full))) {
             // Also picks up extensionless embedded payloads (e.g. Firefox's `[0]` 7-Zip stream).
             std::wstring low = lower_copy(full);
@@ -716,7 +790,7 @@ int name_match_tier(const std::wstring &low_stem, const std::wstring &low_app) {
 
 bool is_secondary_exe(const std::wstring &low_stem) {
     static const wchar_t *const kSecondary[] = {L"-agent", L"-container", L"pingsender", L"service",
-                                                L"proxy", L"reporter", L"broker"};
+                                                L"proxy", L"reporter", L"broker", L"pwa_launcher", L"notification"};
     for (const wchar_t *tok : kSecondary)
         if (low_stem.find(tok) != std::wstring::npos) return true;
     return false;
@@ -724,9 +798,9 @@ bool is_secondary_exe(const std::wstring &low_stem) {
 
 void find_arm64_exes(const std::wstring &dir, const std::wstring &low_root, int depth, const std::wstring &low_app,
                      std::vector<Candidate> &out) {
-    if (depth > 5) return;
+    if (depth > 8) return;  // Squirrel's: .rsrc\\1033\\DATA\\131_unpacked\\NAME_unpacked\\lib\\net45
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    HANDLE h = FindFirstFileW(long_path(dir + L"\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     const std::wstring parent = lower_copy(PathFindFileNameW(dir.c_str()));
     const bool payload_dir = parent == L"core" || parent == L"app" || parent == L"bin" ||
@@ -813,6 +887,9 @@ constexpr Text kNoZip{{L"7-Zip is needed to take programs out of installers. Get
 constexpr Text kNotRead{{L"This installer cannot be read.", L"تعذرت قراءة ملف التثبيت هذا.", L"无法读取此安装包。"}};
 constexpr Text kNotUnpacked{{L"7-Zip cannot unpack this installer.", L"لا يستطيع 7-Zip فك هذا الملف.", L"7-Zip 无法解开此安装包。"}};
 constexpr Text kNothing{{L"There is no 64-bit program in this installer.", L"لا يوجد برنامج 64 بت في ملف التثبيت هذا.", L"此安装包里没有 64 位程序。"}};
+constexpr Text kInno{{L"This installer was made with Inno Setup, which 7-Zip cannot unpack. It can run once PocketNT has added what 32-bit programs need. Or look for a portable version of the program, a zip file, or for an MSI.",
+                      L"أُنشئ ملف التثبيت هذا ببرنامج Inno Setup، ولا يستطيع 7-Zip فكه. يمكن تشغيله بعد أن يضيف PocketNT ما تحتاجه برامج 32 بت. أو ابحث عن نسخة محمولة من البرنامج بصيغة zip، أو عن ملف MSI.",
+                      L"此安装包由 Inno Setup 制作，7-Zip 无法解开。在 PocketNT 中添加 32 位程序所需的文件后即可运行它，也可以查找该程序的便携版（zip 文件）或 MSI 安装包。"}};
 constexpr Text kNotCopied{{L"Not all files could be copied, so nothing was installed. Is there enough free space?",
                            L"تعذر نسخ كل الملفات، فلم يثبت شيء. هل المساحة كافية؟", L"部分文件无法复制，因此没有安装。可用空间是否足够？"}};
 constexpr Text kChoose{{L"There is more than one program inside. Which one should start?", L"يوجد أكثر من برنامج. أيها تريد تشغيله؟",
@@ -858,7 +935,10 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
     child(L"STATIC", in_language(kChoose), 0, 0, edge, edge, w - 2 * edge, ui::px(36), 0);
     st.list = child(L"LISTBOX", nullptr, WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, edge, edge + ui::px(40),
                     w - 2 * edge, h - 3 * edge - ui::px(40) - tall, 100);
-    const std::wstring prefix = staging + L"\\";
+    // Only where the paths differ: the folders of the archives they were in say nothing.
+    std::wstring prefix = found.empty() ? staging + L"\\" : dir_of(found[0].path) + L"\\";
+    for (const Candidate &c : found)
+        while (prefix.size() > staging.size() + 1 && c.path.rfind(prefix, 0) != 0) prefix = dir_of(prefix.substr(0, prefix.size() - 1)) + L"\\";
     for (const Candidate &c : found) {
         const wchar_t *arch = c.machine == IMAGE_FILE_MACHINE_ARM64 ? L"[ARM64] " : L"[x64] ";
         std::wstring label = arch + (c.path.rfind(prefix, 0) == 0 ? c.path.substr(prefix.size()) : c.path);
@@ -878,9 +958,9 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 
 }  // namespace
 
-// Extracts an x86/x64 installer (such as an NSIS/Electron/Inno package containing $PLUGINSDIR\app-arm64.7z)
+// Extracts an x86/x64 installer (such as an NSIS/Electron package containing $PLUGINSDIR\app-arm64.7z)
 // using 7-Zip for ARM64, recursively unpacks embedded archives with path/size checks, lets the user pick
-// when multiple ARM64 executables exist, copies the full app folder (DLLs and resources), and runs it.
+// when multiple ARM64 executables exist, moves the full app folder (DLLs and resources), and runs it.
 int unpack(const wchar_t *installer) {
     if (!installer || !*installer) return 1;
     SetProcessDPIAware();
@@ -913,6 +993,7 @@ int unpack(const wchar_t *installer) {
         }
         sevenz = find_7zip();
     }
+    std::vector<std::wstring> made;  // folders for what was in archives
     if (!unpacked_there) {
         if (sevenz.empty()) return stop(installer, in_language(kNoZip));
         ULONGLONG budget = kMaxExtractBytes;
@@ -960,7 +1041,10 @@ int unpack(const wchar_t *installer) {
                 bool ok = check_archive_safe(sevenz, entry.path, dest, budget, entries_left, inner_bytes, inner_entries, inner_reason) &&
                           run_7z_extract(sevenz, entry.path, dest);
                 CloseHandle(inner_lock);
+                if (!ok) remove_tree(dest);  // half a program is none
                 if (ok) {
+                    if (one_of(entry.path.c_str(), L".nupkg ")) unescape_names(dest);
+                    made.push_back(dest);
                     budget -= inner_bytes;
                     entries_left -= inner_entries;
                     ++unpacked;
@@ -973,7 +1057,7 @@ int unpack(const wchar_t *installer) {
         find_arm64_exes(staging, low_staging, 0, low_app, found);
         if (found.empty()) {
             remove_tree(staging);
-            return stop(installer, in_language(kNothing));
+            return stop(installer, in_language(made_with_inno(installer) ? kInno : kNothing));
         }
     }
     std::sort(found.begin(), found.end(), candidate_better);
@@ -991,8 +1075,10 @@ int unpack(const wchar_t *installer) {
     }
 
     const std::wstring best = found[static_cast<size_t>(chosen)].path;
-    const std::wstring exe_name = PathFindFileNameW(best.c_str());
-    const std::wstring app_src_dir = dir_of(best);
+    std::wstring top = unpacked_there ? own : staging;
+    for (const std::wstring &dir : made)
+        if (dir.size() > top.size() && best.rfind(dir + L"\\", 0) == 0) top = dir;
+    const std::wstring app_src_dir = program_folder(best, top);
     if (is_helper_exe(lower_copy(app_name))) app_name = stem_of(best);  // "setup" says nothing
     const std::wstring programs_root = env_path(L"%LocalAppData%") + L"\\Programs";
     std::wstring install_dir = programs_root + L"\\" + app_name;
@@ -1006,23 +1092,31 @@ int unpack(const wchar_t *installer) {
             }
         }
     }
-    const std::wstring install_tmp = install_dir + L".installing";
-    remove_tree(install_tmp);
-    const bool from_root = lower_copy(app_src_dir) == (unpacked_there ? low_own : low_staging);
-    // Stage the entire app directory (DLLs, resources, locales, runtimes) into a sibling temp folder first;
-    // on failure, remove the partial copy so no broken installation is left behind.
-    if (!copy_tree(app_src_dir, install_tmp, from_root)) {
-        remove_tree(install_tmp);
-        remove_tree(staging);
-        return stop(installer, in_language(kNotCopied));
+    std::wstring target_exe = install_dir + best.substr(app_src_dir.size());
+    bool moved = false;
+    if (!unpacked_there) {
+        // Archives stay with the program: they may be its own, such as Python's python312.zip. What was made of them goes.
+        for (const std::wstring &dir : made)
+            if (dir.rfind(app_src_dir + L"\\", 0) == 0) remove_tree(dir);
+        for (const wchar_t *name : kInstallersOwn) remove_tree(app_src_dir + L"\\" + name);
+        // Moved, it needs neither the time nor the space of a second copy.
+        moved = ensure_dir(programs_root) && MoveFileExW(long_path(app_src_dir).c_str(), install_dir.c_str(), 0);
     }
-    std::wstring target_exe = install_dir + L"\\" + exe_name;
-    if (!MoveFileExW(install_tmp.c_str(), install_dir.c_str(), 0)) {
+    if (!moved) {
+        // Stage the entire app directory (DLLs, resources, locales, runtimes) into a sibling temp folder first;
+        // on failure, remove the partial copy so no broken installation is left behind.
+        const std::wstring install_tmp = install_dir + L".installing";
         remove_tree(install_tmp);
-        target_exe = best;
-    } else {
-        remove_tree(staging);
+        if (!copy_tree(app_src_dir, install_tmp)) {
+            remove_tree(install_tmp);
+            remove_tree(staging);
+            return stop(installer, in_language(kNotCopied));
+        }
+        moved = MoveFileExW(install_tmp.c_str(), install_dir.c_str(), 0);
+        if (!moved) remove_tree(install_tmp);
     }
+    if (moved) remove_tree(staging);
+    else target_exe = best;
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     // Add a Start Menu shortcut so the user can launch the unpacked program again later.

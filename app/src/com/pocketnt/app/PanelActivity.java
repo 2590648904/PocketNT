@@ -52,13 +52,17 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private boolean shown;
     private static boolean keepsCrashes;
     private LocaleList language;
-    private View handle;
+    private String theme;
+    private TextView handle;
+    private KeyRow keys;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         session = Session.get(this);
         language = getResources().getConfiguration().getLocales();
+        theme = theme(getResources().getConfiguration());
+        session.setTheme(theme);
         if (!keepsCrashes) Report.keepCrashes(getApplicationContext());
         keepsCrashes = true;
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -75,19 +79,48 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if (!theme(c).equals(theme)) {
+            theme = theme(c);
+            session.setTheme(theme);
+            onLook();
+        }
         if (c.getLocales().equals(language)) return;
         language = c.getLocales();
-        onLanguage();
+        onLook();
         Language.changed(this, session);
     }
 
-    /** The texts that stay on the screen are to be in another language. */
-    protected void onLanguage() {
+    /** Android's theme, or the one chosen for this app, by the name that the shell knows it by (shell/ui.cpp). */
+    private static String theme(Configuration c) {
+        return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES ? "dark" : "light";
+    }
+
+    /** What stays on the screen is to be in another language, or to have other colours. */
+    protected void onLook() {
         if (panel == null) return;
         handle.setContentDescription(getString(R.string.bar_handle));
+        colorBar();
+        keys.color();
+        mouseDock.color();
         bar.setVisibility(View.GONE);
         bar.removeAllViews();
         fillBar();
+    }
+
+    private void colorBar() {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(getColor(R.color.bar));
+        bg.setStroke(dp(1), getColor(R.color.bar_line));
+        bg.setCornerRadius(dp(12));
+        bar.setBackground(bg);
+        GradientDrawable grip = new GradientDrawable();
+        grip.setColor(getColor(R.color.grip));
+        grip.setStroke(dp(1), getColor(R.color.grip_line));
+        float r = dp(8);
+        grip.setCornerRadii(new float[] {0, 0, r, r, r, r, 0, 0});
+        handle.setTextColor(getColor(R.color.ink));
+        handle.setBackground(new InsetDrawable(grip, -dp(1), 0, dp(8), 0));
+        handle.setPadding(0, 0, dp(8), dp(4));  // after the background, which brings its own
     }
 
     /** What the bar has, in the language of now. */
@@ -339,10 +372,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xD00A1530);
-        bg.setCornerRadius(dp(12));
-        bar.setBackground(bg);
         bar.setVisibility(View.GONE);
         ScrollView all = new ScrollView(this);  // for a low screen
         all.addView(bar);
@@ -350,15 +379,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         lp.leftMargin = dp(24);
         frame.addView(all, lp);
         // The bar would cover a part of the desktop: a handle at the edge shows and hides it, by a tap or drawn out.
-        GradientDrawable grip = new GradientDrawable();
-        grip.setColor(0xC00A1530);
-        grip.setStroke(dp(1), 0x90FFFFFF);
-        float r = dp(8);
-        grip.setCornerRadii(new float[] {0, 0, r, r, r, r, 0, 0});
-        TextView handle = text("\u203A", 20, Color.WHITE);
+        handle = text("\u203A", 20, getColor(R.color.ink));
         handle.setGravity(Gravity.CENTER);
-        handle.setPadding(0, 0, dp(8), dp(4));
-        handle.setBackground(new InsetDrawable(grip, -dp(1), 0, dp(8), 0));
+        colorBar();
         handle.setContentDescription(getString(R.string.bar_handle));
         handle.setOnClickListener(v -> showBar(bar.getVisibility() != View.VISIBLE));
         handle.setOnTouchListener(new View.OnTouchListener() {
@@ -374,14 +397,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 return true;
             }
         });
-        this.handle = handle;
         frame.addView(handle, new FrameLayout.LayoutParams(dp(24), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
         panel.onTouched(() -> {
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
             showBar(false);
         });
 
-        KeyRow keys = new KeyRow(this, panel);
+        keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
 
@@ -454,6 +476,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (this instanceof MainActivity && Programs32.missing(session.kernel))
             d.setNeutralButton(R.string.add32_add, (dlg, which) -> Programs32.show((MainActivity) this));
         d.show();
+    }
+
+    /** A program could not start without this file, and would otherwise end without a word. */
+    void missingFile(String program, String file) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle(R.string.missing_title).setMessage(getString(R.string.missing_about, program, file))
+                .setNegativeButton(R.string.close, null).show();
     }
 
     /** Says where the bar is, until the user has opened it once. */
@@ -586,11 +615,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         } catch (IOException e) {
             sb.append(e.getMessage());
         }
-        TextView t = text(sb.toString(), 11, 0xFFCFD8DC);
+        TextView t = text(sb.toString(), 11, getColor(R.color.log_ink));
         t.setTypeface(android.graphics.Typeface.MONOSPACE);
         t.setTextIsSelectable(true);
         ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(0xFF0A1530);
+        s.setBackgroundColor(getColor(R.color.back));
         s.addView(t);
         new AlertDialog.Builder(this).setTitle(R.string.log_title).setView(s)
                 .setNeutralButton(R.string.help_report, (d, w) -> Report.show(this))
@@ -617,7 +646,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     protected View barButton(int label, Runnable r) {
-        TextView t = text(getString(label), 13, Color.WHITE);
+        TextView t = text(getString(label), 13, getColor(R.color.ink));
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setGravity(Gravity.CENTER);
         t.setOnClickListener(v -> {

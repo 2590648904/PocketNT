@@ -2,6 +2,7 @@ package com.pocketnt.app;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -28,6 +29,8 @@ import android.view.WindowManager;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -224,9 +227,9 @@ public final class MainActivity extends PanelActivity {
     }
 
     @Override
-    protected void onLanguage() {
-        super.onLanguage();
-        if (setup != null) setup.onLanguage();
+    protected void onLook() {
+        super.onLook();
+        if (setup != null) setup.onLook();
     }
 
     /** The window in front becomes an Android window. */
@@ -432,6 +435,7 @@ public final class MainActivity extends PanelActivity {
 
     private static final int[] SCALE_PRESETS = {0, 100, 125, 150, 175, 200, 225, 250, 300};
     private static final int SCALE_STEP = 5;
+    private static final String PREF_THEME = "theme";
 
     /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
     private boolean turns() {
@@ -440,6 +444,14 @@ public final class MainActivity extends PanelActivity {
 
     private void turn() {
         setRequestedOrientation(turns() ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private TextView caption(Context ctx, int label) {
+        TextView t = new TextView(ctx);
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setAlpha(0.75f);
+        return t;
     }
 
     private void showDisplaySettings() {
@@ -469,11 +481,7 @@ public final class MainActivity extends PanelActivity {
         slp.bottomMargin = dp(12);
         root.addView(slider, slp);
 
-        TextView presetsLabel = new TextView(dlgCtx);
-        presetsLabel.setText(R.string.display_presets);
-        presetsLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        presetsLabel.setAlpha(0.75f);
-        root.addView(presetsLabel);
+        root.addView(caption(dlgCtx, R.string.display_presets));
 
         List<TextView> chips = new ArrayList<>();
         int perRow = 3;
@@ -547,12 +555,27 @@ public final class MainActivity extends PanelActivity {
             public void onStopTrackingTouch(SeekBar bar) { }
         });
 
-        CheckBox smoothBox = new CheckBox(dlgCtx);
-        smoothBox.setText(R.string.display_smooth_zoom);
-        smoothBox.setChecked(savedSmoothZoom());
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(16);
+        root.addView(caption(dlgCtx, R.string.display_theme), blp);
+        // Android keeps the choice, but does not tell it: so it is kept here too.
+        int theme = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_THEME, UiModeManager.MODE_NIGHT_AUTO);
+        RadioGroup themes = new RadioGroup(dlgCtx);
+        int[] modes = {UiModeManager.MODE_NIGHT_AUTO, UiModeManager.MODE_NIGHT_NO, UiModeManager.MODE_NIGHT_YES};
+        int[] modeNames = {R.string.theme_android, R.string.theme_light, R.string.theme_dark};
+        for (int i = 0; i < modes.length; i++) {
+            RadioButton b = new RadioButton(dlgCtx);
+            b.setId(i + 1);
+            b.setText(modeNames[i]);
+            themes.addView(b);
+            if (modes[i] == theme) themes.check(i + 1);
+        }
+        root.addView(themes);
+
+        CheckBox smoothBox = new CheckBox(dlgCtx);
+        smoothBox.setText(R.string.display_smooth_zoom);
+        smoothBox.setChecked(savedSmoothZoom());
         root.addView(smoothBox, blp);
 
         TextView smoothNote = new TextView(dlgCtx);
@@ -589,12 +612,15 @@ public final class MainActivity extends PanelActivity {
                 .setView(scroll)
                 .setPositiveButton(R.string.display_apply, (d, w) -> {
                     boolean smooth = smoothBox.isChecked();
+                    int mode = modes[themes.getCheckedRadioButtonId() - 1];
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
+                            .putInt(PREF_THEME, mode)
                             .putBoolean("turns", turnBox.isChecked())
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
+                    getSystemService(UiModeManager.class).setApplicationNightMode(mode);  // onConfigurationChanged() follows
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());

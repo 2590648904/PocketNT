@@ -89,6 +89,8 @@
     <string name="x86_title">这是 32 位程序</string>
     <string name="x86_about">%1$s 是 32 位（x86）程序，手机上还没有 Windows 运行这类程序所需的文件，可以添加。\n\n很多时候只有安装包是 32 位的，里面的程序不是。PocketNT 也可以把程序提取出来并启动。</string>
     <string name="x86_unpack">提取里面的程序</string>
+    <string name="missing_title">缺少文件</string>
+    <string name="missing_about">%1$s 无法启动，因为它需要 %2$s，但找不到这个文件。\n\n如果程序是复制到手机上的，请复制它的整个文件夹。如果这个文件属于程序所需的其他软件，请先安装那个软件。</string>
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
     <string name="bar_keyboard">键盘</string>
@@ -103,6 +105,10 @@
     <string name="display_clear">避开摄像头和手势条</string>
     <string name="display_gpu">Direct3D 11 由手机 GPU 绘制：%1$s</string>
     <string name="display_no_gpu">Direct3D 由处理器绘制，没有用手机 GPU</string>
+    <string name="display_theme">主题</string>
+    <string name="theme_android">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
