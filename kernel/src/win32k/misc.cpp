@@ -771,6 +771,15 @@ NTSYS(NtUserEnumDisplayMonitors) {
     HeapBlock r(sizeof(Rect));
     *gp<Rect>(r.p) = desktop()->rect();
     if (c.arg(1) && intersect(*gp<Rect>(c.arg(1)), desktop()->rect()).empty()) return 1;
+    if (g_wow) {  // user32 calls it
+        struct {
+            u64 monitor, dc;
+            Rect rect;
+            u64 data, proc;
+        } in = {the_monitor(), c.arg(0), *gp<Rect>(r.p), c.arg(3), c.arg(2)};
+        std::vector<u8> out;
+        return nt_success(user_callback(c, CB_ClientMonitorEnumProc, &in, sizeof in, &out)) && out.size() >= 4 && *reinterpret_cast<u32*>(out.data());
+    }
     return guest_call(c, c.arg(2), {the_monitor(), c.arg(0), r.p, c.arg(3)});
 }
 

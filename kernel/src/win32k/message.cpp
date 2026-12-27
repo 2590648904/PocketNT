@@ -201,8 +201,18 @@ static u64 table32(const char* def) {
     return 0;
 }
 
+void find_narrow_procedures() {
+    g_pfn_a = table32("NtdllDefWindowProc_A"), g_pfn_w = table32("NtdllDefWindowProc_W");
+    if (!g_pfn_a || !g_pfn_w) return;
+    // The same addresses: the 32-bit ntdll.dll is at the same place in every process, and nobody else reads these.
+    const u64 psi = server_info();
+    std::memcpy(gp<void>(psi + srv::apfnClientA), gp<void>(g_pfn_a), 24 * 8);
+    std::memcpy(gp<void>(psi + srv::apfnClientW), gp<void>(g_pfn_w), 24 * 8);
+    std::memcpy(gp<void>(psi + srv::apfnClientWorker), gp<void>(g_pfn_w + 24 * 8), 11 * 8);
+    std::memcpy(gp<void>(psi + srv::apfnClientNtdll), gp<void>(g_pfn_w + 24 * 8), 18 * 8);
+}
+
 u64 client_pfn(Call& c, int index, bool ansi) {
-    if (g_wow && !g_pfn_w) g_pfn_a = table32("NtdllDefWindowProc_A"), g_pfn_w = table32("NtdllDefWindowProc_W");
     if (!g_pfn_w) {
         u64 ntdll = g_ntdll.base;
         u64 fn = pe_export(ntdll, "RtlRetrieveNtUserPfn");

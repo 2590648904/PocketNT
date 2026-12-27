@@ -325,6 +325,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
     // Windows' own library for audio devices needs its audio service, and that a sound card's driver:
     // who loads it gets ours (driver/audio).
     // An x64 program gets the x64 ones of our libraries.
+    if (drive == u'C' && comps.size() == 3 && ieq(comps[1], u"SysWOW64") && ieq(comps[2], u"MMDevAPI.dll")) {
+        const std::string ours = cur.substr(0, cur.rfind('/') + 1) + "pntaudio.dll";
+        if (stat(ours.c_str(), &sb) == 0) cur = ours;
+    }
     if (drive == u'C' && comps.size() == 3 && ieq(comps[1], u"System32")) {
         const bool audio = ieq(comps[2], u"MMDevAPI.dll") || (g_ec && ieq(comps[2], u"pntaudio.dll"));
         if (audio || (g_ec && ieq(comps[2], u"pntd3d.dll"))) {

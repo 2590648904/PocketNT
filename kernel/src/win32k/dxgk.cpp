@@ -249,11 +249,10 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
 // --- the display configuration (wingdi.h, DISPLAYCONFIG_*): one path, from the adapter's source 0
 // to its target 0 ---
 
-// NtUserGetDisplayConfigBufferSizes(flags, paths*, modes*, ..)
+// NtUserGetDisplayConfigBufferSizes(flags, paths*): user32 makes the number of modes of it
 NTSYS(NtUserGetDisplayConfigBufferSizes) {
-    if (!c.arg(1) || !c.arg(2)) return st::INVALID_PARAMETER;
+    if (!c.arg(1)) return st::INVALID_PARAMETER;
     *gp<u32>(c.arg(1)) = 1;
-    *gp<u32>(c.arg(2)) = 2;
     return st::SUCCESS;
 }
 

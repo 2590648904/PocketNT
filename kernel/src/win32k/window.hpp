@@ -263,6 +263,7 @@ enum ClientPfn {
     PFN_DesktopWndProc = 3, PFN_DefWindowProc = 4, PFN_HookCwp = 17, PFN_HookCwpRet = 18, PFN_DispatchHook = 19, PFN_DispatchDefWindowProc = 20, PFN_DispatchMessage = 21,
 };
 u64 client_pfn(Call& c, int index, bool ansi = false);
+void find_narrow_procedures();  // those of a 32-bit program, once
 
 // ---- painting (paint.cpp) -----------------------------------------------------------------
 
