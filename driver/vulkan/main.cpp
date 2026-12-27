@@ -26,6 +26,7 @@
 #include "handle_table.hpp"
 #include "ring.hpp"
 #include "server_dispatch.hpp"
+#include "triangle.hpp"
 
 using namespace pntvk;
 
@@ -320,6 +321,12 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--probe") == 0) {
         VulkanDaemon daemon;
         return daemon.init(true) ? 0 : 1;
+    }
+    if (argc > 1 && std::strcmp(argv[1], "--triangle") == 0) {
+        VulkanDaemon daemon;
+        if (!daemon.init(false) || daemon.physical_handles.empty()) return 1;
+        auto first = daemon.physicals.get(daemon.physical_handles[0]);
+        return first && run_triangle_test(first->device) ? 0 : 1;
     }
 
     constexpr int kCtlFd = 0;
