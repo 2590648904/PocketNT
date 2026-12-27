@@ -392,7 +392,7 @@ Attribute attribute(u64 attrs, u32 which) {  // like AlpcGetMessageAttribute
         u32 bit, size, size32;
     };
     constexpr Kind order[] = {{ATTR_SECURITY, 0x18, 0xC}, {ATTR_VIEW, 0x20, 0x10},  {ATTR_CONTEXT, 0x20, 0x14}, {ATTR_HANDLE, 0x18, 0x10},
-                              {ATTR_TOKEN, 0x18, 0x18},   {ATTR_DIRECT, 8, 8},      {ATTR_WORK, 8, 8}};
+                              {ATTR_TOKEN, 0x18, 0x18},   {ATTR_DIRECT, 8, 4},      {ATTR_WORK, 8, 8}};
     u64 at = attrs + 8;
     for (auto [bit, size, size32] : order) {
         if (bit == which) return {at, (which & (ATTR_CONTEXT | ATTR_HANDLE)) != 0};
@@ -878,19 +878,19 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
     if (name == u"\\ThemeApiPort") return st::SUCCESS;
     std::u16string upper = upcase(name);
     if (upper == u"\\SERMCOMMANDPORT" || upper == u"\\POWERPORT") {
-        *gp<u64>(out) = handles().insert(connect_monitor(upper == u"\\POWERPORT"), 0x1F0001);
+        put_word(out, handles().insert(connect_monitor(upper == u"\\POWERPORT"), 0x1F0001));
         return st::SUCCESS;
     }
     if (upper == u"\\SESSIONS\\1\\WINDOWS\\DWMAPIPORT") {  // dwmapi.dll came with NtConnectPort before 26H2
         auto port = std::make_shared<PortObject>(nullptr);
         port->dwm = true;
-        *gp<u64>(out) = handles().insert(port, 0x1F0001);
+        put_word(out, handles().insert(port, 0x1F0001));
         return st::SUCCESS;
     }
     if (upper == u"\\SMAPIPORT") {
         auto port = std::make_shared<PortObject>(nullptr);
         port->sessions = true;
-        *gp<u64>(out) = handles().insert(port, 0x1F0001);
+        put_word(out, handles().insert(port, 0x1F0001));
         return st::SUCCESS;
     }
     Outgoing o;
@@ -938,7 +938,7 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
         wake_self();
     }
     if (!(flags & ALPC_SYNC_CONNECTION)) {
-        *gp<u64>(out) = handles().insert(obj, 0x1F0001);
+        put_word(out, handles().insert(obj, 0x1F0001));
         return st::SUCCESS;
     }
     Incoming in;
@@ -967,7 +967,7 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
         if (!len_ptr || *gp<u64>(len_ptr) >= in.data.size()) give(p, in, msg, in_attrs);
         if (len_ptr) *gp<u64>(len_ptr) = in.data.size();
     }
-    *gp<u64>(out) = handles().insert(obj, 0x1F0001);
+    put_word(out, handles().insert(obj, 0x1F0001));
     return st::SUCCESS;
 }
 
@@ -1066,7 +1066,7 @@ NTSYS(NtAlpcCreatePort) {
     auto o = make_port(p);
     if (!path.empty()) ke::set_name(p->cell, path);
     PN_INFO("[port] created %s", narrow(path).c_str());
-    *gp<u64>(c.arg(0)) = handles().insert(o, 0x1F0001);
+    put_word(c.arg(0), handles().insert(o, 0x1F0001));
     return st::SUCCESS;
 }
 
@@ -1126,7 +1126,7 @@ NTSYS(NtAlpcAcceptConnectPort) {
     }
     // The handle has to be in place before the client hears of it: its first request may reach another
     // thread of the server while this one is still on its way out.
-    if (accept) *gp<u64>(c.arg(0)) = handles().insert(obj, 0x1F0001);
+    if (accept) put_word(c.arg(0), handles().insert(obj, 0x1F0001));
     {
         std::lock_guard lk(wait_mutex());
         Guard g;
@@ -1388,7 +1388,7 @@ NTSYS(NtAlpcOpenSenderProcess) {
     u64 pid = *gp<u64>(c.arg(2) + pm::ClientId);
     std::shared_ptr<Object> p = pid == process().pid ? process_ref() : ke::open_process(pid);
     if (!p) return st::INVALID_CID;
-    *gp<u64>(c.arg(0)) = handles().insert(p, c.arg32(4));
+    put_word(c.arg(0), handles().insert(p, c.arg32(4)));
     return st::SUCCESS;
 }
 
@@ -1397,7 +1397,7 @@ NTSYS(NtAlpcOpenSenderThread) {
     u64 pid = *gp<u64>(c.arg(2) + pm::ClientId), tid = *gp<u64>(c.arg(2) + pm::ClientId + 8);
     auto t = open_thread(pid, tid);
     if (!t) return st::INVALID_CID;
-    *gp<u64>(c.arg(0)) = handles().insert(t, c.arg32(4));
+    put_word(c.arg(0), handles().insert(t, c.arg32(4)));
     return st::SUCCESS;
 }
 
