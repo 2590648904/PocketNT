@@ -245,15 +245,51 @@ std::vector<int> host_thread_ids(int host_pid) {
     return out;
 }
 
-u64 available_memory() {
-    unsigned long long kb = 0;
+// Linux CPU capacity ranks unlike cores independently of their current clock.
+std::vector<u8> cpu_classes(u32 n) {
+    std::vector<u32> capacities(n);
+    std::vector<u8> result(n);
+    for (u32 i = 0; i < n; ++i) {
+        auto value = slurpf("/sys/devices/system/cpu/cpu%u/cpu_capacity", i);
+        capacities[i] = static_cast<u32>(std::strtoul(value.c_str(), nullptr, 10));
+        if (!capacities[i]) return result;  // Do not rank cores using incomplete data.
+    }
+    auto ranks = capacities;
+    std::sort(ranks.begin(), ranks.end());
+    ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
+    for (u32 i = 0; i < n; ++i)
+        result[i] = static_cast<u8>(std::lower_bound(ranks.begin(), ranks.end(), capacities[i]) - ranks.begin());
+    return result;
+}
+
+static u64 pages_bytes(int key) {
+    long pages = sysconf(key), size = sysconf(_SC_PAGESIZE);
+    return pages > 0 && size > 0 ? static_cast<u64>(pages) * size : 0;
+}
+
+HostMemory host_memory() {
+    u64 total = pages_bytes(_SC_PHYS_PAGES), available = 0, swap = 0, unused = 0;
+    bool have_available = false;
     if (FILE* f = std::fopen("/proc/meminfo", "re")) {
         char line[128];
-        while (std::fgets(line, sizeof line, f))
-            if (std::sscanf(line, "MemAvailable: %llu", &kb) == 1) break;
+        unsigned long long kb;
+        while (std::fgets(line, sizeof line, f)) {
+            if (std::sscanf(line, "MemTotal: %llu", &kb) == 1) total = kb * 1024;
+            if (std::sscanf(line, "MemAvailable: %llu", &kb) == 1) {
+                available = kb * 1024;
+                have_available = true;
+            }
+            if (std::sscanf(line, "SwapTotal: %llu", &kb) == 1) swap = kb * 1024;
+            if (std::sscanf(line, "SwapFree: %llu", &kb) == 1) unused = kb * 1024;
+        }
         std::fclose(f);
     }
-    return kb ? kb * 1024 : static_cast<u64>(sysconf(_SC_AVPHYS_PAGES)) * sysconf(_SC_PAGESIZE);
+    if (!have_available) available = pages_bytes(_SC_AVPHYS_PAGES);
+    available = std::min(total, available);
+    // Approximate Windows commit by memory in use plus occupied swap, not Linux overcommit reservations.
+    return {total, available, total - available + (swap - std::min(swap, unused)), total + swap};
 }
+
+u64 available_memory() { return host_memory().available; }
 
 }  // namespace pn

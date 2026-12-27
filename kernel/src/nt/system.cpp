@@ -189,12 +189,11 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             if (ret) *ret = n;
             if (len < n) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, n);
-            u64 pages = available_memory() / 4096;
+            const auto memory = host_memory();
             for (const CpuTimes& t : cpu_times()) *gp<u64>(buf) += t.idle;
-            u64 total = static_cast<u64>(sysconf(_SC_PHYS_PAGES)) * (sysconf(_SC_PAGESIZE) / 4096);
-            *gp<u32>(buf + 0x2C) = static_cast<u32>(pages);  // AvailablePages
-            *gp<u32>(buf + 0x30) = static_cast<u32>(total - pages);  // CommittedPages
-            *gp<u32>(buf + 0x34) = static_cast<u32>(total * 2);      // CommitLimit
+            *gp<u32>(buf + 0x2C) = static_cast<u32>(memory.available / 4096);  // AvailablePages
+            *gp<u32>(buf + 0x30) = static_cast<u32>(memory.committed / 4096);  // CommittedPages
+            *gp<u32>(buf + 0x34) = static_cast<u32>(memory.limit / 4096);      // CommitLimit
             return st::SUCCESS;
         }
         case 0x03: {  // SystemTimeOfDayInformation
@@ -318,11 +317,10 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             return put_fixed(buf, len, ret, b);
         }
         case 0xB6: {  // SystemMemoryUsageInformation
-            u64 total = static_cast<u64>(sysconf(_SC_PHYS_PAGES)) * sysconf(_SC_PAGESIZE);
-            u64 free = available_memory();
+            const auto memory = host_memory();
             struct {
                 u64 TotalPhysical, Available, ResidentAvailable, Committed, SharedCommitted, CommitLimit, PeakCommitment;
-            } m{total, free, free, total - free, 0, total * 2, total - free};
+            } m{memory.total, memory.available, memory.available, memory.committed, 0, memory.limit, memory.committed};
             return put_fixed(buf, len, ret, m);
         }
         case 0xA4:   // SystemCodeIntegrityPolicyInformation: none
@@ -396,8 +394,13 @@ NTSYS(NtQuerySystemInformationEx) {
             *gp<u64>(at + 0x20) = mask;
             at += kCore;
         };
-        if (cores)
-            for (u32 i = 0; i < n; ++i) processor(0, 1ull << i);
+        if (cores) {
+            const auto classes = cpu_classes(n);
+            for (u32 i = 0; i < n; ++i) {
+                *gp<u8>(at + 9) = classes[i];  // PROCESSOR_RELATIONSHIP.EfficiencyClass
+                processor(0, 1ull << i);
+            }
+        }
         if (package) processor(3, all_cpus);
         if (node) {
             // NUMA_NODE_RELATIONSHIP {NodeNumber, Reserved[18], GroupCount, GroupMask[]}
