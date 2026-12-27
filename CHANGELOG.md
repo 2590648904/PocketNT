@@ -2,7 +2,8 @@
 
 ## Not released yet
 
-- **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots.
+- **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots. *Mouse buttons* in the menu
+  hides them altogether, for those who use only the gestures.
 - The handle of the menu keeps clear of a camera at the left edge. By [@felix021](https://github.com/felix021) ([#186](https://github.com/everettjf/PocketNT/pull/186)).
 - Direct3D 11 programs that read a buffer from its middle draw right on Adreno GPUs such as the 750. By
   [@felix021](https://github.com/felix021) ([#188](https://github.com/everettjf/PocketNT/pull/188)).

@@ -508,7 +508,27 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     private void refreshMouseDock() {
         if (mouseDock == null || panel == null) return;
-        mouseDock.setVisibility(panel.mouseMode() && !keyboardShown ? View.VISIBLE : View.GONE);
+        mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown ? View.VISIBLE : View.GONE);
+        if (dockButton == null) return;
+        dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
+        dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
+    }
+
+    private TextView dockButton;
+
+    private boolean wantsDock() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("dock shown", true);
+    }
+
+    /** Shows or hides the buttons of the virtual mouse, whose gestures do without them. It is there while that mouse is on. */
+    protected void addDockButton() {
+        dockButton = (TextView) barButton(R.string.mouse_dock, () -> {
+            boolean on = !wantsDock();
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("dock shown", on).apply();
+            refreshMouseDock();
+            if (!on) Toast.makeText(this, R.string.mouse_dock_off, Toast.LENGTH_LONG).show();
+        });
+        refreshMouseDock();
     }
 
     // ---- What the session tells us (on the link's thread) ----

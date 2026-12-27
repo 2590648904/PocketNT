@@ -132,6 +132,7 @@
 
     <!-- The mouse dock -->
     <string name="mouse_dock">Mouse buttons</string>
+    <string name="mouse_dock_off">Tap: left button. Two fingers: right button. Press long: drag.</string>
     <string name="mouse_left">Left</string>
     <string name="mouse_right">Right</string>
 

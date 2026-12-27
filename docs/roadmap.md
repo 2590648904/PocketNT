@@ -125,7 +125,6 @@ Small versions, each released when it is finished and tested. What users report 
   ([#154](https://github.com/everettjf/PocketNT/issues/154)).
 - **Edge**: white pages with the GPU ([#148](https://github.com/everettjf/PocketNT/issues/148), [#182](https://github.com/everettjf/PocketNT/issues/182)), and its end right after the start on some phones
   ([#184](https://github.com/everettjf/PocketNT/issues/184)).
-- The virtual mouse without any buttons on the screen, for those who only use the gestures.
 - Icons in Start with black where they should be transparent, seen on a Samsung Tab A9.
 - MSI installers that say the directory "must be on a local hard drive" ([#189](https://github.com/everettjf/PocketNT/issues/189)).
 - **Phones that do not start or draw as they should**: black borders around
