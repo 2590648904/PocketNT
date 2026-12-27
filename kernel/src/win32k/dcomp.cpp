@@ -404,15 +404,28 @@ void visual(Canvas& cv, const Resource& v, const Matrix& parent, Box clip, float
 bool Channel::draw() {
     UserGuard user;  // first, as in every service that comes here
     std::lock_guard lk(mu);
-    bool moves = false;
-    bool drew = false;
+    size_t max_need = 0;
     for (auto& [hwnd, root] : roots) {
         if (!root) continue;
         Window* w = window(hwnd);
         if (!w) continue;
         i32 cx = w->client().width(), cy = w->client().height();
         if (cx <= 0 || cy <= 0 || cx > 8192 || cy > 8192) continue;
-        drew = true;
+        max_need = std::max(max_need, size_t(cx) * size_t(cy));
+    }
+    if (max_need == 0) {
+        if (!sheet.empty()) std::vector<u32>().swap(sheet);
+        return false;
+    }
+    if (sheet.capacity() > max_need * 4 && sheet.capacity() > (256u << 10))
+        std::vector<u32>(max_need, 0).swap(sheet);
+    bool moves = false;
+    for (auto& [hwnd, root] : roots) {
+        if (!root) continue;
+        Window* w = window(hwnd);
+        if (!w) continue;
+        i32 cx = w->client().width(), cy = w->client().height();
+        if (cx <= 0 || cy <= 0 || cx > 8192 || cy > 8192) continue;
         bool all = w->over_w != cx || w->over_h != cy || !w->over;
         if (all) {
             if (w->over) shm_free(reinterpret_cast<u64>(w->over));
@@ -422,11 +435,7 @@ bool Channel::draw() {
         }
         w->top()->overlays = true;
         // Drawn aside first: only what is different from before goes to the screen.
-        const size_t need = size_t(cx) * size_t(cy);
-        if (sheet.capacity() > need * 4 && sheet.capacity() > (256u << 10))
-            std::vector<u32>(need, 0).swap(sheet);
-        else
-            sheet.assign(need, 0);
+        sheet.assign(size_t(cx) * size_t(cy), 0);
         Canvas cv{sheet.data(), cx, cy, now_ns()};
         visual(cv, *root, {}, {0, 0, float(cx), float(cy)}, 1, 0);
         moves |= cv.moves;
@@ -445,7 +454,6 @@ bool Channel::draw() {
         }
         if (r.bottom > r.top) damage({w->client().left + r.left, w->client().top + r.top, w->client().left + r.right, w->client().top + r.bottom});
     }
-    if (!drew && !sheet.empty()) std::vector<u32>().swap(sheet);
     return moves;
 }
 
