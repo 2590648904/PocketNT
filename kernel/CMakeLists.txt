@@ -25,6 +25,13 @@ if(ANDROID)
   target_link_options(pntsetup PRIVATE -static)
 endif()
 
+# Shared Vulkan ICD bridge components (ring dispatcher, daemon control loop, portable ICD client).
+add_library(pntvk_bridge STATIC
+  ../driver/vulkan/server_dispatch.cpp
+  ../driver/vulkan/daemon_loop.cpp
+  ../driver/vulkan/icd_client.cpp)
+target_compile_options(pntvk_bridge PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-rtti)
+
 # The process with the phone's Vulkan driver: an ordinary Android program, for Android 13 (Vulkan
 # 1.3) and later. On older versions it does not start, and there is only the software adapter.
 if(ANDROID)
