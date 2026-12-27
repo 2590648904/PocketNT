@@ -78,6 +78,7 @@ if command -v zig >/dev/null; then
     guest clients -lole32 -luser32 -luuid
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
     guest vk_smoke
+    guest vk_triangle
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1
     guest display -ldxgi -luser32

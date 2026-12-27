@@ -38,6 +38,7 @@ public:
     bool get_physical_device_queue_families(u64 device, std::vector<QueueFamilyPropsPayload>& out_queues);
     bool get_physical_device_memory_properties(u64 device, MemoryPropertiesPayload& out_memory);
     bool get_physical_device_features(u64 device, PhysicalDeviceFeaturesPayload& out_features);
+    bool run_triangle_test(u64 physical_device, TriangleTestPayload& out_result);
 
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);

@@ -107,6 +107,13 @@ bool IcdClient::get_physical_device_features(u64 device, PhysicalDeviceFeaturesP
     return query(Op::GetPhysicalDeviceFeatures, &device, sizeof(device), &out_features, sizeof(out_features), &written) && written == sizeof(out_features);
 }
 
+bool IcdClient::run_triangle_test(u64 physical_device, TriangleTestPayload& out_result) {
+    out_result = TriangleTestPayload{};
+    u32 written = 0;
+    return query(Op::RunTriangleTest, &physical_device, sizeof(physical_device), &out_result, sizeof(out_result), &written) &&
+           written == sizeof(out_result);
+}
+
 bool IcdClient::map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr) {
     out_id = 0;
     out_guest_addr = 0;

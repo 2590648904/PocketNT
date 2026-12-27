@@ -283,6 +283,17 @@ struct VulkanDaemon final : ControlHandler, Backend {
             }
             return 0;
         }
+        case Op::RunTriangleTest: {
+            const u64 ph = in_size >= sizeof(u64) ? read_handle(in, in_size)
+                                                  : (physical_handles.empty() ? 0 : physical_handles[0]);
+            auto pd = physicals.get(ph);
+            if (!pd) return -1;
+            TriangleTestPayload res{};
+            (void)run_triangle_test(pd->device, &res);
+            out.resize(sizeof(res));
+            std::memcpy(out.data(), &res, sizeof(res));
+            return 0;
+        }
         default:
             return -1;
         }
