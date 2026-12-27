@@ -119,9 +119,16 @@ final class PanelView extends View {
         panX = Math.max(-overX, Math.min(overX, panX));
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
-        // Above the soft keyboard, enough of the desktop slides up to keep the caret in sight.
-        float below = top + (caret.isEmpty() ? 0 : caret.bottom + 24 * unit) * scale - (getHeight() - keyboardHeight);
-        if (keyboardHeight > 0 && below > 0) top -= below;
+        // Above the soft keyboard, enough of the desktop slides up to keep the caret (or taskbar) in sight.
+        if (keyboardHeight > 0) {
+            float visibleBottom = getHeight() - keyboardHeight;
+            if (!caret.isEmpty()) {
+                float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
+                if (below > 0) top -= below;
+            } else if (top + h > visibleBottom) {
+                top = Math.max(0, visibleBottom - h);
+            }
+        }
         boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f;
         if (exactOneToOne) {
             float rl = Math.round(left), rt = Math.round(top);
