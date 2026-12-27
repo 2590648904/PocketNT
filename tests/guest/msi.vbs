@@ -1,9 +1,13 @@
 ' Writes a small installation package, C:\t\sample.msi: one component with a file next to the package, a shortcut
-' in the Start menu and a value in the registry.
+' in the Start menu and a value in the registry. When all is done it calls a DLL for 32-bit programs, as many packages do.
 Set installer = CreateObject("WindowsInstaller.Installer")
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set f = fso.CreateTextFile("C:\t\payload.txt", True)
 f.Write "from the package"
+f.Close
+' Of the DLL only the headers are there: no 32-bit program would run.
+Set f = fso.CreateTextFile("C:\t\x86.dll", True)
+f.Write "MZ" & String(58, Chr(0)) & Chr(64) & String(3, Chr(0)) & "PE" & String(2, Chr(0)) & Chr(&H4C) & Chr(1) & String(1000, Chr(0))
 f.Close
 Set db = installer.OpenDatabase("C:\t\sample.msi", 3)
 
@@ -28,6 +32,8 @@ Run "CREATE TABLE `File` (`File` CHAR(72) NOT NULL, `Component_` CHAR(72) NOT NU
 Run "CREATE TABLE `Media` (`DiskId` SHORT NOT NULL, `LastSequence` SHORT NOT NULL, `DiskPrompt` CHAR(64) LOCALIZABLE, `Cabinet` CHAR(255), `VolumeLabel` CHAR(32), `Source` CHAR(72) PRIMARY KEY `DiskId`)"
 Run "CREATE TABLE `Registry` (`Registry` CHAR(72) NOT NULL, `Root` SHORT NOT NULL, `Key` CHAR(255) NOT NULL LOCALIZABLE, `Name` CHAR(255) LOCALIZABLE, `Value` LONGCHAR LOCALIZABLE, `Component_` CHAR(72) NOT NULL PRIMARY KEY `Registry`)"
 Run "CREATE TABLE `Shortcut` (`Shortcut` CHAR(72) NOT NULL, `Directory_` CHAR(72) NOT NULL, `Name` CHAR(128) NOT NULL LOCALIZABLE, `Component_` CHAR(72) NOT NULL, `Target` CHAR(72) NOT NULL, `Arguments` CHAR(255), `Description` CHAR(255) LOCALIZABLE, `Hotkey` SHORT, `Icon_` CHAR(72), `IconIndex` SHORT, `ShowCmd` SHORT, `WkDir` CHAR(72) PRIMARY KEY `Shortcut`)"
+Run "CREATE TABLE `Binary` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)"
+Run "CREATE TABLE `CustomAction` (`Action` CHAR(72) NOT NULL, `Type` SHORT NOT NULL, `Source` CHAR(72), `Target` CHAR(255) PRIMARY KEY `Action`)"
 Run "CREATE TABLE `InstallExecuteSequence` (`Action` CHAR(72) NOT NULL, `Condition` CHAR(255), `Sequence` SHORT PRIMARY KEY `Action`)"
 
 Rows "Property", "Property,Value", "'ProductCode','{7E0C2B52-5B1D-4E0A-9D0B-5B0D6A1F0C11}'; 'ProductName','PocketNT Test Package'; 'ProductVersion','1.0.0'; 'ProductLanguage','1033'; 'Manufacturer','PocketNT'; 'ALLUSERS','1'"
@@ -39,7 +45,14 @@ Rows "File", "File,Component_,FileName,FileSize,Attributes,Sequence", "'payload'
 Rows "Media", "DiskId,LastSequence", "1,1"
 Rows "Registry", "Registry,Root,Key,Name,Value,Component_", "'r',2,'Software\PntTestPackage','Installed','yes','Main'"
 Rows "Shortcut", "Shortcut,Directory_,Name,Component_,Target", "'s','ProgramMenuFolder','PNTTEST|PocketNT Test Package','Main','[#payload]'"
-Rows "InstallExecuteSequence", "Action,Sequence", "'CostInitialize',800; 'FileCost',900; 'CostFinalize',1000; 'InstallValidate',1400; 'InstallInitialize',1500; 'ProcessComponents',1600; 'UnpublishFeatures',1800; 'RemoveRegistryValues',2600; 'RemoveShortcuts',3200; 'RemoveFiles',3500; 'InstallFiles',4000; 'CreateShortcuts',4500; 'WriteRegistryValues',5000; 'RegisterProduct',6100; 'PublishFeatures',6300; 'PublishProduct',6400; 'InstallFinalize',6600"
+Rows "InstallExecuteSequence", "Action,Sequence", "'CostInitialize',800; 'FileCost',900; 'CostFinalize',1000; 'InstallValidate',1400; 'InstallInitialize',1500; 'ProcessComponents',1600; 'UnpublishFeatures',1800; 'RemoveRegistryValues',2600; 'RemoveShortcuts',3200; 'RemoveFiles',3500; 'InstallFiles',4000; 'CreateShortcuts',4500; 'WriteRegistryValues',5000; 'RegisterProduct',6100; 'PublishFeatures',6300; 'PublishProduct',6400; 'InstallFinalize',6600; 'TellOthers',6601"
+Rows "CustomAction", "Action,Type,Source,Target", "'TellOthers',1,'TestCA_X86','TellOthers'"
+Set r = installer.CreateRecord(2)
+r.StringData(1) = "TestCA_X86"
+r.SetStream 2, "C:\t\x86.dll"
+Set v = db.OpenView("INSERT INTO `Binary` (`Name`, `Data`) VALUES (?, ?)")
+v.Execute r
+v.Close
 
 Set si = db.SummaryInformation(20)
 si.Property(2) = "Installation Database"

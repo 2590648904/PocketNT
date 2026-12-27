@@ -51,7 +51,8 @@ std::wstring text(MSIHANDLE record, UINT field) {
 
 bool run(MSIHANDLE db, const std::wstring &sql) {
     Handle view;
-    return CALL(MsiDatabaseOpenViewW)(db, sql.c_str(), &view.h) == ERROR_SUCCESS && CALL(MsiViewExecute)(view.h, 0) == ERROR_SUCCESS;
+    return CALL(MsiDatabaseOpenViewW)(db, sql.c_str(), &view.h) == ERROR_SUCCESS &&
+           CALL(MsiViewExecute)(view.h, 0) == ERROR_SUCCESS;
 }
 
 template <typename F>
@@ -75,7 +76,7 @@ WORD machine_of(MSIHANDLE row, UINT field) {
     memcpy(&dos, b.data(), sizeof dos);
     DWORD sign;
     IMAGE_FILE_HEADER file;
-    if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 || static_cast<DWORD>(dos.e_lfanew) + sizeof sign + sizeof file > n) return 0;
+    if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 || dos.e_lfanew + sizeof sign + sizeof file > n) return 0;
     memcpy(&sign, b.data() + dos.e_lfanew, sizeof sign);
     memcpy(&file, b.data() + dos.e_lfanew + sizeof sign, sizeof file);
     return sign == IMAGE_NT_SIGNATURE ? file.Machine : 0;
@@ -89,7 +90,8 @@ struct Action {
 const Dll *twin(const std::vector<Dll> &dlls, const std::wstring &name) {
     if (name.size() < 5 || _wcsicmp(name.c_str() + name.size() - 4, L"_X86")) return nullptr;
     const std::wstring stem = name.substr(0, name.size() - 4);
-    for (const auto &[end, machine] : {std::pair{L"_A64", IMAGE_FILE_MACHINE_ARM64}, std::pair{L"_X64", IMAGE_FILE_MACHINE_AMD64}})
+    for (const auto &[end, machine] :
+         {std::pair{L"_A64", IMAGE_FILE_MACHINE_ARM64}, std::pair{L"_X64", IMAGE_FILE_MACHINE_AMD64}})
         for (const Dll &d : dlls)
             if (d.name == stem + end && d.machine == machine) return &d;
     return nullptr;
@@ -129,12 +131,14 @@ bool change(MSIHANDLE db) {
 std::wstring transform(const wchar_t *msi) {
     if (!installer()) return {};
     wchar_t folder[MAX_PATH], copy[MAX_PATH], out[MAX_PATH];
-    if (!GetTempPathW(MAX_PATH, folder) || !GetTempFileNameW(folder, L"msi", 0, copy) || !GetTempFileNameW(folder, L"mst", 0, out)) return {};
+    if (!GetTempPathW(MAX_PATH, folder)) return {};
+    if (!GetTempFileNameW(folder, L"msi", 0, copy) || !GetTempFileNameW(folder, L"mst", 0, out)) return {};
     bool made = false;
     {
         Handle before, after;
         // With a name for the result, the package itself is only read.
-        if (CALL(MsiOpenDatabaseW)(msi, MSIDBOPEN_READONLY, &before.h) == ERROR_SUCCESS && CALL(MsiOpenDatabaseW)(msi, copy, &after.h) == ERROR_SUCCESS)
+        if (CALL(MsiOpenDatabaseW)(msi, MSIDBOPEN_READONLY, &before.h) == ERROR_SUCCESS &&
+            CALL(MsiOpenDatabaseW)(msi, copy, &after.h) == ERROR_SUCCESS)
             made = change(after.h) && CALL(MsiDatabaseCommit)(after.h) == ERROR_SUCCESS &&
                    CALL(MsiDatabaseGenerateTransformW)(after.h, before.h, out, 0, 0) == ERROR_SUCCESS &&
                    CALL(MsiCreateTransformSummaryInfoW)(after.h, before.h, out, 0, 0) == ERROR_SUCCESS;
