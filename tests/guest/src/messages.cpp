@@ -102,6 +102,30 @@ static void listen() {
     DestroyWindow(w);
 }
 
+// A window that destroys itself once more in its WM_DESTROY, as the pages of property sheets do: that call ends it.
+static LRESULT CALLBACK again_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    static int told = 0;
+    if (msg == WM_DESTROY && ++told == 1) {
+        const BOOL done = DestroyWindow(w);
+        printf("destroyed by itself: %d\n", done);
+    } else if (msg == WM_DESTROY) {
+        printf("told again\n");
+    } else if (msg == WM_NCDESTROY) {
+        printf("the last message\n");
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+static void destroy_again() {
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = again_proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"pnt again";
+    RegisterClassW(&wc);
+    HWND parent = CreateWindowW(L"STATIC", L"", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, nullptr, nullptr, wc.hInstance, nullptr);
+    CreateWindowW(wc.lpszClassName, L"", WS_CHILD, 0, 0, 50, 50, parent, nullptr, wc.hInstance, nullptr);
+    printf("its parent: %d\n", DestroyWindow(parent));
+}
+
 int main(int argc, char** argv) {
     if (argc > 1) return tell(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(strtoul(argv[1], nullptr, 10))));
     HWND own = make();
@@ -148,6 +172,7 @@ int main(int argc, char** argv) {
 
     PostMessageW(g_other, WM_USER + 2, 0, 0);
     printf("thread ended: %s\n", WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0 ? "yes" : "no");
+    destroy_again();
     fflush(stdout);
     listen();
 }

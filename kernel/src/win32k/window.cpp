@@ -814,9 +814,33 @@ NTSYS(NtUserDeregisterShellHookWindow) {
     return 1;
 }
 
+// What is left once a window knows that it goes: its children, then the last message.
+static void end_window(Call& c, Window* w) {
+    while (Window* k = w->first_child()) {
+        if (k->destroying || k->tid != w->tid) {
+            unlink(k);
+            set_link(k, wnd::spwndParent, nullptr);
+            continue;
+        }
+        destroy_window(c, k);
+    }
+    if (w->dead) return;
+    send_message(c, w, 0x82 /*WM_NCDESTROY*/, 0, 0);
+    bury(w);
+}
+
 void destroy_window(Call& c, Window* w) {
-    if (!w || w->destroying || w == state().desktop || w == state().messages) return;
+    if (!w || w == state().desktop || w == state().messages) return;
     u64 h = w->hwnd;
+    if (w->destroying) {
+        // Its own WM_DESTROY destroys it once more: that call is the one that finishes, as the pages of
+        // property sheets count on, which free what WM_NCDESTROY would go to.
+        if (!w->telling) return;
+        w->telling = false;
+        send_message(c, w, 0x02 /*WM_DESTROY*/, 0, 0);
+        if (!w->dead) end_window(c, w);
+        return;
+    }
     if (call_hooks(c, WH_CBT, HCBT_DESTROYWND, h, 0) || w->dead) return;
     bool top = w->top_level();
     if (w->visible()) {
@@ -844,18 +868,11 @@ void destroy_window(Call& c, Window* w) {
             else set_link(o, wnd::spwndOwner, nullptr);
         }
     }
+    w->telling = true;
     send_message(c, w, 0x02 /*WM_DESTROY*/, 0, 0);
-    while (Window* k = w->first_child()) {
-        if (k->destroying || k->tid != w->tid) {
-            unlink(k);
-            set_link(k, wnd::spwndParent, nullptr);
-            continue;
-        }
-        destroy_window(c, k);
-    }
     if (w->dead) return;
-    send_message(c, w, 0x82 /*WM_NCDESTROY*/, 0, 0);
-    bury(w);
+    w->telling = false;
+    end_window(c, w);
 }
 
 static void reap(Window* w) {

@@ -482,6 +482,8 @@ NTSYS(NtRaiseException) {
     if (!first_chance) {
         logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
              (unsigned long long)rec.ExceptionAddress);
+        load_context(c, ctx);
+        dump_state(c.uc, 0);  // a user's log says where it was
         exit_process(rec.ExceptionCode);
     }
     load_context(c, ctx);

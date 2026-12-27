@@ -8,6 +8,9 @@
 - **Installers (.msi) that said "Installation directory must be on a local hard drive"** go on ([#189](https://github.com/everettjf/PocketNT/issues/189)). The check was a 32-bit library inside the
   package, also in packages for x64 and ARM64.
 - **Icons in Start** are no longer black where they should be transparent, on screens with a scale such as 125 %.
+- **Services, and other consoles of Windows' administration**, no longer end when the properties of an entry are closed.
+- **White or garbled pages in Edge on phones with a Mali GPU** ([#148](https://github.com/everettjf/PocketNT/issues/148), [#182](https://github.com/everettjf/PocketNT/issues/182)): pictures are now kept without the compression that we
+  suspect in older drivers (before r44). We have no such phone and could not try it there: please tell us.
 - **The virtual mouse's buttons are easier to fold**: a round button with an arrow does it, where there were only small dots. *Mouse buttons* in the menu
   hides them altogether, for those who use only the gestures.
 - The handle of the menu keeps clear of a camera at the left edge. By [@felix021](https://github.com/felix021) ([#186](https://github.com/everettjf/PocketNT/pull/186)).
@@ -15,6 +18,7 @@
   [@felix021](https://github.com/felix021) ([#188](https://github.com/everettjf/PocketNT/pull/188)).
 - The log says when a program's process disappeared without a word, instead of giving it an error code only. By
   [@felix021](https://github.com/felix021) ([#187](https://github.com/everettjf/PocketNT/pull/187)).
+- A program that crashes leaves in the log where it was, and the log no longer fills with the same line again and again.
 - `pntvk --triangle` draws a first triangle with Vulkan, as a test. By [@BaranBey1331](https://github.com/BaranBey1331) ([#164](https://github.com/everettjf/PocketNT/pull/164)).
 
 ## 0.2.2
