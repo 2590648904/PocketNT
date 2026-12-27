@@ -1,0 +1,176 @@
+// How a future Windows Vulkan ICD (vulkan-1.dll / pntvk.dll) talks to the Android Vulkan daemon
+// (pntvk / pntgpu) over a shared memfd ring and SOCK_SEQPACKET socket, matching driver/common/protocol.hpp.
+//
+// Phase 1 covers loader/ICD discovery, physical device queries, instance/device lifecycle, memory
+// and resource creation, and swapchain presentation framing. Every command header is 8-byte aligned.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace pntvk {
+
+using u8 = uint8_t;
+using u16 = uint16_t;
+using u32 = uint32_t;
+using u64 = uint64_t;
+using i32 = int32_t;
+
+constexpr u32 kProtocolVersion = 1;
+constexpr u32 kHeaderBytes = 4096;
+constexpr u32 kRingSize = 16u << 20;  // power of two; follows the header page
+constexpr u32 kMaxCommandBytes = 4u << 20;
+constexpr u32 kEscapeMagic = 0x4B564E50;  // "PNVK"
+
+static_assert((kRingSize & (kRingSize - 1)) == 0, "kRingSize must be a power of two");
+static_assert(kHeaderBytes >= 64, "kHeaderBytes must cover Header");
+
+// Shared-memory control page at offset 0 of the memfd mapping.
+struct Header {
+    volatile u32 head;       // bytes written by guest ICD (monotonically wrapping u32)
+    volatile u32 tail;       // bytes consumed by host daemon
+    volatile u32 completed;  // last completed submission serial
+    volatile u32 sleeping;   // host is waiting on futex(&sleeping)
+    volatile u32 waiting;    // guest waiters active on futex(&completed)
+    volatile u32 lost;       // 1 if host daemon failed or disconnected
+    volatile u32 ready;      // 1 once host daemon initialized the Vulkan device
+    u32 version;             // kProtocolVersion
+    u32 api_version;         // VK_MAKE_API_VERSION reported by host device
+    u32 max_physical_devices;
+    u64 timestamp_frequency;
+};
+
+// D3DKMTEscape / kernel transport request for Vulkan daemon lifecycle.
+struct Escape {
+    static constexpr u32 kMagic = kEscapeMagic;
+    enum : u32 { Connect = 1, MapMemoryFd = 2, Wake = 3, Wait = 4 };
+    u32 magic = kMagic;
+    u32 op = 0;
+    u32 a = 0;
+    u32 b = 0;
+    u64 p = 0;
+};
+static_assert(sizeof(Escape) == 24);
+
+// Wire opcodes for the command ring.
+enum class Op : u32 {
+    Pad = 0,
+    Ping = 1,
+    GetInstanceVersion = 2,
+    EnumerateInstanceExtensions = 3,
+    EnumeratePhysicalDevices = 4,
+    GetPhysicalDeviceProperties = 5,
+    GetPhysicalDeviceQueueFamilies = 6,
+    GetPhysicalDeviceMemoryProperties = 7,
+    GetPhysicalDeviceFeatures = 8,
+    CreateInstance = 9,
+    DestroyInstance = 10,
+    CreateDevice = 11,
+    DestroyDevice = 12,
+    AllocateMemory = 13,
+    FreeMemory = 14,
+    CreateBuffer = 15,
+    DestroyBuffer = 16,
+    CreateImage = 17,
+    DestroyImage = 18,
+    Present = 19,
+};
+
+// Common header for every ring command; `size` includes this header and must be a multiple of 8.
+struct Command {
+    Op op;
+    u32 size;
+};
+static_assert(sizeof(Command) == 8);
+
+struct SerialCmd : Command {
+    u32 serial;
+    u32 reserved;
+};
+static_assert(sizeof(SerialCmd) == 16);
+
+struct HandleCmd : Command {
+    u64 handle;
+};
+static_assert(sizeof(HandleCmd) == 16);
+
+struct AllocateMemoryCmd : Command {
+    u64 device;
+    u64 size;
+    u32 memory_type_index;
+    u32 flags;
+    u64 guest_handle;
+};
+static_assert(sizeof(AllocateMemoryCmd) == 40);
+
+struct CreateBufferCmd : Command {
+    u64 device;
+    u64 size;
+    u32 usage;
+    u32 sharing_mode;
+    u64 guest_handle;
+};
+static_assert(sizeof(CreateBufferCmd) == 40);
+
+struct CreateImageCmd : Command {
+    u64 device;
+    u32 image_type;
+    u32 format;
+    u32 width;
+    u32 height;
+    u32 depth;
+    u32 mip_levels;
+    u32 array_layers;
+    u32 samples;
+    u32 tiling;
+    u32 usage;
+    u64 guest_handle;
+};
+static_assert(sizeof(CreateImageCmd) == 64);
+
+struct PresentCmd : Command {
+    u64 device;
+    u64 image;
+    u32 width;
+    u32 height;
+    u32 pitch;
+    u32 format;
+    u64 dst_offset;
+};
+static_assert(sizeof(PresentCmd) == 48);
+
+// Minimum valid byte size for each opcode; returns 0 for unknown opcodes.
+inline constexpr u32 min_command_size(Op op) {
+    switch (op) {
+    case Op::Pad: return sizeof(Command);
+    case Op::Ping:
+    case Op::GetInstanceVersion:
+    case Op::EnumerateInstanceExtensions:
+    case Op::EnumeratePhysicalDevices: return sizeof(SerialCmd);
+    case Op::GetPhysicalDeviceProperties:
+    case Op::GetPhysicalDeviceQueueFamilies:
+    case Op::GetPhysicalDeviceMemoryProperties:
+    case Op::GetPhysicalDeviceFeatures:
+    case Op::CreateInstance:
+    case Op::DestroyInstance:
+    case Op::CreateDevice:
+    case Op::DestroyDevice:
+    case Op::FreeMemory:
+    case Op::DestroyBuffer:
+    case Op::DestroyImage: return sizeof(HandleCmd);
+    case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
+    case Op::CreateBuffer: return sizeof(CreateBufferCmd);
+    case Op::CreateImage: return sizeof(CreateImageCmd);
+    case Op::Present: return sizeof(PresentCmd);
+    }
+    return 0;
+}
+
+inline constexpr bool is_valid_command_header(const Command& cmd) {
+    if ((cmd.size & 7u) != 0) return false;
+    if (cmd.size < sizeof(Command) || cmd.size > kMaxCommandBytes) return false;
+    const u32 min_sz = min_command_size(cmd.op);
+    return min_sz != 0 && cmd.size >= min_sz;
+}
+
+}  // namespace pntvk
