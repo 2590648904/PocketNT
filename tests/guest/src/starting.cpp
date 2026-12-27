@@ -22,4 +22,21 @@ int main(int argc, char **argv) {
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     printf("child %lu\n", code);
+    fflush(stdout);
+
+    // A file for cmd.exe is no program, and is started all the same: with cmd.exe.
+    const char *batch = "C:\\t\\a batch.cmd";
+    FILE *f = fopen(batch, "wb");
+    if (!f) return 1;
+    fputs("@echo batch: %1 %2\r\n@exit 5\r\n", f);
+    fclose(f);
+    snprintf(command, sizeof command, "\"%s\" one two", batch);
+    if (!CreateProcessA(nullptr, command, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        printf("batch: error %lu\n", GetLastError());
+    } else {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        printf("batch %lu\n", code);
+    }
+    DeleteFileA(batch);
 }

@@ -42,7 +42,7 @@ constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
 constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeJobList = 19;
 
 // PS_CREATE_INFO
-constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
+constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailOnSectionCreate = 2, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
 
 // A UNICODE_STRING in parameters that are normalized (absolute pointers) or not (offsets).
 std::string ustr_bytes(u64 pp, u32 off, bool normalized) {
@@ -310,9 +310,11 @@ NTSYS(NtCreateUserProcess) {
     NTSTATUS s;
     auto sec = open_image_section(image_nt, s);
     if (!sec) {
-        set_create_state(ci, s == 0xC000012F || s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
-                                                                               : PsCreateFailOnFileOpen);
-        if (ci && s != 0xC000012F && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
+        // STATUS_INVALID_IMAGE_NOT_MZ: a file that is no program. CreateProcess then looks whether it is one for cmd.exe.
+        set_create_state(ci, s == 0xC000012F                  ? PsCreateFailOnSectionCreate
+                             : s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
+                                                             : PsCreateFailOnFileOpen);
+        if (ci && s != st::INVALID_IMAGE_FORMAT) *gp<u64>(ci + 0x10) = 0;  // FileHandle
         const u16 machine = s == st::INVALID_IMAGE_FORMAT ? machine_of(image_nt) : 0;
         PN_INFO("[process] cannot start (0x%x, machine %x) %s", s, machine, narrow(image_nt).c_str());
         if (machine) wrong_machine(image_nt, machine);
