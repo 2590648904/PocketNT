@@ -187,6 +187,7 @@ void init_device() {
         log("[gpu] %s, Vulkan %u.%u.%u, driver %x", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
             VK_API_VERSION_PATCH(v), g_props.driverVersion);
     }
+    if (lacks("align")) g_props.limits.minTexelBufferOffsetAlignment = std::max<VkDeviceSize>(g_props.limits.minTexelBufferOffsetAlignment, 64);
     if (g_props.apiVersion < VK_API_VERSION_1_1) die("Vulkan is older than 1.1", int(g_props.apiVersion));
     const bool new_api = g_props.apiVersion >= VK_API_VERSION_1_3;
     g_old = !new_api || getenv("POCKETNT_GPU_OLD");
@@ -880,6 +881,13 @@ u32 set_of(u32 stage) {
 
 Variant* variant(Shader& s, dxbc::Key& key) {
     if (s.failed) return nullptr;
+    // What is bound where the shader reads no typed buffer does not make another variant.
+    auto only_read = [&](const Variant& v) {
+        std::erase_if(key.prefix, [&](auto& p) {
+            return std::none_of(v.info.slots.begin(), v.info.slots.end(), [&](auto& x) { return x.kind == dxbc::Kind::TypedBuffer && x.slot == p.first; });
+        });
+    };
+    if (!s.variants.empty()) only_read(*s.variants[0]);
     for (auto& v : s.variants)
         if (v->key == key) return v.get();
     auto v = std::make_unique<Variant>();
@@ -895,6 +903,8 @@ Variant* variant(Shader& s, dxbc::Key& key) {
         s.failed = true;
         return nullptr;
     }
+    only_read(*v);
+    v->key.prefix = key.prefix;
     VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, spirv.size() * 4, spirv.data()};
     VK(vkCreateShaderModule(g_dev, &mi, nullptr, &v->module));
     std::sort(v->info.slots.begin(), v->info.slots.end(), [](auto& a, auto& b) { return a.binding < b.binding; });
