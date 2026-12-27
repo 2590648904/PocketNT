@@ -45,6 +45,7 @@ adb shell "TZ=UTC touch -t 202601150000 $PNT_DIR/rootfs/t/_helper.cmd"
 if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
     [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+    [ -f build/guest/pntvk.dll ] && adb push -q build/guest/pntvk{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
     cpu=aarch64 dir=build/guest
     [ -n "${X64:-}" ] && cpu=x86_64 dir=build/guest/x64
     guest() {  # name, libraries
@@ -84,6 +85,7 @@ if command -v zig >/dev/null; then
     guest awake -lpowrprof
     guest opening -lshlwapi -luser32 -ladvapi32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
+    guest vk_smoke -lkernel32
     cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
     for v in a:1:0x300000 b:2:64; do  # its two libraries
         IFS=: read -r l value room <<<"$v"
