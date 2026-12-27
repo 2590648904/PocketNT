@@ -192,7 +192,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `clients` | Services go on when many of their clients end, some of them in the middle of a call |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
-| `placement` | `GetWindowPlacement` with a work area smaller than the screen |
+| `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
