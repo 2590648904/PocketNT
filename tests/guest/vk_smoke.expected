@@ -1,0 +1,4 @@
+icd negotiate: 0, version 5
+vulkan api: 1.0.0
+no pntvk daemon running (vkCreateInstance failed)
+[exit 0]
