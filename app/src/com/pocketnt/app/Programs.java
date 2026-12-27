@@ -52,11 +52,11 @@ final class Programs {
         SEVEN_ZIP,
     };
 
-    private final MainActivity a;
+    private final PanelActivity a;
     private final File root, folder;
     private volatile boolean cancelled;
 
-    private Programs(MainActivity a, File root) {
+    private Programs(PanelActivity a, File root) {
         this.a = a;
         this.root = root;
         folder = new File(root, "ProgramData/PocketNT");
@@ -64,6 +64,14 @@ final class Programs {
 
     static void show(MainActivity a, File root) {
         new Programs(a, root).show();
+    }
+
+    /** The programs in a 32-bit installer. 7-Zip takes them out, and is asked for if it is not there. */
+    static void unpack(PanelActivity a, File root, String installer) {
+        Programs all = new Programs(a, root);
+        Runnable go = () -> a.launch("pntshell.exe\tunpack\t" + installer);
+        if (all.has(SEVEN_ZIP)) go.run();
+        else all.ask(SEVEN_ZIP, go);  // the shell installs what was downloaded (shell/files.cpp)
     }
 
     private boolean has(Program p) {
@@ -75,19 +83,19 @@ final class Programs {
         for (int i = 0; i < ALL.length; i++)
             names[i] = MainActivity.twoLines(a.getString(ALL[i].what),
                     ALL[i].name + " \u00b7 " + (has(ALL[i]) ? a.getString(R.string.program_there) : a.getString(R.string.program_size, ALL[i].mb)));
-        new AlertDialog.Builder(a).setTitle(R.string.bar_programs).setItems(names, (d, i) -> ask(ALL[i]))
+        new AlertDialog.Builder(a).setTitle(R.string.bar_programs).setItems(names, (d, i) -> ask(ALL[i], null))
                 .setNegativeButton(R.string.close, null).show();
     }
 
-    private void ask(Program p) {
+    private void ask(Program p, Runnable then) {
         String from = p.address.split("/")[2];
         new AlertDialog.Builder(a).setTitle(p.name).setMessage(a.getString(R.string.program_about, from, p.mb, p.needs))
-                .setPositiveButton(has(p) ? R.string.program_again : R.string.program_get, (d, w) -> get(p))
+                .setPositiveButton(has(p) ? R.string.program_again : R.string.program_get, (d, w) -> get(p, then))
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
     @SuppressWarnings("deprecation")
-    private void get(Program p) {
+    private void get(Program p, Runnable then) {
         if (root.getUsableSpace() < (p.needs + p.mb) * 1_000_000L) {
             fail(p, a.getString(R.string.program_space, p.needs + p.mb));
             return;
@@ -122,6 +130,10 @@ final class Programs {
                 if (cancelled) return;
                 if (why != null) {
                     fail(p, why);
+                    return;
+                }
+                if (then != null) {
+                    then.run();
                     return;
                 }
                 StringBuilder run = new StringBuilder("C:\\Windows\\System32\\cmd.exe\t/c\t");

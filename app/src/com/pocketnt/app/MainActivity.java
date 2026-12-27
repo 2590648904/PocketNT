@@ -241,6 +241,7 @@ public final class MainActivity extends PanelActivity {
     }
 
     /** Has Windows run, and starts a program if there is one to start. */
+    @Override
     void launch(String program) {
         launch(program, null);
     }

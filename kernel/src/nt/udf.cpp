@@ -111,8 +111,8 @@ bool UdfReader::mount() {
     for (u64 lba : candidates) {
         if (!dev_.read_blocks(lba, 1, sec.data())) continue;
         if (tag_id(sec.data()) == 2) {
-            vds_loc = read_le32(sec.data() + 16);
-            vds_len = read_le32(sec.data() + 20);
+            vds_len = read_le32(sec.data() + 16);  // an extent_ad: its length comes first
+            vds_loc = read_le32(sec.data() + 20);
             got_avdp = (vds_len >= sector_size_);
             if (got_avdp) break;
         }

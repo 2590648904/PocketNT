@@ -409,19 +409,9 @@ NTSYS(NtUserGetClipCursor) {
     *gp<Rect>(c.arg(0)) = desktop()->rect();
     return 1;
 }
-// NtUserGetRequiredCursorSizes(hcur, *count, SIZE*): reports DPI-scaled system cursor size.
-NTSYS(NtUserGetRequiredCursorSizes) {
-    u64 count_p = c.arg(1), sizes_p = c.arg(2);
-    if (!count_p) return 0;
-    const i32 cx = sys_metric(13), cy = sys_metric(14);
-    u32 count = *gp<u32>(count_p);
-    *gp<u32>(count_p) = 1;
-    if (sizes_p && count >= 1) {
-        gp<i32>(sizes_p)[0] = cx;
-        gp<i32>(sizes_p)[1] = cy;
-    }
-    return 1;
-}
+// NtUserGetRequiredCursorSizes(cursor, ...): the sizes in which a cursor is wanted besides its own, for other displays. There
+// is one display, so none; what the other parameters are is not known, and nothing is written there.
+NTSYS(NtUserGetRequiredCursorSizes) { return 0; }
 
 // Typing hides the pointer until it moves; there is none drawn.
 NTSYS(NtUserHideCursorNoCapture) { return 0; }

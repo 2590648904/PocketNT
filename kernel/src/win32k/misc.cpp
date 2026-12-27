@@ -884,11 +884,14 @@ NTSYS(NtUserCreateActivationObject) {
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
 
-// NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): report hardware mouse source.
+// NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): what the message came from that the thread took last. A finger
+// is a mouse here, as in the messages themselves.
 NTSYS(NtUserGetCurrentInputMessageSource) {
     if (!c.arg(0)) return 0;
-    gp<u32>(c.arg(0))[0] = 2;  // IMDT_MOUSE
-    gp<u32>(c.arg(0))[1] = 1;  // IMO_HARDWARE
+    const u32 m = queue_of(w32(c).tid).last.message;
+    const bool key = m >= 0x100 && m <= 0x109, mouse = (m >= 0x200 && m <= 0x20E) || (m >= 0xA0 && m <= 0xAD);
+    gp<u32>(c.arg(0))[0] = key ? 1 : mouse ? 2 : 0;  // IMDT_KEYBOARD, IMDT_MOUSE, IMDT_UNAVAILABLE
+    gp<u32>(c.arg(0))[1] = key || mouse ? 1 : 0;     // IMO_HARDWARE, IMO_UNAVAILABLE
     return 1;
 }
 

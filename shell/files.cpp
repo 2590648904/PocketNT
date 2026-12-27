@@ -637,6 +637,28 @@ LRESULT CALLBACK picker_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// One of these in the language of Windows: English, Arabic, Chinese.
+struct Text { const wchar_t *in[3]; };
+constexpr Text kNoZip{{L"7-Zip is needed to take programs out of installers. Get programs in PocketNT's menu installs it.",
+                       L"يلزم 7-Zip لاستخراج البرامج من ملفات التثبيت. يمكن تثبيته من قائمة PocketNT.",
+                       L"需要 7-Zip 才能提取安装包里的程序。请在 PocketNT 菜单的“获取程序”中安装。"}};
+constexpr Text kNotRead{{L"This installer cannot be read.", L"تعذرت قراءة ملف التثبيت هذا.", L"无法读取此安装包。"}};
+constexpr Text kNotUnpacked{{L"7-Zip cannot unpack this installer.", L"لا يستطيع 7-Zip فك هذا الملف.", L"7-Zip 无法解开此安装包。"}};
+constexpr Text kNothing{{L"There is no 64-bit program in this installer.", L"لا يوجد برنامج 64 بت في ملف التثبيت هذا.", L"此安装包里没有 64 位程序。"}};
+constexpr Text kNotCopied{{L"Not all files could be copied, so nothing was installed. Is there enough free space?",
+                           L"تعذر نسخ كل الملفات، فلم يثبت شيء. هل المساحة كافية؟", L"部分文件无法复制，因此没有安装。可用空间是否足够？"}};
+constexpr Text kChoose{{L"There is more than one program inside. Which one should start?", L"يوجد أكثر من برنامج. أيها تريد تشغيله؟",
+                        L"里面有多个程序。要启动哪一个？"}};
+constexpr Text kStart{{L"Start", L"تشغيل", L"启动"}};
+constexpr Text kCancel{{L"Cancel", L"إلغاء", L"取消"}};
+
+const wchar_t *in_language(const Text &t) { return t.in[language()]; }
+
+int stop(const wchar_t *installer, const wchar_t *why) {
+    MessageBoxW(nullptr, why, PathFindFileNameW(installer), MB_OK | MB_ICONINFORMATION);
+    return 1;
+}
+
 int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &found) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = picker_proc;
@@ -648,12 +670,12 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 
     PickerState st;
     const int w = ui::px(520), h = ui::px(330);
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Choose program",
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, in_language(kChoose),
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, w, h, nullptr,
                                 nullptr, wc.hInstance, &st);
     if (!hwnd) return 0;
     CreateWindowExW(0, L"STATIC",
-                    L"Multiple programs were found. Choose which one to run (installer steps and registry changes are skipped):",
+                    in_language(kChoose),
                     WS_CHILD | WS_VISIBLE, ui::px(12), ui::px(10), w - ui::px(36), ui::px(38), hwnd, nullptr, wc.hInstance, nullptr);
     st.list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", nullptr,
                               WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
@@ -666,9 +688,9 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendMessageW(st.list, LB_SETCURSEL, 0, 0);
-    CreateWindowExW(0, L"BUTTON", L"Run", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, w - ui::px(188), h - ui::px(76),
+    CreateWindowExW(0, L"BUTTON", in_language(kStart), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, w - ui::px(188), h - ui::px(76),
                     ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDOK), wc.hInstance, nullptr);
-    CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE, w - ui::px(100), h - ui::px(76),
+    CreateWindowExW(0, L"BUTTON", in_language(kCancel), WS_CHILD | WS_VISIBLE, w - ui::px(100), h - ui::px(76),
                     ui::px(80), ui::px(28), hwnd, reinterpret_cast<HMENU>(IDCANCEL), wc.hInstance, nullptr);
     ShowWindow(hwnd, SW_SHOW);
     MSG msg;
@@ -686,13 +708,24 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
 // when multiple ARM64 executables exist, copies the full app folder (DLLs and resources), and runs it.
 int unpack(const wchar_t *installer) {
     if (!installer || !*installer) return 1;
-    std::wstring sevenz = installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip", L"%ProgramFiles(x86)%\\7-Zip"});
+    SetProcessDPIAware();
+    const auto find_7zip = [] { return installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip"}); };
+    std::wstring sevenz = find_7zip();
     if (sevenz.empty()) {
-        MessageBoxW(nullptr,
-                    L"Install 7-Zip for ARM64 to extract installers automatically.",
-                    L"7-Zip not found", MB_OK | MB_ICONINFORMATION);
-        return 1;
+        // The app has downloaded it beside its other programs (Programs.java).
+        std::wstring get = env_path(L"%ProgramData%\\PocketNT\\7zip.exe"), line = quoted(get.c_str()) + L" /S";
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        PROCESS_INFORMATION pi{};
+        if (PathFileExistsW(get.c_str()) && CreateProcessW(get.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 120000);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            DeleteFileW(get.c_str());
+        }
+        sevenz = find_7zip();
     }
+    if (sevenz.empty()) return stop(installer, in_language(kNoZip));
     const std::wstring app_name = clean_app_name(installer);
     const std::wstring low_app = lower_copy(app_name);
     const std::wstring staging = env_path(L"%TEMP%") + L"\\PocketNT-Unpack\\" + app_name;
@@ -706,21 +739,18 @@ int unpack(const wchar_t *installer) {
     // Lock the outer installer against concurrent writes/deletes between inspection and extraction (TOCTOU).
     HANDLE lock = lock_archive_read(installer);
     if (lock == INVALID_HANDLE_VALUE) {
-        MessageBoxW(nullptr, L"Could not open this installer for reading.", L"Extract failed", MB_OK | MB_ICONWARNING);
-        return 1;
+        return stop(installer, in_language(kNotRead));
     }
     const bool outer_safe = check_archive_safe(sevenz, installer, staging, budget, entries_left, used, used_entries, reason);
     if (!outer_safe) {
         CloseHandle(lock);
-        MessageBoxW(nullptr, reason.c_str(), L"Extract blocked", MB_OK | MB_ICONWARNING);
-        return 1;
+        return stop(installer, reason.c_str());
     }
     const bool outer_ok = run_7z_extract(sevenz, installer, staging);
     CloseHandle(lock);
     if (!outer_ok) {
-        MessageBoxW(nullptr, L"7-Zip could not extract this installer.", L"Extract failed", MB_OK | MB_ICONWARNING);
         remove_tree(staging);
-        return 1;
+        return stop(installer, in_language(kNotUnpacked));
     }
     budget -= used;
     entries_left -= used_entries;
@@ -766,9 +796,8 @@ int unpack(const wchar_t *installer) {
     std::vector<Candidate> found;
     find_arm64_exes(staging, 0, low_app, found);
     if (found.empty()) {
-        MessageBoxW(nullptr, L"No ARM64 or x64 program was found inside this installer.", L"No supported program", MB_OK | MB_ICONINFORMATION);
         remove_tree(staging);
-        return 1;
+        return stop(installer, in_language(kNothing));
     }
     std::sort(found.begin(), found.end(), [](const Candidate &a, const Candidate &b) { return a.score > b.score; });
 
@@ -804,9 +833,7 @@ int unpack(const wchar_t *installer) {
     if (!copy_tree(app_src_dir, install_tmp, from_root)) {
         remove_tree(install_tmp);
         remove_tree(staging);
-        MessageBoxW(nullptr, L"Could not copy all application files. The incomplete installation was removed.",
-                    L"Install failed", MB_OK | MB_ICONWARNING);
-        return 1;
+        return stop(installer, in_language(kNotCopied));
     }
     std::wstring target_exe = install_dir + L"\\" + exe_name;
     if (!MoveFileExW(install_tmp.c_str(), install_dir.c_str(), 0)) {

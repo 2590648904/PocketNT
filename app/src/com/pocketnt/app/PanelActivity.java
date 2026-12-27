@@ -282,6 +282,12 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
     }
 
+    /** Starts a program of Windows, with its arguments after tabs. */
+    void launch(String program) {
+        Link l = session.link();
+        if (l != null) l.start(program);
+    }
+
     /** A 32-bit program was started: what that means, and what may help. */
     void wrongProcessor(String program) {
         if (isFinishing()) return;
@@ -291,10 +297,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, shown))
                 .setPositiveButton(android.R.string.ok, null);
         if (hasPath) {
-            d.setNeutralButton(R.string.x86_unpack, (dlg, which) -> {
-                Link l = session.link();
-                if (l != null) l.start("pntshell.exe\tunpack\t" + program);
-            });
+            d.setNeutralButton(R.string.x86_unpack, (dlg, which) -> Programs.unpack(this, session.kernel.root(), program));
         }
         d.show();
     }

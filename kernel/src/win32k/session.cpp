@@ -32,7 +32,7 @@ constexpr u64 kMagic = 0x3130534553544E50ull;
 constexpr u32 kBlockMagic = 0x4B4C42;
 constexpr u32 kBlockPunched = 0x4B4C43;
 constexpr int kBins = 176;
-constexpr u64 kMadviseMin = 32 << 10;
+constexpr u64 kMadviseMin = 256 << 10;  // giving back and getting again takes some 70 us even for small ones
 
 struct Root {
     u64 magic;
@@ -309,7 +309,7 @@ void shm_free(u64 p) {
     auto* h = reinterpret_cast<Block*>(b);
     if (h->magic != kBlockMagic) return;
     bool punched = false;
-    // Give interior pages back for medium and large blocks (32 KiB+); the header page and freelist link stay.
+    // Give interior pages back for large blocks; the header page and freelist link stay.
     if (h->size >= kMadviseMin) {
         u64 a, e;
         punch_range(b, h->size, a, e);

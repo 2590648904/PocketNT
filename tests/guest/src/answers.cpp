@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <winternl.h>
 #include <pdh.h>
+#include <evntrace.h>
 #include <stdio.h>
 #include <string>
 #pragma comment(lib, "ws2_32")
@@ -143,6 +144,32 @@ static void numbers() {
     printf("processes keep the time they began: %s\n", all && same == all ? "yes" : "no");
 }
 
+// A trace session is there from its start to its end, by name and by number.
+static void trace() {
+    struct { EVENT_TRACE_PROPERTIES p; WCHAR name[64]; } t;
+    auto fresh = [&] {
+        memset(&t, 0, sizeof t);
+        t.p.Wnode.BufferSize = sizeof t;
+        t.p.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+        t.p.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+        t.p.LoggerNameOffset = offsetof(decltype(t), name);
+    };
+    TRACEHANDLE h = 0;
+    fresh();
+    printf("trace before: %lu", ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY));
+    fresh();
+    t.p.BufferSize = 128;
+    ULONG e = StartTraceW(&h, L"PocketNT test", &t.p);
+    printf(", start: %lu %s", e, h ? "with a number" : "without");
+    fresh();
+    e = ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY);
+    printf(", query: %lu %lu KB", e, t.p.BufferSize);
+    fresh();
+    printf(", stop: %lu", ControlTraceW(h, nullptr, &t.p, EVENT_TRACE_CONTROL_STOP));
+    fresh();
+    printf(", after: %lu\n", ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY));
+}
+
 int main() {
     setvbuf(stdout, 0, _IONBF, 0);
     sockets();
@@ -151,5 +178,6 @@ int main() {
     memory();
     classes();
     numbers();
+    trace();
     return 0;
 }
