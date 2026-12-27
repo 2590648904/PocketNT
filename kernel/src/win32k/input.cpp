@@ -358,6 +358,9 @@ void input_line(const std::string& line) {
         if (std::sscanf(a, "%d %d %u", &x, &y, &b) == 3) pointer(x, y, b);
         break;
     }
+    case 'I':
+        clipboard_set_image(line);
+        break;
     case 'p': {
         std::string s;
         for (const char* p = a; *p; ++p) {

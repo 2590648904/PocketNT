@@ -15,6 +15,7 @@ namespace {
 struct ClipItem {
     u32 format = 0;
     u64 handle = 0;     // a memory handle (TYPE_CLIPDATA), or what the program gave
+    bool from_phone = false;
     bool global = false;
     bool delayed = false;  // the owner renders it when asked
     i32 bmp_w = 0, bmp_h = 0;  // CF_BITMAP: its pixels, since GDI objects belong to a process
@@ -105,6 +106,70 @@ void clipboard_gone(u32 pid) {
         return true;
     });
     std::erase_if(k.listeners, [](u64 h) { return !window(h); });
+}
+
+// Only packed, uncompressed CF_DIB. Bound both the shared allocation and the line sent to the display.
+constexpr size_t kMaxDib = 40 + 2 * 1024 * 1024;
+static bool valid_dib(const char* data, size_t size) {
+    if (size < 40 || size > kMaxDib) return false;
+    u32 h[10];
+    std::memcpy(h, data, sizeof h);
+    if (h[0] != 40 || h[4] || h[8] || h[9]) return false;
+    if (h[3] != ((24u << 16) | 1u) && h[3] != ((32u << 16) | 1u)) return false;
+    const u32 w = h[1], height = (h[2] >> 31) ? 0u - h[2] : h[2];
+    if (!w || w > 4096 || !height || height > 4096) return false;
+    const size_t stride = (w * (h[3] >> 19) + 3) & ~3u;
+    return size == 40 + stride * height && (!h[5] || h[5] == size - 40);
+}
+
+static int digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static std::string decode_dib(const std::string& line) {
+    if (line.size() < 82 || line.size() > 2 + 2 * kMaxDib || line.size() % 2) return {};
+    std::string data((line.size() - 2) / 2, '\0');
+    for (size_t i = 0; i < data.size(); ++i) {
+        int hi = digit(line[2 + i * 2]), lo = digit(line[3 + i * 2]);
+        if (hi < 0 || lo < 0) return {};
+        data[i] = static_cast<char>(hi * 16 + lo);
+    }
+    if (!valid_dib(data.data(), data.size())) return {};
+    return data;
+}
+
+std::string clipboard_image() {
+    ClipItem* i = find(8);  // CF_DIB
+    if (!i || !i->global || i->from_phone || i->delayed) return {};
+    u64 obj = handle_object(i->handle, TYPE_CLIPDATA);
+    if (!obj) return {};
+    u64 n = *gp<u64>(obj + 8);
+    const auto* data = gp<char>(obj + 16);
+    if (!valid_dib(data, n)) return {};
+    constexpr char hex[] = "0123456789abcdef";
+    std::string line = "I ";
+    line.reserve(2 + n * 2);
+    for (u64 j = 0; j < n; ++j) {
+        unsigned char v = data[j];
+        line.push_back(hex[v >> 4]);
+        line.push_back(hex[v & 15]);
+    }
+    return line;
+}
+
+void clipboard_set_image(const std::string& line) {
+    std::string data = decode_dib(line);
+    if (data.empty() || clip().open_thread) return;
+    auto* i = shm_new<ClipItem>();
+    i->format = 8;
+    i->global = i->from_phone = true;
+    i->handle = mem_handle(data.data(), data.size());
+    clear();
+    clip().owner = 0;
+    put(i);
+    announce();
 }
 
 bool clipboard_text(std::u16string& s) {
