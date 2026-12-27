@@ -107,14 +107,22 @@ public final class ProgramActivity extends PanelActivity {
 
     @Override
     protected void onSize() {
-        if (view == null || !isShown()) return;
+        if (view == null) return;
+        if (!isShown()) {  // the desktop, or another program, has the screen for itself
+            view.size(0, 0);
+            return;
+        }
         // The window has buttons in its corners. Beside it the screen stays black.
         int[] size = desktopSize();
         int side = size[0] > 0 ? edge() * panel.getWidth() / size[0] : 0;
         FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) panel.getLayoutParams();
         if (Math.abs(at.leftMargin - side) > 4) {
             at.leftMargin = at.rightMargin = side;
-            panel.setLayoutParams(at);  // and comes back here with the new size
+            // Later: this can be within a layout, as when the phone is turned, which would forget it.
+            panel.post(() -> {
+                panel.setLayoutParams(at);
+                panel.post(this::onSize);
+            });
             return;
         }
         if (size[0] > 0) view.size(size[0], size[1]);

@@ -99,7 +99,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 // The display connects once for the desktop, and once more for each window it shows alone. It says
 // what it is first:
 //   z <width> <height>          the desktop; 0 0 when nobody sees it at the moment
-//   v <hwnd> <width> <height>   a view of this window
+//   v <hwnd> <width> <height>   a view of this window; 0 0 when nobody sees it, and it keeps its size
 // and again when it has another size. Then it may send what input.cpp describes, and
 //   r<TAB>program<TAB>argument...   starts a program
 //   f                               the input comes from here now
@@ -519,6 +519,9 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             } else if (!w->view_w) {
                 set_view(w, vw, vh);
             }
+            // All share one screen, which has room for what is seen. A program that is upright behind the desktop would
+            // make that as high as it is wide.
+            if (c->hidden) continue;
             sw = std::max(sw, vw);
             sh = std::max(sh, vh);
             continue;
@@ -533,6 +536,12 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
         if (!c->known) continue;
+        // Nothing is composed for a desktop that nobody sees: what is in its memory still has the size from before. It
+        // gets the frame when it is seen again, with all of it drawn anew.
+        if (!c->view && c->hidden) {
+            c->fresh |= other;
+            continue;
+        }
         if (!c->view && (c->fresh || other)) send_frame(*c, kFrameFd, g_w, g_h);
         if (c->view && c->fresh && c->frame) send_frame(*c, c->memory, c->frame_w, c->frame_h);
         if (c->fresh || (other && !c->view)) display().dirty = Rect{0, 0, g_w, g_h};
@@ -709,7 +718,9 @@ i64 now_us() {
             h->height = static_cast<u32>(g_h);
             h->stride = static_cast<u32>(g_w * 4);
             h->frames.fetch_add(1, std::memory_order_release);
-            say(numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
+            // Not to one that does not know the frame's size yet.
+            for (auto& c : all)
+                if (c->known && !c->view && !c->fresh) say(*c, numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
             unwritten = true;
         }
         if (const int needed = (power_required(now_ms()) & kDisplayRequired) != 0; desk && needed != awake) {
