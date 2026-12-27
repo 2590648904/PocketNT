@@ -209,8 +209,13 @@ final class Session implements Link.Listener {
         if (width > 0) this.edge = edge;
         if (link == null) return;
         link.size(width, height);
-        if (this.edge == toldEdge || !hasShell()) return;
-        toldEdge = this.edge;
+        tellEdge();
+    }
+
+    /** The shell learns of another edge once it is there: until then this would start a second one. */
+    private void tellEdge() {
+        if (edge == toldEdge || !shellThere || !hasShell()) return;
+        toldEdge = edge;
         link.start("pntshell.exe\tedge\t" + toldEdge);
     }
 
@@ -368,6 +373,7 @@ final class Session implements Link.Listener {
         main.post(() -> {
             Link at = link;
             shellThere = true;
+            tellEdge();
             // Not while everything else starts, unless there is no list yet.
             main.postDelayed(() -> {
                 if (link == at) listPrograms();
