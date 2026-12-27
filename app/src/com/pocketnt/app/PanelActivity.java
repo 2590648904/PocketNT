@@ -454,6 +454,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         d.show();
     }
 
+    /** A program could not start without this file, and would otherwise end without a word. */
+    void missingFile(String program, String file) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle(R.string.missing_title).setMessage(getString(R.string.missing_about, program, file))
+                .setNegativeButton(R.string.close, null).show();
+    }
+
     /** Says where the bar is, until the user has opened it once. */
     protected void showHint() {
         if (panel == null || hint != null || getSharedPreferences("app", MODE_PRIVATE).getBoolean("knows the bar", false)) return;
