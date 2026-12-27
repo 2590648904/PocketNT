@@ -14,6 +14,7 @@ drives on Android without root via Android's `UsbManager` API.
    - Implements USB Mass Storage Bulk-Only Transport (31-byte CBW / 13-byte CSW with tag matching) over Linux `USBDEVFS_BULK`.
    - Implements core MMC commands: `TEST UNIT READY`, `REQUEST SENSE`, `INQUIRY`, `READ CAPACITY (10)`, `READ (10)`, and `READ (12)`.
    - Exposes a testable `BlockDevice` interface and Windows optical IOCTL constants (`IOCTL_CDROM_CHECK_VERIFY`, `IOCTL_CDROM_GET_DRIVE_GEOMETRY`, `IOCTL_STORAGE_QUERY_PROPERTY`, `DRIVE_CDROM`).
-3. **Read-only ISO9660 reader (`kernel/src/nt/iso9660.hpp`, `kernel/src/nt/iso9660.cpp`)**
-   - Parses the Primary Volume Descriptor (sector 16, `"CD001"`), strips `;1` version suffixes, supports case-insensitive path lookup, directory listing, and arbitrary unaligned multi-sector file reads over any `BlockDevice`.
-   - Follow-up wiring: pass the Android USB FD into `UsbBotDrive`, mount `Iso9660Reader` as a read-only `DRIVE_CDROM` letter, and handle UDF/DVD-Video discs on physical hardware.
+3. **Read-only ISO9660 & UDF readers (`kernel/src/nt/iso9660.*`, `kernel/src/nt/udf.*`)**
+   - **ISO9660**: Parses the Primary Volume Descriptor (sector 16, `"CD001"`), strips `;1` version suffixes, supports case-insensitive path lookup, directory listing, and arbitrary unaligned multi-sector file reads over any `BlockDevice`.
+   - **UDF (ECMA-167 / OSTA UDF 1.02+)**: Parses AVDP (sector 256 / fallback), Main VDS (`PVD`, `PD`, `LVD`), `FSD`, `FE`/`EFE`, and `FID` with OSTA CS0 (8-bit/16-bit) filenames, inline data, and `short_ad`/`long_ad` extents for commercial video DVDs (`VIDEO_TS`) and ISO9660/UDF bridge discs.
+   - Follow-up wiring: pass the Android USB FD into `UsbBotDrive`, try `UdfReader` then `Iso9660Reader` when mounting a disc, and expose it as a read-only `DRIVE_CDROM` letter.
