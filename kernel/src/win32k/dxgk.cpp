@@ -608,10 +608,12 @@ static NTSTATUS present_composed(Thread* th, u64 p, u32 flags, const std::shared
     }
     // The program may have drawn only some rectangles {count@0x494, up to 16 of them}; the rest stays as it was.
     std::vector<Rect> parts{{0, 0, f->width, f->height}};
-    auto last = shown_frame(*gp<u64>(p + 0x180));
-    if (u32 n = *gp<u32>(p + 0x494); n && n <= 16 && last && last->width == f->width && last->height == f->height && !last->pixels.empty()) {
-        f->pixels = last->pixels;
-        parts.assign(gp<Rect>(p + 0x498), gp<Rect>(p + 0x498) + n);
+    if (u32 n = *gp<u32>(p + 0x494); n && n <= 16) {
+        auto last = shown_frame(*gp<u64>(p + 0x180));
+        if (last && last->width == f->width && last->height == f->height && !last->pixels.empty()) {
+            f->pixels = last->pixels;
+            parts.assign(gp<Rect>(p + 0x498), gp<Rect>(p + 0x498) + n);
+        }
     }
     for (Rect r : parts) {
         r = intersect(r, {0, 0, f->width, f->height});
