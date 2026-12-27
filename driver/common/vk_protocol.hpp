@@ -138,6 +138,7 @@ enum class Op : u32 {
     DestroyFence = 37,
     WaitForFences = 38,
     ResetFences = 39,
+    RunTriangleTest = 40,
 };
 
 // Common header for every ring command; `size` includes this header and must be a multiple of 8.
@@ -258,6 +259,15 @@ struct QueuePresentCmd : Command {
 };
 static_assert(sizeof(QueuePresentCmd) == 32);
 
+// Reply payload for Op::RunTriangleTest (end-to-end guest -> pntvk.dll -> kernel -> daemon GPU test).
+struct TriangleTestPayload {
+    u8 center_rgba[4];
+    u8 corner_rgba[4];
+    u32 ok;        // 1 if center is red and corner is black
+    i32 vk_result; // last VkResult (0 = VK_SUCCESS)
+};
+static_assert(sizeof(TriangleTestPayload) == 16);
+
 struct SyncObjCmd : Command {
     u64 device;
     u64 guest_handle;
@@ -296,7 +306,8 @@ inline constexpr u32 min_command_size(Op op) {
     case Op::DestroySemaphore:
     case Op::DestroyFence:
     case Op::WaitForFences:
-    case Op::ResetFences: return sizeof(HandleCmd);
+    case Op::ResetFences:
+    case Op::RunTriangleTest: return sizeof(HandleCmd);
     case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
     case Op::CreateBuffer: return sizeof(CreateBufferCmd);
     case Op::CreateImage: return sizeof(CreateImageCmd);
