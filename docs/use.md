@@ -25,10 +25,11 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 
 ## The menu
 
-The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, a window of
+The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, a window of
 its own, a shortcut, the phone's storage, installing Windows again, the log, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
+- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
@@ -38,6 +39,12 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, and
 - **Help and feedback** → *Report a problem* shows a report about the phone and the last start of Windows. *Save and open GitHub* puts
   it into a text file in the phone's `Download/PocketNT` folder, together with the whole logs of the last three starts, to attach to an
   issue; *Share* hands the file to another app. Names of your files and web addresses are taken out, and nothing is sent by itself.
+
+## Programs
+
+Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
+32-bit programs do not run; PocketNT says so when you open one. [Programs that work](programs.md) says what to get, and how to do without a
+32-bit installer.
 
 ## Files
 
