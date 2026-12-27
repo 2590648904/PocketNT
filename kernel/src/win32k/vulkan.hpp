@@ -7,5 +7,6 @@
 namespace pn::win32k {
 
 NTSTATUS vulkan_escape(::pntvk::Escape& e);
+void vulkan_shutdown();
 
 }  // namespace pn::win32k

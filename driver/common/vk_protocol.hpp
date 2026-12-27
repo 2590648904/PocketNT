@@ -20,6 +20,8 @@ constexpr u32 kProtocolVersion = 1;
 constexpr u32 kHeaderBytes = 4096;
 constexpr u32 kRingSize = 16u << 20;  // power of two; follows the header page
 constexpr u32 kMaxCommandBytes = 4u << 20;
+constexpr u32 kMaxQueryBytes = 64u << 10;
+constexpr u64 kMaxMemoryMapBytes = 4ull << 30;
 constexpr u32 kEscapeMagic = 0x4B564E50;  // "PNVK"
 
 static_assert((kRingSize & (kRingSize - 1)) == 0, "kRingSize must be a power of two");
@@ -43,7 +45,15 @@ struct Header {
 // D3DKMTEscape / kernel transport request for Vulkan daemon lifecycle.
 struct Escape {
     static constexpr u32 kMagic = kEscapeMagic;
-    enum : u32 { Connect = 1, MapMemoryFd = 2, Wake = 3, Wait = 4 };
+    enum : u32 {
+        Connect = 1,
+        MapMemoryFd = 2,
+        Wake = 3,
+        Wait = 4,
+        QueryInfo = 5,
+        Disconnect = 6,
+        Query = 7,
+    };
     u32 magic = kMagic;
     u32 op = 0;
     u32 a = 0;
@@ -51,6 +61,39 @@ struct Escape {
     u64 p = 0;
 };
 static_assert(sizeof(Escape) == 24);
+
+// Guest buffer descriptor pointed to by Escape::p when Escape::op == Escape::Query.
+struct QueryBuffer {
+    u64 in_ptr;
+    u64 out_ptr;
+    u32 in_size;
+    u32 out_size;
+    u32 bytes_written;
+    u32 op;
+};
+static_assert(sizeof(QueryBuffer) == 32);
+
+// Control-socket message header sent over SOCK_SEQPACKET between kernel and pntvk daemon.
+enum class ControlKind : u32 {
+    MapMemoryFd = 1,
+    Query = 2,
+};
+
+struct ControlHeader {
+    ControlKind kind;
+    u32 op;
+    u32 size;      // payload bytes following this header
+    u32 flags;
+    u64 arg;       // MapMemoryFd: requested byte size; Query: reserved / handle
+};
+static_assert(sizeof(ControlHeader) == 24);
+
+// Reply header returned by pntvk daemon for ControlKind::Query.
+struct ControlReply {
+    i32 status;    // 0 = OK, negative = error
+    u32 size;      // payload bytes following this header
+};
+static_assert(sizeof(ControlReply) == 8);
 
 // Wire opcodes for the command ring.
 enum class Op : u32 {
