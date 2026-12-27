@@ -11,6 +11,7 @@
 
 #include "image.hpp"
 #include "log.hpp"
+#include "oldcpu.hpp"
 #include "oldlinux.hpp"
 
 namespace pn {
@@ -458,9 +459,9 @@ bool AddressSpace::query(u64 addr, MemInfo& out) {
 }
 
 NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd, u64 offset, bool shared,
-                                std::shared_ptr<Section> section, u64 zero_bits, u64 committed) {
+                                std::shared_ptr<Section> section, u64 zero_bits, u64 committed, u64 behind) {
     std::lock_guard lk(mu_);
-    u64 len = align_up(size, kPage);
+    u64 len = align_up(size, kPage) + behind;
     int flags = (shared ? MAP_SHARED : MAP_PRIVATE) | (fd < 0 ? MAP_ANONYMOUS : 0);
     u64 start = base;
     if (type & MEM_REPLACE_PLACEHOLDER) {
@@ -488,14 +489,22 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
             avoid(start, len);
         }
     }
+    len -= behind;
     regions_[start] = Region{start + len, start, prot, MEM_COMMIT, prot, type};
-    allocs_[start] = Alloc{len, type, std::move(section), offset};
+    allocs_[start] = Alloc{len, type, std::move(section), offset, false, behind};
+    if (behind) regions_[start + len] = Region{start + len + behind, start + len, PAGE_NOACCESS, MEM_RESERVE, 0, MEM_PRIVATE};
     if (committed && committed < len) {
         mprotect(reinterpret_cast<void*>(start + committed), len - committed, PROT_NONE);
         apply(start + committed, start + len, MEM_RESERVE, 0);
     }
     base = start;
     return st::SUCCESS;
+}
+
+void AddressSpace::drop_behind(u64 end, u64 size) {
+    pieces_unmapped(end);
+    munmap(reinterpret_cast<void*>(end), size);
+    regions_.erase(regions_.lower_bound(end), regions_.lower_bound(end + size));
 }
 
 NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
@@ -507,6 +516,7 @@ NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
     u64 ab = it->second.alloc_base;
     auto a = allocs_.find(ab);
     if (a == allocs_.end() || a->second.type == MEM_PRIVATE) return st::NOT_MAPPED_VIEW;
+    if (a->second.behind) drop_behind(ab + a->second.size, a->second.behind);
     if (leave_placeholder) return to_placeholder(ab, a->second.size), st::SUCCESS;
     munmap(reinterpret_cast<void*>(ab), a->second.size);
     regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + a->second.size));

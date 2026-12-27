@@ -53,8 +53,13 @@ exports, and later those of `win32u`, and binds them to handlers registered by n
 `NTSYS(NtSomething)`. A call with no handler is logged with its first arguments.
 
 The same handler deals with what Linux keeps from user mode but Windows allows, such as
-reading some system registers with `MRS`. On processors of ARMv8.0 it also does the work of the
-atomic instructions of ARMv8.1, which Windows 11 uses everywhere (`oldcpu.cpp`).
+reading some system registers with `MRS`.
+
+Windows 11 uses the atomic instructions of ARMv8.1 everywhere, and processors of ARMv8.0 do not have them. There
+`oldcpu.cpp` changes the shared images as they are made: a jump stands in the place of each such instruction, to a piece of code
+behind the image that does the same with load-exclusive and store-exclusive. Only what is reached from the start of a function counts
+as code, since constants can look like instructions. A signal that finds a thread in such a piece takes it back to where the program believes
+to be. What was not replaced traps, and the handler does its work.
 
 ## The NT side
 

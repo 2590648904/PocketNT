@@ -368,6 +368,8 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
         siglongjmp(s->back, 1);
     }
     if (host_pc(pc) || !g_ntdll.KiUserExceptionDispatcher) dump_and_die(strsignal(sig), si, uc);
+    leave_piece(uc);
+    pc = uc->uc_mcontext.pc;
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
@@ -378,6 +380,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             t_stand = &s;
             const bool done = run_atomic(uc);
             t_stand = nullptr;
+            if (done && g_verbose >= 3) logf("[trap] an atomic instruction at %llx, from %llx", (unsigned long long)pc, (unsigned long long)uc->uc_mcontext.regs[30]);
             if (done || emulate_sysreg(uc)) return;
         } else {
             t_stand = nullptr;
@@ -859,6 +862,7 @@ static void on_stop(int, siginfo_t*, void* ucv) {
     bool in_program = !host_pc(uc->uc_mcontext.pc);
     if (process().exiting.load(std::memory_order_relaxed)) g_stop_seen.fetch_add(1);
     if (!in_program) return;
+    leave_piece(uc);
     if (stopped()) park();
     if (t_self && t_self->control.load()) obey(t_self, uc), to_emulator(uc);
 }
