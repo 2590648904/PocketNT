@@ -76,6 +76,9 @@ int spawn_child(const std::vector<int>& fds);
 // Starts the process with the Vulkan driver, with these as its descriptors 0, 1 and 2.
 bool gpu_available();
 int spawn_gpu(const std::vector<int>& fds);
+// Starts the Vulkan ICD daemon (pntvk) for Windows Vulkan programs.
+bool vulkan_available();
+int spawn_vulkan(const std::vector<int>& fds);
 
 // ---- in a child ----
 

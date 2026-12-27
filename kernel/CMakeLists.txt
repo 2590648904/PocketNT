@@ -25,6 +25,13 @@ if(ANDROID)
   target_link_options(pntsetup PRIVATE -static)
 endif()
 
+# Shared Vulkan ICD bridge components (ring dispatcher, daemon control loop, portable ICD client).
+add_library(pntvk_bridge STATIC
+  ../driver/vulkan/server_dispatch.cpp
+  ../driver/vulkan/daemon_loop.cpp
+  ../driver/vulkan/icd_client.cpp)
+target_compile_options(pntvk_bridge PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-rtti)
+
 # The process with the phone's Vulkan driver: an ordinary Android program, for Android 13 (Vulkan
 # 1.3) and later. On older versions it does not start, and there is only the software adapter.
 if(ANDROID)
@@ -34,6 +41,12 @@ if(ANDROID)
     -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
   target_link_options(pntgpu PRIVATE --target=aarch64-linux-android33 -static-libstdc++)
   target_link_libraries(pntgpu PRIVATE vulkan)
+  # The standalone Vulkan ICD daemon for Windows Vulkan programs (driver/vulkan).
+  add_executable(pntvk ../driver/vulkan/main.cpp)
+  target_compile_options(pntvk PRIVATE --target=aarch64-linux-android33
+    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti)
+  target_link_options(pntvk PRIVATE --target=aarch64-linux-android33 -static-libstdc++)
+  target_link_libraries(pntvk PRIVATE pntvk_bridge vulkan)
   # The process with the phone's audio.
   add_executable(pntsound ../driver/sound/main.cpp)
   target_compile_options(pntsound PRIVATE -Wall -Wextra)
