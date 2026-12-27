@@ -480,8 +480,23 @@ NTSYS(NtRaiseException) {
     bool first_chance = c.flag(2);
     if (g_ec && rec.ExceptionCode == 0x40000038) rec.ExceptionCode = 0x80000003;  // STATUS_EMULATION_BREAKPOINT
     if (!first_chance) {
-        logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
-             (unsigned long long)rec.ExceptionAddress);
+        const u64 pc = static_cast<u64>(rec.ExceptionAddress);
+        MemInfo m{};
+        const bool have_mod = pc != 0 && AddressSpace::get().query(pc & ~0xFFFull, m) && m.AllocationBase != 0;
+        if (have_mod) {
+            logf("[exception] unhandled exception %08x at %llx (base %llx +0x%llx), terminating",
+                 rec.ExceptionCode, (unsigned long long)pc, (unsigned long long)m.AllocationBase,
+                 (unsigned long long)(pc - m.AllocationBase));
+        } else {
+            logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
+                 (unsigned long long)pc);
+        }
+        if (rec.ExceptionCode == st::ACCESS_VIOLATION && rec.NumberParameters >= 2) {
+            const u64 kind = rec.ExceptionInformation[0];
+            logf("[exception]   fault: %s %llx",
+                 kind == 1 ? "write" : kind == 8 ? "execute" : "read",
+                 (unsigned long long)rec.ExceptionInformation[1]);
+        }
         load_context(c, ctx);
         dump_state(c.uc, 0);  // a user's log says where it was
         exit_process(rec.ExceptionCode);

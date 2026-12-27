@@ -933,16 +933,49 @@ NTSYS(NtDisplayString) {
     return st::SUCCESS;
 }
 
+static const char* hard_error_name(u32 code) {
+    switch (code) {
+    case 0xC0000135u: return "STATUS_DLL_NOT_FOUND";
+    case 0xC0000142u: return "STATUS_DLL_INIT_FAILED";
+    case 0xC0000139u: return "STATUS_ENTRYPOINT_NOT_FOUND";
+    case 0xC0000138u: return "STATUS_ORDINAL_NOT_FOUND";
+    case 0xC000007Bu: return "STATUS_INVALID_IMAGE_FORMAT";
+    case 0xC000012Fu: return "STATUS_INVALID_IMAGE_NOT_MZ";
+    case 0xC0000005u: return "STATUS_ACCESS_VIOLATION";
+    default: return nullptr;
+    }
+}
+
+static std::string base_name_only(const std::string& path) {
+    const size_t sep = path.find_last_of("\\/");
+    return sep == std::string::npos ? path : path.substr(sep + 1);
+}
+
 NTSYS(NtRaiseHardError) {
     // (ErrorStatus, NumberOfParameters, UnicodeStringParameterMask, Parameters, ResponseOption, Response)
+    const u32 status = c.arg32(0);
+    const u32 n = std::min<u32>(c.arg32(1), 4);
+    const u32 str_mask = c.arg32(2);
+    const u64 params_ptr = c.arg(3);
     std::string params;
-    u32 n = std::min<u32>(c.arg32(1), 4);
-    for (u32 i = 0; i < n && c.arg(3); ++i) {
+    for (u32 i = 0; i < n && params_ptr && AddressSpace::get().readable(params_ptr + i * 8, 8); ++i) {
+        const u64 val = gp<u64>(params_ptr)[i];
+        if ((str_mask & (1u << i)) && val && AddressSpace::get().readable(val, 16)) {
+            const std::string s = base_name_only(narrow(read_ustr(val)));
+            if (!s.empty()) {
+                params += " \"";
+                params += s;
+                params += "\"";
+                continue;
+            }
+        }
         char b[24];
-        std::snprintf(b, sizeof(b), " %llx", (unsigned long long)gp<u64>(c.arg(3))[i]);
+        std::snprintf(b, sizeof(b), " %llx", (unsigned long long)val);
         params += b;
     }
-    logf("[hard error] status 0x%x%s%s", c.arg32(0), params.empty() ? "" : ", parameters", params.c_str());
+    const char* name = hard_error_name(status);
+    logf("[hard error] status 0x%x%s%s%s%s", status, name ? " (" : "", name ? name : "", name ? ")" : "",
+         params.empty() ? "" : (std::string(", parameters") + params).c_str());
     if (g_verbose >= 1) {
         dump_state(c.uc, 0);
         // What was called before is still below the stack pointer: signed return addresses show where the error came from.
