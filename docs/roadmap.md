@@ -115,10 +115,8 @@ Small versions, each released when it is finished and tested. What users report 
 
 - Hardware keyboards ([#129](https://github.com/everettjf/PocketNT/issues/129)); scrolling with a trackpad, and the desktop's
   icons ([#110](https://github.com/everettjf/PocketNT/issues/110)).
-- Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
-  ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
-  ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
 - The groundwork for Vulkan ([#134](https://github.com/everettjf/PocketNT/pull/134), [#135](https://github.com/everettjf/PocketNT/pull/135)), reviewed.
+- The app in Spanish, and its language chosen in the app.
 
 ### 0.2.3: Windows' own tools, and shorter starts
 
@@ -127,6 +125,12 @@ Small versions, each released when it is finished and tested. What users report 
   ([#126](https://github.com/everettjf/PocketNT/issues/126)).
 - Edge's PDF viewer ([#112](https://github.com/everettjf/PocketNT/issues/112)).
 - x64 programs start faster: Windows can keep translated code between runs (`XtaCache`); PocketNT does not yet.
+
+### 0.2.4: Phones
+
+- Phones on which PocketNT does not start or draw as it should: the memory of the Adreno 619
+  ([#108](https://github.com/everettjf/PocketNT/issues/108)), black borders around windows
+  ([#43](https://github.com/everettjf/PocketNT/issues/43)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111)).
 
 ### 0.2.5: More languages
 

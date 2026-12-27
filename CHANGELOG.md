@@ -10,6 +10,7 @@
 - **Trackpads**: two fingers scroll, and apart or together they zoom, as Ctrl with the wheel does ([#110](https://github.com/everettjf/PocketNT/issues/110)).
 - **Icons on the desktop** go where you drag them, and are there again the next time. When their pictures are lost, they come back.
 - **The app in Spanish**, and **its language can be chosen in it** (from Android 13 on), by [@juliogiraldo](https://github.com/juliogiraldo).
+- Groundwork for Vulkan, by [@BaranBey1331](https://github.com/BaranBey1331). Nothing uses it yet.
 
 ## 0.2.1
 
