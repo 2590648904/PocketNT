@@ -71,6 +71,7 @@ struct Thread : Object {
     std::atomic<ucontext_t*> in_call{nullptr};  // of the system call it is in
     ucontext_t* halted = nullptr;               // of where it is suspended
     std::unique_ptr<Context> set_context;       // to go on with instead
+    int rings = 0;                              // how often it was asked to come out of x64 code (trap.cpp)
     bool started = true;                        // false until a thread created here first runs
     Context first{};                            // what it starts with
     sigjmp_buf exit_jmp;
@@ -113,8 +114,6 @@ struct Call {
 };
 
 void context_from_uc(const ucontext_t* uc, Context& c);
-// In an x64 program: when the thread is to go on in x64 code, the translator takes it there.
-void to_emulator(ucontext_t* uc);
 void context_to_uc(const Context& c, ucontext_t* uc);
 
 // Installs signal handlers and the seccomp filter. Call before mapping any Windows code.

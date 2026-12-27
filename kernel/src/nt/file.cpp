@@ -1325,6 +1325,8 @@ static NTSTATUS map_view(Call& c, u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u
         *gp<u64>(base_ptr) = base;
         if (size_ptr) *gp<u64>(size_ptr) = sec->img.size_of_image;
         PN_INFO("[image] %s at %llx", narrow(sec->nt_path).c_str(), (unsigned long long)base);
+        if (g_ec && !g_translator && sec->nt_path.find(u"\\xtajit64") != std::u16string::npos)
+            g_translator_end = base + sec->img.size_of_image, g_translator = base;
         debug_image_mapped(narrow(sec->nt_path), base);
         {
             std::u16string up = upcase(sec->nt_path);

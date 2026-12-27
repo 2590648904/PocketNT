@@ -179,7 +179,8 @@ static bool run_unaligned(ucontext_t* uc) {
     return true;
 }
 
-void to_emulator(ucontext_t* uc) {
+// In an x64 program: when the thread is to go on in x64 code, the translator takes it there.
+static void to_emulator(ucontext_t* uc) {
     if (!g_ec || ec_native(uc->uc_mcontext.pc) || !g_ntdll.KiUserEmulationDispatcher) return;
     Context ctx;
     context_from_uc(uc, ctx);
@@ -629,10 +630,30 @@ static void merge_context(const Context& from, Context& to) {
 // wait_mutex() held.
 static void update_control(Thread& th) { th.control.store(th.suspend_count > 0 || th.ending || th.set_context ? 1 : 0); }
 
+// ---- threads in x64 code ------------------------------------------------------------------
+// While a thread is in translated code, only the translator knows its x64 registers. Windows' interface for this is in the
+// thread's CHPEV2_CPUAREA_INFO (ntdll's public type information): who wants to stop such a thread writes 1 to its doorbell.
+// The translator then goes on to an x64 instruction it can stop at, and asks the kernel with NtContinue to go on there.
+static u32* doorbell(const Thread& th) {
+    const u64 area = g_ec && th.teb ? *gp<u64>(th.teb + 6024) : 0;
+    return area ? *gp<u32*>(area + 0x20) : nullptr;
+}
+
+// The thread is in translated code, or in the translator, where it may hold locks: not a place to stop it.
+static bool translating(const Thread& th, const ucontext_t* uc) {
+    if (!doorbell(th) || !ec_native(uc->uc_mcontext.pc)) return false;
+    auto ours = [](u64 at) { return at >= g_translator && at < g_translator_end; };
+    return *gp<u8>(*gp<u64>(th.teb + 6024)) || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
+}
+
 // This thread is about to run its program again at uc: what others asked for happens first.
 static void obey(Thread* th, ucontext_t* uc) {
     {
         std::unique_lock lk(wait_mutex());
+        if (translating(*th, uc) && ++th->rings < (th->ending ? 80 : 500)) {  // who wants it to stop asks again soon
+            __atomic_store_n(doorbell(*th), 1, __ATOMIC_SEQ_CST);
+            return;
+        }
         th->halted = uc;
         wait_cv().notify_all();
         while (th->suspend_count > 0 && !th->ending) wait_cv().wait(lk);
@@ -643,6 +664,8 @@ static void obey(Thread* th, ucontext_t* uc) {
             uc->uc_mcontext.regs[18] = x18;
             th->set_context.reset();
         }
+        if (u32* bell = doorbell(*th); bell && *bell) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);
+        th->rings = 0;
         update_control(*th);
     }
     if (th->ending) exit_current_thread(th->ending_status);
@@ -652,7 +675,8 @@ static void obey(Thread* th, ucontext_t* uc) {
 static bool stop_thread(Thread& th, std::unique_lock<std::mutex>& lk, int ms) {
     for (int i = 0; i < ms; ++i) {
         // A thread that is suspended from the start has not registered a context yet.
-        if (th.exited || th.halted || th.in_call.load() || !th.started) return true;
+        const ucontext_t* call = th.in_call.load();
+        if (th.exited || th.halted || (call && !translating(th, call)) || !th.started) return true;
         // Between two system calls: the signal finds it in its program, or misses and is sent again.
         syscall(SYS_tkill, static_cast<pid_t>(th.tid / 8), SIGUSR1);
         wait_cv().wait_for(lk, std::chrono::milliseconds(1));
@@ -677,6 +701,7 @@ NTSTATUS resume_thread(Thread& th, u32& previous) {
     previous = static_cast<u32>(th.suspend_count);
     if (th.suspend_count > 0 && --th.suspend_count == 0) {
         update_control(th);
+        if (u32* bell = doorbell(th); bell && !th.halted) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);  // it did not get there
         wake_waiters();
     }
     return st::SUCCESS;
@@ -701,6 +726,7 @@ NTSTATUS thread_context(Thread& th, Context& out) {
     bool ok = stop_thread(th, lk, 1000) && current_context(th, out);
     if (running && --th.suspend_count == 0) {
         update_control(th);
+        if (u32* bell = doorbell(th); bell && !th.halted) __atomic_store_n(bell, 0, __ATOMIC_SEQ_CST);  // it did not get there
         wake_waiters();
     }
     return ok ? st::SUCCESS : st::UNSUCCESSFUL;
@@ -755,6 +781,7 @@ static void on_sigsys(int, siginfo_t* si, void* ucv) {
         // Whoever suspends it takes in_call for a sign that it will look here.
         th->in_call.store(nullptr);
         if (th->control.load()) obey(th, uc);
+        to_emulator(uc);
     }
 }
 
@@ -765,7 +792,7 @@ static void on_stop(int, siginfo_t*, void* ucv) {
     if (process().exiting.load(std::memory_order_relaxed)) g_stop_seen.fetch_add(1);
     if (!in_program) return;
     if (stopped()) park();
-    if (t_self && t_self->control.load()) obey(t_self, uc);
+    if (t_self && t_self->control.load()) obey(t_self, uc), to_emulator(uc);
 }
 
 // ---- seccomp ------------------------------------------------------------------------------

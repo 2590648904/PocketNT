@@ -4,6 +4,14 @@
 #include <cstdint>
 #include <cstdio>
 
+#ifdef __x86_64__
+#define PC_ Rip
+#define ARG_ Rcx
+#else
+#define PC_ Pc
+#define ARG_ X[0]
+#endif
+
 static volatile LONG64 g_count;
 static volatile LONG g_redirected;
 static HANDLE g_never;
@@ -62,7 +70,7 @@ int main(int count, char **) {
     BOOL got = GetThreadContext(t, &c);
     HMODULE module = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(c.Pc), &module);
+                       reinterpret_cast<LPCWSTR>(c.PC_), &module);
     printf("waiting: context %d, in ntdll %d\n", got, module == GetModuleHandleW(L"ntdll.dll"));
     ResumeThread(t);
     TerminateThread(t, 6);
@@ -82,7 +90,7 @@ int main(int count, char **) {
     SuspendThread(t);
     c.ContextFlags = CONTEXT_FULL;
     GetThreadContext(t, &c);
-    c.Pc = reinterpret_cast<uintptr_t>(&elsewhere);
+    c.PC_ = reinterpret_cast<uintptr_t>(&elsewhere);
     BOOL set = SetThreadContext(t, &c);
     ResumeThread(t);
     wait = WaitForSingleObject(t, 5000);
@@ -92,7 +100,7 @@ int main(int count, char **) {
     t = CreateThread(nullptr, 0, wait_forever, nullptr, CREATE_SUSPENDED, nullptr);
     c.ContextFlags = CONTEXT_FULL;
     got = GetThreadContext(t, &c);
-    printf("new: context %d, starts at its routine %d\n", got, c.X[0] == reinterpret_cast<uintptr_t>(&wait_forever));
+    printf("new: context %d, starts at its routine %d\n", got, c.ARG_ == reinterpret_cast<uintptr_t>(&wait_forever));
     TerminateThread(t, 8);
     wait = WaitForSingleObject(t, 5000);
     printf("new: ended %lu\n", wait);

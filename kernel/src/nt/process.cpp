@@ -369,6 +369,15 @@ NTSYS(NtQueryInformationThread) {
         case 0x12: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
         case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
+        case 0x1A: {  // ThreadTebInformation {to, offset:32, bytes:32}: a piece of the thread's TEB
+            if (len != 16) return st::INFO_LENGTH_MISMATCH;
+            const u64 to = *gp<u64>(buf), at = *gp<u32>(buf + 8), n = *gp<u32>(buf + 12);
+            if (th->remote || at + n > 0x2000) return st::INVALID_PARAMETER;
+            if (!AddressSpace::get().writable(to, n) || !AddressSpace::get().readable(th->teb + at, n)) return st::ACCESS_VIOLATION;
+            std::memcpy(gp<void>(to), gp<void>(th->teb + at), n);
+            if (ret) *ret = 16;
+            return st::SUCCESS;
+        }
         case 0x19: return put_fixed<u32>(buf, len, ret, 8);  // ThreadActualBasePriority
         case 0x21: {  // ThreadIdealProcessorEx: PROCESSOR_NUMBER {Group, Number, Reserved}
             u32 pn = 0;
@@ -446,7 +455,6 @@ NTSYS(NtContinue) {
     std::memcpy(&ctx, gp<void>(c.arg(0)), sizeof(ctx));
     bool test_alert = c.arg(1) & 1;
     load_context(c, ctx);
-    to_emulator(c.uc);
     if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
     return st::SUCCESS;
 }
@@ -458,7 +466,6 @@ NTSYS(NtContinueEx) {
     // A small value is a BOOLEAN TestAlert; otherwise a KCONTINUE_ARGUMENT {Type, Flags}.
     bool test_alert = arg < 0x10000 ? (arg & 1) : (*gp<u32>(arg + 4) & 1);
     load_context(c, ctx);
-    to_emulator(c.uc);
     if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
     return st::SUCCESS;
 }

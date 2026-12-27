@@ -1,5 +1,7 @@
 #include "image.hpp"
 
+#include "fs.hpp"
+
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -59,7 +61,15 @@ static bool full_pread(int fd, void* dst, size_t len, off_t off) {
 }
 
 bool g_ec = false;
-bool prism_allowed() { static const bool on = std::getenv("POCKETNT_PRISM"); return on; }
+u64 g_translator = 0, g_translator_end = 0;
+bool x64_allowed() {
+    static const bool yes = [] {
+        const char* v = std::getenv("POCKETNT_X64");  // 0: do without
+        ResolvedPath rp;
+        return !(v && *v == '0') && nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\xtajit64.dll", rp)) && rp.exists;
+    }();
+    return yes;
+}
 bool ImageInfo::runs() const {
     return il_only || (g_ec ? machine == IMAGE_FILE_MACHINE_AMD64 : machine == IMAGE_FILE_MACHINE_ARM64);
 }

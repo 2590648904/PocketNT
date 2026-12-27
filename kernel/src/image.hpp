@@ -93,10 +93,11 @@ int reopen_file(int fd);  // an open file of its own for fd's file: what it is m
 
 // Probe: this process runs an x64 program, with the x64 view of ARM64X files.
 extern bool g_ec;
-bool prism_allowed();
+bool x64_allowed();
 void ec_mark(u64 at, u64 size, bool native);
 void ec_mark_image(u64 base);
 bool ec_native(u64 at);
+extern u64 g_translator, g_translator_end;  // where xtajit64 is
 NTSTATUS read_image_info(int fd, ImageInfo& out);
 // Processes share the images of installed programs, by copies next to the root. tidy: throw away the outdated ones.
 void images_init(const std::string& root, bool tidy);

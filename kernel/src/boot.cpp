@@ -430,7 +430,7 @@ static void install_inherited(const BootSpec& spec) {
 
     setup_kusd();
 
-    if (prism_allowed()) {
+    if (x64_allowed()) {
         NTSTATUS es;
         auto e = open_image_section(dos_to_nt(spec.image), es);
         g_ec = e && e->img.machine == IMAGE_FILE_MACHINE_AMD64 && !e->img.il_only;
