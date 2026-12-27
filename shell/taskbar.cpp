@@ -1,6 +1,7 @@
 // The taskbar: Start, the task switcher, the app's menu, a button for each window, the notification area, and the
 // clock. It also has the shell's keys.
 #include "taskbar.hpp"
+#include "programs.hpp"
 
 #include "start.hpp"
 #include "switcher.hpp"
@@ -456,6 +457,14 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         place();
         changed();
         return 0;
+    }
+    if (msg == WM_COPYDATA) {
+        const auto *c = reinterpret_cast<const COPYDATASTRUCT *>(lp);
+        if (!c || c->dwData != kStartProgram || !c->lpData) return FALSE;
+        programs::Program p{};
+        p.path.assign(static_cast<const wchar_t *>(c->lpData), c->cbData / sizeof(wchar_t));
+        programs::start(p);  // does not wait for it
+        return TRUE;
     }
     POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
     switch (msg) {

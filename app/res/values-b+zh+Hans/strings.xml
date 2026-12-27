@@ -202,4 +202,14 @@
     <string name="feature_place_about">很少有程序需要；大多数无需开启</string>
     <string name="feature_fingerprint">指纹和人脸登录</string>
     <string name="feature_fingerprint_about">仅限 Windows，不使用手机的传感器</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="no_window_yet">%1$s 还没有打开窗口。</string>
+    <string name="apps_title">开始</string>
+    <string name="apps_search">搜索程序</string>
+    <string name="apps_pinned">已固定</string>
+    <string name="apps_all">全部</string>
+    <string name="apps_desktop">桌面</string>
+    <string name="apps_off">关闭 Windows？程序中未保存的内容会丢失。</string>
+    <string name="apps_none">Windows 桌面启动一次后，这里会列出已安装的程序。</string>
 </resources>

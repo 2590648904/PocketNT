@@ -219,4 +219,14 @@
     <string name="feature_place_about">Few programs need it; most work without it</string>
     <string name="feature_fingerprint">Fingerprint and face sign-in</string>
     <string name="feature_fingerprint_about">For Windows only; the phone\u2019s own sensor is not used</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="no_window_yet">%1$s has not opened a window yet.</string>
+    <string name="apps_title">Start</string>
+    <string name="apps_search">Search programs</string>
+    <string name="apps_pinned">Pinned</string>
+    <string name="apps_all">All</string>
+    <string name="apps_desktop">Desktop</string>
+    <string name="apps_off">Turn off Windows? What its programs have not saved is lost.</string>
+    <string name="apps_none">The list of programs is made once the Windows desktop has started.</string>
 </resources>
