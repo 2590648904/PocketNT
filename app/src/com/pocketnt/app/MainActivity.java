@@ -107,6 +107,7 @@ public final class MainActivity extends PanelActivity {
         main.postDelayed(() -> {
             if (isDestroyed() || panel == null) return;
             showHint();
+            if (Programs32.look(this)) return;
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
             if (Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
@@ -212,6 +213,7 @@ public final class MainActivity extends PanelActivity {
         View storage = barButton(R.string.bar_storage, this::askForStorage);
         storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, () -> Services.show(this));
+        if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, () -> Programs32.show(this));
         barButton(R.string.bar_again, () -> showSetup(false, true));
         barButton(R.string.bar_log, this::showLog);
         if (Language.canChoose()) {

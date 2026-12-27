@@ -155,9 +155,8 @@ void parts(Entry& root, const Node& image, const std::string& lang, std::initial
     }
 }
 
-// What 32-bit programs need beside the rest. It can be added to a root later.
-Entry choose_x86(const Node& image, const std::string& lang) {
-    Entry root;
+// What 32-bit programs need beside the rest. It is added to a root made without it.
+void choose_x86(Entry& root, const Node& image, const std::string& lang) {
     const Node* system = at(image, "Windows/SysWOW64");
     if (!system) fail("This edition has no 32-bit part.");
     files_by_type(root.path("Windows/SysWOW64"), *system);
@@ -165,7 +164,6 @@ Entry choose_x86(const Node& image, const std::string& lang) {
                               "Windows/Microsoft.NET/Framework", "Windows/Microsoft.NET/assembly/GAC_32", "Windows/assembly/GAC_32",
                               "Program Files (x86)/Common Files"});
     common_controls(root, image, lang, "x86", "Windows/SysWOW64");
-    return root;
 }
 
 Entry choose(const Node& image, const std::string& lang, bool edge) {
@@ -184,6 +182,7 @@ Entry choose(const Node& image, const std::string& lang, bool edge) {
             if (const Node* n = at(image, std::string("Users/Default/") + what)) root.path(std::string(user) + what).put(*n);
 
     common_controls(root, image, lang, "arm64", "Windows/System32");
+    choose_x86(root, image, lang);
     // WPF looks for the lists of fonts that make up its own here on every 64-bit Windows.
     if (const Node* wpf = at(image, "Windows/Microsoft.NET/FrameworkArm64/v4.0.30319/WPF"))
         for (auto& f : wpf->children)
@@ -282,7 +281,7 @@ const Wim::Edition& edition(const Wim& wim, const char* index) {
     fail("The image has no edition %s.", index);
 }
 
-void unpack(const Entry& root, const Wim& wim, const std::string& out);
+void unpack(const Entry& root, const Wim& wim, const std::string& out, bool resume = false);
 
 void install(const Wim& wim, const char* index, const std::string& out, bool edge) {
     const Wim::Edition& e = edition(wim, index);
@@ -290,11 +289,45 @@ void install(const Wim& wim, const char* index, const std::string& out, bool edg
     unpack(choose(*image, e.language.empty() ? "en-US" : e.language, edge), wim, out);
 }
 
-// The part for 32-bit programs, or one file or directory of the image, to where it belongs below `out`.
-void add(const Wim& wim, const char* index, const std::string& out, const std::string& part) {
+bool whole(const std::string& path, u64 size, const Sha1& hash) {
+    struct stat st{};
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || u64(st.st_size) != size) return false;
+    if (!size) return true;
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    Sha1Sum sum;
+    std::vector<u8> b(1 << 20);
+    for (ssize_t r; (r = read(fd, b.data(), b.size())) > 0;) sum.add(b.data(), static_cast<size_t>(r));
+    close(fd);
+    return sum.done() == hash;
+}
+
+// One number for all names and contents. Every file is checked against its hash, so who knows this one needs to trust nobody
+// for the rest.
+void add_names(Sha1Sum& sum, const Entry& e, const std::string& path) {
+    sum.add(path.c_str(), path.size() + 1);
+    if (e.file) sum.add(e.file->hash.b, sizeof e.file->hash.b);
+    for (auto& [_, c] : e.below) add_names(sum, c, path + "/" + c.name);
+}
+
+// The part for 32-bit programs, or one file or directory of the image, to where it belongs below `out`. `base` is the root the
+// part is for: both have to be of the same Windows. What an earlier try left in `out` is used.
+void add(const Wim& wim, const char* index, const std::string& out, const std::string& part, const std::string& base) {
     const Wim::Edition& e = edition(wim, index);
     const std::unique_ptr<Node> image = wim.tree(e.index);
-    if (part == "x86") return unpack(choose_x86(*image, e.language.empty() ? "en-US" : e.language), wim, out);
+    if (part == "x86") {
+        Entry root;
+        choose_x86(root, *image, e.language.empty() ? "en-US" : e.language);
+        const Node* same = at(*image, "Windows/System32/ntdll.dll");
+        if (!base.empty() && (!same || !whole(base + "/Windows/System32/ntdll.dll", wim.size_of(same->hash), same->hash)))
+            fail("The installed Windows is another one than the image has.");
+        Sha1Sum sum;
+        add_names(sum, root, "");
+        std::printf("contents ");
+        for (const u8 b : sum.done().b) std::printf("%02x", b);
+        std::printf("\n");
+        return unpack(root, wim, out, true);
+    }
     const Node* n = at(*image, part);
     if (!n) fail("The image has no %s.", part.c_str());
     Entry root;
@@ -302,9 +335,10 @@ void add(const Wim& wim, const char* index, const std::string& out, const std::s
     unpack(root, wim, out);
 }
 
-void unpack(const Entry& root, const Wim& wim, const std::string& out) {
+void unpack(const Entry& root, const Wim& wim, const std::string& out, bool resume) {
     std::vector<std::unique_ptr<Output>> files;
     lay_out(root, out, wim, files);
+    if (resume) std::erase_if(files, [](auto& f) { return whole(f->path, f->size, f->node->hash); });
     u64 total = 0;
     for (auto& f : files) total += f->size;
     struct statvfs fs{};
@@ -335,6 +369,9 @@ void unpack(const Entry& root, const Wim& wim, const std::string& out) {
             std::fflush(stdout);
         }
         return true;
+    }, [](u64 n) {
+        std::printf("packed %llu\n", static_cast<unsigned long long>(n));
+        std::fflush(stdout);
     });
     for (auto& f : files)
         if (f->left) fail("The image is damaged: %s is not whole.", f->node->name.c_str());
@@ -375,8 +412,8 @@ void verify(const Wim& wim, const char* index, const std::string& dir) {
 
 int run(int argc, char** argv) {
     const std::string what = argc > 1 ? argv[1] : "";
-    if (!((what == "list" && argc == 3) || (what == "add" && argc == 6) || ((what == "install" || what == "verify") && argc >= 5))) {
-        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n       pntsetup add IMAGE EDITION OUT x86|PART\n"
+    if (!((what == "list" && argc == 3) || (what == "add" && (argc == 6 || argc == 7)) || ((what == "install" || what == "verify") && argc >= 5))) {
+        std::fprintf(stderr, "usage: pntsetup list IMAGE\n       pntsetup install IMAGE EDITION OUT [--edge]\n       pntsetup add IMAGE EDITION OUT x86|PART [ROOT]\n"
                              "       pntsetup verify IMAGE EDITION DIR\n");
         return 2;
     }
@@ -398,7 +435,7 @@ int run(int argc, char** argv) {
         install(wim, argv[3], argv[4], argc > 5 && std::strcmp(argv[5], "--edge") == 0);
         std::printf("ok\n");
     } else if (what == "add") {
-        add(wim, argv[3], argv[4], argv[5]);
+        add(wim, argv[3], argv[4], argv[5], argc > 6 ? argv[6] : "");
         std::printf("ok\n");
     } else {
         verify(wim, argv[3], argv[4]);
