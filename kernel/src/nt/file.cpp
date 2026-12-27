@@ -776,6 +776,8 @@ NTSYS(NtSetInformationFile) {
             f->nt_path = name;
             break;
         }
+        case 74:  // FileStorageReserveIdInformation: no storage reserves, accept quietly
+            break;
         default:
             PN_INFO("[file] NtSetInformationFile class %u ignored", cls);
     }
