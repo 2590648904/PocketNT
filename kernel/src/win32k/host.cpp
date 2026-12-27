@@ -7,6 +7,7 @@
 //   to the display:   f <width> <height> <stride> <header>   first, with the frame's descriptor
 //                     d <x> <y> <width> <height>             this part of the frame is new
 //                     i <x> <y> <width> <height>             where the caret is; zeros: none
+//                     c <x> <y> <buttons>                    the pointer, where it is now
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
@@ -111,6 +112,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   i <x> <y> <w> <h> <x> <y> <w> <h>           the caret, and the window it is in
 //   g <1|2> <x> <y>             what a finger that moves does there: 1 scroll, 2 drag
 //   q <shape>                   the pointer (IDC_*), 0 for none
+//   c <x> <y> <buttons>         where the pointer is, in screen pixels; buttons: 1 left, 2 right, 4 middle
 //   e | m                       a view's window is gone | was minimized
 // and, for the desktop:
 //   l <hwnd> <1 if minimized><TAB>program<TAB>title   a window, new or changed;  - <hwnd>   it is gone
@@ -135,6 +137,8 @@ struct Client {
     bool closed = false, minimized = false;
     i32 touch_x = -1, touch_y = -1;
     u32 touch = 0, shape = 1;
+    i32 seen_x = -1, seen_y = -1;  // the pointer, as last told: where it is and which buttons are down
+    u32 seen_buttons = ~0u;
     ~Client() {
         if (frame) munmap(frame, kFrameHeader + size_t(frame_w) * frame_h * 4);
         if (memory >= 0) ::close(memory);
@@ -450,6 +454,12 @@ void look_at(Client& c, std::vector<std::string>& out) {
     if (u32 shape = cursor_shape(now.cursor); shape != c.shape) {
         c.shape = shape;
         out.push_back(numbers('q', {static_cast<i32>(shape)}));
+    }
+    if (now.x != c.seen_x || now.y != c.seen_y || now.buttons != c.seen_buttons) {
+        c.seen_x = now.x;
+        c.seen_y = now.y;
+        c.seen_buttons = now.buttons;
+        out.push_back(numbers('c', {now.x, now.y, static_cast<i32>(now.buttons)}));
     }
     std::string asked;
     {

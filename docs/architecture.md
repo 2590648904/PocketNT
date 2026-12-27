@@ -199,7 +199,8 @@ GDI. It lives in `kernel/src/win32k`.
   characters the chosen font lacks.
 - **Input** (`input.cpp`). Pointer, key and character events come from the app, or as lines from
   `POCKETNT_INPUT`. `TranslateMessage` maps a US layout; text from the phone's keyboard
-  arrives as characters.
+  arrives as characters. The host also tells the app where the pointer is and its shape; with the
+  mouse of the app on, the app draws that pointer itself and sends it through the same lines.
 
 - **DPI** (`sysparams.cpp`, `dp()` in `view.cpp`). The session has one DPI, which every program is told. Metrics, frames, menus
   and system fonts follow it. The app chooses it so that a pixel of Windows is one of the screen.

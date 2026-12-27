@@ -51,11 +51,13 @@ final class PanelView extends View {
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
+    private final CursorArt cursorArt = new CursorArt();
 
     PanelView(Context ctx) {
         super(ctx);
         fling = new OverScroller(ctx);
         slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        mouseMode = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mouse mode", false);
         setFocusable(true);
         setFocusableInTouchMode(true);
         setBackgroundColor(Color.BLACK);
@@ -113,6 +115,18 @@ final class PanelView extends View {
     protected void onDraw(Canvas canvas) {
         Bitmap b = shown;
         if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
+        float scale = updateDst();
+        synchronized (b) {
+            canvas.drawBitmap(b, null, dst, paint);
+        }
+        if (!composing.isEmpty()) drawComposing(canvas, scale);
+        if (mouseMode && !hardwarePointer) drawCursor(canvas);
+    }
+
+    /** Fits the frame into the view, with zoom and pan; the same rectangle maps touches to the desktop. */
+    private float updateDst() {
+        Bitmap b = shown;
+        if (b == null) return 0;
         float scale = zoom * Math.min(getWidth() / (float) b.getWidth(), getHeight() / (float) b.getHeight());
         float w = b.getWidth() * scale, h = b.getHeight() * scale;
         float overX = Math.max(0, (w - getWidth()) / 2f), overY = Math.max(0, (h - getHeight()) / 2f);
@@ -137,10 +151,21 @@ final class PanelView extends View {
             dst.set(left, top, left + w, top + h);
         }
         paint.setFilterBitmap(!exactOneToOne && smoothWhenZoomed);
-        synchronized (b) {
-            canvas.drawBitmap(b, null, dst, paint);
-        }
-        if (!composing.isEmpty()) drawComposing(canvas, scale);
+        return scale;
+    }
+
+    /** The pointer Windows has, drawn where it is on the desktop; our own, since a phone shows none. */
+    private void drawCursor(Canvas canvas) {
+        Bitmap b = shown;
+        if (!cursorKnown || b == null || dst.width() == 0 || dst.height() == 0 || cursorX < 0 || cursorY < 0 || cursorShape == 0) return;
+        clampCursor();
+        float x = dst.left + cursorX * dst.width() / b.getWidth();
+        float y = dst.top + cursorY * dst.height() / b.getHeight();
+        if (x < -dp(24) || y < -dp(24) || x > getWidth() + dp(24) || y > getHeight() + dp(24)) return;
+        float z = Math.min(1f, Math.max(0f, (zoom - 1f) / 2f));
+        float size = dp(24) * (0.42f + 0.58f * z);
+        boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
+        cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
     }
 
     /** What the input method composes, underlined at the caret, as Windows shows it inline. */
@@ -244,7 +269,9 @@ final class PanelView extends View {
     /** Moves the content along with the finger: the wheel turned away moves it down. */
     private void scroll(float dx, float dy) {
         Bitmap b = shown;
-        if (b == null || link == null || dst.width() == 0) return;
+        if (b == null || link == null) return;
+        updateDst();
+        if (dst.width() == 0) return;
         float each = b.getWidth() / dst.width(), step = STEP * unit;
         if (sideways) leftX += dx * each;
         else leftY += dy * each;
@@ -269,6 +296,13 @@ final class PanelView extends View {
         if (link == null) return true;
         if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return onPen(e);
+        if (mouseMode) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && hardwarePointer) {
+                hardwarePointer = false;
+                invalidate();
+            }
+            return onTouchMouse(e);
+        }
         if (multiActive) return onMultiGesture(e);
         if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= 3 && zoom <= 1.05f) {
             startMultiGesture(e);
@@ -539,6 +573,10 @@ final class PanelView extends View {
             requestFocus();
             touched.run();
         }
+        if (!hardwarePointer) {
+            hardwarePointer = true;
+            if (mouseMode) invalidate();
+        }
         boolean down = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE;
         boolean second = (e.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
         press(e.getX(), e.getY(), down ? second ? 2 : 1 : 0);
@@ -558,6 +596,10 @@ final class PanelView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             requestFocus();
             touched.run();
+        }
+        if (!hardwarePointer) {
+            hardwarePointer = true;
+            if (mouseMode) invalidate();
         }
         if (action == MotionEvent.ACTION_SCROLL) {
             int up = Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120);
@@ -579,6 +621,10 @@ final class PanelView extends View {
     public boolean onGenericMotionEvent(MotionEvent e) {
         if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
         if (link != null && e.isFromSource(InputDevice.SOURCE_STYLUS) && e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
+            if (!hardwarePointer) {
+                hardwarePointer = true;
+                if (mouseMode) invalidate();
+            }
             press(e.getX(), e.getY(), 0);
             return true;
         }
@@ -589,6 +635,8 @@ final class PanelView extends View {
 
     /** The desktop has no pointer of its own: Android's takes the shape Windows wants. */
     void setPointerShape(int shape) {
+        cursorShape = shape;
+        if (mouseMode) invalidate();
         switch (shape) {
             case 0: pointer = PointerIcon.TYPE_NULL; break;
             case 32513: pointer = PointerIcon.TYPE_TEXT; break;
@@ -611,6 +659,419 @@ final class PanelView extends View {
     @Override
     public PointerIcon onResolvePointerIcon(MotionEvent e, int index) {
         return PointerIcon.getSystemIcon(getContext(), pointer);
+    }
+
+    // ---- The virtual mouse ----
+    //
+    // With the mouse on, a finger on the desktop is a trackpad for a pointer of our own, drawn
+    // over the picture where Windows has it: a tap clicks there, a long press holds the left
+    // button to drag, two fingers scroll or zoom, and a tap with two fingers is the right
+    // button. A dock at the bottom holds the buttons and the wheel. An outside mouse and a pen
+    // still point as themselves.
+
+    private static final int MB_LEFT = 1, MB_RIGHT = 2;
+    private static final int M_NONE = 0, M_ONE = 1, M_TWO = 2, M_SCROLL = 3, M_PINCH = 4, M_PAN = 5, M_DONE = 6;
+
+    private boolean mouseMode;
+    private boolean hardwarePointer;           // a mouse or a pen points
+    private int cursorShape = 1;               // Windows' IDC_* number, as the host last told
+    private boolean cursorKnown;               // the pointer has been somewhere but the corner
+    private float cursorX = -1, cursorY = -1;  // in desktop pixels
+    private int virtualButtons;
+    private long lastLocalCursor;              // ms when we last moved the pointer ourselves
+    private long clickPulseUntil;
+    private boolean mouseTouching;
+    private float mouseSpeed;                  // eased finger speed, in dp a millisecond
+    private long mouseMoveAt;
+    private int mDoing = M_NONE;
+    private float mDownX, mDownY, mLastX, mLastY, mSpan, mSpan0;
+    private boolean mMoved, mDragHeld, mVbSideways;
+    private final Runnable mLongPress = this::onMouseLongPress;
+    private final Runnable unpulse = this::invalidate;
+    private Runnable mouseModeChanged = () -> { };
+
+    boolean mouseMode() { return mouseMode; }
+
+    void onMouseMode(Runnable r) { mouseModeChanged = r; }
+
+    void toggleMouse() { setMouseMode(!mouseMode); }
+
+    private void setMouseMode(boolean on) {
+        if (on == mouseMode) return;
+        if (!on) releaseVirtualMouse();
+        mouseMode = on;
+        getContext().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("mouse mode", on).apply();
+        removeCallbacks(longPress);
+        removeCallbacks(decide);
+        removeCallbacks(mLongPress);
+        resetMultiGesture();
+        fling.forceFinished(true);
+        doing = Doing.NOTHING;
+        mDoing = M_NONE;
+        mouseTouching = false;
+        if (on) {
+            hardwarePointer = false;
+            virtualButtons = 0;
+            ensureCursor();
+            sendCursor();
+        }
+        mouseModeChanged.run();
+        invalidate();
+    }
+
+    /** The host says where the pointer is. While our own gesture drives it, its word is a little behind. */
+    void setCursor(int x, int y, int buttons) {
+        if (x != 0 || y != 0) cursorKnown = true;
+        if (mouseMode && (mouseTouching || mDoing != M_NONE || SystemClock.uptimeMillis() - lastLocalCursor < 120)) return;
+        cursorX = x;
+        cursorY = y;
+        clampCursor();
+        if (mouseMode) invalidate();
+    }
+
+    private void ensureCursor() {
+        Bitmap b = shown;
+        if (b == null) return;
+        if (!cursorKnown || cursorX < 0 || cursorY < 0) {
+            cursorX = b.getWidth() / 2f;
+            cursorY = b.getHeight() / 2f;
+            cursorKnown = true;
+        }
+        clampCursor();
+    }
+
+    private void clampCursor() {
+        Bitmap b = shown;
+        if (b == null || cursorX < 0 || cursorY < 0) return;
+        cursorX = Math.max(0, Math.min(b.getWidth() - 1, cursorX));
+        cursorY = Math.max(0, Math.min(b.getHeight() - 1, cursorY));
+    }
+
+    private void sendCursor() {
+        if (link == null || cursorX < 0 || cursorY < 0) return;
+        link.pointer(Math.round(cursorX), Math.round(cursorY), virtualButtons);
+        lastLocalCursor = SystemClock.uptimeMillis();
+    }
+
+    /** Moves the pointer by a finger's travel in the view; faster fingers go further. */
+    private void moveCursorBy(float dx, float dy) {
+        Bitmap b = shown;
+        if (b == null || link == null) return;
+        updateDst();
+        if (dst.width() == 0 || dst.height() == 0) return;
+        long now = SystemClock.uptimeMillis();
+        float travel = (float) Math.hypot(dx, dy);
+        if (travel > 0) {
+            long gap = mouseMoveAt == 0 ? 0 : now - mouseMoveAt;
+            if (gap > 80) mouseSpeed = 0;
+            else if (gap > 0) {
+                float dt = Math.max(4, Math.min(80, gap));
+                float speed = travel / getResources().getDisplayMetrics().density / dt;
+                mouseSpeed = mouseSpeed > 0 ? mouseSpeed * 0.55f + speed * 0.45f : speed;
+            }
+            mouseMoveAt = now;
+        } else {
+            mouseMoveAt = now;
+            mouseSpeed = 0;
+        }
+        float gain = 1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f);
+        float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
+        cursorX += dx * sx * gain;
+        cursorY += dy * sy * gain;
+        clampCursor();
+        keepCursorInView();
+        sendCursor();
+        invalidate();
+    }
+
+    private static float smooth(float t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
+    /** With the desktop zoomed in, the view follows the pointer, as the picture of a remote desktop does. */
+    private void keepCursorInView() {
+        if (zoom <= 1.01f) return;
+        Bitmap b = shown;
+        if (b == null) return;
+        updateDst();
+        if (dst.width() == 0 || dst.height() == 0) return;
+        float sx = dst.left + cursorX * dst.width() / b.getWidth();
+        float sy = dst.top + cursorY * dst.height() / b.getHeight();
+        float margin = Math.min(dp(24), Math.min(getWidth() * 0.12f, getHeight() * 0.12f));
+        float right = getWidth() - margin, bottom = Math.max(margin, getHeight() - margin - dp(96));
+        float dx = 0, dy = 0;
+        if (sx < margin) dx = margin - sx;
+        else if (sx > right) dx = right - sx;
+        if (sy < margin) dy = margin - sy;
+        else if (sy > bottom) dy = bottom - sy;
+        if (dx != 0 || dy != 0) {
+            panX += dx;
+            panY += dy;
+            updateDst();
+        }
+    }
+
+    /** The pointer stays on what of the desktop is visible. */
+    private void clampCursorToVisible() {
+        Bitmap b = shown;
+        if (b == null) return;
+        updateDst();
+        if (dst.width() == 0 || dst.height() == 0) return;
+        float left = Math.max(0, (0 - dst.left) * b.getWidth() / dst.width());
+        float right = Math.min(b.getWidth() - 1, (getWidth() - dst.left) * b.getWidth() / dst.width());
+        float top = Math.max(0, (0 - dst.top) * b.getHeight() / dst.height());
+        float bottom = Math.min(b.getHeight() - 1, (getHeight() - dst.top) * b.getHeight() / dst.height());
+        if (right >= left) cursorX = Math.max(left, Math.min(right, cursorX));
+        if (bottom >= top) cursorY = Math.max(top, Math.min(bottom, cursorY));
+    }
+
+    private void pulseCursor() {
+        clickPulseUntil = SystemClock.uptimeMillis() + 55;
+        removeCallbacks(unpulse);
+        postDelayed(unpulse, 80);
+        postInvalidateOnAnimation();
+    }
+
+    /** Presses a button at the pointer and lets it go. A left click in a field brings the keyboard. */
+    private void clickAtCursor(int bit) {
+        virtualClick(bit);
+        if (bit != MB_LEFT) return;
+        Bitmap b = shown;
+        if (b != null) {
+            updateDst();
+            if (dst.width() > 0 && dst.height() > 0) {
+                tapX = dst.left + cursorX * dst.width() / b.getWidth();
+                tapY = dst.top + cursorY * dst.height() / b.getHeight();
+            }
+        }
+        tapTime = SystemClock.uptimeMillis();
+        removeCallbacks(matchKeyboard);
+        postDelayed(matchKeyboard, 250);
+    }
+
+    private void virtualClick(int bit) {
+        ensureCursor();
+        pulseCursor();
+        int before = virtualButtons;
+        virtualButtons = before | bit;
+        sendCursor();
+        virtualButtons = before;
+        sendCursor();
+        invalidate();
+    }
+
+    /** A button the dock holds down: 1 left, 2 right, 4 middle. */
+    void mouseButtonDown(int bit) {
+        if (!mouseMode) return;
+        ensureCursor();
+        virtualButtons |= bit;
+        pulseCursor();
+        sendCursor();
+        invalidate();
+    }
+
+    void mouseButtonUp(int bit) {
+        if ((virtualButtons & bit) == 0) return;
+        virtualButtons &= ~bit;
+        sendCursor();
+        invalidate();
+    }
+
+    /** A finger that holds a dock button and slides: the pointer goes with it, and the button stays down. */
+    void mouseDrag(float dx, float dy) {
+        if (!mouseMode) return;
+        ensureCursor();
+        moveCursorBy(dx, dy);
+    }
+
+    void clickButton(int bit) {
+        if (!mouseMode) return;
+        clickAtCursor(bit);
+    }
+
+    /** The dock's wheel: dy is how far the finger went down the screen, in view pixels. */
+    void dockWheel(float dy) {
+        if (!mouseMode) return;
+        sideways = false;
+        scroll(0, dy);
+    }
+
+    private void releaseVirtualMouse() {
+        removeCallbacks(mLongPress);
+        if (virtualButtons != 0) {
+            virtualButtons = 0;
+            if (link != null && cursorX >= 0 && cursorY >= 0) {
+                link.pointer(Math.round(cursorX), Math.round(cursorY), 0);
+                lastLocalCursor = SystemClock.uptimeMillis();
+            }
+        }
+        mDragHeld = false;
+        mDoing = M_NONE;
+        mouseTouching = false;
+        invalidate();
+    }
+
+    private void onMouseLongPress() {
+        if (mDoing != M_ONE || mMoved || mDragHeld) return;
+        mDragHeld = true;
+        virtualButtons |= MB_LEFT;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        sendCursor();
+        invalidate();
+    }
+
+    private void releaseDrag() {
+        if (mDragHeld && (virtualButtons & MB_LEFT) != 0) {
+            virtualButtons &= ~MB_LEFT;
+            sendCursor();
+            invalidate();
+        }
+        mDragHeld = false;
+    }
+
+    /** A finger on the desktop with the mouse on: a trackpad for the pointer. */
+    private boolean onTouchMouse(MotionEvent e) {
+        if (link == null) return true;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                requestFocus();
+                touched.run();
+                fling.forceFinished(true);
+                updateDst();
+                ensureCursor();
+                mouseTouching = true;
+                mouseSpeed = 0;
+                mouseMoveAt = 0;
+                mDownX = mLastX = e.getX();
+                mDownY = mLastY = e.getY();
+                mMoved = false;
+                mDragHeld = false;
+                mDoing = M_ONE;
+                sendCursor();
+                postDelayed(mLongPress, 480);
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (mDragHeld) releaseDrag();
+                removeCallbacks(mLongPress);
+                mSpan = mSpan0 = spanOf(e);
+                mDownX = mLastX = averageAll(e, true);
+                mDownY = mLastY = averageAll(e, false);
+                mMoved = false;
+                mDoing = e.getPointerCount() >= 3 ? M_PAN : M_TWO;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (mDoing == M_PAN || e.getPointerCount() >= 3) {
+                    panMouse(e);
+                    return true;
+                }
+                if (e.getPointerCount() > 1) {
+                    twoFingersMouse(e);
+                    return true;
+                }
+                if (mDoing == M_ONE) {
+                    float x = e.getX(), y = e.getY();
+                    float dx = x - mLastX, dy = y - mLastY;
+                    if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(3)) {
+                        mMoved = true;
+                        removeCallbacks(mLongPress);
+                        dx = x - mDownX;
+                        dy = y - mDownY;
+                    }
+                    if (mMoved && (dx != 0 || dy != 0)) moveCursorBy(dx, dy);
+                    mLastX = x;
+                    mLastY = y;
+                }
+                return true;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (mDoing == M_TWO && !mMoved) clickAtCursor(MB_RIGHT);
+                if (mDoing == M_PINCH || mDoing == M_PAN) {
+                    // What is visible changed: keep the pointer on it.
+                    clampCursorToVisible();
+                    sendCursor();
+                    invalidate();
+                }
+                mDoing = M_DONE;
+                return true;
+            case MotionEvent.ACTION_UP:
+                removeCallbacks(mLongPress);
+                if (mDoing == M_ONE) {
+                    if (mMoved || mDragHeld) releaseDrag();
+                    else clickAtCursor(MB_LEFT);
+                }
+                mDoing = M_NONE;
+                mDragHeld = false;
+                mouseTouching = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(mLongPress);
+                releaseDrag();
+                mDoing = M_NONE;
+                mDragHeld = false;
+                mouseTouching = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** Two fingers: apart they zoom the desktop in the view, together they turn the wheel. */
+    private void twoFingersMouse(MotionEvent e) {
+        float x = averageAll(e, true), y = averageAll(e, false), now = spanOf(e);
+        if (mDoing == M_TWO) {
+            float spread = Math.abs(now - mSpan0);
+            float travel = (float) Math.hypot(x - mDownX, y - mDownY);
+            if (Math.max(spread, travel) < dp(12)) return;
+            mMoved = true;
+            if (spread >= travel * 0.7f && spread >= dp(10)) {
+                mDoing = M_PINCH;
+            } else {
+                mDoing = M_SCROLL;
+                mVbSideways = Math.abs(x - mDownX) > Math.abs(y - mDownY);
+                leftX = leftY = 0;
+            }
+            mSpan = now;
+        }
+        if (mDoing == M_SCROLL) {
+            sideways = mVbSideways;
+            scroll(x - mLastX, y - mLastY);
+        } else if (mDoing == M_PINCH) {
+            float before = zoom;
+            zoom = Math.max(1, Math.min(5, zoom * now / Math.max(1, mSpan)));
+            if (zoom < 1.05f && now < mSpan) zoom = 1;
+            // What is between the fingers stays there.
+            float fromX = mLastX - getWidth() / 2f - panX, fromY = mLastY - getHeight() / 2f - panY;
+            panX = x - getWidth() / 2f - fromX * zoom / before;
+            panY = y - getHeight() / 2f - fromY * zoom / before;
+            updateDst();
+            clampCursorToVisible();
+            invalidate();
+        }
+        mSpan = now;
+        mLastX = x;
+        mLastY = y;
+    }
+
+    /** Three fingers move a zoomed desktop about in the view. */
+    private void panMouse(MotionEvent e) {
+        float x = averageAll(e, true), y = averageAll(e, false);
+        if (mDoing != M_PAN) {
+            mDoing = M_PAN;
+            mLastX = x;
+            mLastY = y;
+            return;
+        }
+        float dx = x - mLastX, dy = y - mLastY;
+        if (dx != 0 || dy != 0) {
+            panX += dx;
+            panY += dy;
+            updateDst();
+            clampCursorToVisible();
+            invalidate();
+        }
+        mLastX = x;
+        mLastY = y;
     }
 
     // ---- Keyboard ----
@@ -787,6 +1248,24 @@ final class PanelView extends View {
         }
     }
 
+    /** Presses a key with a modifier and whatever the row latched for it, once. */
+    void combo(int modVk, int vk) {
+        if (link == null) return;
+        int[][] all = {{CTRL, 0x11}, {ALT, 0x12}, {SHIFT, 0x10}, {WIN, 0x5B}};
+        boolean[] down = new boolean[all.length];
+        for (int i = 0; i < all.length; i++)
+            if ((latched & all[i][0]) != 0 || all[i][1] == modVk) {
+                down[i] = true;
+                link.key(all[i][1], true);
+            }
+        link.press(vk);
+        for (int i = 0; i < all.length; i++) if (down[i]) link.key(all[i][1], false);
+        if (latched != 0) {
+            latched = 0;
+            onLatched.run();
+        }
+    }
+
     /** Types a character as the key that has it, so that it can go with Ctrl and the like. */
     private boolean typeKey(char c) {
         int vk = 0;
@@ -804,6 +1283,7 @@ final class PanelView extends View {
     void releaseKeys() {
         for (int vk : held.values()) link.key(vk, false);
         held.clear();
+        releaseVirtualMouse();
     }
 
     private static final String PLAIN = ",./;'[]\\-=`", SHIFTED = "<>?:\"{}|_+~";

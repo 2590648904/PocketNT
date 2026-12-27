@@ -97,6 +97,7 @@
     <string name="display_smooth_zoom_about">1:1 视图始终保持清晰。关闭后，放大时也使用锐利的邻近像素显示。</string>
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
+    <string name="bar_mouse">鼠标</string>
     <string name="bar_own_window">独立窗口</string>
     <string name="bar_shortcut">添加到主屏幕</string>
     <string name="bar_storage">手机存储</string>
@@ -105,6 +106,11 @@
     <string name="bar_desktop">回到桌面</string>
     <string name="no_window">请先打开一个程序。</string>
     <string name="no_shortcuts">这个主屏幕不支持添加快捷方式。</string>
+
+    <!-- The mouse dock -->
+    <string name="mouse_dock">鼠标按键</string>
+    <string name="mouse_left">左键</string>
+    <string name="mouse_right">右键</string>
 
     <string name="starting">正在启动 %1$s…</string>
     <string name="not_started">Windows 无法启动</string>

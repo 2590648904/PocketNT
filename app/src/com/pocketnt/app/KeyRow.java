@@ -14,10 +14,11 @@ import java.util.List;
 
 /** The keys of a PC that a phone's keyboard has not, in a row above it. Ctrl and the like wait for the next key. */
 final class KeyRow extends HorizontalScrollView {
-    private static final String[] NAMES = {"Esc", "Tab", "Ctrl", "Alt", "Shift", "Win", "←", "↑", "↓", "→", "Del", "Home", "End",
+    private static final int COPY = -100, PASTE = -101;
+    private static final String[] NAMES = {"Esc", "Tab", "Ctrl", "Alt", "Shift", "Win", "^C", "^V", "←", "↑", "↓", "→", "Del", "Home", "End",
         "PgUp", "PgDn", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
     private static final int[] KEYS = {0x1B, 0x09, -PanelView.CTRL, -PanelView.ALT, -PanelView.SHIFT, -PanelView.WIN,
-        0x25, 0x26, 0x28, 0x27, 0x2E, 0x24, 0x23, 0x21, 0x22,
+        COPY, PASTE, 0x25, 0x26, 0x28, 0x27, 0x2E, 0x24, 0x23, 0x21, 0x22,
         0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B};
 
     private final List<TextView> buttons = new ArrayList<>();
@@ -39,7 +40,9 @@ final class KeyRow extends HorizontalScrollView {
             t.setPadding(Math.round(10 * d), 0, Math.round(10 * d), 0);
             t.setFocusable(false);
             t.setOnClickListener(v -> {
-                if (key < 0) panel.latch(-key);
+                if (key == COPY) panel.combo(0x11, 0x43);
+                else if (key == PASTE) panel.combo(0x11, 0x56);
+                else if (key < 0) panel.latch(-key);
                 else panel.press(key);
             });
             buttons.add(t);

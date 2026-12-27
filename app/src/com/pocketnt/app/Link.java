@@ -43,6 +43,9 @@ final class Link {
         /** The pointer's shape, one of Windows' IDC_ numbers. */
         default void onPointerShape(int shape) { }
 
+        /** Where the pointer is now, in Windows pixels; buttons: 1 left, 2 right, 4 middle. */
+        default void onCursor(int x, int y, int buttons) { }
+
         /** A view's window was closed, or minimized. */
         default void onWindowGone() { }
 
@@ -246,6 +249,11 @@ final class Link {
             case 'q':
                 listener.onPointerShape(numbers(line)[0]);
                 break;
+            case 'c': {
+                int[] v = numbers(line);
+                listener.onCursor(v[0], v[1], v[2]);
+                break;
+            }
             case 'l': {
                 String[] f = line.split("\t", 3);
                 int[] v = numbers(f[0]);

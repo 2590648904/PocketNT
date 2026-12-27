@@ -23,6 +23,25 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 
+## Mouse
+
+*Mouse* in the menu turns touches on the desktop into a trackpad for a pointer drawn over the picture:
+
+| You do | Windows gets |
+| --- | --- |
+| one finger moves | the pointer moves, faster the faster the finger goes |
+| tap | a click where the pointer is |
+| long press | the left button held, to drag |
+| two fingers move | the wheel, or a zoom of the view |
+| two fingers apart or together | zoom |
+| tap with two fingers | the right button |
+| three fingers move | panning the view, when zoomed in |
+
+A dock at the bottom holds the left and right buttons and the wheel: hold a button and slide to drag, drag the wheel to
+scroll or hold it to scroll further, and tap the wheel for the middle button. It hides while the keyboard is up. An
+outside mouse or pen hides the drawn pointer and points for itself. *Mouse* again goes back to touching the desktop
+directly; the choice is remembered. While the mouse is on, the three- and four-finger gestures above do not apply.
+
 ## The menu
 
 The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, a window of

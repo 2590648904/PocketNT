@@ -107,6 +107,7 @@
     <string name="display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
+    <string name="bar_mouse">Mouse</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_storage">Phone storage</string>
@@ -115,6 +116,11 @@
     <string name="bar_desktop">To the desktop</string>
     <string name="no_window">Open a program first.</string>
     <string name="no_shortcuts">This home screen takes no shortcuts.</string>
+
+    <!-- The mouse dock -->
+    <string name="mouse_dock">Mouse buttons</string>
+    <string name="mouse_left">Left</string>
+    <string name="mouse_right">Right</string>
 
     <!-- Windows starts and ends -->
     <string name="starting">Starting %1$s…</string>

@@ -357,6 +357,12 @@ final class Session implements Link.Listener {
     }
 
     @Override
+    public void onCursor(int x, int y, int buttons) {
+        MainActivity d = desktop;
+        if (d != null) d.onCursor(x, y, buttons);
+    }
+
+    @Override
     public void onShell() {
         tell("shell");
         main.post(() -> {
