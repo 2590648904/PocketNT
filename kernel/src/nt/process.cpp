@@ -68,9 +68,17 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
         h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
     }
     switch (cls) {
-        case 1: {  // ProcessQuotaLimits {paged pool, other pool, smallest and largest working set, page file, time}: Windows' defaults
-            u64 v[6] = {~0ull, ~0ull, 50 * 0x1000, 345 * 0x1000, ~0ull, ~0ull};
-            return put_fixed(buf, len, ret, v);
+        case 1: {  // ProcessQuotaLimits: no limits, and the working set every program starts with, which nothing enforces
+            const struct {
+                u64 paged, nonpaged, least, most, pagefile, time, reserved[4];
+                u32 flags, rate;
+            } q{~u64{0}, ~u64{0}, 50 * 4096, 345 * 4096, ~u64{0}, ~u64{0}, {}, 0xA /*neither is hard*/, 0};
+            static_assert(sizeof q == 0x58);
+            const u32 n = len >= sizeof q ? sizeof q : 0x30;  // QUOTA_LIMITS_EX, or without what came later
+            if (ret) *ret = n;
+            if (len < n) return st::INFO_LENGTH_MISMATCH;
+            std::memcpy(gp<void>(buf), &q, n);
+            return st::SUCCESS;
         }
         case 2: {  // ProcessIoCounters {read, write, other operations; the bytes of each}
             u64 v[6] = {h.read_ops, h.write_ops, 0, h.read_bytes, h.write_bytes, 0};
