@@ -26,8 +26,8 @@ extern BootConfig g_config;
 // Joins arguments into a command line, quoting as the C runtime parses it.
 std::u16string command_line(const std::vector<std::u16string>& argv);
 
-// ACTIVATION_CONTEXT_DATA with the common controls, and the assemblies next to the program its manifest
-// names (sxs.cpp).
+// ACTIVATION_CONTEXT_DATA with the common controls, the assemblies next to the program its manifest names, and
+// the shared ones (sxs.cpp).
 std::vector<u8> default_activation_context(const std::u16string& program, u64 base);
 
 std::shared_ptr<Section> open_image_section(const std::u16string& nt_path, NTSTATUS& status);
