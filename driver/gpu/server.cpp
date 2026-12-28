@@ -3312,7 +3312,6 @@ int main(int argc, char** argv) {
     if (m == MAP_FAILED) return 1;
     g_header = static_cast<Header*>(m);
     g_ring = static_cast<u8*>(m) + kHeader;
-    dup2(2, 1);  // some Vulkan drivers print to stdout, which was the ring until here
     init_device();
     init_pipeline_cache();
     begin();
