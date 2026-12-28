@@ -150,24 +150,22 @@ There is no 0.2.4: the app's languages are part of this version.
 - Steam's client up to its sign-in, Anki on the GPU, Prism Launcher, Telegram and MetaTrader 5.
 - Windows' files in Android's file manager, and a [first benchmark](development.md#how-fast-it-is).
 
-## 0.2.7: More phones, and easier to use
+## 0.2.7: More phones, and easier to use (done)
 
-- **Android ends Windows** ([#6](https://github.com/everettjf/PocketNT/issues/6), [#94](https://github.com/everettjf/PocketNT/issues/94), [#99](https://github.com/everettjf/PocketNT/issues/99), [#343](https://github.com/everettjf/PocketNT/issues/343) and about ten more): the app says why it happened, leads step by step to the setting that
-  helps on this phone, and PocketNT gets by with fewer processes.
-- **Windows does not start or install.** First the tablets where something of the system is at an address that PocketNT needs
-  ([#259](https://github.com/everettjf/PocketNT/issues/259), [#340](https://github.com/everettjf/PocketNT/issues/340)), then Windows' 32-bit part whose download stops, and setups that do not finish ([#276](https://github.com/everettjf/PocketNT/issues/276), [#314](https://github.com/everettjf/PocketNT/issues/314), [#331](https://github.com/everettjf/PocketNT/issues/331)).
-- **Google Play Protect** has blocked the app as harmful for a user. We ask Google to look at it again, and the [verification of
-  developers](https://developer.android.com/developer-verification), which Android will ask for everywhere in 2027, is prepared.
-- **The GPU.** White pages with a Mali go on with what users tell us about 0.2.6 ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182)), and so do windows that flicker ([#245](https://github.com/everettjf/PocketNT/issues/245))
-  and a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)). **The phone's processor and GPU by their names**, from [#335](https://github.com/everettjf/PocketNT/pull/335), and Task Manager's page for the GPU.
-- **On a phone's screen**: a clearer menu and the newest versions in *Get programs*, from [#356](https://github.com/everettjf/PocketNT/pull/356); the row with Esc and Ctrl above the keyboard in
-  portrait ([#357](https://github.com/everettjf/PocketNT/issues/357)), the direction of the virtual mouse's wheel ([#348](https://github.com/everettjf/PocketNT/issues/348)), windows that stay on the screen with a scale of 125 % and more,
-  a dark theme that programs see ([#277](https://github.com/everettjf/PocketNT/issues/277)), and a way to clean up ([#320](https://github.com/everettjf/PocketNT/issues/320)).
-- **LINE** ([#252](https://github.com/everettjf/PocketNT/issues/252)), which stays at *It's taking a while to open LINE*, and **32-bit programs that draw into their own title bar**, such as
-  SumatraPDF: the bar is black.
+- **When Android ends Windows**, the app says why and leads to the settings that help on this phone ([#6](https://github.com/everettjf/PocketNT/issues/6), [#94](https://github.com/everettjf/PocketNT/issues/94), [#99](https://github.com/everettjf/PocketNT/issues/99), [#343](https://github.com/everettjf/PocketNT/issues/343)).
+- **Tablets where something of the system is at an address that PocketNT needs** ([#259](https://github.com/everettjf/PocketNT/issues/259), [#340](https://github.com/everettjf/PocketNT/issues/340)): it looks for another one. We have no such tablet and wait for word
+  from its users.
+- **Google Play Protect**: the app no longer asks to install others, and the documentation says what to do about the warning. Only Google can take it back.
+- **On a phone's screen**: a clearer menu and the newest versions in *Get programs* ([#356](https://github.com/everettjf/PocketNT/pull/356)), keys above the keyboard ([#357](https://github.com/everettjf/PocketNT/issues/357)), scrolling without zooming ([#358](https://github.com/everettjf/PocketNT/issues/358)), the wheel's
+  direction ([#348](https://github.com/everettjf/PocketNT/issues/348)), windows that fit, a dark theme for programs ([#277](https://github.com/everettjf/PocketNT/issues/277)), and *Free up space* ([#320](https://github.com/everettjf/PocketNT/issues/320)).
+- **The phone's processor and GPU by their names** ([#335](https://github.com/everettjf/PocketNT/pull/335)).
+- **Faster starts** where much is installed, **LINE** up to its sign-in ([#252](https://github.com/everettjf/PocketNT/issues/252)), and the title bars of 32-bit programs.
 
 ## 0.2.8: Office and more of Windows
 
+- Left from 0.2.7: fewer processes, so that Android ends Windows less often; setups that do not finish ([#276](https://github.com/everettjf/PocketNT/issues/276), [#314](https://github.com/everettjf/PocketNT/issues/314), [#331](https://github.com/everettjf/PocketNT/issues/331), [#365](https://github.com/everettjf/PocketNT/issues/365)); Task Manager's page for the GPU; windows that
+  flicker ([#245](https://github.com/everettjf/PocketNT/issues/245)) and a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)). The [verification of developers](https://developer.android.com/developer-verification), which Android will ask
+  for everywhere in 2027.
 - **Microsoft Office** ([#302](https://github.com/everettjf/PocketNT/issues/302), [#280](https://github.com/everettjf/PocketNT/issues/280), [#315](https://github.com/everettjf/PocketNT/issues/315)): first the editions with an MSI, then a look at Click-to-Run, which needs services that PocketNT does not
   have. We do not know yet how far it gets.
 - **Remote Desktop** ([#289](https://github.com/everettjf/PocketNT/issues/289)) to a real computer.

@@ -94,6 +94,7 @@ version where there is one: it starts faster and needs less memory.
 | [Daggerfall Unity](https://www.dfworkshop.net/) | the x64 zip | reaches its menu, drawn by the GPU |
 | [MoreLogin](https://www.morelogin.com/) 2.77.0 | its installer, with 7-Zip | its window opens. We did not log in, so what comes after is **not tried** |
 | [Steam](https://store.steampowered.com/about/) | its installer | installs, updates itself and shows its sign-in. We did not sign in, so games are **not tried** |
+| [LINE](https://line.me/) 26.7 | its installer | installs, and shows its sign-in with the QR code, since 0.2.7. We did not sign in, so what comes after is **not tried** |
 | [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x64.exe` | installs |
 | [WinRust](https://github.com/HuhDept/WinRust) 0.9.0 | its installer | a desktop of its own: taskbar, Start and file manager work. Its file search **does not get installed**: it needs the Task Scheduler |
 

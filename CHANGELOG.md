@@ -9,8 +9,12 @@
 - **A clearer menu**: six tiles for what is needed most, and the rest below. A button for the keyboard can be put on the screen, and *Get programs* installs the newest versions. By [@Alihkhawaher](https://github.com/Alihkhawaher) ([#356](https://github.com/everettjf/PocketNT/pull/356)).
 - **Programs start faster where much is installed.** After LibreOffice and .NET, each program read 86,000 changes to the registry when it started. Now it reads those that it needs.
 - **The phone's processor and GPU by their names** in Task Manager, Device Manager and programs that show the hardware, by [@gradenGnostic](https://github.com/gradenGnostic) ([#335](https://github.com/everettjf/PocketNT/pull/335)).
-- **Programs follow a dark Android** ([#277](https://github.com/everettjf/PocketNT/issues/277)).
-- **Windows fit the screen**: one that is larger than an upright phone when it opens gets a size that fits.
+- **LINE starts** ([#252](https://github.com/everettjf/PocketNT/issues/252)), up to its sign-in. x64 programs that read and write memory at odd addresses ran many times slower than they should, and those that
+  change their own code or the system's could end; all of them gain from it.
+- **Programs follow a dark Android** ([#277](https://github.com/everettjf/PocketNT/issues/277)), and so do their title bars.
+- **Windows fit the screen**: one that is larger than an upright phone, or partly outside after the phone was turned, gets a size and a place that fit.
+- **32-bit programs that draw into their own title bar**, such as SumatraPDF, show it. It was black.
+- **`msedge`** starts Edge from *Run* and from scripts.
 - **Two fingers scroll without zooming** by accident, and the zoom can be turned off under *Display* ([#358](https://github.com/everettjf/PocketNT/issues/358)). The virtual mouse's wheel turns the right way ([#348](https://github.com/everettjf/PocketNT/issues/348)), by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#360](https://github.com/everettjf/PocketNT/pull/360)).
 - **The row with Esc and Ctrl** is above the keyboard on phones with Android's three buttons, too, when held upright ([#357](https://github.com/everettjf/PocketNT/issues/357)).
 - **Free up space** in the menu ([#320](https://github.com/everettjf/PocketNT/issues/320)).
