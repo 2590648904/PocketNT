@@ -23,6 +23,8 @@ Actual Frequency: a value
 name by id: 0 answers.exe
 processes keep the time they began: yes
 trace before: 4201, start: 0 with a number, query: 0 128 KB, stop: 0, after: 4201
+groups: 0 error 122, then 1: 1, the first 0
+caches: levels e, the same both ways, odd 0
     ImagePath    REG_EXPAND_SZ    %SystemRoot%\System32\svchost.exe -k LocalService -p
     SvcHostSplitThresholdInKB    REG_DWORD    0x4000000
 [exit 0]

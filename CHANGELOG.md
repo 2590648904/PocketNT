@@ -14,7 +14,11 @@
 - **Unity games no longer freeze after a few frames** ([#202](https://github.com/everettjf/PocketNT/issues/202)), nor other programs that wait until Direct3D takes the next frame. Tried with Daggerfall Unity.
 - **Games that turn the view with the mouse** hear how far it went (raw input).
 - **MoreLogin starts**, and so may other programs with Chromium's older sandbox ([#197](https://github.com/everettjf/PocketNT/issues/197)): processes say how trusted they are.
-- **The console's text no longer repeats or garbles when it scrolls** in the programs that scroll a picture in memory ([#220](https://github.com/everettjf/PocketNT/issues/220)).
+- **The console's text no longer repeats or garbles when it scrolls** in the programs that scroll a picture in memory ([#220](https://github.com/everettjf/PocketNT/issues/220)). With code by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#222](https://github.com/everettjf/PocketNT/pull/222)).
+- **Java programs, such as HMCL, no longer end as they start** ([#223](https://github.com/everettjf/PocketNT/issues/223)): Windows' own libraries ask the processor for something
+  that Android refuses, and now they get Windows' answer. Java also hears of the processors' caches, and its windows close. Tried with OpenJDK 25. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#225](https://github.com/everettjf/PocketNT/pull/225)).
+- **The desktop can have the shape of a PC's screen**: *Display*, *Shape of the desktop*, 16:9, 16:10 or 4:3 ([#224](https://github.com/everettjf/PocketNT/issues/224)). By
+  [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#226](https://github.com/everettjf/PocketNT/pull/226)).
 - **.NET programs for any processor have the network** also after the 32-bit part came: their encrypted connections failed.
 - Folders list `.` and `..` first. Installers that count on it copied files to where they do not belong.
 - **A light theme** for the app, Start and the taskbar: *Display*, *Theme*. It follows Android unless you choose one. By [@asidko](https://github.com/asidko) ([#217](https://github.com/everettjf/PocketNT/pull/217)).

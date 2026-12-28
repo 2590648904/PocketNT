@@ -137,6 +137,11 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
             std::u16string dos = p.image_path.rfind(u"\\??\\", 0) == 0 ? p.image_path.substr(4) : p.image_path;
             return put_ustring_info(buf, len, ret, dos);
         }
+        case 0x2F:  // ProcessGroupInformation: the processor groups it runs in, u16 each. There is only group 0.
+            if (ret) *ret = 2;
+            if (len < 2) return st::BUFFER_TOO_SMALL;
+            *gp<u16>(buf) = 0;
+            return st::SUCCESS;
         case 0x25: return put_fixed(buf, len, ret, p.image);  // ProcessImageInformation
         case 0x3C: return put_ustring_info(buf, len, ret, p.command_line);  // ProcessCommandLineInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, runs_x86(p.image) && p.peb ? p.peb + kWowPeb : 0);  // ProcessWow64Information
@@ -260,6 +265,11 @@ NTSYS(NtQueryInformationProcess) {
         case 0x12: {  // ProcessPriorityClass {Foreground u8, PriorityClass u8}
             return put_fixed<u16>(buf, len, ret, u16(priority_class(getpid()) << 8));
         }
+        case 0x2F:  // ProcessGroupInformation: the processor groups it runs in, u16 each. There is only group 0.
+            if (ret) *ret = 2;
+            if (len < 2) return st::BUFFER_TOO_SMALL;
+            *gp<u16>(buf) = 0;
+            return st::SUCCESS;
         case 0x31: return put_fixed<u64>(buf, len, ret, 0);         // ProcessConsoleHostProcess
         case 0x2D: return put_fixed<u32>(buf, len, ret, 0);         // ProcessCookie-like flags (ProcessTlsInformation etc.)
         case 0x58: return put_fixed<u32>(buf, len, ret, 0);         // ProcessEnableReadWriteVmLogging

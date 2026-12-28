@@ -175,6 +175,38 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     return st::SUCCESS;
 }
 
+static u64 cpu_mask(u32 n) { return n >= 64 ? ~0ull : (1ull << n) - 1; }
+
+// The processors' caches. Programs ask for the length of a line, and Java does not start without it. The processor itself says
+// that. Android keeps the sizes from apps: they are what most phones have.
+struct Cache {
+    u64 cpus;
+    u8 level, ways;
+    u32 size, type;  // PROCESSOR_CACHE_TYPE: 0 for all, 1 code, 2 data
+};
+
+static std::vector<Cache> caches(u32 n) {
+    std::vector<Cache> all;
+    for (u32 i = 0; i < n; ++i) {
+        all.push_back({1ull << i, 1, 4, 64 << 10, 2});
+        all.push_back({1ull << i, 1, 4, 64 << 10, 1});
+        all.push_back({1ull << i, 2, 8, 512 << 10, 0});
+    }
+    all.push_back({cpu_mask(n), 3, 16, 4 << 20, 0});
+    return all;
+}
+
+// CACHE_DESCRIPTOR, with which CACHE_RELATIONSHIP begins too: {Level, Associativity, LineSize:16, Size, Type}
+static void put_cache(u64 at, const Cache& cache) {
+    u64 ctr;
+    __asm__("mrs %0, ctr_el0" : "=r"(ctr));
+    *gp<u8>(at) = cache.level;
+    *gp<u8>(at + 1) = cache.ways;
+    *gp<u16>(at + 2) = static_cast<u16>(4u << (cache.type == 1 ? ctr & 15 : ctr >> 16 & 15));
+    *gp<u32>(at + 4) = cache.size;
+    *gp<u32>(at + 8) = cache.type;
+}
+
 static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
     switch (cls) {
         case 0x00:    // SystemBasicInformation
@@ -339,15 +371,18 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             std::memset(gp<void>(buf), 0, 0x20);
             if (ret) *ret = 0x20;
             return st::SUCCESS;
-        case 0x49: {  // SystemLogicalProcessorInformation {mask, relation, ...}: a core per CPU, one package, one NUMA node
-            const u32 n = g_config.cpus, need = (n + 2) * 0x20;
-            const u64 all = n >= 64 ? ~0ull : (1ull << n) - 1;
+        case 0x49: {  // SystemLogicalProcessorInformation {mask, relation, ...}: a core per CPU, one package, one NUMA node, caches
+            const u32 n = g_config.cpus;
+            const auto cs = caches(n);
+            const u32 count = n + 2 + static_cast<u32>(cs.size()), need = count * 0x20;
             if (ret) *ret = need;
             if (len < need) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, need);
-            for (u32 i = 0; i < n + 2; ++i) {
-                *gp<u64>(buf + i * 0x20) = i < n ? 1ull << i : all;
-                *gp<u32>(buf + i * 0x20 + 8) = i < n ? 0 : i == n ? 3 : 1;
+            for (u32 i = 0; i < count; ++i) {
+                const u64 at = buf + i * 0x20;
+                *gp<u64>(at) = i < n ? 1ull << i : i < n + 2 ? cpu_mask(n) : cs[i - n - 2].cpus;
+                *gp<u32>(at + 8) = i < n ? 0 : i == n ? 3 : i == n + 1 ? 1 : 2;
+                if (i >= n + 2) put_cache(at + 0x10, cs[i - n - 2]);
             }
             return st::SUCCESS;
         }
@@ -394,17 +429,19 @@ NTSYS(NtQuerySystemInformationEx) {
     }
     if (cls == 0x6B) {  // SystemLogicalProcessorAndGroupInformation
         // SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX entries: a core per CPU, one package, one NUMA
-        // node and one group. Relations: 0 core, 1 NUMA node, 3 package, 4 group, 6 NUMA node (Ex),
-        // 0xFFFF all of them. Others (caches, dies, modules) have no entries.
+        // node, one group and the caches. Relations: 0 core, 1 NUMA node, 2 cache, 3 package, 4 group, 6 NUMA node (Ex),
+        // 0xFFFF all of them. Others (dies, modules) have no entries.
         u32 rel = *gp<u32>(c.arg(1));
         PN_TRACE("    logical processor relation %u, buffer %u", rel, len);
         u32 n = g_config.cpus;
-        u64 all_cpus = n >= 64 ? ~0ull : (1ull << n) - 1;
-        constexpr u32 kCore = 0x30, kNode = 0x30, kGroup = 0x50;
+        u64 all_cpus = cpu_mask(n);
+        constexpr u32 kCore = 0x30, kNode = 0x30, kGroup = 0x50, kCache = 0x38;
         bool all = rel == 0xFFFF;
         bool cores = all || rel == 0, package = all || rel == 3, node = all || rel == 1 || rel == 6,
              group = all || rel == 4;
-        u32 need = (cores ? kCore * n : 0) + (package ? kCore : 0) + (node ? kNode : 0) + (group ? kGroup : 0);
+        const auto cs = all || rel == 2 ? caches(n) : std::vector<Cache>();
+        u32 need = (cores ? kCore * n : 0) + (package ? kCore : 0) + (node ? kNode : 0) + (group ? kGroup : 0) +
+                   kCache * static_cast<u32>(cs.size());
         if (ret) *ret = need;
         if (len < need) return st::INFO_LENGTH_MISMATCH;
         std::memset(gp<void>(buf), 0, need);
@@ -443,6 +480,15 @@ NTSYS(NtQuerySystemInformationEx) {
             gp<u8>(at + 0x20)[0] = static_cast<u8>(n);  // GroupInfo[0].MaximumProcessorCount
             gp<u8>(at + 0x20)[1] = static_cast<u8>(n);  // ActiveProcessorCount
             *gp<u64>(at + 0x48) = all_cpus;             // ActiveProcessorMask
+            at += kGroup;
+        }
+        for (const Cache& cache : cs) {  // CACHE_RELATIONSHIP {CACHE_DESCRIPTOR, Reserved[18], GroupCount, GroupMask[]}
+            *gp<u32>(at) = 2;
+            *gp<u32>(at + 4) = kCache;
+            put_cache(at + 8, cache);
+            *gp<u16>(at + 0x26) = 1;
+            *gp<u64>(at + 0x28) = cache.cpus;
+            at += kCache;
         }
         return st::SUCCESS;
     }

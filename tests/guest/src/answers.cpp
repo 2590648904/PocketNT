@@ -187,6 +187,43 @@ static void trace() {
     printf(", after: %lu\n", ControlTraceW(0, L"PocketNT test", &t.p, EVENT_TRACE_CONTROL_QUERY));
 }
 
+// The processors' caches, both ways to ask, and the groups the process runs in. Java does not start without the length of a line.
+static void processors() {
+    USHORT groups = 0, group[4] = {9};
+    BOOL none = GetProcessGroupAffinity(GetCurrentProcess(), &groups, nullptr);
+    DWORD e = GetLastError();
+    printf("groups: %d error %lu", none, e);
+    BOOL some = GetProcessGroupAffinity(GetCurrentProcess(), &groups, group);
+    printf(", then %d: %u, the first %u\n", some, groups, group[0]);
+
+    DWORD n = 0;
+    GetLogicalProcessorInformation(nullptr, &n);
+    auto* p = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION*)malloc(n);
+    int lines = 0, odd = 0, levels = 0;
+    if (GetLogicalProcessorInformation(p, &n))
+        for (DWORD i = 0; i < n / sizeof *p; ++i)
+            if (p[i].Relationship == RelationCache) {
+                const WORD line = p[i].Cache.LineSize;
+                ++lines;
+                levels |= 1 << p[i].Cache.Level;
+                if (line < 16 || line & (line - 1) || !p[i].Cache.Size || !p[i].ProcessorMask) ++odd;
+            }
+    free(p);
+    n = 0;
+    GetLogicalProcessorInformationEx(RelationCache, nullptr, &n);
+    char* x = (char*)malloc(n);
+    int ex = 0;
+    if (GetLogicalProcessorInformationEx(RelationCache, (SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*)x, &n))
+        for (DWORD at = 0; at < n;) {
+            auto* r = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*)(x + at);
+            if (r->Relationship != RelationCache || r->Cache.LineSize < 16 || !r->Cache.GroupMask.Mask) ++odd;
+            ++ex;
+            at += r->Size;
+        }
+    free(x);
+    printf("caches: levels %x, %s, odd %d\n", levels, lines && lines == ex ? "the same both ways" : "NOT the same", odd);
+}
+
 int main() {
     setvbuf(stdout, 0, _IONBF, 0);
     sockets();
@@ -196,5 +233,6 @@ int main() {
     classes();
     numbers();
     trace();
+    processors();
     return 0;
 }
