@@ -481,8 +481,18 @@ NTSYS(NtUserScrollDC) {
     Window* w = d->hwnd ? window(d->hwnd) : nullptr;
     i32 dx = static_cast<i32>(c.arg32(1)), dy = static_cast<i32>(c.arg32(2));
     if (!w || w == desktop()) {
-        Rect a = c.arg(3) ? *gp<Rect>(c.arg(3)) : dc_bounds(*d);
-        blit(*d, a.left + dx, a.top + dy, a.width(), a.height(), d.get(), a.left, a.top, a.width(), a.height(), 0xCC0020);
+        // A picture in memory. Who scrolls it asks what to draw anew too: the console draws all it shows there first.
+        Rect all = offset(dc_bounds(*d), -d->org_x, -d->org_y);
+        Rect clip = c.arg(4) ? intersect(*gp<Rect>(c.arg(4)), all) : all;
+        Rect area = c.arg(3) ? *gp<Rect>(c.arg(3)) : all;
+        Rect to = intersect(offset(area, dx, dy), clip), ok = intersect(to, offset(all, dx, dy));
+        if (!ok.empty())
+            blit(*d, ok.left, ok.top, ok.width(), ok.height(), d.get(), ok.left - dx, ok.top - dy, ok.width(), ok.height(), 0xCC0020);
+        Rects fresh;
+        add(fresh, intersect(area, clip));
+        add(fresh, to);
+        subtract(fresh, ok);
+        give_update(c.arg(5), c.arg(6), fresh, 0, 0);
         return 1;
     }
     Rect cl = w->client();
