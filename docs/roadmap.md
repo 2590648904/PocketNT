@@ -172,7 +172,7 @@ A larger one, for what users reported since 0.2.5. What can be seen on our own p
 **1. The desktop and its windows**
 
 - Task Manager shows the use of the processor again, which stays at 0 % in 0.2.8, and gets its page for the GPU ([#13](https://github.com/everettjf/PocketNT/issues/13), [#89](https://github.com/everettjf/PocketNT/issues/89), [#238](https://github.com/everettjf/PocketNT/issues/238)).
-- Start is as fast as the rest ([#380](https://github.com/everettjf/PocketNT/issues/380)), a tap on it always counts ([#277](https://github.com/everettjf/PocketNT/issues/277)), *Pin to Start* and *Pin to Quick access* keep what they are given, and new programs are in groups ([#67](https://github.com/everettjf/PocketNT/issues/67)).
+- Start is as fast as the rest ([#380](https://github.com/everettjf/PocketNT/issues/380)), a tap on it always counts ([#277](https://github.com/everettjf/PocketNT/issues/277)), *Pin to Start* and *Pin to Quick access* keep what they are given, and new programs are in groups ([#67](https://github.com/everettjf/PocketNT/issues/67)). Its menu puts a program on the desktop ([#388](https://github.com/everettjf/PocketNT/issues/388)).
 - A maximized window with a frame of its own, such as Chrome's, fills the screen; now a strip stays free at both sides ([#366](https://github.com/everettjf/PocketNT/issues/366)).
 - Icons on the desktop keep their pictures ([#277](https://github.com/everettjf/PocketNT/issues/277)). Windows do not flicker while their size changes ([#262](https://github.com/everettjf/PocketNT/issues/262), [#245](https://github.com/everettjf/PocketNT/issues/245)).
 - The desktop lies, stands or turns with the phone, as one chooses ([#378](https://github.com/everettjf/PocketNT/issues/378)).
