@@ -126,7 +126,7 @@ u32 over(u32 p, u32 q) {  // p's colours are multiplied by its alpha already
 
 void draw_nine(Dc& d, Dc& from, const Rect& to, const NineGrid& n) {
     std::vector<Rect> clips = d.clips;
-    Rect limit = offset(n.clip, d.org_x, d.org_y);
+    Rect limit = on_surface(d, n.clip);
     for (Rect& r : d.clips) r = intersect(r, limit);
     std::erase_if(d.clips, [](const Rect& r) { return r.empty(); });
 

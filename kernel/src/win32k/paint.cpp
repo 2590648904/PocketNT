@@ -187,7 +187,9 @@ void draw_glass(Painter& p, Window* w) {
     p.fill(Rect{r.left, r.top, r.left + 1, r.bottom}, line);
     p.fill(Rect{r.right - 1, r.top, r.right, r.bottom}, line);
     p.fill(Rect{r.left, r.bottom - 1, r.right, r.bottom}, line);
+    if (mirrored(w)) p.mirror(r);
     if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - dp(8), r.top + dp(8), dp(22));
+    p.flip = false;
 }
 
 // The strips of the client area with the frame behind, in screen coordinates; and what frame there is
@@ -224,11 +226,11 @@ void redraw_title(Window* w) {
 
 void draw_frame(Window* w) {
     if (!w || w == desktop() || w->dead || !really_visible(w)) return;
-    Rect r = w->rect(), cl = w->client();
+    const Rect r = w->rect(), cl = in_frame(w, w->client());  // laid out from the left; the painter turns it if need be
     u32 style = w->style(), ex = w->exstyle();
     if (w->server_proc) return;
     Painter p(w);
-    if (!(style & WS_MINIMIZE)) subtract(p.d.clips, offset(cl, -p.d.top_x, -p.d.top_y));
+    if (!(style & WS_MINIMIZE)) subtract(p.d.clips, offset(w->client(), -p.d.top_x, -p.d.top_y));
     for (const Rect& g : glass_region(w)) damage(g);
     bool active = w->nc_active, top = !w->child();
     i32 x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
@@ -265,7 +267,7 @@ void draw_frame(Window* w) {
             if (!small && !(ex & WS_EX_DLGMODALFRAME)) {
                 u64 icon = w->icon_small ? w->icon_small : w->icon ? w->icon : w->cls->icon_small ? w->cls->icon_small : w->cls->icon;
                 const i32 icon_x = x0 + dp(floating ? 8 : 6);
-                Rect ir = offset(Rect{icon_x, content_y + dp(3), icon_x + dp(16), content_y + dp(19)}, -p.d.top_x, -p.d.top_y);
+                Rect ir = offset(p.place(Rect{icon_x, content_y + dp(3), icon_x + dp(16), content_y + dp(19)}), -p.d.top_x, -p.d.top_y);
                 if (!draw_icon(p.d, icon, ir.left, ir.top, dp(16), dp(16))) {
                     p.fill(Rect{icon_x, content_y + dp(4), icon_x + dp(15), content_y + dp(18)}, to_pixel(sys_color(13)));
                     p.fill(Rect{icon_x + dp(1), content_y + dp(7), icon_x + dp(14), content_y + dp(17)}, 0xFFFFFF);
@@ -290,19 +292,23 @@ void draw_frame(Window* w) {
     bool vs = style & WS_VSCROLL, hs = style & WS_HSCROLL;
     if (ex & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) {
         i32 n = ((ex & WS_EX_CLIENTEDGE) ? 2 : 0) + ((ex & WS_EX_STATICEDGE) ? 1 : 0);
-        Rect e{cl.left - n, cl.top - n, cl.right + n + (vs ? dp(17) : 0), cl.bottom + n + (hs ? dp(17) : 0)};
+        const bool left = (ex & 0x4000 /*WS_EX_LEFTSCROLLBAR*/) != 0;  // as laid out here
+        Rect e{cl.left - n - (vs && left ? dp(17) : 0), cl.top - n, cl.right + n + (vs && !left ? dp(17) : 0), cl.bottom + n + (hs ? dp(17) : 0)};
         x0 = e.left; y0 = e.top; x1 = e.right; y1 = e.bottom;
         frame(1, 0x7A7A7A);
         if (n > 1) frame(n - 1, 0xFFFFFF);
     }
     if (vs) draw_scroll_bar(p, w, 1, scroll_bar_rect(w, 1));
     if (hs) draw_scroll_bar(p, w, 0, scroll_bar_rect(w, 0));
-    if (vs && hs) p.fill(Rect{cl.right, cl.bottom, cl.right + dp(17), cl.bottom + dp(17)}, 0xF0F0F0);
+    if (vs && hs) {
+        const Rect v = in_frame(w, scroll_bar_rect(w, 1));
+        p.fill(Rect{v.left, cl.bottom, v.right, cl.bottom + dp(17)}, 0xF0F0F0);
+    }
 }
 
 // ---- services -----------------------------------------------------------------------------
 
-static Rect client_to_screen(Window* w, const Rect& r) { return offset(r, w->client().left, w->client().top); }
+static Rect client_to_screen(Window* w, const Rect& r) { return from_client(w, r); }
 
 // NtUserInvalidateRect(hwnd, RECT*, bErase)
 NTSYS(NtUserInvalidateRect) {
@@ -397,7 +403,7 @@ NTSYS(NtUserGetUpdateRect) {
     Window* w = window(c.arg(0));
     if (!w) return 0;
     Rect u = intersect(w->update, w->client());
-    if (u64 p = c.arg(1)) *gp<Rect>(p) = u.empty() ? Rect{} : offset(u, -w->client().left, -w->client().top);
+    if (u64 p = c.arg(1)) *gp<Rect>(p) = u.empty() ? Rect{} : to_client(w, u);
     if (c.arg32(2) && w->erase && !u.empty()) {
         u64 hdc = window_dc(w, false, &u);
         if (send_message(c, w, 0x14, hdc, 0)) w->erase = false;
@@ -413,7 +419,7 @@ NTSYS(NtUserGetUpdateRgn) {
     Rect u = intersect(w->update, w->client());
     if (auto rg = get_region(c.arg(1))) {
         rg->rects.clear();
-        if (!u.empty()) rg->rects.push_back(offset(u, -w->client().left, -w->client().top));
+        if (!u.empty()) rg->rects.push_back(to_client(w, u));
         region_changed(*rg);
     }
     return u.empty() ? 1 /*NULLREGION*/ : 2 /*SIMPLEREGION*/;
@@ -454,8 +460,10 @@ static Rects scroll_bits(Window* w, i32 dx, i32 dy, const Rect& area, const Rect
     return fresh;
 }
 
-static void give_update(u64 hrgn, u64 prect, const Rects& fresh, i32 ox, i32 oy) {
-    Rects local = shifted(fresh, -ox, -oy);
+static void give_update(u64 hrgn, u64 prect, const Rects& fresh, Window* w) {  // of w's client area, or of a DC as it is
+    Rects local = fresh;
+    if (w)
+        for (Rect& r : local) r = to_client(w, r);
     if (auto rg = get_region(hrgn)) {
         rg->rects = local;
         region_changed(*rg);
@@ -468,9 +476,10 @@ NTSYS(NtUserScrollWindowEx) {
     Window* w = window(c.arg(0));
     if (!w) return 0;
     i32 dx = static_cast<i32>(c.arg32(1)), dy = static_cast<i32>(c.arg32(2));
+    if (mirrored(w)) dx = -dx;
     Rect cl = w->client();
-    Rect area = c.arg(3) ? offset(*gp<Rect>(c.arg(3)), cl.left, cl.top) : cl;
-    Rect clip = c.arg(4) ? offset(*gp<Rect>(c.arg(4)), cl.left, cl.top) : cl;
+    Rect area = c.arg(3) ? from_client(w, *gp<Rect>(c.arg(3))) : cl;
+    Rect clip = c.arg(4) ? from_client(w, *gp<Rect>(c.arg(4))) : cl;
     u32 fl = c.arg32(7);
     if (!really_visible(w)) return 1;
     // What was waiting to be painted moves along.
@@ -483,11 +492,11 @@ NTSYS(NtUserScrollWindowEx) {
         for (Window* k : kids) {
             offset_window(k, dx, dy);
             ++layout_generation();
-            Rect r = k->rect();
-            post_message(k, 0x03 /*WM_MOVE*/, 0, u64(u32(r.left - cl.left) & 0xFFFF) | (u64(u32(r.top - cl.top) & 0xFFFF) << 16));
+            const Rect r = to_client(w, k->rect());
+            post_message(k, 0x03 /*WM_MOVE*/, 0, u64(u32(r.left) & 0xFFFF) | (u64(u32(r.top) & 0xFFFF) << 16));
         }
     }
-    give_update(c.arg(5), c.arg(6), fresh, cl.left, cl.top);
+    give_update(c.arg(5), c.arg(6), fresh, w);
     if (fl & 6 /*SW_INVALIDATE | SW_ERASE*/)
         for (const Rect& r : fresh) invalidate(w, &r, (fl & 4) != 0, true);
     return fresh.empty() ? 1 : fresh.size() == 1 ? 2 : 3;
@@ -501,7 +510,7 @@ NTSYS(NtUserScrollDC) {
     i32 dx = static_cast<i32>(c.arg32(1)), dy = static_cast<i32>(c.arg32(2));
     if (!w || w == desktop()) {
         // A picture in memory. Who scrolls it asks what to draw anew too: the console draws all it shows there first.
-        Rect all = offset(dc_bounds(*d), -d->org_x, -d->org_y);
+        Rect all = from_surface(*d, dc_bounds(*d));
         Rect clip = c.arg(4) ? intersect(*gp<Rect>(c.arg(4)), all) : all;
         Rect area = c.arg(3) ? *gp<Rect>(c.arg(3)) : all;
         Rect to = intersect(offset(area, dx, dy), clip), ok = intersect(to, offset(all, dx, dy));
@@ -511,13 +520,13 @@ NTSYS(NtUserScrollDC) {
         add(fresh, intersect(area, clip));
         add(fresh, to);
         subtract(fresh, ok);
-        give_update(c.arg(5), c.arg(6), fresh, 0, 0);
+        give_update(c.arg(5), c.arg(6), fresh, nullptr);
         return 1;
     }
     Rect cl = w->client();
-    Rect area = c.arg(3) ? offset(*gp<Rect>(c.arg(3)), cl.left, cl.top) : cl;
-    Rect clip = c.arg(4) ? offset(*gp<Rect>(c.arg(4)), cl.left, cl.top) : cl;
-    give_update(c.arg(5), c.arg(6), scroll_bits(w, dx, dy, area, clip), cl.left, cl.top);
+    Rect area = c.arg(3) ? from_client(w, *gp<Rect>(c.arg(3))) : cl;
+    Rect clip = c.arg(4) ? from_client(w, *gp<Rect>(c.arg(4))) : cl;
+    give_update(c.arg(5), c.arg(6), scroll_bits(w, mirrored(w) ? -dx : dx, dy, area, clip), w);
     return 1;
 }
 

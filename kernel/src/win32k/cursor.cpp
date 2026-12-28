@@ -125,7 +125,7 @@ i32 icon_pixels(u64 h, std::vector<u32>& out) {
     return f.cx;
 }
 
-bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags) {
+bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags, bool flip) {
     CurIcon* ci = find(h);
     if (!ci || ci->frame.color.empty() || !d.surface) return false;
     const Frame& f = ci->frame;
@@ -147,7 +147,7 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags) {
                 bool invert = false;
                 for (i32 j = y0; j < y1; ++j)
                     for (i32 i = x0; i < x1; ++i, ++n) {
-                        size_t at = size_t(j) * f.cx + i;
+                        size_t at = size_t(j) * f.cx + (flip ? f.cx - 1 - i : i);
                         u32 v = f.color[at], a;
                         if (f.has_alpha) {
                             a = v >> 24;
@@ -363,9 +363,16 @@ NTSYS(NtUserDrawIconEx) {
         if (!cx) cx = 32;
         if (!cy) cy = 32;
     }
-    i32 x = d->org_x + static_cast<i32>(c.arg32(1)), y = d->org_y + static_cast<i32>(c.arg32(2));
-    if (c.arg(7)) fill_brush(*d, Rect{x, y, x + cx, y + cy}, c.arg(7));
-    draw_icon(*d, c.arg(3), x, y, cx, cy, flags & 3 ? flags & 3 : 3);
+    const i32 x = static_cast<i32>(c.arg32(1)), y = static_cast<i32>(c.arg32(2));
+    if (d->mirrored() && (!cx || !cy)) {  // its place depends on its size
+        std::vector<u32> any;
+        const i32 n = icon_pixels(c.arg(3), any);
+        if (!cx) cx = n;
+        if (!cy) cy = n;
+    }
+    const Rect at = on_surface(*d, Rect{x, y, x + cx, y + cy});
+    if (c.arg(7)) fill_brush(*d, at, c.arg(7));
+    draw_icon(*d, c.arg(3), at.left, at.top, cx, cy, flags & 3 ? flags & 3 : 3, d->mirrored() && !(flags & 0x10 /*DI_NOMIRROR*/));
     return 1;
 }
 

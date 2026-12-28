@@ -170,7 +170,8 @@ static void draw() {
 
     RECT work = ui::work_area();
     c.show(g_window, work.left + px(12), work.bottom - px(12) - s.cy + g_step * px(8), 255 - g_step * 50);
-    SetCaretPos(std::min<int>(text.left + typed.cx, text.right), box.top + px(9));
+    const int at = std::min<int>(text.left + typed.cx, text.right);
+    SetCaretPos(Canvas::from_right ? s.cx - 1 - at : at, box.top + px(9));
 }
 
 // The phone's keyboard comes when a window that was touched has the caret, so the menu has it only while the search box is meant.
@@ -305,7 +306,7 @@ static void item_menu(int item, POINT at) {
     auto pinned = std::find_if(g_pins.begin(), g_pins.end(), [&](const std::wstring &p) { return !lstrcmpiW(p.c_str(), path.c_str()); });
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, ui::word(pinned == g_pins.end() ? ui::Word::Pin : ui::Word::Unpin));
-    UINT command = TrackPopupMenu(menu, TPM_RETURNCMD, at.x, at.y, 0, g_window, nullptr);
+    UINT command = TrackPopupMenu(menu, Canvas::menu(TPM_RETURNCMD), at.x, at.y, 0, g_window, nullptr);
     DestroyMenu(menu);
     if (command != 1) return;
     if (pinned == g_pins.end()) g_pins.push_back(path);
@@ -319,7 +320,7 @@ void power_menu(HWND owner, POINT at) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, ui::word(ui::Word::ShutDown));
     AppendMenuW(menu, MF_STRING, 2, ui::word(ui::Word::Restart));
-    UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTALIGN, at.x, at.y, 0, owner, nullptr);
+    UINT command = TrackPopupMenu(menu, Canvas::menu(TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTALIGN), at.x, at.y, 0, owner, nullptr);
     DestroyMenu(menu);
     if (!command) return;
     hide();
@@ -327,7 +328,8 @@ void power_menu(HWND owner, POINT at) {
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
-    const int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+    const POINT pointer = Canvas::pointer(w, lp);
+    const int x = pointer.x, y = pointer.y;
     switch (msg) {
         case kFound: {
             auto *all = reinterpret_cast<std::vector<Program> *>(lp);
@@ -376,9 +378,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             POINT p{x, y};
             caret(PtInRect(&search, p));
             if (PtInRect(&power, p)) {
-                POINT at{power.right, power.top};
-                ClientToScreen(w, &at);
-                power_menu(w, at);
+                power_menu(w, Canvas::on_screen(w, {power.right, power.top}));
             } else if (int item = item_at(x, y); item >= 0) {
                 launch(item);
             }
@@ -386,10 +386,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_RBUTTONUP:
             if (int item = item_at(x, y); item >= 0) {
-                POINT at{x, y};
-                ClientToScreen(w, &at);
                 select(item);
-                item_menu(item, at);
+                item_menu(item, Canvas::on_screen(w, pointer));
             }
             return 0;
         case WM_MOUSEWHEEL: scroll_to(g_scroll - GET_WHEEL_DELTA_WPARAM(wp) * px(60) / WHEEL_DELTA); return 0;
@@ -400,8 +398,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     else g_typed.clear(), typed_changed();
                     return 0;
                 case VK_RETURN: launch(g_selected); return 0;
-                case VK_LEFT: move(-1, 0); return 0;
-                case VK_RIGHT: move(1, 0); return 0;
+                case VK_LEFT: move(Canvas::from_right ? 1 : -1, 0); return 0;
+                case VK_RIGHT: move(Canvas::from_right ? -1 : 1, 0); return 0;
                 case VK_UP: move(0, -1); return 0;
                 case VK_DOWN: move(0, 1); return 0;
             }

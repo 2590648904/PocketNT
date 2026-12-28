@@ -334,7 +334,11 @@ Rect default_client_rect(Window* w, const Rect& r) {
     c.left += b; c.right -= b; c.bottom -= b; c.top += b;
     if ((s & WS_CAPTION) == WS_CAPTION) c.top += dp(23);
     if (!w->child() && w->f<u64>(wnd::spmenu)) c.top += menu_bar_height(w);
-    if (s & WS_VSCROLL) c.right -= dp(17);
+    if (s & WS_VSCROLL) {  // on the left where WS_EX_LEFTSCROLLBAR or the layout says so, if not both; r may be mirrored already
+        const bool turned = w->child() && w->parent() && w->parent() != state().desktop && mirrored(w->parent());
+        if (bar_on_left(w) != turned) c.left += dp(17);
+        else c.right -= dp(17);
+    }
     if (s & WS_HSCROLL) c.bottom -= dp(17);
     if (c.right < c.left) c.right = c.left;
     if (c.bottom < c.top) c.bottom = c.top;
@@ -353,18 +357,14 @@ void set_window_text(Window* w, const std::u16string& s) {
 }
 
 // Parent-client coordinates of a window's rectangle.
-static Rect to_parent(Window* w, const Rect& r) {
+Rect to_parent(Window* w, const Rect& r) {
     Window* p = w->parent();
-    if (!p || p == state().desktop) return r;
-    const Rect& pc = p->client();
-    return Rect{r.left - pc.left, r.top - pc.top, r.right - pc.left, r.bottom - pc.top};
+    return !p || p == state().desktop ? r : to_client(p, r);
 }
 
-static Rect from_parent(Window* w, const Rect& r) {
+Rect from_parent(Window* w, const Rect& r) {
     Window* p = w->parent();
-    if (!p || p == state().desktop) return r;
-    const Rect& pc = p->client();
-    return Rect{r.left + pc.left, r.top + pc.top, r.right + pc.left, r.bottom + pc.top};
+    return !p || p == state().desktop ? r : from_client(p, r);
 }
 
 // Recomputes the client rectangle through WM_NCCALCSIZE.
@@ -395,7 +395,8 @@ static void calc_client(Call& c, Window* w, bool params = false) {
     Rect old = w->client();
     w->client() = cr;
     relayout();
-    if (cr.left != old.left || cr.top != old.top) offset_tree(w, cr.left - old.left, cr.top - old.top);
+    const i32 dx = mirrored(w) ? cr.right - old.right : cr.left - old.left;  // children keep their place from where x counts
+    if (dx || cr.top != old.top) offset_tree(w, dx, cr.top - old.top);
 }
 
 MinMaxInfo min_max_info(Call& c, Window* w) {
@@ -547,7 +548,11 @@ NTSYS(NtUserCreateWindowEx) {
     if (!(style & (WS_CHILD | WS_POPUP))) style |= WS_CAPTION | WS_CLIPSIBLINGS;
     if ((style & WS_CAPTION) == WS_CAPTION || (style & WS_THICKFRAME) || (exstyle & WS_EX_DLGMODALFRAME))
         exstyle |= WS_EX_WINDOWEDGE;
-    w->style() = style & ~WS_VISIBLE;
+    if (w->style() = style & ~WS_VISIBLE; (style & (WS_CHILD | WS_POPUP)) == WS_CHILD) {
+        if (parent != desktop() && mirrored(parent) && !(parent->exstyle() & 0x100000 /*WS_EX_NOINHERITLAYOUT*/)) exstyle |= 0x400000;
+    } else if (!owner && parent == desktop() && (g_default_layout & 1)) {
+        exstyle |= 0x400000 /*WS_EX_LAYOUTRTL*/;
+    }
     w->exstyle() = exstyle;
     w->f<u64>(wnd::hModule) = hinst;
     set_link(w, wnd::spwndOwner, owner);
@@ -971,7 +976,7 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
         w->rect() = nr;
         Rect oldc = w->client();
         // Children keep their place relative to the client origin.
-        i32 dx = nr.left - before.left, dy = nr.top - before.top;
+        i32 dx = mirrored(w) ? nr.right - before.right : nr.left - before.left, dy = nr.top - before.top;
         shift(w->client(), dx, dy);
         offset_tree(w, dx, dy);
         relayout();

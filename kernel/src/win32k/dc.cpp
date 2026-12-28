@@ -51,6 +51,11 @@ void update_matrix(Dc& d) {
     *gp<u32>(d.user + dca::flXform) &= ~0xE000u;
 }
 
+void set_layout(Dc& d, u32 layout) {
+    d.dir = layout;
+    *gp<u32>(d.user + dca::dwLayout) = layout;
+}
+
 NTSYS(NtGdiComputeXformCoefficients) {
     auto d = gdi_get_as<Dc>(c.arg(0), GDI_DC);
     if (!d) return 0;
@@ -75,6 +80,7 @@ static void set_origin(Dc& d) {
     const i32 *v = gp<i32>(d.user + dca::ptlViewportOrg), *w = gp<i32>(d.user + dca::ptlWindowOrg);
     d.org_x = d.base_x + (d.user ? v[0] - w[0] : 0) + static_cast<i32>(std::lround(d.world[4]));
     d.org_y = d.base_y + (d.user ? v[1] - w[1] : 0) + static_cast<i32>(std::lround(d.world[5]));
+    if (d.memory && d.surface) d.wide = d.surface->width;
 }
 
 std::shared_ptr<Dc> dc_get(u64 hdc) {
@@ -92,6 +98,7 @@ std::shared_ptr<Dc> dc_get(u64 hdc) {
         if (w && w == desktop()) {
             d->surface = screen();
             base.push_back(Rect{0, 0, screen()->width, screen()->height});
+            d->wide = screen()->width;
         } else if (w) {
             Window* t = w->top();
             ensure_surface(t);
@@ -107,6 +114,7 @@ std::shared_ptr<Dc> dc_get(u64 hdc) {
             const Rect& r = d->whole ? w->rect() : w->client();
             d->base_x = r.left - d->top_x;
             d->base_y = r.top - d->top_y;
+            d->wide = r.width();
             if (!t->own_picture)
                 base = intersect_with(shifted(visible_region(w, d->whole, d->clip_children, d->clip_siblings), -d->top_x, -d->top_y),
                                       Rect{0, 0, t->surf_w, t->surf_h});
@@ -126,6 +134,7 @@ u64 window_dc(Window* w, bool whole, const Rect* clip, u32 dcx) {
     auto d = new_dc(nullptr, false);
     d->hwnd = w->hwnd;
     d->whole = whole;
+    if (mirrored(w) && !(dcx & 0x40000000 /*DCX_NOMIRROR*/)) set_layout(*d, 1);
     d->clip_children = dcx & 0x8 /*DCX_CLIPCHILDREN*/ ? true : (dcx & 0x100000) ? false : (w->style() & WS_CLIPCHILDREN) != 0;
     if (clip) {
         const Rect& r = whole ? w->rect() : w->client();
@@ -194,6 +203,7 @@ NTSYS(NtUserReleaseDC) {
 NTSYS(NtGdiCreateCompatibleDC) {
     auto bm = gdi_get_as<Bitmap>(stock_object(21), GDI_BITMAP);
     auto d = new_dc(bm, true);
+    if (auto like = gdi_get_as<Dc>(c.arg(0), GDI_DC)) set_layout(*d, like->dir);
     return d->handle;
 }
 
@@ -263,6 +273,7 @@ NTSYS(NtGdiSaveDC) {
     v.bitmap = d->bitmap;
     v.font = d->font;
     std::memcpy(v.world, d->world, sizeof v.world);
+    v.dir = d->dir;
     d->saved.push_back(std::move(v));
     return d->saved.size();
 }
@@ -281,6 +292,7 @@ NTSYS(NtGdiRestoreDC) {
     d->has_region = v.has_region;
     d->font = v.font;
     std::memcpy(d->world, v.world, sizeof v.world);
+    d->dir = v.dir;
     if (d->memory && v.bitmap != d->bitmap)
         if (auto b = gdi_get_as<Bitmap>(v.bitmap, GDI_BITMAP)) {
             d->bitmap = v.bitmap;
@@ -434,7 +446,7 @@ NTSYS(NtUserBeginPaint) {
         std::memset(gp<void>(ps), 0, 0x48);
         *gp<u64>(ps) = hdc;
         *gp<u32>(ps + 8) = erase ? 1 : 0;
-        *gp<Rect>(ps + 0xc) = upd.empty() ? Rect{} : offset(upd, -w->client().left, -w->client().top);
+        *gp<Rect>(ps + 0xc) = upd.empty() ? Rect{} : to_client(w, upd);
     }
     return hdc;
 }
@@ -448,10 +460,11 @@ NTSYS(NtUserEndPaint) {
 
 NTSYS(NtGdiGetDCDpiScaleValue) { return 1; }
 
-// NtGdiGetDCDword(hdc, index, *result): 7 = the layout's mirroring, ...; all zero here
+// NtGdiGetDCDword(hdc, index, *result): 7 = LAYOUT_*, ...; the rest zero here
 NTSYS(NtGdiGetDCDword) {
-    if (!dc_get(c.arg(0)) || !c.arg(2)) return 0;
-    *gp<u32>(c.arg(2)) = 0;
+    auto d = dc_get(c.arg(0));
+    if (!d || !c.arg(2)) return 0;
+    *gp<u32>(c.arg(2)) = c.arg32(1) == 7 ? d->dir : 0;
     return 1;
 }
 
@@ -469,8 +482,14 @@ NTSYS(NtGdiGetDCPoint) {
     }
 }
 
-// NtGdiSetLayout(hdc, width, layout) -> old layout. Mirrored drawing is not done; -1 = failure.
-NTSYS(NtGdiSetLayout) { return dc_get(c.arg(0)) ? 0 : 0xFFFFFFFF; }
+// NtGdiSetLayout(hdc, width, layout) -> old layout; -1 = failure.
+NTSYS(NtGdiSetLayout) {
+    auto d = dc_get(c.arg(0));
+    if (!d) return 0xFFFFFFFF;
+    const u32 old = d->dir;
+    set_layout(*d, c.arg32(2) & 0xF);
+    return old;
+}
 
 // NtGdiUnrealizeObject(brush): brushes keep nothing between uses.
 NTSYS(NtGdiUnrealizeObject) { return 1; }
@@ -482,7 +501,7 @@ NTSYS(NtGdiSetBoundsRect) {
     if (!d) return 0;
     u32 fl = c.arg32(2), old = (d->bounds.empty() ? 1 : 3) | (d->bounds_on ? 4 : 8);
     if (fl & 1) d->bounds = {};
-    if ((fl & 2) && c.arg(1)) d->bounds = unite(d->bounds, offset(*gp<Rect>(c.arg(1)), d->org_x, d->org_y));
+    if ((fl & 2) && c.arg(1)) d->bounds = unite(d->bounds, on_surface(*d, *gp<Rect>(c.arg(1))));
     if (fl & 4) d->bounds_on = true;
     if (fl & 8) d->bounds_on = false;
     return old;
@@ -491,7 +510,7 @@ NTSYS(NtGdiGetBoundsRect) {
     auto d = dc_get(c.arg(0));
     if (!d) return 0;
     bool set = !d->bounds.empty();
-    if (c.arg(1)) *gp<Rect>(c.arg(1)) = set ? offset(d->bounds, -d->org_x, -d->org_y) : Rect{};
+    if (c.arg(1)) *gp<Rect>(c.arg(1)) = set ? from_surface(*d, d->bounds) : Rect{};
     if (c.arg32(2) & 1) d->bounds = {};
     return set ? 3 : 1;
 }

@@ -657,7 +657,7 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
                 if (k->exstyle() & WS_EX_NOPARENTNOTIFY) continue;
                 Rect pc = p->client();
                 send_message(c, p, 0x210 /*WM_PARENTNOTIFY*/, m.message,
-                             u64(u32(m.x - pc.left) & 0xFFFF) | (u64(u32(m.y - pc.top) & 0xFFFF) << 16));
+                             u64(u32(client_x(p, m.x)) & 0xFFFF) | (u64(u32(m.y - pc.top) & 0xFFFF) << 16));
                 if (w->dead) return false;
             }
             Window* t = w->top();
@@ -681,7 +681,7 @@ bool resolve_mouse(Call& c, Queue& q, Msg& m) {
     u32 msg = m.message;
     if (hit == 1) {
         Rect cl = w->client();
-        m.lParam = u64(u32(m.x - cl.left) & 0xFFFF) | (u64(u32(m.y - cl.top) & 0xFFFF) << 16);
+        m.lParam = u64(u32(client_x(w, m.x)) & 0xFFFF) | (u64(u32(m.y - cl.top) & 0xFFFF) << 16);
     } else {
         m.message = msg - 0x200 + 0xA0;
         m.wParam = hit;
@@ -807,7 +807,7 @@ bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg&
             cursor_pos(x, y);
             Rect cl = w->client();
             post_message(w, 0x2A1 /*WM_MOUSEHOVER*/, mouse_keys(),
-                         u64(u32(x - cl.left) & 0xFFFF) | (u64(u32(y - cl.top) & 0xFFFF) << 16));
+                         u64(u32(client_x(w, x)) & 0xFFFF) | (u64(u32(y - cl.top) & 0xFFFF) << 16));
         }
     }
     for (auto& tm : q.timers) {

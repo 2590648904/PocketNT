@@ -279,10 +279,15 @@ NTSYS(NtUserTransformPoint) { return 1; }
 // NtUserGetGuiResources(hProcess, uiFlags) -> handle count
 NTSYS(NtUserGetGuiResources) { return 0; }
 
-// NtUserGetProcessDefaultLayout(pdwDefaultLayout) -> BOOL
+// Get/SetProcessDefaultLayout: how windows without a parent or owner are laid out, LAYOUT_RTL 1
+u32 g_default_layout = 0;
 NTSYS(NtUserGetProcessDefaultLayout) {
     if (!c.arg(0)) return 0;
-    *gp<u32>(c.arg(0)) = 0;  // left-to-right
+    *gp<u32>(c.arg(0)) = g_default_layout;
+    return 1;
+}
+NTSYS(NtUserSetProcessDefaultLayout) {
+    g_default_layout = c.arg32(0);
     return 1;
 }
 
@@ -295,7 +300,7 @@ NTSYS(NtUserEnableChildWindowDpiMessage) { return 1; }
 NTSYS(NtGdiRectVisible) {
     auto d = dc_get(c.arg(0));
     if (!d || !c.arg(1)) return 0;
-    Rect r = offset(*gp<Rect>(c.arg(1)), d->org_x, d->org_y);
+    Rect r = on_surface(*d, *gp<Rect>(c.arg(1)));
     return intersect_with(d->clips, r).empty() ? 0 : 1;
 }
 
@@ -446,7 +451,7 @@ NTSYS(NtUserChildWindowFromPointEx) {
     if (!w) return 0;
     i32 x, y;
     split_point(c.arg(1), x, y);
-    x += w->client().left;
+    x = screen_x(w, x);
     y += w->client().top;
     auto in = [&](const Rect& r) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
     if (!in(w->client())) return 0;
@@ -464,7 +469,7 @@ NTSYS(NtUserRealChildWindowFromPoint) {
     if (!w) return 0;
     i32 x, y;
     split_point(c.arg(1), x, y);
-    x += w->client().left;
+    x = screen_x(w, x);
     y += w->client().top;
     for (Window* k = w->first_child(); k; k = k->next()) {
         const Rect& r = k->rect();
@@ -525,7 +530,7 @@ NTSYS(NtUserGetWindowPlacement) {
     *gp<u32>(p + 8) = (w->style() & WS_MINIMIZE) ? 2 : (w->style() & WS_MAXIMIZE) ? 3 : 1;
     for (int i = 0; i < 4; ++i) gp<i32>(p + 0xc)[i] = -1;
     Rect r = w->rect();
-    if (w->child() && w->parent()) r = offset(r, -w->parent()->client().left, -w->parent()->client().top);
+    if (w->child()) r = to_parent(w, r);
     if ((w->style() & (WS_MINIMIZE | WS_MAXIMIZE)) && w->have_normal) r = w->normal;
     *gp<Rect>(p + 0x1c) = from_work_area(w, r, -1);
     return 1;
@@ -618,7 +623,9 @@ NTSYS(NtUserUpdateLayeredWindow) {
     if (w->dead) return 0;
     if (auto src = c.arg(4) ? dc_get(c.arg(4)) : nullptr; src && src->surface) {
         ensure_surface(w);
-        i32 sx = src->org_x + (c.arg(5) ? gp<i32>(c.arg(5))[0] : 0), sy = src->org_y + (c.arg(5) ? gp<i32>(c.arg(5))[1] : 0);
+        const i32 fx = c.arg(5) ? gp<i32>(c.arg(5))[0] : 0, fy = c.arg(5) ? gp<i32>(c.arg(5))[1] : 0;
+        const Rect part = on_surface(*src, Rect{fx, fy, fx + cx, fy + cy});
+        const i32 sx = part.left, sy = part.top;
         for (i32 j = 0; j < std::min(cy, w->surf_h); ++j)
             for (i32 i = 0; i < std::min(cx, w->surf_w); ++i)
                 if (sx + i >= 0 && sx + i < src->surface->width && sy + j >= 0 && sy + j < src->surface->height)
@@ -650,6 +657,8 @@ NTSYS(NtUserSetWindowRgn) {
     w->has_shape = r != nullptr;
     w->shape.clear();
     if (r) w->shape.assign(r->rects.begin(), r->rects.end());
+    if (mirrored(w))
+        for (Rect& k : w->shape) k = Rect{w->rect().width() - k.right, k.top, w->rect().width() - k.left, k.bottom};
     ++layout_generation();
     damage(w);
     return 1;
@@ -659,6 +668,8 @@ NTSYS(NtUserGetWindowRgnEx) {
     auto r = get_region(c.arg(1));
     if (!w || !r || !w->has_shape) return 0;
     r->rects.assign(w->shape.begin(), w->shape.end());
+    if (mirrored(w))
+        for (Rect& k : r->rects) k = Rect{w->rect().width() - k.right, k.top, w->rect().width() - k.left, k.bottom};
     return r->rects.empty() ? 1 : r->rects.size() == 1 ? 2 : 3;
 }
 

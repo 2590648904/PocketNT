@@ -85,7 +85,14 @@ Rect device(Dc& d, Call& c, int at) {
     Rect r{i32(c.arg32(at)), i32(c.arg32(at + 1)), i32(c.arg32(at + 2)), i32(c.arg32(at + 3))};
     if (r.left > r.right) std::swap(r.left, r.right);
     if (r.top > r.bottom) std::swap(r.top, r.bottom);
-    return offset(r, d.org_x - d.base_x, d.org_y - d.base_y);
+    return offset(on_surface(d, r), -d.base_x, -d.base_y);
+}
+
+// Regions in device coordinates, as the program has them, to those kept in the DC; and back.
+Rects turned(const Dc& d, Rects r) {
+    if (d.mirrored())
+        for (Rect& k : r) k = Rect{d.wide - k.right, k.top, d.wide - k.left, k.bottom};
+    return r;
 }
 
 void set_clip(Dc& d, Rects r) {
@@ -239,9 +246,9 @@ NTSYS(NtGdiExtSelectClipRgn) {
         d->region.clear();
         d->layout = ~0ull;
     } else if (mode == 5) {
-        set_clip(*d, g->rects);
+        set_clip(*d, turned(*d, g->rects));
     } else {
-        set_clip(*d, combine(current_clip(*d), g->rects, mode));
+        set_clip(*d, combine(current_clip(*d), turned(*d, g->rects), mode));
     }
     dc_get(d->handle);
     return kind(d->clips);
@@ -268,7 +275,7 @@ NTSYS(NtGdiExcludeClipRect) {
 NTSYS(NtGdiOffsetClipRgn) {
     auto d = dc_get(c.arg(0));
     if (!d) return 0;
-    if (d->has_region) set_clip(*d, shifted(d->region, i32(c.arg32(1)), i32(c.arg32(2))));
+    if (d->has_region) set_clip(*d, shifted(d->region, d->mirrored() ? -i32(c.arg32(1)) : i32(c.arg32(1)), i32(c.arg32(2))));
     dc_get(d->handle);
     return kind(d->clips);
 }
@@ -278,7 +285,7 @@ NTSYS(NtGdiGetAppClipBox) {
     auto d = dc_get(c.arg(0));
     if (!d || !c.arg(1)) return 0;
     Rect b = dc_bounds(*d);
-    *gp<Rect>(c.arg(1)) = b.empty() ? Rect{} : offset(b, -d->org_x, -d->org_y);
+    *gp<Rect>(c.arg(1)) = b.empty() ? Rect{} : from_surface(*d, b);
     return kind(d->clips);
 }
 
@@ -298,7 +305,7 @@ NTSYS(NtGdiGetRandomRgn) {
     }
     default:
         if (!d->has_region) return 0;
-        g->rects = d->region;
+        g->rects = turned(*d, d->region);
         region_changed(*g);
         return 1;
     }
@@ -306,7 +313,7 @@ NTSYS(NtGdiGetRandomRgn) {
 
 NTSYS(NtGdiPtVisible) {
     auto d = dc_get(c.arg(0));
-    return d && !clipped_out(*d, d->org_x + i32(c.arg32(1)), d->org_y + i32(c.arg32(2)));
+    return d && !clipped_out(*d, pixel_x(*d, i32(c.arg32(1))), d->org_y + i32(c.arg32(2)));
 }
 
 // NtGdiFillRgn(hdc, hrgn, hbrush)
@@ -314,7 +321,7 @@ NTSYS(NtGdiFillRgn) {
     auto d = dc_get(c.arg(0));
     auto g = region(c.arg(1));
     if (!d || !g) return 0;
-    for (const Rect& r : g->rects) fill_brush(*d, offset(r, d->org_x, d->org_y), c.arg(2));
+    for (const Rect& r : g->rects) fill_brush(*d, on_surface(*d, r), c.arg(2));
     return 1;
 }
 
@@ -322,7 +329,7 @@ NTSYS(NtGdiInvertRgn) {
     auto d = dc_get(c.arg(0));
     auto g = region(c.arg(1));
     if (!d || !g) return 0;
-    for (const Rect& r : g->rects) fill(*d, offset(r, d->org_x, d->org_y), 0, 0x550009);
+    for (const Rect& r : g->rects) fill(*d, on_surface(*d, r), 0, 0x550009);
     return 1;
 }
 
@@ -336,7 +343,7 @@ NTSYS(NtGdiFrameRgn) {
                              intersect_all(shifted(g->rects, 0, h), shifted(g->rects, 0, -h)));
     Rects edge = g->rects;
     for (const Rect& r : in) subtract(edge, r);
-    for (const Rect& r : edge) fill_brush(*d, offset(r, d->org_x, d->org_y), c.arg(2));
+    for (const Rect& r : edge) fill_brush(*d, on_surface(*d, r), c.arg(2));
     return 1;
 }
 

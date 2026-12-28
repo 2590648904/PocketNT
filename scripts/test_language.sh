@@ -6,6 +6,7 @@
 #
 # The first argument names the language, as the registry's Nls\Language has it or by its culture ("ja", "pt-BR"). Pictures go to
 # build/languages. PNT_DIR has a rootfs of that language, fresh from scripts/make_rootfs.py; the kernel is pushed by this script.
+# Notepad saves by its menu: the letter of the shortcut depends on the language.
 # INSTALLER is a program's installer that works without questions with /S (one of NSIS, such as that of 7-Zip).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -59,7 +60,12 @@ wait 9
 t $text
 wait 1
 shot 3notepad
-key 17 83
+key 121
+key 40
+key 40
+key 40
+key 40
+key 13
 wait 6
 t C:\\t\\typed.txt
 wait 1

@@ -130,6 +130,29 @@ struct Window {
     Window* top();             // the top-level window this one is in
     std::u16string title() const { return str(text); }
 };
+// WS_EX_LAYOUTRTL: x counts from the right edge of its client area, for what it draws and where its children are.
+inline bool mirrored(const Window* w) { return (w->exstyle() & 0x400000) != 0; }
+inline Rect to_client(const Window* w, const Rect& r) {
+    const Rect& c = w->client();
+    if (mirrored(w)) return Rect{c.right - r.right, r.top - c.top, c.right - r.left, r.bottom - c.top};
+    return Rect{r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top};
+}
+inline Rect from_client(const Window* w, const Rect& r) {
+    const Rect& c = w->client();
+    if (mirrored(w)) return Rect{c.right - r.right, r.top + c.top, c.right - r.left, r.bottom + c.top};
+    return Rect{r.left + c.left, r.top + c.top, r.right + c.left, r.bottom + c.top};
+}
+// A point's x, as user32's ClientToScreen and ScreenToClient have it.
+inline i32 screen_x(const Window* w, i32 x) { return mirrored(w) ? w->client().right - x : w->client().left + x; }
+inline i32 client_x(const Window* w, i32 x) { return mirrored(w) ? w->client().right - x : x - w->client().left; }
+// Something as wide as the window, such as its frame, is laid out from the left and then turned with this.
+inline Rect in_frame(const Window* w, const Rect& r) {
+    const i32 axis = w->rect().left + w->rect().right;
+    return mirrored(w) ? Rect{axis - r.right, r.top, axis - r.left, r.bottom} : r;
+}
+Rect to_parent(Window* w, const Rect& r);  // screen coordinates to those of its parent's client area, where it is placed
+Rect from_parent(Window* w, const Rect& r);
+extern u32 g_default_layout;  // of windows without a parent: LAYOUT_RTL 1
 // Something changed that decides where windows can draw: device contexts look again.
 u64& layout_generation();
 
@@ -302,7 +325,7 @@ std::shared_ptr<Dc> dc_get(u64 hdc);
 // ---- icons and cursors (cursor.cpp) --------------------------------------------------------
 
 // Draws an icon at a surface position. False if the handle has no picture.
-bool draw_icon(Dc& d, u64 hicon, i32 x, i32 y, i32 cx, i32 cy, u32 flags = 3);
+bool draw_icon(Dc& d, u64 hicon, i32 x, i32 y, i32 cx, i32 cy, u32 flags = 3, bool flip = false);
 u32 cursor_shape(u64 hcursor);  // an IDC_* number, 0 for none, 1 for a program's own
 i32 icon_pixels(u64 hicon, std::vector<u32>& bgra);  // its width and height, 0 if it has none
 
@@ -328,6 +351,8 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi = fal
 u64 hit_test(Window* w, i32 x, i32 y);
 
 // ---- scroll bars (scroll.cpp) -------------------------------------------------------------
+
+bool bar_on_left(const Window* w);  // the vertical one
 
 struct ScrollState {
     i32 min = 0, max = 0, page = 0, pos = 0, track = 0;

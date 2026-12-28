@@ -43,7 +43,7 @@ Rect button_rect(Window* w, u32 hit) {
     i32 f = frame_size(w), x = w->rect().right - f, y = w->rect().top + f;
     i32 n = hit == 20 ? 0 : hit == 9 ? 1 : 2;
     if (n && !(s & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX))) return Rect{};
-    return Rect{x - bw * (n + 1), y, x - bw * n, y + dp(23)};
+    return in_frame(w, Rect{x - bw * (n + 1), y, x - bw * n, y + dp(23)});
 }
 
 // WM_NCHITTEST for a point in screen coordinates.
@@ -71,7 +71,8 @@ u64 hit_test(Window* w, i32 x, i32 y) {
                 Rect b = button_rect(w, hit);
                 if (x >= b.left && x < b.right && y >= r.top) return hit;
             }
-            if ((s & WS_SYSMENU) && !(w->exstyle() & (WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME)) && x < r.left + frame_size(w) + dp(26))
+            if ((s & WS_SYSMENU) && !(w->exstyle() & (WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME)) &&
+                (mirrored(w) ? x >= r.right - frame_size(w) - dp(26) : x < r.left + frame_size(w) + dp(26)))
                 return 3;  // HTSYSMENU
             return 2;  // HTCAPTION
         }
@@ -81,7 +82,7 @@ u64 hit_test(Window* w, i32 x, i32 y) {
         i32 mt = r.top + frame_size(w) + ((s & WS_CAPTION) == WS_CAPTION ? dp(23) : 0);
         if (y >= mt && y < mt + menu_bar_height(w)) return 5;  // HTMENU
     }
-    if ((s & WS_VSCROLL) && x >= cl.right && x < cl.right + dp(17) && y >= cl.top && y < cl.bottom) return 7;
+    if (const Rect v = scroll_bar_rect(w, 1); (s & WS_VSCROLL) && x >= v.left && x < v.right && y >= v.top && y < v.bottom) return 7;
     if ((s & WS_HSCROLL) && y >= cl.bottom && y < cl.bottom + dp(17) && x >= cl.left && x < cl.right) return 6;
     return 18;  // HTBORDER
 }
@@ -164,7 +165,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
                 auto d = dc_get(wp);
                 if (!k || !d || !window(h)) continue;
                 i32* org = gp<i32>(d->user + dca::ptlViewportOrg);
-                i32 dx = k->client().left - w->client().left, dy = k->client().top - w->client().top;
+                i32 dx = mirrored(w) ? w->client().right - k->client().right : k->client().left - w->client().left, dy = k->client().top - w->client().top;
                 org[0] += dx;
                 org[1] += dy;
                 update_matrix(*d);
@@ -241,8 +242,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         }
         return 0;
     case 0x205: {  // WM_RBUTTONUP
-        Rect cl = w->client();
-        send_message(c, w, 0x7b, w->hwnd, screen_point(cl.left + lo16(lp), cl.top + hi16(lp)));
+        send_message(c, w, 0x7b, w->hwnd, screen_point(screen_x(w, lo16(lp)), w->client().top + hi16(lp)));
         return 0;
     }
     case 0xa5:  // WM_NCRBUTTONUP

@@ -936,7 +936,7 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
     AdjustWindowRectExForDpi(&frame, style, FALSE, WS_EX_TOPMOST, GetDpiForSystem());
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     const int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, text_of(Text::Choose), style,
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | (right_to_left() ? WS_EX_LAYOUTRTL : 0), wc.lpszClassName, text_of(Text::Choose), style,
                                 std::max(work.left, (work.left + work.right - fw) / 2),
                                 std::max(work.top, (work.top + work.bottom - fh) / 2), fw, fh, nullptr, nullptr, wc.hInstance, &st);
     if (!hwnd) return 0;
