@@ -122,6 +122,10 @@
     <string name="keyboard_button">زر لوحة المفاتيح على الشاشة</string>
     <string name="keyboard_back">زر الرجوع في Android يفتح لوحة المفاتيح</string>
     <string name="keyboard_back_on">زر الرجوع يفتح لوحة المفاتيح الآن. للخروج استخدم زر الشاشة الرئيسية.</string>
+    <string name="screen_keys">مفاتيح على الشاشة</string>
+    <string name="screen_keys_place">تحديد المواضع</string>
+    <string name="screen_keys_hide">إخفاء</string>
+    <string name="screen_keys_done">اسحب كل مفتاح إلى المكان الذي تريده. النقر يغيّر حجمه. انقر هنا عند الانتهاء.</string>
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_start_home">قائمة ابدأ على الشاشة الرئيسية</string>

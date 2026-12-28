@@ -93,6 +93,10 @@
     <string name="keyboard_button">螢幕上的鍵盤按鈕</string>
     <string name="keyboard_back">用 Android 的返回鍵開啟鍵盤</string>
     <string name="keyboard_back_on">現在返回鍵用來開啟鍵盤。離開 PocketNT 請按主畫面鍵。</string>
+    <string name="screen_keys">螢幕上的按鍵</string>
+    <string name="screen_keys_place">擺放</string>
+    <string name="screen_keys_hide">隱藏</string>
+    <string name="screen_keys_done">把每個按鍵拖到想要的位置，點一下可改變大小。完成後點這裡。</string>
     <string name="bar_display">顯示</string>
     <string name="display_auto">自動</string>
     <string name="display_presets">預設組合</string>
