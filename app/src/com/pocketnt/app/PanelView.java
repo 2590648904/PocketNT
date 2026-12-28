@@ -928,6 +928,17 @@ final class PanelView extends View {
         if (b == null || cursorX < 0 || cursorY < 0) return;
         cursorX = Math.max(0, Math.min(b.getWidth() - 1, cursorX));
         cursorY = Math.max(0, Math.min(b.getHeight() - 1, cursorY));
+        if (cursorClip == null || cursorClip.isEmpty()) return;
+        cursorX = Math.max(cursorClip.left, Math.min(cursorClip.right - 1, cursorX));
+        cursorY = Math.max(cursorClip.top, Math.min(cursorClip.bottom - 1, cursorY));
+    }
+
+    private Rect cursorClip;  // where the pointer can go, as the host said last
+
+    void setCursorClip(Rect clip) {
+        cursorClip = clip;
+        clampCursor();
+        if (ownPointer()) invalidate();
     }
 
     private void sendCursor() {

@@ -1244,6 +1244,7 @@ void activate(Call* c, Window* w, bool mouse) {
         if (call_hooks(*c, WH_CBT, HCBT_ACTIVATE, h, reinterpret_cast<u64>(&a)) || w->dead) return;
     }
     in.foreground = q.tid;
+    if (before != q.tid) in.clip_tid = 0;  // its program may set it anew when it hears of this
     publish_foreground();
     window_event(EVENT_FOREGROUND, w->hwnd);
     shell_event(kShellActivated, w);

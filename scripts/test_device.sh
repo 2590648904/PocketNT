@@ -70,6 +70,7 @@ if command -v zig >/dev/null; then
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
     guest hotkeys -luser32
+    guest clip -luser32
     guest maximize -luser32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32
