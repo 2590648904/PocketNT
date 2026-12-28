@@ -1,4 +1,6 @@
 // Small services: DPI, desktops, accelerators, cursors, and GDI queries user32 makes in passing.
+#include <algorithm>
+#include <tuple>
 #include <unistd.h>
 
 #include <atomic>
@@ -752,11 +754,18 @@ NTSYS(NtUserEnumDisplayDevices) {
 }
 
 // NtUserEnumDisplaySettings(PUNICODE_STRING, mode, DEVMODEW*, flags): mode -1 is the current one,
-// -2 the one in the registry; there is a single mode.
+// -2 the one in the registry.
 NTSYS(NtUserEnumDisplaySettings) {
     u64 dm = c.arg(2);
     i32 mode = static_cast<i32>(c.arg32(1));
-    if (!dm || mode > 0) return 0xC0000001u;  // nothing more
+    if (!dm) return 0xC0000001u;
+    i32 w = screen()->width, h = screen()->height;
+    if (mode == -2) w = own_screen().right, h = own_screen().bottom;
+    if (mode >= 0) {
+        const auto all = screen_modes();
+        if (static_cast<size_t>(mode) >= all.size()) return 0xC0000001u;  // nothing more
+        std::tie(w, h) = all[static_cast<size_t>(mode)];
+    }
     if (*gp<u16>(dm + 0x44) < 0xBC) return 0xC0000023u;
     std::memset(gp<void>(dm + 0x48), 0, 0xBC - 0x48);
     put_text(dm, u"cdd", 32);
@@ -766,9 +775,26 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u32>(dm + 0x48) = 0x7C0020;   // position, bits, width, height, flags, frequency
     *gp<u16>(dm + 0xA6) = static_cast<u16>(system_dpi());  // dmLogPixels
     *gp<u32>(dm + 0xA8) = 32;
-    *gp<u32>(dm + 0xAC) = static_cast<u32>(screen()->width);
-    *gp<u32>(dm + 0xB0) = static_cast<u32>(screen()->height);
+    *gp<u32>(dm + 0xAC) = static_cast<u32>(w);
+    *gp<u32>(dm + 0xB0) = static_cast<u32>(h);
     *gp<u32>(dm + 0xB8) = 60;
+    return 0;
+}
+
+// NtUserChangeDisplaySettings(PUNICODE_STRING, DEVMODEW*, flags, parameter) -> DISP_CHANGE_*. No DEVMODEW: the screen's own
+// mode again. A mode lasts as long as the program, as it does with CDS_FULLSCREEN.
+NTSYS(NtUserChangeDisplaySettings) {
+    const u64 dm = c.arg(1);
+    const u32 flags = c.arg32(2), pid = static_cast<u32>(process().pid);
+    PN_INFO("[display] change settings: %llx, flags %x", (unsigned long long)dm, flags);
+    if (!dm) return set_mode(pid, 0, 0), 0;
+    const u32 fields = *gp<u32>(dm + 0x48);
+    const i32 w = fields & 0x80000 ? *gp<i32>(dm + 0xAC) : screen_w(), h = fields & 0x100000 ? *gp<i32>(dm + 0xB0) : screen_h();
+    const auto all = screen_modes();
+    const bool bits = !(fields & 0x40000) || *gp<u32>(dm + 0xA8) == 32 || *gp<u32>(dm + 0xA8) == 16;  // drawn with 32 all the same
+    if (!bits || std::find(all.begin(), all.end(), std::pair{w, h}) == all.end()) return static_cast<u64>(-2);  // DISP_CHANGE_BADMODE
+    PN_INFO("[display] %d x %d", w, h);
+    if (!(flags & 2 /*CDS_TEST*/)) set_mode(pid, w, h);
     return 0;
 }
 

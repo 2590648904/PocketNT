@@ -1,0 +1,14 @@
+modes: 640x480 800x600 1024x768 1152x864 1280x720 1280x800 1280x960 1280x1024 1366x768 1440x900
+dxgi: 0, 640x480 800x600 1024x768 1152x864 1280x720 1280x800 1280x960 1280x1024 1366x768 1440x900
+first: 1280 x 800, metrics 1280 x 800
+test: 0, not there: -2
+still: 1280 x 800, metrics 1280 x 800
+change: 0
+then: 640 x 480, metrics 640 x 480
+told: 640 x 480, 32 bits
+back: 0
+last: 1280 x 800, metrics 1280 x 800
+told: 1280 x 800, 32 bits
+another program: 0
+after it: 1280 x 800, metrics 1280 x 800
+[exit 0]

@@ -687,6 +687,25 @@ NTSYS(NtGdiDdDDIGetScanLine) {
     return st::SUCCESS;
 }
 
+// D3DKMT_GETDISPLAYMODELIST {hAdapter, source, modes*@8, count@0x10 in out}, of D3DKMT_DISPLAYMODE {width, height, format,
+// a second, the same as a fraction, order of the lines (1: progressive), turned (1: not), scaling, flags, 0}
+NTSYS(NtGdiDdDDIGetDisplayModeList) {
+    const u64 p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p)) || *gp<u32>(p + 4)) return st::INVALID_PARAMETER;
+    constexpr u32 kFormats[] = {21 /*A8R8G8B8*/, 23 /*R5G6B5*/, 32 /*A8B8G8R8*/};
+    const auto all = screen_modes();
+    const u32 n = static_cast<u32>(all.size() * std::size(kFormats)), room = *gp<u32>(p + 0x10);
+    const u64 out = *gp<u64>(p + 8);
+    *gp<u32>(p + 0x10) = n;
+    if (!out) return st::SUCCESS;
+    if (room < n) return st::BUFFER_TOO_SMALL;
+    u32* at = gp<u32>(out);
+    for (u32 format : kFormats)
+        for (auto [w, h] : all)
+            for (u32 v : {u32(w), u32(h), format, 60u, 60u, 1u, 1u, 1u, 0u, 1u, 0u}) *at++ = v;
+    return st::SUCCESS;
+}
+
 // D3DKMT_WAITFORVERTICALBLANKEVENT {hAdapter, hDevice, source}: browsers begin a picture when this returns. Where it
 // fails they sleep instead, after the work is done, and miss every other picture.
 NTSYS(NtGdiDdDDIWaitForVerticalBlankEvent) {

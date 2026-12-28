@@ -591,7 +591,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         for (auto& c : all)  // nothing has drawn yet
             if (c->known && !c->view && c->fresh) {
                 c->fresh = false;
-                if (c->w > 0) resize_screen(c->w, c->h);
+                if (c->w > 0) own_screen(c->w, c->h);
                 g_w = screen_w(), g_h = screen_h();
                 send_frame(*c, kFrameFd, g_w, g_h);
             }
@@ -611,8 +611,9 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         } else if (Window* w = window(c->view)) {
             // One that cannot be sized may need more.
             const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
-            const i32 vw = std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
-            const i32 vh = std::min(kScreenMost, std::max(c->h, fixed ? w->rect().height() : 0));
+            const bool mode = display().mode_pid && display().mode_pid == w->pid;
+            const i32 vw = mode ? display().w : std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
+            const i32 vh = mode ? display().h : std::min(kScreenMost, std::max(c->h, fixed ? w->rect().height() : 0));
             if (vw <= 0 || vh <= 0) continue;
             if (vw != c->frame_w || vh != c->frame_h || !c->frame) {
                 if (c->frame) munmap(c->frame, kFrameHeader + size_t(c->frame_w) * c->frame_h * 4);
@@ -634,8 +635,8 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             // All share one screen, which has room for what is seen. A program that is upright behind the desktop would
             // make that as high as it is wide.
             if (c->hidden) continue;
-            sw = std::max(sw, vw);
-            sh = std::max(sh, vh);
+            sw = std::max(sw, mode ? c->w : vw);
+            sh = std::max(sh, mode ? c->h : vh);
             continue;
         } else {
             continue;
@@ -643,7 +644,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         sw = std::max(sw, c->w);
         sh = std::max(sh, c->h);
     }
-    if (sw > 0 && sh > 0) resize_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
+    if (sw > 0 && sh > 0) own_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
     const bool other = g_w != screen_w() || g_h != screen_h();
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
@@ -962,7 +963,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         if (!from) {  // for tests
             i32 w = 0, h = 0;
             UserGuard g;
-            if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) resize_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
+            if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) own_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
             g_w = screen_w(), g_h = screen_h();
             return;
         }
