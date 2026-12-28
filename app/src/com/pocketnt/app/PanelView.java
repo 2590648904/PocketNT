@@ -1586,6 +1586,11 @@ final class PanelView extends View {
         onLatched.run();
     }
 
+    /** A key that lies on the desktop (ScreenKeys) goes down or up. */
+    void screenKey(int vk, boolean down) {
+        if (link != null) link.key(vk, down);
+    }
+
     /** Presses a key with what is held for it. */
     void press(int vk) {
         if (link == null) return;

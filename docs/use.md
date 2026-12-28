@@ -24,6 +24,10 @@ Android's Back closes it. Under *More* are two other ways to open it: *Keyboard 
 *Android's Back opens the keyboard*. With the latter, Android's Home leaves PocketNT. If Back is a swipe on your phone, Android takes the first one to show its
 bars, and the second opens the keyboard. With a keyboard connected, Back leaves PocketNT as before.
 
+*Keys on the screen*, also under *More*, puts single keys on the desktop, such as W, A, S and D for a game. Choose them, and *Put in place* shows them: draw
+each to where you want it, and tap it for another size. Then a key is down for as long as a finger is on it, and several work at once, also together with
+the virtual mouse. They are hidden while the menu or the keyboard is there. Choose *Keys on the screen* again for others, or to hide them.
+
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 
 ## Mouse

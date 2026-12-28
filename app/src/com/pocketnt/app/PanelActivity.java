@@ -48,6 +48,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private ScrollView barFrame;
     private LinearLayout front, more;  // the pages of the bar: what everyone needs, and the rest
     private MouseDock mouseDock;
+    private ScreenKeys screenKeys;
     private boolean keyboardShown;
     protected final Handler main = new Handler(Looper.getMainLooper());
     private boolean shown;
@@ -108,6 +109,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         colorBar();
         keys.color();
         mouseDock.color();
+        screenKeys.color();
         colorKeyboardButton();
         bar.setVisibility(View.GONE);
         makeBar();
@@ -184,6 +186,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
             panel.setZoomable(savedZoom());
+            screenKeys.read();
             panel.post(this::onSize);
         }
     }
@@ -209,6 +212,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (focused) session.nowAt(this);  // also during the setup: the focus does not come again when the desktop takes its place
         if (panel == null) return;
         if (!focused) {
+            screenKeys.release();
             panel.releaseKeys();
             return;
         }
@@ -525,8 +529,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             if (right - l == oldRight - ol && b - t == ob - ot) return;
             dock.post(dock::place);
             keyboardButton.post(() -> placeKeyboardButton());
+            screenKeys.place();
         });
         dock.setVisibility(View.GONE);
+        screenKeys = new ScreenKeys(frame, panel);
 
         panel.onKeyboard(height -> {
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
@@ -857,13 +863,26 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     private void refreshMouseDock() {
         if (mouseDock == null || panel == null) return;
+        matchScreenKeys();
         mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
         if (dockButton == null) return;
         dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
         dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
     }
 
-    private TextView dockButton;
+    private TextView dockButton, screenKeysButton;
+
+    private void matchScreenKeys() {
+        if (screenKeys == null) return;  // the bar is made first
+        screenKeys.match(!keyboardShown && bar.getVisibility() != View.VISIBLE);
+        if (screenKeysButton != null) screenKeysButton.setText(screenKeys.wanted() ? "\u2713 " + getString(R.string.screen_keys) : getString(R.string.screen_keys));
+    }
+
+    /** Single keys on the desktop, with or without the virtual mouse. */
+    protected void addScreenKeysButton() {
+        screenKeysButton = barButton(R.string.screen_keys, R.drawable.ic_menu_keys, () -> screenKeys.choose(this, this::matchScreenKeys));
+        matchScreenKeys();
+    }
 
     private boolean wantsDock() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean("dock shown", true);
