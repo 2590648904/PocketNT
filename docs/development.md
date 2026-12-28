@@ -204,6 +204,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `messages` | Messages between threads and processes, timeouts, programs that hang |
 | `winhooks` | Window hooks, and the hook of the message loop |
 | `hotkeys` | Hot keys and the shell hook |
+| `clip` | A program keeps the mouse in a part of the screen, until it lets go or another one comes to the front |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
 | `look` | What windows and controls look like; pictures stretched and scrolled |
 

@@ -46,6 +46,9 @@ final class Link {
         /** Where the pointer is now, in Windows pixels; buttons: 1 left, 2 right, 4 middle. */
         default void onCursor(int x, int y, int buttons) { }
 
+        /** Where a mouse can go, in Windows pixels: a program may keep it in. */
+        default void onCursorClip(Rect clip) { }
+
         /** A view's window was closed, or minimized. */
         default void onWindowGone() { }
 
@@ -252,6 +255,11 @@ final class Link {
             case 'c': {
                 int[] v = numbers(line);
                 listener.onCursor(v[0], v[1], v[2]);
+                break;
+            }
+            case 'k': {
+                int[] v = numbers(line);
+                listener.onCursorClip(new Rect(v[0], v[1], v[2], v[3]));
                 break;
             }
             case 'l': {

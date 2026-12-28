@@ -50,7 +50,8 @@ What you connect to the phone works in Windows. On a trackpad two fingers scroll
 do that. Android keeps some shortcuts for itself; from Android 17 on, Win and Alt+Tab come to Windows. A keyboard types with the layout chosen in Android.
 
 *Mouse and trackpad for Windows only* is in the menu while one is connected. Android then keeps no gestures and no edges of the screen for
-itself, and the pointer is the one of the virtual mouse. Choose it again to go back.
+itself, and the pointer is the one of the virtual mouse. Choose it again to go back. Games that keep the mouse in their window need this; a
+finger can still tap outside of it.
 
 ## Display
 

@@ -7,6 +7,7 @@
 #include "../log.hpp"
 #include "../nls.hpp"
 #include "../syscall.hpp"
+#include "draw.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -45,6 +46,20 @@ void cursor_pos(i32& x, i32& y) {
 void set_cursor_pos(i32 x, i32 y) {
     input_state().x = std::clamp(x, 0, screen_w() - 1);
     input_state().y = std::clamp(y, 0, screen_h() - 1);
+}
+
+Rect cursor_clip() {
+    const Input& in = input_state();
+    const Rect all{0, 0, screen_w(), screen_h()};
+    if (!in.clip_tid) return all;
+    const Rect r = intersect(in.clip, all);
+    return r.empty() ? all : r;
+}
+
+void keep_in_clip(i32& x, i32& y) {
+    const Rect r = cursor_clip();
+    x = std::clamp(x, r.left, r.right - 1);
+    y = std::clamp(y, r.top, r.bottom - 1);
 }
 
 u64 mouse_keys() {
@@ -208,7 +223,9 @@ NTSYS(NtUserSetKeyboardState) {
 
 // NtUserSetCursorPos(x, y)
 NTSYS(NtUserSetCursorPos) {
-    set_cursor_pos(static_cast<i32>(c.arg32(0)), static_cast<i32>(c.arg32(1)));
+    i32 x = static_cast<i32>(c.arg32(0)), y = static_cast<i32>(c.arg32(1));
+    keep_in_clip(x, y);
+    set_cursor_pos(x, y);
     input_state().warped = now_ms();
     return 1;
 }
@@ -395,6 +412,7 @@ void pointer(i32 x, i32 y, u32 buttons, const i32* moved = nullptr) {
     in.said_y = y;
     // A game that puts the pointer back into the middle all the time wants to know how far the mouse went.
     if (moved && in.warped && now_ms() - in.warped < 1000) x = in.x + dx, y = in.y + dy;
+    if (moved) keep_in_clip(x, y);
     const bool moved_only = (dx || dy) && raw_move(dx, dy);
     set_cursor_pos(x, y);
     u32 old = in.buttons;
@@ -568,6 +586,7 @@ NTSYS(NtUserSendInput) {
                 bool absolute = flags & 0x8000;
                 x = absolute ? static_cast<i32>(i64(dx) * screen_w() / 65536) : x + dx;
                 y = absolute ? static_cast<i32>(i64(dy) * screen_h() / 65536) : y + dy;
+                keep_in_clip(x, y);
             }
             for (u32 b = 0; b < 3; ++b) {
                 if (flags & (2u << (2 * b))) buttons |= 1u << b;
