@@ -157,6 +157,7 @@ There is no 0.2.4: the app's languages are part of this version.
 - **LINE** ([#252](https://github.com/everettjf/PocketNT/issues/252)) installs, and stays at *It's taking a while to open LINE*.
 - **The phone's processor and GPU by their names** in Windows, from [#335](https://github.com/everettjf/PocketNT/pull/335), and **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
 - Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)), and Minecraft in its launchers ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)).
+- **32-bit programs that draw into their own title bar**, such as SumatraPDF: the bar is black.
 - **Remote Desktop** ([#289](https://github.com/everettjf/PocketNT/issues/289)) to a real computer.
 - **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
   next one, *System Events Broker*, refuses its request, and we do not know why yet.
