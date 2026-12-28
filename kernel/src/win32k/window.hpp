@@ -303,6 +303,7 @@ void draw_frame(Window* w);
 Rect& work_area();  // of the screen: what the taskbar leaves
 Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
 void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
+bool fit_screen(Window* w, Rect& r);  // whether r, for a window that can be sized, had to be made to fit
 void redraw_title(Window* w);
 void draw_glass(Painter& p, Window* w);         // the frame as extended into the client area
 std::vector<Rect> glass_region(Window* w);      // where that is, in screen coordinates

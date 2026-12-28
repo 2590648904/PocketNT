@@ -1034,12 +1034,13 @@ static Rect minimized_place(Window* w) {
 }
 
 // Programs open their windows as large as suits a monitor. On a phone, above all upright and with everything drawn large, the
-// buttons of such a window are off the screen, and its edges, too: one that can be sized gets a size that fits. True if it is another.
-static bool fit_screen(Window* w, Rect& r) {
+// buttons of such a window are off the screen, and its edges, too: one that can be sized gets a size and a place that fit. True if they
+// are others.
+bool fit_screen(Window* w, Rect& r) {
     if (!w->top_level() || !(w->style() & WS_THICKFRAME) || (w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & WS_EX_TOOLWINDOW) || w->view_w) return false;
     const Rect work = work_area();
     const i32 edge = 2 * frame_width(w);  // most of the frame cannot be seen
-    if (r.width() <= work.width() + edge && r.height() <= work.height() + edge) return false;
+    if (r.left >= work.left - edge && r.top >= work.top - edge && r.right <= work.right + edge && r.bottom <= work.bottom + edge) return false;
     const i32 cx = std::min(r.width(), work.width()), cy = std::min(r.height(), work.height());
     const i32 x = std::max(work.left, std::min(r.left, work.right - cx)), y = std::max(work.top, std::min(r.top, work.bottom - cy));
     r = Rect{x, y, x + cx, y + cy};

@@ -442,6 +442,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
         if (host_pc(pc)) return about_to_write(at, 1);
         if (t_self && t_self->writes_code) return AddressSpace::get().mark(at, 1, false);
         leave_piece(uc);
+        leave_detour(uc, true);
         return raise_code_written(uc, at);
     }
     if (Stand* s = t_stand; s && (sig == SIGSEGV || sig == SIGBUS)) {
@@ -615,8 +616,6 @@ NTSTATUS user_callback(Call& c, u32 api, const void* in, u32 len, std::vector<u8
 // The return address of a guest_call: hands x0 back through NtCallbackReturn.
 static u64 guest_return_stub() {
     static u64 stub = [] {
-        u64 svc = pe_export(g_ntdll.base, "NtCallbackReturn");
-        if (!svc) fatal("ntdll has no NtCallbackReturn");
         u64 base = 0, size = kPage;
         auto& as = AddressSpace::get();
         if (!nt_success(as.allocate(base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)))
@@ -626,8 +625,7 @@ static u64 guest_return_stub() {
         p[1] = 0x910003E0;  // mov x0, sp
         p[2] = 0xD2800101;  // mov x1, #8
         p[3] = 0xD2800002;  // mov x2, #0
-        while ((*gp<u32>(svc) & 0xFFE0001F) != 0xD4000001) svc += 4;  // in an x64 program the stub makes a frame first
-        p[4] = *gp<u32>(svc);  // svc #NtCallbackReturn
+        p[4] = 0xD4000001 | syscall_number("NtCallbackReturn") << 5;  // svc. Not read from ntdll: programs put hooks there
         p[5] = 0xD4200000;  // brk #0
         // An x64 function returns to p[7], with its result in rax. The translator only goes back to what follows a call.
         p[6] = 0xD63F0200;  // blr x16

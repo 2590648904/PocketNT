@@ -75,6 +75,12 @@ void bind_syscalls(u64 base, const char* image_name) {
     PN_INFO("[syscall] %s: %d services, %d implemented", image_name, total, bound);
 }
 
+u32 syscall_number(std::string_view name) {
+    for (u32 n = 0; n < 0x10000; ++n)
+        if (g_table[n].name && name == g_table[n].name) return n;
+    fatal("ntdll.dll has no %s", std::string(name).c_str());
+}
+
 const char* syscall_name(u32 ssn) { return ssn < 0x10000 && g_table[ssn].name ? g_table[ssn].name : "?"; }
 
 // ---- the last services called, for a report of what went wrong ----
