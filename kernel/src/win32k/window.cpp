@@ -1255,7 +1255,7 @@ static u64 set_window_long(Call& c, Window* w, i32 index, u64 v, bool ptr, bool 
         struct { u32 old_style, new_style; } ss{static_cast<u32>(old), static_cast<u32>(v)};
         send_struct(c, w, 0x7C, u64(-20), ss);
         w->exstyle() = (ss.new_style & ~WS_EX_TOPMOST) | (static_cast<u32>(old) & WS_EX_TOPMOST);
-        if (!(ss.new_style & 0x80000)) w->layered = 0;
+        if (!(ss.new_style & 0x80000)) w->layered = 0, w->own_picture = false;
         relayout();
         send_struct(c, w, 0x7D, u64(-20), ss);
         break;

@@ -413,7 +413,7 @@ static Rects scroll_bits(Window* w, i32 dx, i32 dy, const Rect& area, const Rect
     Window* t = w->top();
     ensure_surface(t);
     i32 ox = t->rect().left, oy = t->rect().top;
-    if (!ok.empty()) {
+    if (!ok.empty() && !t->own_picture) {
         Rect b = intersect(bounds(ok), offset(Rect{0, 0, t->surf_w, t->surf_h}, ox, oy));
         std::vector<u32> copy(size_t(std::max(b.width(), 0)) * std::max(b.height(), 0));
         for (i32 y = b.top; y < b.bottom; ++y)

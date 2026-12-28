@@ -106,6 +106,7 @@ struct Window {
     u8 layered = 0;            // LWA_COLORKEY 1, LWA_ALPHA 2, per-pixel 4
     u8 alpha = 255;
     u32 colorkey = 0;
+    bool own_picture = false;  // UpdateLayeredWindow gave all of it: what is painted into the window is not shown
 
     template <typename T>
     T& f(u64 off) const { return *gp<T>(pwnd + off); }
