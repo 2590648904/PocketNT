@@ -92,6 +92,7 @@ private:
         u32 prot;   // meaningful when committed
         u32 type;   // MEM_PRIVATE, MEM_MAPPED, MEM_IMAGE
         bool shared = false;  // a view: what is written to it goes to the section
+        bool reset_hint = false;  // advised reclaimable via MEM_RESET
     };
     struct Alloc {
         u64 size;
@@ -115,6 +116,8 @@ private:
     void split_at(u64 addr);
     bool make_private(u64 start, u64 end);
     void apply(u64 start, u64 end, u32 state, u32 prot);
+    u64 discard_range(u64 start, u64 end);
+    bool undo_reset_range(u64 start, u64 end);
     void reload_host_ranges();
     void avoid(u64 base, u64 size);
     bool host_overlaps(u64 base, u64 size) const;
