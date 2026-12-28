@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 #include "../common/protocol.hpp"
@@ -36,6 +38,7 @@ constexpr VkResult VK_INCOMPLETE = 5;
 constexpr VkResult VK_ERROR_OUT_OF_HOST_MEMORY = -1;
 constexpr VkResult VK_ERROR_INITIALIZATION_FAILED = -3;
 constexpr VkResult VK_ERROR_DEVICE_LOST = -4;
+constexpr VkResult VK_ERROR_MEMORY_MAP_FAILED = -5;
 constexpr VkResult VK_ERROR_EXTENSION_NOT_PRESENT = -7;
 constexpr VkResult VK_ERROR_FEATURE_NOT_PRESENT = -8;
 
@@ -1072,6 +1075,69 @@ void VKAPI_CALL pnt_vkCmdDrawIndexed(VkInstance cmd, uint32_t idxCount, uint32_t
     }
 }
 
+struct VkImageSubresourceLayersAbi { uint32_t aspectMask, mipLevel, baseArrayLayer, layerCount; };
+struct VkOffset3DAbi { int32_t x, y, z; };
+struct VkBufferImageCopyAbi {
+    VkDeviceSize bufferOffset;
+    uint32_t bufferRowLength;
+    uint32_t bufferImageHeight;
+    VkImageSubresourceLayersAbi imageSubresource;
+    VkOffset3DAbi imageOffset;
+    VkExtent3DAbi imageExtent;
+};
+
+struct MappedRegion {
+    uint64_t device = 0;
+    uint64_t offset = 0;
+    std::vector<uint8_t> shadow;
+};
+
+std::mutex g_maps_mu;
+std::unordered_map<uint64_t, MappedRegion> g_maps;
+
+void VKAPI_CALL pnt_vkCmdCopyImageToBuffer(VkInstance cmd, uint64_t srcImage, uint32_t srcImageLayout,
+                                           uint64_t dstBuffer, uint32_t regionCount, const VkBufferImageCopyAbi* pRegions) {
+    if (!cmd || !srcImage || !dstBuffer || regionCount != 1 || !pRegions) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        const auto& r = pRegions[0];
+        pntvk::CmdCopyImageToBufferReq req{obj->owner_device, obj->remote_handle, srcImage, dstBuffer,
+                                           srcImageLayout, r.imageSubresource.aspectMask,
+                                           r.imageExtent.width, r.imageExtent.height, r.imageExtent.depth, 0};
+        (void)c->cmd_copy_image_to_buffer(req);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkMapMemory(VkInstance device, uint64_t memory, VkDeviceSize offset, VkDeviceSize size,
+                                    VkFlags, void** ppData) {
+    if (!device || !memory || !ppData || !size || size == ~VkDeviceSize(0)) return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    MappedRegion mr{dev->remote_handle, offset, std::vector<uint8_t>(static_cast<size_t>(size))};
+    if (!c->read_memory(dev->remote_handle, memory, offset, mr.shadow.data(), size)) return VK_ERROR_DEVICE_LOST;
+    std::lock_guard lk(g_maps_mu);
+    auto [it, fresh] = g_maps.try_emplace(memory, std::move(mr));
+    if (!fresh) return VK_ERROR_MEMORY_MAP_FAILED;
+    *ppData = it->second.shadow.data();
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkUnmapMemory(VkInstance device, uint64_t memory) {
+    if (!device || !memory) return;
+    MappedRegion mr;
+    {
+        std::lock_guard lk(g_maps_mu);
+        auto it = g_maps.find(memory);
+        if (it == g_maps.end()) return;
+        mr = std::move(it->second);
+        g_maps.erase(it);
+    }
+    if (pntvk::IcdClient* c = get_client()) {
+        (void)c->write_memory(mr.device, memory, mr.offset, mr.shadow.data(), mr.shadow.size());
+    }
+}
+
 VkResult VKAPI_CALL pnt_vkQueueSubmit(VkInstance queue, uint32_t submitCount, const VkSubmitInfoAbi* pSubmits, uint64_t fence) {
     if (!queue || !submitCount || !pSubmits) return VK_ERROR_INITIALIZATION_FAILED;
     if (submitCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
@@ -1220,6 +1286,12 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdDrawIndexed);
     if (std::strcmp(name, "vkQueueSubmit") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkQueueSubmit);
+    if (std::strcmp(name, "vkCmdCopyImageToBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdCopyImageToBuffer);
+    if (std::strcmp(name, "vkMapMemory") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkMapMemory);
+    if (std::strcmp(name, "vkUnmapMemory") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkUnmapMemory);
     if (std::strcmp(name, "vk_pntRunTriangleTest") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkRunTriangleTest);
     return nullptr;

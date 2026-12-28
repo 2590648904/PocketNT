@@ -163,6 +163,9 @@ enum class Op : u32 {
     CmdBindPipeline = 62,
     CmdDraw = 63,
     CmdDrawIndexed = 64,
+    CmdCopyImageToBuffer = 65,
+    ReadMemory = 66,
+    WriteMemory = 67,
 };
 
 // Common header for every ring command; `size` includes this header and must be a multiple of 8.
@@ -510,6 +513,29 @@ struct SubmitCmdReq {
 };
 static_assert(sizeof(SubmitCmdReq) == 40);
 
+struct CmdCopyImageToBufferReq {
+    u64 device;
+    u64 cmd;
+    u64 src_image;
+    u64 dst_buffer;
+    u32 src_layout;
+    u32 aspect_mask;
+    u32 width;
+    u32 height;
+    u32 depth;
+    u32 reserved;
+};
+static_assert(sizeof(CmdCopyImageToBufferReq) == 56);
+
+struct MemoryIoReq {
+    u64 device;
+    u64 memory;
+    u64 offset;
+    u32 size;
+    u32 reserved;
+};
+static_assert(sizeof(MemoryIoReq) == 32);
+
 struct SyncObjCmd : Command {
     u64 device;
     u64 guest_handle;
@@ -573,7 +599,10 @@ inline constexpr u32 min_command_size(Op op) {
     case Op::CmdEndRenderPass:
     case Op::CmdBindPipeline:
     case Op::CmdDraw:
-    case Op::CmdDrawIndexed: return sizeof(HandleCmd);
+    case Op::CmdDrawIndexed:
+    case Op::CmdCopyImageToBuffer:
+    case Op::ReadMemory:
+    case Op::WriteMemory: return sizeof(HandleCmd);
     case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
     case Op::CreateBuffer: return sizeof(CreateBufferCmd);
     case Op::CreateImage: return sizeof(CreateImageCmd);

@@ -420,6 +420,45 @@ bool IcdClient::queue_submit(const SubmitCmdReq& req) {
     return query(Op::QueueSubmit, &req, sizeof(req), nullptr, 0, nullptr);
 }
 
+bool IcdClient::cmd_copy_image_to_buffer(const CmdCopyImageToBufferReq& req) {
+    if (!req.device || !req.cmd || !req.src_image || !req.dst_buffer || !req.width || !req.height || !req.depth)
+        return false;
+    return query(Op::CmdCopyImageToBuffer, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::read_memory(u64 device, u64 memory, u64 offset, void* out_data, u64 size) {
+    if (!device || !memory || !out_data || !size) return false;
+    constexpr u64 kChunk = kMaxQueryBytes;
+    auto* dst = static_cast<u8*>(out_data);
+    u64 done = 0;
+    while (done < size) {
+        const u32 n = static_cast<u32>(std::min<u64>(kChunk, size - done));
+        MemoryIoReq req{device, memory, offset + done, n, 0};
+        u32 written = 0;
+        if (!query(Op::ReadMemory, &req, sizeof(req), dst + done, n, &written) || written != n) return false;
+        done += n;
+    }
+    return true;
+}
+
+bool IcdClient::write_memory(u64 device, u64 memory, u64 offset, const void* in_data, u64 size) {
+    if (!device || !memory || !in_data || !size) return false;
+    constexpr u64 kChunk = kMaxQueryBytes - sizeof(MemoryIoReq);
+    const auto* src = static_cast<const u8*>(in_data);
+    u64 done = 0;
+    std::vector<u8> buf;
+    while (done < size) {
+        const u32 n = static_cast<u32>(std::min<u64>(kChunk, size - done));
+        buf.resize(sizeof(MemoryIoReq) + n);
+        MemoryIoReq req{device, memory, offset + done, n, 0};
+        std::memcpy(buf.data(), &req, sizeof(req));
+        std::memcpy(buf.data() + sizeof(req), src + done, n);
+        if (!query(Op::WriteMemory, buf.data(), static_cast<u32>(buf.size()), nullptr, 0, nullptr)) return false;
+        done += n;
+    }
+    return true;
+}
+
 bool IcdClient::map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr) {
     out_id = 0;
     out_guest_addr = 0;

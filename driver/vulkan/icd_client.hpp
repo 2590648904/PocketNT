@@ -87,6 +87,9 @@ public:
     bool cmd_draw(const CmdDrawReq& req);
     bool cmd_draw_indexed(const CmdDrawIndexedReq& req);
     bool queue_submit(const SubmitCmdReq& req);
+    bool cmd_copy_image_to_buffer(const CmdCopyImageToBufferReq& req);
+    bool read_memory(u64 device, u64 memory, u64 offset, void* out_data, u64 size);
+    bool write_memory(u64 device, u64 memory, u64 offset, const void* in_data, u64 size);
 
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);

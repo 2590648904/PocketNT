@@ -1141,6 +1141,54 @@ struct VulkanDaemon final : ControlHandler, Backend {
             si.pSignalSemaphores = sig_sem ? &sig_sem : nullptr;
             return vkQueueSubmit(dev->queue, 1, &si, fence) == VK_SUCCESS ? 0 : -1;
         }
+        case Op::CmdCopyImageToBuffer: {
+            if (in_size < sizeof(CmdCopyImageToBufferReq)) return -1;
+            CmdCopyImageToBufferReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            auto im = images.get(req.src_image);
+            auto buf = buffers.get(req.dst_buffer);
+            if (!cs || !im || !buf) return -1;
+            if (cs->owner_device != req.device || im->owner_device != req.device || buf->owner_device != req.device) return -1;
+            if (!req.width || !req.height || !req.depth) return -1;
+            VkBufferImageCopy region{};
+            region.imageSubresource = {req.aspect_mask ? req.aspect_mask : VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.imageExtent = {req.width, req.height, req.depth};
+            vkCmdCopyImageToBuffer(cs->cmd, im->image, static_cast<VkImageLayout>(req.src_layout), buf->buffer, 1, &region);
+            return 0;
+        }
+        case Op::ReadMemory: {
+            if (in_size < sizeof(MemoryIoReq)) return -1;
+            MemoryIoReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto mst = memories.get(req.memory);
+            if (!mst || mst->owner_device != req.device) return -1;
+            if (!req.size || req.size > kMaxQueryBytes || req.offset > mst->size || req.size > mst->size - req.offset)
+                return -1;
+            void* mapped = nullptr;
+            if (vkMapMemory(mst->device, mst->memory, req.offset, req.size, 0, &mapped) != VK_SUCCESS || !mapped)
+                return -1;
+            out.resize(req.size);
+            std::memcpy(out.data(), mapped, req.size);
+            vkUnmapMemory(mst->device, mst->memory);
+            return 0;
+        }
+        case Op::WriteMemory: {
+            if (in_size < sizeof(MemoryIoReq)) return -1;
+            MemoryIoReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto mst = memories.get(req.memory);
+            if (!mst || mst->owner_device != req.device) return -1;
+            if (!req.size || req.size > kMaxQueryBytes || req.offset > mst->size || req.size > mst->size - req.offset)
+                return -1;
+            if (sizeof(req) + req.size > in_size) return -1;
+            void* mapped = nullptr;
+            if (vkMapMemory(mst->device, mst->memory, req.offset, req.size, 0, &mapped) != VK_SUCCESS || !mapped)
+                return -1;
+            std::memcpy(mapped, in + sizeof(req), req.size);
+            vkUnmapMemory(mst->device, mst->memory);
+            return 0;
+        }
         default:
             return -1;
         }
