@@ -1364,6 +1364,13 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         for (const char16_t* v : {u"Play", u"Enqueue"}) drop_key(shell, v);
         set_sz(shell, u"", u"open");
     }
+    // Disc images: opening one puts it into the drive (nt/disc.cpp). Windows' own verb asks a driver that is not here.
+    if (RegNode* disc = reg_child(*classes, u"Windows.IsoFile")) {
+        RegNode& shell = ensure(*disc, u"shell", false);
+        command(ensure(shell, u"mount", false), u"mount");
+        set_sz(shell, u"", u"mount");
+        drop_key(shell, u"burn");
+    }
     RegNode& kinds = ensure(*classes, u"SystemFileAssociations", false);
     if (!program_there(u"\"%ProgramFiles%\\Windows Media Player\\wmplayer.exe\"") && !program_there(u"\"%ProgramFiles(x86)%\\Windows Media Player\\wmplayer.exe\""))
     {

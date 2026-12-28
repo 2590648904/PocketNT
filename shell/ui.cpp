@@ -107,7 +107,9 @@ bool to_android(const wchar_t *verb, const wchar_t *what) {
     std::wstring text = std::wstring(verb) + L"\t" + what;
     DWORD got = 0;
     BOOL ok = DeviceIoControl(h, 0x222000, text.data(), static_cast<DWORD>(text.size() * sizeof(wchar_t)), nullptr, 0, &got, nullptr);
+    const DWORD why = GetLastError();
     CloseHandle(h);
+    SetLastError(why);
     return ok;
 }
 

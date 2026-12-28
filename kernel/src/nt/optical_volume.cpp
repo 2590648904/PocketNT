@@ -142,6 +142,14 @@ bool OpticalVolume::find_entry(const std::string& path, OpticalEntry& out) {
     return true;
 }
 
+bool OpticalVolume::where(const OpticalEntry& entry, std::vector<DiscExtent>& out, std::vector<u8>& contents) {
+    if (!mounted_ || entry.is_dir) return false;
+    if (entry.is_udf) return udf_->where(entry.udf, out, contents);
+    out = entry.iso.extents;
+    for (DiscExtent& e : out) e.at *= sector_size_;
+    return true;
+}
+
 bool OpticalVolume::read_file(const OpticalEntry& entry, u64 offset, u32 len, void* out, u32& out_read) {
     out_read = 0;
     if (!mounted_ || entry.is_dir) return false;

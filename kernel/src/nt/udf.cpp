@@ -322,6 +322,22 @@ bool UdfReader::list_dir(const std::string& path, std::vector<UdfEntry>& out) {
     return read_dir(dir.icb_lbn, out);
 }
 
+bool UdfReader::where(const UdfEntry& entry, std::vector<DiscExtent>& out, std::vector<u8>& contents) {
+    bool is_dir = false;
+    u64 left = 0;
+    std::vector<UdfExtent> extents;
+    if (!read_fe(entry.icb_lbn, is_dir, left, extents, contents) || is_dir) return false;
+    out.clear();
+    for (const UdfExtent& e : extents) {
+        const u64 n = std::min<u64>(e.length, left);
+        if (!n) break;
+        const u64 at = u64(partition_start_) * dev_.block_size() + u64(e.lbn) * sector_size_;
+        out.push_back({e.recorded ? at : kZeros, n});
+        left -= n;
+    }
+    return true;
+}
+
 bool UdfReader::read_file(const UdfEntry& entry, u64 offset, u32 len, void* out, u32& out_read) {
     out_read = 0;
     if (!mounted_ || entry.is_dir || !out) return false;

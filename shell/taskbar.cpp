@@ -1,6 +1,7 @@
 // The taskbar: Start, the task switcher, the app's menu, a button for each window, the notification area, and the
 // clock. It also has the shell's keys.
 #include "taskbar.hpp"
+#include "files.hpp"
 #include "programs.hpp"
 
 #include "programs.hpp"
@@ -486,6 +487,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             tray::tidy();
             look_again();
+            files::look_at_drives();
             return 0;
         case WM_DISPLAYCHANGE:
             place();

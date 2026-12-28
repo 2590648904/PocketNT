@@ -31,9 +31,9 @@ std::u16string Volume::name() const {
 
 const std::vector<Volume>& volumes() { return g_volumes; }
 
-bool add_drive(const std::string& spec) {
+bool add_drive(const std::string& spec, bool optical) {
     if (spec.size() < 3 || spec[1] != '=' || spec[0] < 'D' || spec[0] > 'Y' || g_volumes.size() > 6) return false;
-    Volume v{static_cast<char16_t>(spec[0]), static_cast<u32>(g_volumes.size() + 2), spec.substr(2), u"", true, true};
+    Volume v{static_cast<char16_t>(spec[0]), static_cast<u32>(g_volumes.size() + 2), spec.substr(2), u"", true, true, optical};
     if (const size_t at = v.host.find('='); at != std::string::npos) {
         v.label = widen(v.host.substr(at + 1));
         v.host.resize(at);
@@ -41,7 +41,7 @@ bool add_drive(const std::string& spec) {
     while (v.host.size() > 1 && v.host.back() == '/') v.host.pop_back();
     for (Volume& o : g_volumes) {
         if (o.letter == v.letter) return false;
-        if (o.letter == u'Z') o.listed = false;
+        if (o.letter == u'Z' && !optical) o.listed = false;
     }
     g_volumes.insert(g_volumes.end() - 1, v);  // Z: has everything, and comes last
     return true;

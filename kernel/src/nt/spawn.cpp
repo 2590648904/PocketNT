@@ -21,6 +21,7 @@
 #include "../spawn.hpp"
 #include "../syscall.hpp"
 #include "../win32k/host.hpp"
+#include "disc.hpp"
 #include "condrv.hpp"
 #include "token.hpp"
 
@@ -213,7 +214,7 @@ NTSTATUS start_console_host(const std::shared_ptr<File>& server) {
 static u16 machine_of(const std::u16string& nt_path) {
     ResolvedPath rp;
     if (!nt_success(resolve_nt_path(nt_path, rp)) || !rp.exists) return 0;
-    const int fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
+    const int fd = disc_fill(rp.host) ? ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC) : -1;
     if (fd < 0) return 0;
     u8 dos[0x40], pe[6];
     u32 at = 0;

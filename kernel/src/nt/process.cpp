@@ -13,6 +13,7 @@
 #include "../spawn.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "disc.hpp"
 
 namespace pn {
 
@@ -189,9 +190,9 @@ NTSYS(NtQueryInformationProcess) {
                 u8 DriveType[32];
             } dm{};
             for (auto& v : volumes()) {
-                if (!v.listed) continue;
+                if (!present(v)) continue;
                 dm.DriveMap |= 1u << (v.letter - u'A');
-                dm.DriveType[v.letter - u'A'] = v.removable ? 2 : 3;  // DRIVE_REMOVABLE, DRIVE_FIXED
+                dm.DriveType[v.letter - u'A'] = v.optical ? 5 : v.removable ? 2 : 3;  // DRIVE_CDROM, DRIVE_REMOVABLE, DRIVE_FIXED
             }
             return put_fixed(buf, len, ret, dm);
         }

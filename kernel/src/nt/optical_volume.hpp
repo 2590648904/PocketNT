@@ -55,6 +55,7 @@ public:
 
     bool list_dir(const std::string& path, std::vector<OpticalEntry>& out);
     bool find_entry(const std::string& path, OpticalEntry& out);
+    bool where(const OpticalEntry& entry, std::vector<DiscExtent>& out, std::vector<u8>& contents);
     bool read_file(const OpticalEntry& entry, u64 offset, u32 len, void* out, u32& out_read);
 
 private:

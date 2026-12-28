@@ -25,6 +25,7 @@
 #include "ke.hpp"
 #include "log.hpp"
 #include "nt/accounts.hpp"
+#include "nt/disc.hpp"
 #include "timezone.hpp"
 #include "nt/token.hpp"
 #include "syscall.hpp"
@@ -218,7 +219,7 @@ std::shared_ptr<Section> open_image_section(const std::u16string& nt_path, NTSTA
         status = st::OBJECT_NAME_NOT_FOUND;
         return nullptr;
     }
-    int fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
+    int fd = disc_fill(rp.host) ? ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC) : -1;
     if (fd < 0) {
         status = st::ACCESS_DENIED;
         return nullptr;

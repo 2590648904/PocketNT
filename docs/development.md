@@ -100,7 +100,7 @@ d 0                write the list of windows to the log
 r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
 ```
 
-`--drive D=/sdcard=Phone` adds a drive. In a debug build of the app, a program can be started on the desktop or in a
+`--drive D=/sdcard=Phone` adds a drive, `--iso FILE` puts a disc image into drive E:. In a debug build of the app, a program can be started on the desktop or in a
 window of its own:
 
 ```bash

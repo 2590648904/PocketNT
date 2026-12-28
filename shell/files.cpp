@@ -899,6 +899,9 @@ constexpr Text kCancel{{L"Cancel", L"إلغاء", L"取消"}};
 
 const wchar_t *in_language(const Text &t) { return t.in[language()]; }
 
+constexpr Text kNoDisc{{L"This is not a disc image that can be read.", L"هذا الملف ليس صورة قرص يمكن قراءتها.", L"无法读取此光盘映像。"}};
+constexpr Text kDiscFull{{L"There is not enough free space for the list of files on this disc.", L"لا توجد مساحة كافية لقائمة ملفات هذا القرص.", L"可用空间不足，无法建立此光盘的文件列表。"}};
+
 int stop(const wchar_t *installer, const wchar_t *why) {
     MessageBoxW(nullptr, why, PathFindFileNameW(installer), MB_OK | MB_ICONINFORMATION);
     return 1;
@@ -1141,6 +1144,40 @@ int unpack(const wchar_t *installer) {
         }
     }
     const bool ok = start(target_exe, L"", target_exe.c_str());
+    CoUninitialize();
+    return ok ? 0 : 1;
+}
+
+// The drive that has a disc.
+static std::wstring disc_drive() {
+    const DWORD drives = GetLogicalDrives();
+    for (wchar_t letter = L'A'; letter <= L'Z'; ++letter) {
+        const std::wstring drive = std::wstring(1, letter) + L":\\";
+        if ((drives >> (letter - L'A') & 1) && GetDriveTypeW(drive.c_str()) == DRIVE_CDROM) return drive;
+    }
+    return {};
+}
+
+void look_at_drives() {
+    static DWORD before = GetLogicalDrives();
+    const DWORD now = GetLogicalDrives(), changed = now ^ before;
+    before = now;
+    for (int i = 0; i < 26; ++i) {
+        const wchar_t drive[] = {static_cast<wchar_t>(L'A' + i), L':', L'\\', 0};
+        if (changed >> i & 1) SHChangeNotify(now >> i & 1 ? SHCNE_DRIVEADD : SHCNE_DRIVEREMOVED, SHCNF_PATHW, drive, nullptr);
+    }
+}
+
+int mount(const wchar_t *image) {
+    SetProcessDPIAware();
+    if (!ui::to_android(L"mount", image)) return stop(image, in_language(GetLastError() == ERROR_DISK_FULL ? kDiscFull : kNoDisc));
+    const std::wstring drive = disc_drive();
+    if (drive.empty()) return 1;
+    SHChangeNotify(SHCNE_DRIVEADD, SHCNF_PATHW | SHCNF_FLUSH, drive.c_str(), nullptr);
+    // Another disc was in the drive, perhaps.
+    SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, drive.c_str(), nullptr);
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool ok = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", drive.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
     CoUninitialize();
     return ok ? 0 : 1;
 }

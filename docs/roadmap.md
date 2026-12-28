@@ -147,7 +147,7 @@ There is no 0.2.4: its languages are part of this version. It is a big one, and 
 
 - Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
 - Windows whose close button does nothing ([#183](https://github.com/everettjf/PocketNT/issues/183)); Steam's connection ([#141](https://github.com/everettjf/PocketNT/issues/141)).
-- Disc images (ISO) and USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)).
+- USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)): needs somebody who has one to test it. Disc images (ISO) work.
 - x64 and 32-bit programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
 - A first step to newer OpenGL ([#185](https://github.com/everettjf/PocketNT/pull/185)).
 
