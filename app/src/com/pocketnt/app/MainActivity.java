@@ -196,7 +196,7 @@ public final class MainActivity extends PanelActivity {
 
     private void showDesktop() {
         showPanel();
-        fillBar();
+        makeBar();
         // Once the view has its size, so the display can match it.
         String first = program(getIntent());
         panel.post(() -> launch(first, () -> receive(getIntent())));
@@ -204,30 +204,31 @@ public final class MainActivity extends PanelActivity {
 
     @Override
     protected void fillBar() {
-        barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
-        barButton(R.string.bar_programs, () -> Programs.show(this, session.kernel.root()));
+        barTile(R.string.bar_programs, R.drawable.ic_menu_programs, 0xFF0F7B4F, () -> Programs.show(this, session.kernel.root()));
+        barTile(R.string.bar_keyboard, R.drawable.ic_menu_keyboard, 0xFF0067C0, () -> panel.toggleKeyboard());
+        barTile(R.string.bar_mouse, R.drawable.ic_menu_mouse, 0xFF7A4FD0, this::toggleMouseMode);
+        barTile(R.string.bar_display, R.drawable.ic_menu_display, 0xFFC2410C, this::showDisplaySettings);
         addAwakeButton();
-        barButton(R.string.bar_display, this::showDisplaySettings);
-        barButton(R.string.bar_mouse, this::toggleMouseMode);
+        barTile(R.string.help, R.drawable.ic_menu_help, 0xFF0E7490, () -> Help.show(this));
+
         addDockButton();
-        addCaptureButton();
-        barButton(R.string.bar_own_window, this::popOut);
-        barButton(R.string.bar_shortcut, () -> {
+        barButton(R.string.bar_own_window, R.drawable.ic_menu_window, this::popOut);
+        barButton(R.string.bar_shortcut, R.drawable.ic_menu_home, () -> {
             Session.Window w = session.frontWindow();
             if (w == null) Toast.makeText(this, R.string.no_window, Toast.LENGTH_SHORT).show();
             else ProgramActivity.makeShortcut(this, w);
         });
-        View storage = barButton(R.string.bar_storage, this::askForStorage);
+        View storage = barButton(R.string.bar_storage, R.drawable.ic_menu_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
-        barButton(R.string.bar_features, () -> Services.show(this));
-        if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, () -> Programs32.show(this));
-        barButton(R.string.bar_again, () -> showSetup(false, true));
-        barButton(R.string.bar_log, this::showLog);
+        barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
+        if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, R.drawable.ic_menu_chip, () -> Programs32.show(this));
+        addCaptureButton();
         if (Language.canChoose()) {
-            TextView t = (TextView) barButton(R.string.language_app, () -> Language.choose(this));
+            TextView t = barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
             t.setText(getString(R.string.language_sign, t.getText()));
         }
-        barButton(R.string.help, () -> Help.show(this));
+        barButton(R.string.bar_log, R.drawable.ic_menu_log, this::showLog);
+        barButton(R.string.bar_again, R.drawable.ic_menu_again, () -> showSetup(false, true));
     }
 
     @Override

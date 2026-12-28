@@ -8,6 +8,7 @@
     <string name="later">Позже</string>
     <string name="next">Продолжить</string>
     <string name="back">Назад</string>
+    <string name="more">Ещё</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Русский</string>

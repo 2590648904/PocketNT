@@ -45,6 +45,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected Session session;
     protected PanelView panel;
     protected LinearLayout bar;
+    private ScrollView barFrame;
+    private LinearLayout front, more;  // the pages of the bar: what everyone needs, and the rest
     private MouseDock mouseDock;
     private boolean keyboardShown;
     protected final Handler main = new Handler(Looper.getMainLooper());
@@ -107,8 +109,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         keys.color();
         mouseDock.color();
         bar.setVisibility(View.GONE);
-        bar.removeAllViews();
-        fillBar();
+        makeBar();
     }
 
     private void colorBar() {
@@ -116,7 +117,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         bg.setColor(getColor(R.color.bar));
         bg.setStroke(dp(1), getColor(R.color.bar_line));
         bg.setCornerRadius(dp(12));
-        bar.setBackground(bg);
+        barFrame.setBackground(bg);
+        barFrame.setClipToOutline(true);
+        barFrame.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
         GradientDrawable grip = new GradientDrawable();
         grip.setColor(getColor(R.color.grip));
         grip.setStroke(dp(1), getColor(R.color.grip_line));
@@ -129,6 +132,43 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** What the bar has, in the language of now. */
     protected abstract void fillBar();
+
+    protected void makeBar() {
+        bar.removeAllViews();
+        front = page();
+        more = page();
+        TextView back = line(R.string.more, R.drawable.ic_menu_back, () -> showMore(false));
+        back.setTypeface(back.getTypeface(), android.graphics.Typeface.BOLD);
+        back.setContentDescription(getString(R.string.back));
+        more.addView(back);
+        more.addView(rule());
+        fillBar();
+        front.addView(rule());
+        front.addView(line(R.string.more, R.drawable.ic_menu_more, () -> showMore(true)));
+        showMore(false);
+    }
+
+    private LinearLayout page() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        bar.addView(l, new LinearLayout.LayoutParams(-1, -2));
+        return l;
+    }
+
+    private View rule() {
+        View v = new View(this);
+        v.setBackgroundColor(getColor(R.color.bar_rule));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.setMargins(dp(4), dp(6), dp(4), dp(6));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private void showMore(boolean on) {
+        front.setVisibility(on ? View.GONE : View.VISIBLE);
+        more.setVisibility(on ? View.VISIBLE : View.GONE);
+        barFrame.scrollTo(0, 0);
+    }
 
     boolean isShown() {
         return shown;
@@ -224,7 +264,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     protected void addCaptureButton() {
-        captureButton = (TextView) barButton(R.string.bar_capture, () -> {
+        captureButton = barButton(R.string.bar_capture, R.drawable.ic_menu_capture, () -> {
             boolean on = !wantsCapture();
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("capture", on).apply();
             matchCapture();
@@ -384,12 +424,18 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
         bar.setVisibility(View.GONE);
-        ScrollView all = new ScrollView(this);  // for a low screen
+        ScrollView all = new ScrollView(this) {  // for a low screen
+            @Override
+            protected void onMeasure(int w, int h) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(dp(330), MeasureSpec.getSize(w)), MeasureSpec.EXACTLY), h);
+            }
+        };
+        barFrame = all;
         all.addView(bar);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
-        lp.leftMargin = dp(24);
+        lp.setMargins(dp(24), dp(8), dp(6), dp(8));
         frame.addView(all, lp);
         // The bar would cover a part of the desktop: a handle at the edge shows and hides it, by a tap or drawn out.
         handle = text("\u203A", 16, getColor(R.color.ink));
@@ -492,6 +538,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private View hint;
 
     protected void showBar(boolean on) {
+        if (on) showMore(false);
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
         matchCapture();
         if (on) handle.setAlpha(1);
@@ -573,7 +620,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private TextView awakeButton;
 
     protected void addAwakeButton() {
-        awakeButton = (TextView) barButton(R.string.bar_awake, () -> {
+        awakeButton = barTile(R.string.bar_awake, R.drawable.ic_menu_awake, 0xFFB7791F, () -> {
             session.wantAwake(!session.wantsAwake());
             Toast.makeText(this, session.wantsAwake() ? R.string.awake_on : R.string.awake_off, Toast.LENGTH_LONG).show();
         });
@@ -603,7 +650,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** Shows or hides the buttons of the virtual mouse, whose gestures do without them. It is there while that mouse is on. */
     protected void addDockButton() {
-        dockButton = (TextView) barButton(R.string.mouse_dock, () -> {
+        dockButton = barButton(R.string.mouse_dock, R.drawable.ic_menu_dock, () -> {
             boolean on = !wantsDock();
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("dock shown", on).apply();
             refreshMouseDock();
@@ -702,16 +749,66 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return t;
     }
 
-    protected View barButton(int label, Runnable r) {
-        TextView t = text(getString(label), 13, getColor(R.color.ink));
-        t.setPadding(dp(10), dp(8), dp(10), dp(8));
-        t.setGravity(Gravity.CENTER);
-        t.setOnClickListener(v -> {
+    /** On the bar's first page: a large icon in a colour of its own, as on a phone's home screen. Three are in a row. */
+    protected TextView barTile(int label, int icon, int color, Runnable r) {
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(color);
+        back.setCornerRadius(dp(12));
+        android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] {back, getDrawable(icon)});
+        d.setLayerInset(1, dp(11), dp(11), dp(11), dp(11));
+        d.setBounds(0, 0, dp(48), dp(48));
+        TextView t = pressed(text(getString(label), 13, getColor(R.color.ink)), () -> {
             showBar(false);
             r.run();
         });
+        t.setCompoundDrawables(null, d, null, null);
+        t.setCompoundDrawablePadding(dp(7));
+        t.setPadding(dp(4), dp(10), dp(4), dp(8));
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout row = front.getChildCount() == 0 ? null : (LinearLayout) front.getChildAt(front.getChildCount() - 1);
+        if (row == null || row.getChildCount() == 3) {
+            row = new LinearLayout(this);
+            row.setWeightSum(3);
+            row.setBaselineAligned(false);
+            front.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        row.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+        return t;
+    }
+
+    /** On the bar's other page. */
+    protected TextView barButton(int label, int icon, Runnable r) {
+        TextView t = line(label, icon, () -> {
+            showBar(false);
+            r.run();
+        });
+        more.addView(t);
+        return t;
+    }
+
+    private TextView line(int label, int icon, Runnable r) {
+        TextView t = pressed(text(getString(label), 14, getColor(R.color.ink)), r);
+        android.graphics.drawable.Drawable d = getDrawable(icon).mutate();
+        d.setTint(getColor(R.color.ink));
+        d.setBounds(0, 0, dp(20), dp(20));
+        t.setCompoundDrawablesRelative(d, null, null, null);
+        t.setCompoundDrawablePadding(dp(14));
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMinHeight(dp(46));
+        t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return t;
+    }
+
+    private TextView pressed(TextView t, Runnable r) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(Color.WHITE);
+        shape.setCornerRadius(dp(8));
+        t.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(getColor(R.color.bar_rule)), null, shape));
+        t.setOnClickListener(v -> r.run());
         t.setFocusable(false);
-        bar.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return t;
     }
 

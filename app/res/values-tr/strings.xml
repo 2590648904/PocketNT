@@ -8,6 +8,7 @@
     <string name="later">Daha sonra</string>
     <string name="next">Devam</string>
     <string name="back">Geri</string>
+    <string name="more">Daha fazla</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Türkçe</string>

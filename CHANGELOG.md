@@ -5,6 +5,7 @@
 - **Get programs** installs the newest VLC, Notepad++ and 7-Zip, not the one that was new when PocketNT was made. It is still the maker's own file,
   for ARM64, and checked.
 - **Get programs** has everyday tools too, small ones made for ARM64. The first is Everything, which finds files by their name.
+- **The menu is easier to read**: six large icons for what everyone needs, Get programs first, and the rest under More.
 - **PocketNT's menu has an icon on the desktop.** It is put there once; who deletes it is not given another.
 
 ## 0.2.5

@@ -10,6 +10,7 @@
     <string name="later">Later</string>
     <string name="next">Continue</string>
     <string name="back">Back</string>
+    <string name="more">More</string>
 
     <!-- The language of the app itself -->
     <string name="language_sign" translatable="false">🌐 %1$s</string>

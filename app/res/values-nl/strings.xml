@@ -8,6 +8,7 @@
     <string name="later">Later</string>
     <string name="next">Doorgaan</string>
     <string name="back">Terug</string>
+    <string name="more">Meer</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Nederlands</string>

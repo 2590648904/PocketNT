@@ -8,6 +8,7 @@
     <string name="later">পরে</string>
     <string name="next">চালিয়ে যান</string>
     <string name="back">ফিরে যান</string>
+    <string name="more">আরও</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">বাংলা</string>

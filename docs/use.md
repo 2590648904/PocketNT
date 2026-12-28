@@ -65,8 +65,8 @@ finger can still tap outside of it.
 
 ## The menu
 
-The button with three lines in the taskbar opens it. While the taskbar is covered, by a program with the whole screen, say, a pale handle at the left edge does: the keyboard, keeping the screen on, the display, the mouse, a window of
-its own, a shortcut, the phone's storage, installing Windows again, the log, the app's language, and help and feedback.
+The button with three lines in the taskbar opens it. While the taskbar is covered, by a program with the whole screen, say, a pale handle at the left edge does. It has six large icons: programs to get,
+the keyboard, the mouse, the display, keeping the screen on, and help. *More* has the rest: a window of its own, a shortcut, the phone's storage, Windows' features, the app's language, the log and installing Windows again.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
 - **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *Turn the desktop with the phone* gives an upright desktop

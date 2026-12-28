@@ -8,6 +8,7 @@
     <string name="later">Mamaya na</string>
     <string name="next">Magpatuloy</string>
     <string name="back">Bumalik</string>
+    <string name="more">Higit pa</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Filipino</string>

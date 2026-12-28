@@ -8,6 +8,7 @@
     <string name="later">Później</string>
     <string name="next">Kontynuuj</string>
     <string name="back">Wstecz</string>
+    <string name="more">Więcej</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Polski</string>
