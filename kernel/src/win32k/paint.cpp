@@ -481,8 +481,16 @@ NTSYS(NtUserScrollDC) {
     Window* w = d->hwnd ? window(d->hwnd) : nullptr;
     i32 dx = static_cast<i32>(c.arg32(1)), dy = static_cast<i32>(c.arg32(2));
     if (!w || w == desktop()) {
-        Rect a = c.arg(3) ? *gp<Rect>(c.arg(3)) : dc_bounds(*d);
-        blit(*d, a.left + dx, a.top + dy, a.width(), a.height(), d.get(), a.left, a.top, a.width(), a.height(), 0xCC0020);
+        // The picture of a memory DC: the console keeps its own, and draws what this says was not covered.
+        Rect all = dc_bounds(*d), area = c.arg(3) ? intersect(*gp<Rect>(c.arg(3)), all) : all;
+        Rect clip = c.arg(4) ? intersect(*gp<Rect>(c.arg(4)), all) : all;
+        Rect to = intersect(offset(area, dx, dy), clip);
+        if (!to.empty())
+            blit(*d, to.left, to.top, to.width(), to.height(), d.get(), to.left - dx, to.top - dy, to.width(), to.height(), 0xCC0020);
+        Rects fresh;
+        if (Rect r = intersect(area, clip); !r.empty()) add(fresh, r);
+        if (!to.empty()) subtract(fresh, to);
+        give_update(c.arg(5), c.arg(6), fresh, 0, 0);
         return 1;
     }
     Rect cl = w->client();
