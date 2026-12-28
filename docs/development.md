@@ -100,7 +100,7 @@ d 0                write the list of windows to the log
 r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
 ```
 
-`--drive D=/sdcard=Phone` adds a drive. In a debug build of the app, a program can be started on the desktop or in a
+`--drive D=/sdcard=Phone` adds a drive, `--iso FILE` puts a disc image into drive E:. In a debug build of the app, a program can be started on the desktop or in a
 window of its own:
 
 ```bash
@@ -197,6 +197,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
+| `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
 | `messages` | Messages between threads and processes, timeouts, programs that hang |
 | `winhooks` | Window hooks, and the hook of the message loop |

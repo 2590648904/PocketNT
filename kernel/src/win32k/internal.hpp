@@ -31,6 +31,9 @@ constexpr u64 Size = 0x240;
 // SERVERINFO.
 namespace srv {
 constexpr u64 cHandleEntries = 0x08;  // u64: entries of the handle table in use
+// user32's window procedures, by PFN_*: u64[24] ANSI, as many Unicode, u64[11]; and those of ntdll.dll, u64[18]. For
+// wow64win.dll alone, which finds a 32-bit program's in its own table and takes what is here in the same place.
+constexpr u64 apfnClientA = 0x188, apfnClientW = 0x248, apfnClientWorker = 0x308, apfnClientNtdll = 0x1d50;
 constexpr u64 atomSysClass = 0x364;  // u16[25]: the controls' class atoms
 constexpr u64 MBStrings = 0x3a4;      // {WCHAR[16]; u32 id; u32 string}[11]: message box buttons
 constexpr u64 cOemToAnsi = 0x564;     // u8[256]: OemToCharA
@@ -176,9 +179,11 @@ void thread_attach(Call& c);
 // Calls user32 (PEB->KernelCallbackTable) from a system call.
 enum Callback : u32 {
     CB_fnDWORD = 2,
+    CB_fnHkINDWORD = 40,
     CB_ClientGetMessageMPH = 73,
     CB_ClientLoadLibrary = 75,
     CB_ClientLoadMenu = 76,
+    CB_ClientMonitorEnumProc = 87,
     CB_ClientWinEventProc = 88,
     CB_ClientThreadSetup = 84,
     CB_ClientWaitMessageExMPH = 89,

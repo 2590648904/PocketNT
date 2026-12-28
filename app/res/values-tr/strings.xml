@@ -96,7 +96,7 @@
     <string name="bar_hint">Menü için buraya dokunun: klavye, programlar ve daha fazlası</string>
     <string name="bar_awake">Ekranı açık tut</string>
     <string name="x86_title">32 bit program</string>
-    <string name="x86_about">%1$s bir 32 bit (x86) programıdır. PocketNT yalnızca 64 bit programları çalıştırır: ARM64 ve Intel/AMD (x64).\n\nGenellikle yalnızca kurulum dosyası 32 bit olur, içindeki program 64 bittir. PocketNT programı dışarı çıkarıp başlatabilir.</string>
+    <string name="x86_about">%1$s bir 32 bit (x86) programıdır. Windows\'un bu programlar için gereken dosyaları bu telefonda henüz yok. Bunlar eklenebilir.\n\nGenellikle yalnızca kurulum dosyası 32 bit olur, içindeki program değildir. PocketNT programı dışarı çıkarıp başlatabilir de.</string>
     <string name="x86_unpack">Programı çıkar</string>
     <string name="awake_on">PocketNT açıkken ekran kapanmaz.</string>
     <string name="awake_off">Ekran Android ayarlarına göre kapanır; ancak video oynatıcı gibi bir program açıkken kapanmaz.</string>
@@ -249,4 +249,15 @@
     <string name="apps_desktop">Masaüstü</string>
     <string name="apps_off">Windows kapatılsın mı? Programlarda kaydedilmemiş çalışmalar kaybolur.</string>
     <string name="apps_none">Program listesi Windows masaüstü başladıktan sonra oluşturulur.</string>
+
+    <string name="bar_32">32 bit programlar</string>
+    <string name="add32_here">Windows artık 32 bit programları da çalıştırabilir. Bunun için gerekenler bu telefondaki Windows dosyasında bulunuyor ve %1$s yer kaplıyor.</string>
+    <string name="add32_download">Windows artık 32 bit programları da çalıştırabilir. Bunun için Microsoft\'un sunucusundan %1$s indirilir; telefonda %2$s yer kaplar. Bu sırada Windows\'u kullanmaya devam edebilirsiniz.</string>
+    <string name="add32_add">Ekle</string>
+    <string name="add32_begins">32 bit programlar için gerekenler ekleniyor. Windows\'u kullanmaya devam edebilirsiniz.</string>
+    <string name="add32_done">32 bit programlar artık çalışabilir.</string>
+    <string name="add32_failed">32 bit programlar için gereken bölüm eklenemedi: %1$s</string>
+    <string name="add32_working">%%%1$d tamamlandı.</string>
+    <string name="add32_stop">Durdur</string>
+    <string name="add32_again">Bu Windows, PocketNT\'nin şimdi kurduğu sürüm değil. 32 bit programları çalıştırabilen bir Windows için \"Windows\'u yeniden kur\" seçeneğini kullanın.</string>
 </resources>

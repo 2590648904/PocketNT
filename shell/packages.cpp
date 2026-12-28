@@ -9,7 +9,7 @@
 #include <vector>
 
 // A package can bring functions of its own, in DLLs that the Windows Installer runs in another process ("custom actions").
-// Many packages for ARM64 and x64 have some in a 32-bit DLL, which cannot run here. Then the installer says that its service
+// Many packages for ARM64 and x64 have some in a 32-bit DLL, which cannot run without Windows' 32-bit part. Then the installer says that its service
 // cannot be accessed, and gives up. With Node.js's that is a last step after everything is installed.
 //
 // WiX, which most such packages are made with, puts its DLL in once for each processor it uses, with the same functions. So
@@ -129,8 +129,9 @@ bool change(MSIHANDLE db) {
 
 // The path of the transform, empty if the package needs none or it cannot be made: then the installer has its own say.
 std::wstring transform(const wchar_t *msi) {
-    if (!installer()) return {};
     wchar_t folder[MAX_PATH], copy[MAX_PATH], out[MAX_PATH];
+    ExpandEnvironmentStringsW(L"%SystemRoot%\\SysWOW64\\ntdll.dll", folder, MAX_PATH);
+    if (PathFileExistsW(folder) || !installer()) return {};  // with the 32-bit part all of the package can run
     if (!GetTempPathW(MAX_PATH, folder)) return {};
     if (!GetTempFileNameW(folder, L"msi", 0, copy) || !GetTempFileNameW(folder, L"mst", 0, out)) return {};
     bool made = false;

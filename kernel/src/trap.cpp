@@ -276,6 +276,22 @@ void dump_state(ucontext_t* uc, u64 addr) {
         logf("  x%-2d %016llx %016llx %016llx %016llx", r, (unsigned long long)m.regs[r],
              (unsigned long long)m.regs[r + 1], (unsigned long long)(r + 2 < 31 ? m.regs[r + 2] : 0),
              (unsigned long long)(r + 3 < 31 ? m.regs[r + 3] : 0));
+    if (g_wow) {
+        u64 esp = m.regs[28];  // xtajit.dll has ESP there; in a system call it is in what wow64.dll keeps
+        if (const u64 cpu = t_self && t_self->teb ? *gp<u64>(t_self->teb + 0x1488) : 0; (esp < 0x10000 || esp >> 32 || !AddressSpace::get().readable(esp, 0x800)) && cpu)
+            esp = *gp<u32>(cpu + 4 + 0xC4);
+        std::string calls;  // what may be return addresses
+        for (u32 i = 0, n = 0; i < 0x400 && n < 48; ++i) {
+            if (!(i & 0x3F) && !AddressSpace::get().readable(esp + i * 4, 0x100)) break;
+            const u32 v = gp<u32>(esp)[i];
+            MemInfo at;
+            if (v < 0x10000 || !AddressSpace::get().query(v, at) || !(at.Protect & 0xF0)) continue;
+            char one[16];
+            std::snprintf(one, sizeof one, " %x", v);
+            calls += one, ++n;
+        }
+        logf("  32-bit: esp=%llx, calls%s", (unsigned long long)esp, calls.c_str());
+    }
     // At -vv, the memory x0, x1, x19 and x20 point at (often the object being worked on).
     if (g_verbose >= 2)
         for (int n : {0, 1, 19, 20}) {
@@ -373,7 +389,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
-    if (g_ec && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
+    if ((g_ec || g_wow) && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
     if (sig == SIGILL) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
@@ -420,7 +436,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             break;
         }
         case SIGILL:
-            if (g_ec && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
+            if ((g_ec || g_wow) && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
                 if (const u32 r = *gp<u32>(pc) & 31; r != 31) uc->uc_mcontext.regs[r] = 0;
                 uc->uc_mcontext.pc += 4;
                 return;
@@ -448,13 +464,13 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
                 uc->uc_mcontext.pc += 4;
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
-            } else if (g_ec && imm >= 0xF800 && imm <= 0xF803) {
+            } else if ((g_ec || g_wow) && imm >= 0xF800 && imm <= 0xF803) {
                 if (run_split_lock(uc, imm & 3)) return;
                 rec.ExceptionCode = st::ACCESS_VIOLATION;
                 rec.NumberParameters = 2;
                 rec.ExceptionInformation[0] = 1;
                 rec.ExceptionInformation[1] = uc->uc_mcontext.regs[0];
-            } else if (g_ec && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
+            } else if ((g_ec || g_wow) && imm != 0xF000) {  // the translator has some of its own, which are no breakpoints
                 rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
             } else {
                 rec.ExceptionCode = st::BREAKPOINT;
@@ -1093,6 +1109,7 @@ static void* host_thread_main(void* p) {
     th->tid = static_cast<u64>(gettid()) * 8 + 4;
     *gp<u64>(th->teb + 0x48) = th->tid;   // ClientId.UniqueThread
     *gp<u64>(th->teb + 0x7E0) = th->tid;  // RealClientId.UniqueThread
+    if (g_wow) for (u32 at : {0x24, 0x6B8}) *gp<u32>(th->teb + kWowTeb + at) = static_cast<u32>(th->tid);  // the same two
     register_thread(th);
     sem_post(&si->started);
     if (suspended) {

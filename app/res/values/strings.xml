@@ -99,7 +99,7 @@
     <string name="bar_hint">Tap here for the menu: keyboard, programs and more</string>
     <string name="bar_awake">Keep the screen on</string>
     <string name="x86_title">A 32-bit program</string>
-    <string name="x86_about">%1$s is a 32-bit program (x86). PocketNT runs 64-bit programs: for ARM64, and for Intel and AMD (x64).\n\nOften only the installer is 32-bit, and the program in it is not. PocketNT can take the program out and start it.</string>
+    <string name="x86_about">%1$s is a 32-bit program (x86). What Windows needs for these is not on this phone yet. It can be added.\n\nOften only the installer is 32-bit, and the program in it is not. PocketNT can also take the program out and start it.</string>
     <string name="x86_unpack">Take out the program</string>
     <string name="missing_title">A file is missing</string>
     <string name="missing_about">%1$s cannot start, because it needs %2$s, and this file was not found.\n\nIf you copied the program to the phone, copy its whole folder. If the file belongs to other software that the program needs, install that first.</string>
@@ -260,4 +260,15 @@
     <string name="apps_desktop">Desktop</string>
     <string name="apps_off">Turn off Windows? What its programs have not saved is lost.</string>
     <string name="apps_none">The list of programs is made once the Windows desktop has started.</string>
+
+    <string name="bar_32">32-bit programs</string>
+    <string name="add32_here">Windows can run 32-bit programs too now. What it needs for them is in the Windows file on this phone and takes %1$s of space.</string>
+    <string name="add32_download">Windows can run 32-bit programs too now. For that, %1$s are downloaded from Microsoft\'s server; on the phone they take %2$s. You can go on using Windows meanwhile.</string>
+    <string name="add32_add">Add</string>
+    <string name="add32_begins">Adding what 32-bit programs need. You can go on using Windows.</string>
+    <string name="add32_done">32-bit programs can run now.</string>
+    <string name="add32_failed">The part for 32-bit programs was not added: %1$s</string>
+    <string name="add32_working">%1$d %% is done.</string>
+    <string name="add32_stop">Stop</string>
+    <string name="add32_again">This Windows is not of the version that PocketNT now installs. Use \"Install Windows again\" to get one that runs 32-bit programs.</string>
 </resources>

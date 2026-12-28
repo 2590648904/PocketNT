@@ -96,7 +96,7 @@
     <string name="bar_hint">Toca aquí para ver el menú: teclado, programas y más</string>
     <string name="bar_awake">Mantener la pantalla encendida</string>
     <string name="x86_title">Un programa de 32 bits</string>
-    <string name="x86_about">%1$s es un programa de 32 bits (x86). PocketNT ejecuta programas de 64 bits: para ARM64 y para Intel y AMD (x64).\n\nA menudo solo el instalador es de 32 bits, y el programa que contiene no. PocketNT puede extraer el programa e iniciarlo.</string>
+    <string name="x86_about">%1$s es un programa de 32 bits (x86). Lo que Windows necesita para ellos aún no está en este teléfono. Se puede añadir.\n\nA menudo solo el instalador es de 32 bits, y el programa que contiene no. PocketNT también puede extraer el programa e iniciarlo.</string>
     <string name="awake_on">La pantalla sigue encendida mientras PocketNT está abierto.</string>
     <string name="awake_off">La pantalla se apaga según los ajustes de Android, salvo mientras la necesite un programa, como un reproductor de vídeo.</string>
     <string name="bar_keyboard">Teclado</string>
@@ -251,4 +251,15 @@
     <string name="apps_desktop">Escritorio</string>
     <string name="apps_off">¿Apagar Windows? Se perderá lo que sus programas no hayan guardado.</string>
     <string name="apps_none">La lista de programas se crea cuando se ha iniciado el escritorio de Windows.</string>
+
+    <string name="bar_32">Programas de 32 bits</string>
+    <string name="add32_here">Windows ahora también puede ejecutar programas de 32 bits. Lo que necesita está en el archivo de Windows de este teléfono y ocupa %1$s.</string>
+    <string name="add32_download">Windows ahora también puede ejecutar programas de 32 bits. Para ello se descargan %1$s del servidor de Microsoft; en el teléfono ocupan %2$s. Mientras tanto puedes seguir usando Windows.</string>
+    <string name="add32_add">Añadir</string>
+    <string name="add32_begins">Añadiendo lo que necesitan los programas de 32 bits. Puedes seguir usando Windows.</string>
+    <string name="add32_done">Ya se pueden ejecutar programas de 32 bits.</string>
+    <string name="add32_failed">No se añadió la parte para programas de 32 bits: %1$s</string>
+    <string name="add32_working">%1$d %% completado.</string>
+    <string name="add32_stop">Detener</string>
+    <string name="add32_again">Este Windows no es de la versión que PocketNT instala ahora. Vuelve a instalar Windows para poder ejecutar programas de 32 bits.</string>
 </resources>

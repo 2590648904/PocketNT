@@ -56,9 +56,8 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 | Graphics | Direct3D 11 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 9 and 12 on the processor |
 | Sound | Programs play and record through Android's audio |
 
-PocketNT runs 64-bit programs: ARM64 ones, and since 0.2.0 also x64 ones, which is new and less tested. Where a program has an
-ARM64 version, take that: it starts faster. 32-bit programs (x86) do not run, and that includes the installers of many 64-bit
-programs: *Take out the program* gets the program out of many of them. [Programs that work](docs/programs.md) says more.
+PocketNT runs ARM64 programs, since 0.2.0 also x64 ones, and since 0.2.5 32-bit ones (x86), with them the installers of many
+64-bit programs. Where a program has an ARM64 version, take that: it starts faster. [Programs that work](docs/programs.md) says more.
 
 Not supported yet: Store and other packaged apps (the Windows 11 Start menu, taskbar and Settings are
 such apps), printing, AAC sound, and Windows' own firewall and task scheduler. The
@@ -71,7 +70,7 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free space, and a license for Windows 11. No computer, no root.
+You need an arm64 phone or tablet with Android 12 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.

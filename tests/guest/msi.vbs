@@ -1,13 +1,10 @@
 ' Writes a small installation package, C:\t\sample.msi: one component with a file next to the package, a shortcut
-' in the Start menu and a value in the registry. When all is done it calls a DLL for 32-bit programs, as many packages do.
+' in the Start menu and a value in the registry. When all is done it calls a DLL for 32-bit programs, as many packages do
+' (src/msi86.c). With Windows' 32-bit part it is called, without it our shell leaves the call out.
 Set installer = CreateObject("WindowsInstaller.Installer")
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set f = fso.CreateTextFile("C:\t\payload.txt", True)
 f.Write "from the package"
-f.Close
-' Of the DLL only the headers are there: no 32-bit program would run.
-Set f = fso.CreateTextFile("C:\t\x86.dll", True)
-f.Write "MZ" & String(58, Chr(0)) & Chr(64) & String(3, Chr(0)) & "PE" & String(2, Chr(0)) & Chr(&H4C) & Chr(1) & String(1000, Chr(0))
 f.Close
 Set db = installer.OpenDatabase("C:\t\sample.msi", 3)
 
@@ -49,7 +46,7 @@ Rows "InstallExecuteSequence", "Action,Sequence", "'CostInitialize',800; 'FileCo
 Rows "CustomAction", "Action,Type,Source,Target", "'TellOthers',1,'TestCA_X86','TellOthers'"
 Set r = installer.CreateRecord(2)
 r.StringData(1) = "TestCA_X86"
-r.SetStream 2, "C:\t\x86.dll"
+r.SetStream 2, "C:\t\msi86.dll"
 Set v = db.OpenView("INSERT INTO `Binary` (`Name`, `Data`) VALUES (?, ?)")
 v.Execute r
 v.Close

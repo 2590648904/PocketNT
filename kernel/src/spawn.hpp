@@ -42,6 +42,7 @@ struct BootSpec {
     std::u16string environment;  // the whole block with its terminating NULs; empty: the default
     std::string window;          // parameters 0x88..0xAC as is: StartingX .. ShowWindowFlags
     u32 process_flags = 0;
+    u16 machine = 0;  // asked for; 0: what the program is first
     u64 std_in = 0, std_out = 0, std_err = 0, console = 0;
     std::vector<SpecHandle> handles;
     // Set for a child: the parent's console state, so both agree on the screen.

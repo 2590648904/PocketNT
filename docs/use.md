@@ -74,6 +74,8 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, the
 - **App language** is for PocketNT's own menus and messages, from Android 13 on. Windows keeps the language it was installed in.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
   PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
+- **Disc images** (`.iso`): open one in Explorer, and its files are in drive E:. It stays there until you choose *Eject* in the drive's menu or open
+  another one. Leave the `.iso` where it is meanwhile. Protected video DVDs do not play.
 - **Install Windows again** gives you a new Windows, in another language if you like. What is on the desktop and in Documents,
   Downloads, Pictures, Music and Videos stays; programs and settings go.
 - **Help and feedback** → *Report a problem* shows a report about the phone and the last start of Windows. *Save and open GitHub* puts
@@ -83,8 +85,7 @@ its own, a shortcut, the phone's storage, installing Windows again, the log, the
 ## Programs
 
 Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
-32-bit programs do not run; PocketNT says so when you open one, and can take out the 64-bit program that many 32-bit installers bring. [Programs that work](programs.md) says what to get, and how to do without a
-32-bit installer.
+32-bit programs run too, since 0.2.5. [Programs that work](programs.md) says what to get.
 
 ## Start, without the desktop
 

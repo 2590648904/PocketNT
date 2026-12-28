@@ -274,7 +274,7 @@ std::shared_ptr<IoCompletion> port_of(u64 h, NTSTATUS& s) { return ref_as<IoComp
 template <typename T>
 NTSTATUS publish(Call& c, u64 handle_out, u32 access, u64 attrs, std::shared_ptr<T> obj) {
     std::u16string path;
-    NTSTATUS s = object_path(attrs, path);
+    NTSTATUS s = new_object_path(attrs, path);
     if (!nt_success(s)) return s;
     std::shared_ptr<Object> o = obj;
     NTSTATUS result = st::SUCCESS;
@@ -286,7 +286,7 @@ NTSTATUS publish(Call& c, u64 handle_out, u32 access, u64 attrs, std::shared_ptr
             result = st::OBJECT_NAME_EXISTS;
         }
     }
-    *gp<u64>(handle_out) = handles().insert(o, access);
+    put_word(handle_out, handles().insert(o, access));
     (void)c;
     return result;
 }
@@ -427,7 +427,7 @@ NTSYS(NtOpenIoCompletion) {
     auto o = Namespace::get().lookup(path);
     if (!o) return 0xC0000034;
     if (o->type != ObjType::IoCompletion) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    put_word(c.arg(0), handles().insert(o, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -494,7 +494,7 @@ NTSYS(NtQueryIoCompletion) {
 
 NTSYS(NtAllocateReserveObject) {
     // (MemoryReserveHandle, ObjectAttributes, Type): a placeholder object is enough.
-    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Generic>(ObjType::Other), 0xF0003);
+    put_word(c.arg(0), handles().insert(std::make_shared<Generic>(ObjType::Other), 0xF0003));
     return st::SUCCESS;
 }
 
@@ -516,6 +516,7 @@ NTSYS(NtAssociateWaitCompletionPacket) {
     if (!port) return s;
     std::shared_ptr<Object> target;
     if (c.arg(2) == kCurrentProcess) target = process_ref();
+    else if (c.arg(2) == kCurrentThread) target = find_thread(c.th->tid);
     else target = handles().get(c.arg(2));
     if (!target) return st::INVALID_HANDLE;
     if (!target->waitable()) return st::OBJECT_TYPE_MISMATCH;
@@ -600,7 +601,7 @@ NTSYS(NtOpenTimer) {
     auto o = Namespace::get().lookup(path);
     if (!o) return 0xC0000034;
     if (o->type != ObjType::Timer) return st::OBJECT_TYPE_MISMATCH;
-    *gp<u64>(c.arg(0)) = handles().insert(o, c.arg32(1));
+    put_word(c.arg(0), handles().insert(o, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -698,7 +699,7 @@ NTSYS(NtCreateWorkerFactory) {
         port->factory = f;
         async().factories.push_back(f);
     }
-    *gp<u64>(c.arg(0)) = handles().insert(f, c.arg32(1));
+    put_word(c.arg(0), handles().insert(f, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -818,7 +819,7 @@ NTSYS(NtOpenSession) {
     NTSTATUS s = object_path(c.arg(2), path);
     if (!nt_success(s)) return s;
     if (path != u"\\KernelObjects\\Session0" && path != u"\\KernelObjects\\Session1") return st::OBJECT_NAME_NOT_FOUND;
-    *gp<u64>(c.arg(0)) = handles().insert(std::make_shared<Generic>(ObjType::Other), 0xF0003);
+    put_word(c.arg(0), handles().insert(std::make_shared<Generic>(ObjType::Other), 0xF0003));
     return st::SUCCESS;
 }
 

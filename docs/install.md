@@ -5,7 +5,7 @@ PocketNT needs nothing but the phone: no computer, no adb, no root.
 ## What you need
 
 - An **arm64 phone or tablet with Android 12 or later**. Android's settings say which version it is, under *About phone*.
-- About **13 GB of free space**. The download is 6.4 GB of it.
+- About **14 GB of free space**. The download is 6.4 GB of it.
 - A **license for Windows 11**.
 
 Phones with memory pages of 16 KB cannot run Windows; the app says so when it starts. The graphics are drawn with the phone's GPU if it
@@ -30,7 +30,7 @@ The first start of the desktop takes longer, since Windows creates its accounts 
 
 - [How to use it](use.md): touch, keyboard, files, windows of their own
 - [Programs that work](programs.md), and how to install each. The website has [a list to search](https://pocketnt.com/software)
-- Take a program's ARM64 version where there is one, else the x64 one. 32-bit programs do not run
+- Take a program's ARM64 version where there is one, else the x64 one. 32-bit programs run too, since 0.2.5
 
 ## Update
 

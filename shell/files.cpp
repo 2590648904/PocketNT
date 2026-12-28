@@ -887,9 +887,9 @@ constexpr Text kNoZip{{L"7-Zip is needed to take programs out of installers. Get
 constexpr Text kNotRead{{L"This installer cannot be read.", L"تعذرت قراءة ملف التثبيت هذا.", L"无法读取此安装包。"}};
 constexpr Text kNotUnpacked{{L"7-Zip cannot unpack this installer.", L"لا يستطيع 7-Zip فك هذا الملف.", L"7-Zip 无法解开此安装包。"}};
 constexpr Text kNothing{{L"There is no 64-bit program in this installer.", L"لا يوجد برنامج 64 بت في ملف التثبيت هذا.", L"此安装包里没有 64 位程序。"}};
-constexpr Text kInno{{L"This installer was made with Inno Setup, which 7-Zip cannot unpack. Look for a portable version of the program, a zip file, or for an MSI.",
-                      L"أُنشئ ملف التثبيت هذا ببرنامج Inno Setup، ولا يستطيع 7-Zip فكه. ابحث عن نسخة محمولة من البرنامج بصيغة zip، أو عن ملف MSI.",
-                      L"此安装包由 Inno Setup 制作，7-Zip 无法解开。请查找该程序的便携版（zip 文件）或 MSI 安装包。"}};
+constexpr Text kInno{{L"This installer was made with Inno Setup, which 7-Zip cannot unpack. It can run once PocketNT has added what 32-bit programs need. Or look for a portable version of the program, a zip file, or for an MSI.",
+                      L"أُنشئ ملف التثبيت هذا ببرنامج Inno Setup، ولا يستطيع 7-Zip فكه. يمكن تشغيله بعد أن يضيف PocketNT ما تحتاجه برامج 32 بت. أو ابحث عن نسخة محمولة من البرنامج بصيغة zip، أو عن ملف MSI.",
+                      L"此安装包由 Inno Setup 制作，7-Zip 无法解开。在 PocketNT 中添加 32 位程序所需的文件后即可运行它，也可以查找该程序的便携版（zip 文件）或 MSI 安装包。"}};
 constexpr Text kNotCopied{{L"Not all files could be copied, so nothing was installed. Is there enough free space?",
                            L"تعذر نسخ كل الملفات، فلم يثبت شيء. هل المساحة كافية؟", L"部分文件无法复制，因此没有安装。可用空间是否足够？"}};
 constexpr Text kChoose{{L"There is more than one program inside. Which one should start?", L"يوجد أكثر من برنامج. أيها تريد تشغيله؟",
@@ -898,6 +898,9 @@ constexpr Text kStart{{L"Start", L"تشغيل", L"启动"}};
 constexpr Text kCancel{{L"Cancel", L"إلغاء", L"取消"}};
 
 const wchar_t *in_language(const Text &t) { return t.in[language()]; }
+
+constexpr Text kNoDisc{{L"This is not a disc image that can be read.", L"هذا الملف ليس صورة قرص يمكن قراءتها.", L"无法读取此光盘映像。"}};
+constexpr Text kDiscFull{{L"There is not enough free space for the list of files on this disc.", L"لا توجد مساحة كافية لقائمة ملفات هذا القرص.", L"可用空间不足，无法建立此光盘的文件列表。"}};
 
 int stop(const wchar_t *installer, const wchar_t *why) {
     MessageBoxW(nullptr, why, PathFindFileNameW(installer), MB_OK | MB_ICONINFORMATION);
@@ -1141,6 +1144,40 @@ int unpack(const wchar_t *installer) {
         }
     }
     const bool ok = start(target_exe, L"", target_exe.c_str());
+    CoUninitialize();
+    return ok ? 0 : 1;
+}
+
+// The drive that has a disc.
+static std::wstring disc_drive() {
+    const DWORD drives = GetLogicalDrives();
+    for (wchar_t letter = L'A'; letter <= L'Z'; ++letter) {
+        const std::wstring drive = std::wstring(1, letter) + L":\\";
+        if ((drives >> (letter - L'A') & 1) && GetDriveTypeW(drive.c_str()) == DRIVE_CDROM) return drive;
+    }
+    return {};
+}
+
+void look_at_drives() {
+    static DWORD before = GetLogicalDrives();
+    const DWORD now = GetLogicalDrives(), changed = now ^ before;
+    before = now;
+    for (int i = 0; i < 26; ++i) {
+        const wchar_t drive[] = {static_cast<wchar_t>(L'A' + i), L':', L'\\', 0};
+        if (changed >> i & 1) SHChangeNotify(now >> i & 1 ? SHCNE_DRIVEADD : SHCNE_DRIVEREMOVED, SHCNF_PATHW, drive, nullptr);
+    }
+}
+
+int mount(const wchar_t *image) {
+    SetProcessDPIAware();
+    if (!ui::to_android(L"mount", image)) return stop(image, in_language(GetLastError() == ERROR_DISK_FULL ? kDiscFull : kNoDisc));
+    const std::wstring drive = disc_drive();
+    if (drive.empty()) return 1;
+    SHChangeNotify(SHCNE_DRIVEADD, SHCNF_PATHW | SHCNF_FLUSH, drive.c_str(), nullptr);
+    // Another disc was in the drive, perhaps.
+    SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, drive.c_str(), nullptr);
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool ok = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", drive.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
     CoUninitialize();
     return ok ? 0 : 1;
 }

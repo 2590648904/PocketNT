@@ -138,12 +138,20 @@ final class Kernel {
 
     /** Puts the app's own Windows programs into the root, where they are missing or of another version. */
     void updatePrograms() {
-        for (String name : new String[] {"pntshell.exe", "pntd3d.dll", "pntaudio.dll", "pntd3d64.dll", "pntaudio64.dll"}) {
-            File to = new File(root(), "Windows/System32/" + name), part = new File(to.getPath() + ".new");
+        String[][] ours = {
+            {"pntshell.exe", "System32/pntshell.exe"}, {"pntd3d.dll", "System32/pntd3d.dll"}, {"pntaudio.dll", "System32/pntaudio.dll"},
+            {"pntd3d64.dll", "System32/pntd3d64.dll"}, {"pntaudio64.dll", "System32/pntaudio64.dll"},
+            // Where 32-bit programs look for the same names.
+            {"pntshell.exe", "SysWOW64/pntshell.exe"}, {"pntd3d32.dll", "SysWOW64/pntd3d.dll"}, {"pntaudio32.dll", "SysWOW64/pntaudio.dll"},
+        };
+        for (String[] one : ours) {
+            String name = one[0];
+            File to = new File(root(), "Windows/" + one[1]), part = new File(to.getPath() + ".new");
+            if (!to.getParentFile().isDirectory()) continue;
             try (InputStream in = ctx.getAssets().open(name)) {
-                byte[] ours = readAll(in);
-                if (to.isFile() && Arrays.equals(ours, Files.readAllBytes(to.toPath()))) continue;
-                Files.write(part.toPath(), ours);
+                byte[] now = readAll(in);
+                if (to.isFile() && Arrays.equals(now, Files.readAllBytes(to.toPath()))) continue;
+                Files.write(part.toPath(), now);
                 if (!part.renameTo(to)) throw new IOException("rename " + part);
                 Log.i(TAG, "updated " + name);
             } catch (IOException e) {

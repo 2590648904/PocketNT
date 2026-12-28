@@ -57,7 +57,7 @@ import java.util.function.Consumer;
 final class Setup {
     static final int PICK = 2;  // the request code of the file chooser
     private static final String TERMS = "https://www.microsoft.com/useterms";
-    private static final long ROOT = 6_500_000_000L;  // the files of Windows, with some room to start
+    private static final long ROOT = 7_700_000_000L;  // the files of Windows, with some room to start
 
     private enum Page { LANGUAGE, AGREE, GET, WORK, READY }
 
@@ -472,48 +472,18 @@ final class Setup {
         return !cancelled;
     }
 
-    /** Runs pntsetup with the file as its standard input, and returns the lines it wrote. */
     private List<String> tool(Uri file, Consumer<String> each, String... args) throws IOException, InterruptedException {
-        List<String> cmd = new ArrayList<>();
-        cmd.add(new File(activity.getApplicationInfo().nativeLibraryDir, "libpntsetup.so").getAbsolutePath());
-        cmd.addAll(Arrays.asList(args));
-        List<String> lines = new ArrayList<>();
-        Process p;
-        // The file may be opened by this process only: it hands the descriptor on.
         try (ParcelFileDescriptor f = activity.getContentResolver().openFileDescriptor(file, "r")) {
             if (f == null) throw new IOException(activity.getString(R.string.error_open));
-            synchronized (Setup.class) {
-                FileDescriptor none = null;
-                try {
-                    Os.dup2(f.getFileDescriptor(), 0);
-                    p = new ProcessBuilder(cmd).redirectInput(ProcessBuilder.Redirect.INHERIT).redirectErrorStream(true).start();
-                } finally {
-                    none = Os.open("/dev/null", OsConstants.O_RDONLY, 0);
-                    Os.dup2(none, 0);
-                    Os.close(none);
-                }
-            }
-        } catch (ErrnoException | SecurityException e) {
+            return Unpacker.run(activity, f, p -> {
+                process = p;
+                return !cancelled;
+            }, each, args);
+        } catch (java.io.FileNotFoundException | SecurityException e) {
             throw new IOException(activity.getString(R.string.error_open) + " " + e.getMessage());
+        } finally {
+            process = null;
         }
-        process = p;
-        if (cancelled) p.destroy();
-        String error = null;
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-            for (String line; (line = in.readLine()) != null; ) {
-                if (line.startsWith("error ")) error = line.substring(6);
-                else if (each != null) each.accept(line);
-                else lines.add(line);
-            }
-        } catch (IOException e) {
-            if (!cancelled) throw e;
-        }
-        int code = p.waitFor();
-        process = null;
-        if (cancelled) throw new InterruptedException();
-        if (error != null) throw new IOException(error);
-        if (code != 0) throw new IOException("Unpacking ended with code " + code + ".");
-        return lines;
     }
 
     // ---- A root made on a computer ----

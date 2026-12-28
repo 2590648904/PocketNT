@@ -203,7 +203,7 @@ static NTSTATUS open_process_token(u64 h, u32 access, u64 out) {
     } else {
         t = process_token();
     }
-    *gp<u64>(out) = handles().insert(t, access);
+    put_word(out, handles().insert(t, access));
     return st::SUCCESS;
 }
 
@@ -217,7 +217,7 @@ static NTSTATUS open_thread_token(Call& c, u64 out) {
     }());
     if (!th) return st::INVALID_HANDLE;
     if (!th->token) return st::NO_TOKEN;
-    *gp<u64>(out) = handles().insert(th->token, c.arg32(1));
+    put_word(out, handles().insert(th->token, c.arg32(1)));
     return st::SUCCESS;
 }
 
@@ -552,7 +552,7 @@ static NTSTATUS create_token(Call& c) {
     t->impersonation = c.arg32(3) == 2;
     t->level = 2;
     u32 access = c.arg32(1);
-    *gp<u64>(c.arg(0)) = handles().insert(t, access & 0x02000000 ? 0xF01FF : access);
+    put_word(c.arg(0), handles().insert(t, access & 0x02000000 ? 0xF01FF : access));
     return st::SUCCESS;
 }
 // NtCreateToken(TokenHandle, DesiredAccess, ObjectAttributes, TokenType, AuthenticationId, ExpirationTime, User,
@@ -641,7 +641,7 @@ NTSYS(NtDuplicateToken) {
     n->impersonation = c.arg32(4) == 2;
     // The level comes with OBJECT_ATTRIBUTES.SecurityQualityOfService.
     if (u64 qos = c.arg(2) ? *gp<u64>(c.arg(2) + 0x28) : 0) n->level = *gp<u32>(qos + 4) & 3;
-    *gp<u64>(c.arg(5)) = handles().insert(n, c.arg32(1), handle_attributes(c.arg(2)));
+    put_word(c.arg(5), handles().insert(n, c.arg32(1), handle_attributes(c.arg(2))));
     return st::SUCCESS;
 }
 
@@ -650,7 +650,7 @@ NTSYS(NtFilterToken) {
     NTSTATUS s;
     auto t = token_of(c, c.arg(0), s);
     if (!t) return s;
-    *gp<u64>(c.arg(5)) = handles().insert(make_token(token_state(t.get())), 0xF01FF);
+    put_word(c.arg(5), handles().insert(make_token(token_state(t.get())), 0xF01FF));
     return st::SUCCESS;
 }
 

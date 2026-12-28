@@ -249,11 +249,10 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
 // --- the display configuration (wingdi.h, DISPLAYCONFIG_*): one path, from the adapter's source 0
 // to its target 0 ---
 
-// NtUserGetDisplayConfigBufferSizes(flags, paths*, modes*, ..)
+// NtUserGetDisplayConfigBufferSizes(flags, paths*): user32 makes the number of modes of it
 NTSYS(NtUserGetDisplayConfigBufferSizes) {
-    if (!c.arg(1) || !c.arg(2)) return st::INVALID_PARAMETER;
+    if (!c.arg(1)) return st::INVALID_PARAMETER;
     *gp<u32>(c.arg(1)) = 1;
-    *gp<u32>(c.arg(2)) = 2;
     return st::SUCCESS;
 }
 
@@ -497,7 +496,7 @@ NTSYS(NtGdiDdDDIShareObjects) {
         if (it == g_objects.end()) return st::INVALID_PARAMETER;
         o->objects.push_back(it->second);
     }
-    *gp<u64>(c.arg(4)) = handles().insert(o, c.arg32(3));
+    put_word(c.arg(4), handles().insert(o, c.arg32(3)));
     return st::SUCCESS;
 }
 
@@ -528,6 +527,7 @@ static void frame_done(u64 p, Thread* th) {
         std::lock_guard lk(wait_mutex());
         slot->add(1, nullptr);
     }
+    if (*gp<u32>(p + 0x168) == 2) frame_shown(*gp<u64>(p + 0x180));
 }
 
 // Memory for a frame, of an earlier one of the same size if there is one: new memory for each has to be cleared by

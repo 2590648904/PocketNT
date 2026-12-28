@@ -324,6 +324,11 @@ final class Link {
         send("m " + x + " " + y + " " + buttons);
     }
 
+    /** A mouse that says how far it went, which is more than the pointer does at the edge of the screen. */
+    void pointer(int x, int y, int buttons, int dx, int dy) {
+        send("m " + x + " " + y + " " + buttons + " " + dx + " " + dy);
+    }
+
     void click(int x, int y, int button) {
         pointer(x, y, 0);
         pointer(x, y, button);

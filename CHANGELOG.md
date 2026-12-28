@@ -2,6 +2,19 @@
 
 ## 0.2.5 (not out yet)
 
+- **32-bit programs (x86) run**, with the translator that comes with Windows, and so do the many installers that are 32-bit programs: tried with
+  Firefox, 7-Zip, Notepad++, WinMerge, VLC, SumatraPDF, PuTTY, MPC-HC, Python and Microsoft's Visual C++ libraries
+  ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)). They have Direct3D on the phone's GPU, sound and the network.
+- **Windows' 32-bit part comes with Windows**, and takes 1.1 GB. A Windows that is installed already gets it after the update: by itself if Windows' image is still on
+  the phone, else PocketNT asks first, since it downloads about 3.5 GB.
+- **Disc images (.iso)**: opening one puts it into drive E:, as on Windows, and *Eject* takes it out. It needs hardly any space: files are read from the image, and
+  only what runs as a program is copied first. With code by [@BaranBey1331](https://github.com/BaranBey1331) ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)). USB drives for CD and DVD are not supported yet.
+- **Unity games no longer freeze after a few frames** ([#202](https://github.com/everettjf/PocketNT/issues/202)), nor other programs that wait until Direct3D takes the next frame. Tried with Daggerfall Unity.
+- **Games that turn the view with the mouse** hear how far it went (raw input).
+- **MoreLogin starts**, and so may other programs with Chromium's older sandbox ([#197](https://github.com/everettjf/PocketNT/issues/197)): processes say how trusted they are.
+- **The console's text no longer repeats or garbles when it scrolls** in the programs that scroll a picture in memory ([#220](https://github.com/everettjf/PocketNT/issues/220)).
+- **.NET programs for any processor have the network** also after the 32-bit part came: their encrypted connections failed.
+- Folders list `.` and `..` first. Installers that count on it copied files to where they do not belong.
 - **A light theme** for the app, Start and the taskbar: *Display*, *Theme*. It follows Android unless you choose one. By [@asidko](https://github.com/asidko) ([#217](https://github.com/everettjf/PocketNT/pull/217)).
 - **The app in Turkish** ([#204](https://github.com/everettjf/PocketNT/issues/204)). By [@BaranBey1331](https://github.com/BaranBey1331) ([#205](https://github.com/everettjf/PocketNT/pull/205)).
 - **Programs start faster**: the registry compares names without copying them. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#211](https://github.com/everettjf/PocketNT/pull/211)).

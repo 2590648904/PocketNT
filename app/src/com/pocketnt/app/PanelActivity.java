@@ -464,7 +464,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (l != null) l.start(program);
     }
 
-    /** A 32-bit program was started: what that means, and what may help. */
+    /** A 32-bit program was started, and Windows' part for them is not there: what that means, and what may help. */
     void wrongProcessor(String program) {
         if (isFinishing()) return;
         int sep = Math.max(program.lastIndexOf('\\'), program.lastIndexOf('/'));
@@ -473,6 +473,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(R.string.x86_title).setMessage(getString(R.string.x86_about, shown))
                 .setNegativeButton(R.string.close, null);
         if (hasPath) d.setPositiveButton(R.string.x86_unpack, (dlg, which) -> Programs.unpack(this, session.kernel.root(), program));
+        if (this instanceof MainActivity && Programs32.missing(session.kernel))
+            d.setNeutralButton(R.string.add32_add, (dlg, which) -> Programs32.show((MainActivity) this));
         d.show();
     }
 

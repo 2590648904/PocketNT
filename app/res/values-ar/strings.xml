@@ -93,7 +93,7 @@
     <string name="awake_on">تبقى الشاشة مضاءة ما دام PocketNT مفتوحاً أمامك.</string>
     <string name="awake_off">تنطفئ الشاشة كما هو مضبوط في أندرويد، إلا إذا احتاجها برنامج مثل مشغّل الفيديو.</string>
     <string name="x86_title">برنامج 32 بت</string>
-    <string name="x86_about">البرنامج %1$s برنامج 32 بت (x86). يشغّل PocketNT برامج 64 بت: المخصصة لمعالجات Arm (ARM64)، والمخصصة لمعالجات Intel وAMD (x64).\n\nغالبًا ما يكون المثبّت وحده 32 بت، أما البرنامج الذي بداخله فلا. يستطيع PocketNT استخراج البرنامج وتشغيله.</string>
+    <string name="x86_about">البرنامج %1$s برنامج 32 بت (x86). ما يحتاجه ويندوز لهذه البرامج غير موجود على هذا الهاتف بعد، ويمكن إضافته.\n\nغالبًا ما يكون المثبّت وحده 32 بت، أما البرنامج الذي بداخله فلا. يستطيع PocketNT أيضًا استخراج البرنامج وتشغيله.</string>
     <string name="bar_display">العرض</string>
     <string name="display_auto">تلقائي</string>
     <string name="display_presets">قياسات جاهزة</string>
@@ -249,4 +249,15 @@
     <string name="language_name">العربية</string>
     <string name="language_app">لغة التطبيق</string>
     <string name="language_phone">مثل لغة الهاتف</string>
+
+    <string name="bar_32">برامج 32 بت</string>
+    <string name="add32_here">يستطيع ويندوز الآن تشغيل برامج 32 بت أيضاً. ما يلزمها موجود في ملف ويندوز على هذا الهاتف ويشغل %1$s من المساحة.</string>
+    <string name="add32_download">يستطيع ويندوز الآن تشغيل برامج 32 بت أيضاً. لذلك يُنزَّل %1$s من خادم مايكروسوفت، ويشغل %2$s على الهاتف. يمكنك متابعة استخدام ويندوز أثناء ذلك.</string>
+    <string name="add32_add">إضافة</string>
+    <string name="add32_begins">تجري إضافة ما تحتاجه برامج 32 بت. يمكنك متابعة استخدام ويندوز.</string>
+    <string name="add32_done">يمكن تشغيل برامج 32 بت الآن.</string>
+    <string name="add32_failed">لم يُضَف الجزء الخاص ببرامج 32 بت: %1$s</string>
+    <string name="add32_working">اكتمل %1$d%%.</string>
+    <string name="add32_stop">إيقاف</string>
+    <string name="add32_again">هذا الويندوز ليس من الإصدار الذي يثبّته PocketNT الآن. أعد تثبيت ويندوز لتشغيل برامج 32 بت.</string>
 </resources>

@@ -105,7 +105,7 @@ private:
     void avoid(u64 base, u64 size);
     bool host_overlaps(u64 base, u64 size) const;
 
-    std::mutex mu_;
+    std::recursive_mutex mu_;
     u64 limit_ = 1ull << 39;
     std::map<u64, Region> regions_;  // key: start
     std::map<u64, Alloc> allocs_;    // key: allocation base

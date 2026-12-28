@@ -91,6 +91,7 @@ struct Thread : Object {
     std::shared_ptr<Process> remote;  // the initial thread of a child process
     bool remote_started = false;
     std::shared_ptr<Semaphore> frame_slot;  // DXGI's, that this thread took last: its next present gives it back
+    std::weak_ptr<Semaphore> chain_slot;    // DXGI's for a swap chain that this thread is making (NtCreateCompositionSurfaceHandle)
 };
 
 Process& process();

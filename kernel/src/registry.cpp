@@ -911,6 +911,42 @@ static std::shared_ptr<RegNode> shared_of(RegNode* n) {
     return nullptr;
 }
 
+// Whether parts[at..], a path below SOFTWARE\WOW6432Node, is one that 32-bit programs share with the others: the list is
+// Microsoft's, "Registry Keys Affected by WOW64".
+static bool shared_with_wow(const std::vector<std::u16string>& parts, size_t at, size_t count) {
+    static const std::vector<std::vector<std::u16string>> keys = [] {
+        std::vector<std::vector<std::u16string>> k;
+        for (const char16_t* p : {u"COM3", u"Cryptography\\Calais\\Current", u"Cryptography\\Calais\\Readers", u"Cryptography\\Services",
+                                  u"CTF\\SystemShared", u"CTF\\TIP", u"DFS", u"Driver Signing", u"EnterpriseCertificates", u"EventSystem",
+                                  u"MSMQ", u"Non-Driver Signing", u"Notepad\\DefaultFonts", u"OLE", u"RAS", u"RPC",
+                                  u"Shared Tools\\MSInfo", u"SystemCertificates", u"TermServLicensing", u"Transaction Server",
+                                  u"Windows\\CurrentVersion\\Control Panel\\Cursors\\Schemes",
+                                  u"Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", u"Windows\\CurrentVersion\\Explorer\\DriveIcons",
+                                  u"Windows\\CurrentVersion\\Explorer\\KindMap", u"Windows\\CurrentVersion\\Group Policy",
+                                  u"Windows\\CurrentVersion\\Policies", u"Windows\\CurrentVersion\\PreviewHandlers",
+                                  u"Windows\\CurrentVersion\\Setup", u"Windows\\CurrentVersion\\Telephony\\Locations",
+                                  u"Windows NT\\CurrentVersion\\Console", u"Windows NT\\CurrentVersion\\FontDpi",
+                                  u"Windows NT\\CurrentVersion\\FontLink", u"Windows NT\\CurrentVersion\\FontMapper",
+                                  u"Windows NT\\CurrentVersion\\Fonts", u"Windows NT\\CurrentVersion\\FontSubstitutes",
+                                  u"Windows NT\\CurrentVersion\\Gre_Initialize", u"Windows NT\\CurrentVersion\\ICM",
+                                  u"Windows NT\\CurrentVersion\\Image File Execution Options", u"Windows NT\\CurrentVersion\\LanguagePack",
+                                  u"Windows NT\\CurrentVersion\\NetworkCards", u"Windows NT\\CurrentVersion\\Perflib",
+                                  u"Windows NT\\CurrentVersion\\Ports", u"Windows NT\\CurrentVersion\\Print",
+                                  u"Windows NT\\CurrentVersion\\ProfileList", u"Windows NT\\CurrentVersion\\Time Zones"})
+            k.push_back(split(upcase(u"Microsoft\\" + std::u16string(p))));
+        k.push_back({u"POLICIES"});
+        k.push_back({u"REGISTEREDAPPLICATIONS"});
+        return k;
+    }();
+    for (auto& k : keys) {
+        if (k.size() > count - at) continue;
+        size_t i = 0;
+        while (i < k.size() && upcase(parts[at + i]) == k[i]) ++i;
+        if (i == k.size()) return true;
+    }
+    return false;
+}
+
 // Walks parts[0..count) from the root. Links are followed except, when open_link, at the end.
 static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out,
                      int depth = 0) {
@@ -927,6 +963,9 @@ static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, boo
             NTSTATUS s = walk(target, target.size(), false, next, depth + 1);
             if (!nt_success(s)) return s;
         }
+        if (i == 3 && upcase(parts[3]) == u"WOW6432NODE" && upcase(parts[2]) == u"SOFTWARE" && upcase(parts[1]) == u"MACHINE" &&
+            shared_with_wow(parts, 4, parts.size()))
+            continue;  // stays at SOFTWARE
         cur = next;
     }
     out = cur;
@@ -938,6 +977,7 @@ static void load_roots(const std::u16string& path) {
     static bool done = false;
     if (done || g_replaying || path.size() < 60) return;
     std::u16string up = upcase(path);
+    if (size_t wow = up.find(u"\\SOFTWARE\\WOW6432NODE\\"); wow != std::u16string::npos) up.erase(wow + 9, 12);  // shared
     size_t at = up.find(u"\\SOFTWARE\\MICROSOFT\\SYSTEMCERTIFICATES\\AUTHROOT");
     if (at == std::u16string::npos || up.find(u"\\MACHINE") != at - 8) return;
     done = true;
@@ -1214,13 +1254,16 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     ensure(ensure(ensure(*installer, u"UserData", false), u"S-1-5-18", false), u"Patches", false);
 
     // Sound: our own driver (driver/audio) instead of the one that needs a sound card's.
-    RegNode* drivers = &machine;
-    for (const char16_t* k : {u"SOFTWARE", u"Microsoft", u"Windows NT", u"CurrentVersion", u"Drivers32"}) drivers = &ensure(*drivers, k, false);
-    set_sz(*drivers, u"wave", u"pntaudio.dll");
-    std::erase_if(drivers->values, [](auto& v) {
-        std::u16string name = upcase(v.name);
-        return name == u"AUX" || name == u"MIDI" || name == u"MIXER";
-    });
+    for (const bool narrow : {false, true}) {  // the second for 32-bit programs
+        RegNode* drivers = &ensure(machine, u"SOFTWARE", false);
+        if (narrow) drivers = &ensure(*drivers, u"WOW6432Node", false);
+        for (const char16_t* k : {u"Microsoft", u"Windows NT", u"CurrentVersion", u"Drivers32"}) drivers = &ensure(*drivers, k, false);
+        set_sz(*drivers, u"wave", u"pntaudio.dll");
+        std::erase_if(drivers->values, [](auto& v) {
+            std::u16string name = upcase(v.name);
+            return name == u"AUX" || name == u"MIDI" || name == u"MIXER";
+        });
+    }
     // Windows would send who reads the drivers' names in system.ini to the registry.
     const std::string ini = root + "/Windows/system.ini";
     if (access(ini.c_str(), F_OK) != 0) {
@@ -1243,7 +1286,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(text, u"", u"Text Document");
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
 
-    // Many packages for x64 and ARM64 have parts for 32-bit programs, which our shell finds a way around (shell/packages.cpp).
+    // Many packages for x64 and ARM64 have parts for 32-bit programs. Without Windows' 32-bit part
+    // our shell finds a way around them (shell/packages.cpp).
     if (RegNode* package = reg_child(*classes, u"Msi.Package"))
         set_sz(ensure(ensure(ensure(*package, u"shell", false), u"Open", false), u"command", false), u"",
                u"\"%SystemRoot%\\System32\\pntshell.exe\" msi \"%1\" %*", reg::REG_EXPAND_SZ);
@@ -1319,6 +1363,13 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         drop_key(verb, u"DropTarget");
         for (const char16_t* v : {u"Play", u"Enqueue"}) drop_key(shell, v);
         set_sz(shell, u"", u"open");
+    }
+    // Disc images: opening one puts it into the drive (nt/disc.cpp). Windows' own verb asks a driver that is not here.
+    if (RegNode* disc = reg_child(*classes, u"Windows.IsoFile")) {
+        RegNode& shell = ensure(*disc, u"shell", false);
+        command(ensure(shell, u"mount", false), u"mount");
+        set_sz(shell, u"", u"mount");
+        drop_key(shell, u"burn");
     }
     RegNode& kinds = ensure(*classes, u"SystemFileAssociations", false);
     if (!program_there(u"\"%ProgramFiles%\\Windows Media Player\\wmplayer.exe\"") && !program_there(u"\"%ProgramFiles(x86)%\\Windows Media Player\\wmplayer.exe\""))
