@@ -77,6 +77,7 @@ struct Window {
     bool thin = false;         // of a program older than Windows Vista: fixed frames have no padding
     bool server_proc = false;  // messages are handled by the kernel (menus)
     bool nc_active = false;    // the caption shows the window as active
+    bool dark = false;         // the program wants a dark caption
     u8 pressed = 0;            // the caption button that is held down, as a hit test code
     // DwmExtendFrameIntoClientArea: how far the frame shows through the client area where the program
     // left it transparent. Negative: everywhere.

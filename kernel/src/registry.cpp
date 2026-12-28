@@ -1597,6 +1597,14 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     }
     to_android(ensure(*classes, u"mailto", false), u"open", u"open", nullptr);
     set_sz(ensure(*classes, u"mailto", false), u"URL Protocol", u"");
+    // Edge's own setup, which does this, has not run. With it, "msedge" starts it from Win+R and from scripts.
+    const std::u16string edge_at = u"C:\\Program Files (x86)\\Microsoft\\Edge\\Application";
+    std::vector<std::u16string> apps = split(u"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths");
+    if (RegNode* paths = nullptr; nt_success(walk(apps, apps.size(), false, paths)) && !reg_child(*paths, u"msedge.exe") && program_there(u"\"" + edge_at + u"\\msedge.exe\"")) {
+        RegNode& n = ensure(*paths, u"msedge.exe", false);
+        set_sz(n, u"", edge_at + u"\\msedge.exe");
+        set_sz(n, u"Path", edge_at);
+    }
     // The web's pages go to Edge, to another browser that is there, or to Android's. The image has nothing for them.
     for (const char16_t* scheme : {u"http", u"https"}) {
         set_sz(ensure(*classes, scheme, false), u"URL Protocol", u"");

@@ -228,10 +228,7 @@ public final class MainActivity extends PanelActivity {
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
         if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, R.drawable.ic_menu_chip, () -> Programs32.show(this));
         addCaptureButton();
-        if (Language.canChoose()) {
-            TextView t = barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
-            t.setText(getString(R.string.language_sign, t.getText()));
-        }
+        if (Language.canChoose()) barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
         barButton(R.string.bar_clean, R.drawable.ic_menu_clean, () -> Cleanup.show(this));
         barButton(R.string.bar_log, R.drawable.ic_menu_log, this::showLog);
         barButton(R.string.bar_again, R.drawable.ic_menu_again, () -> showSetup(false, true));

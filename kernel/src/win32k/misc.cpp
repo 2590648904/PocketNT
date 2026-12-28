@@ -915,7 +915,20 @@ NTSYS(NtUserSetGestureConfig) { return 1; }
 NTSYS(NtUserPhysicalToLogicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserLogicalToPhysicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserCompositionInputSinkLuidFromPoint) { return 0; }  // there are none
-NTSYS(NtUserSetWindowCompositionAttribute) { return 1; }
+// NtUserSetWindowCompositionAttribute(hwnd, {as below}): 26 is a BOOL for a dark caption. dwmapi's DWMWA_USE_IMMERSIVE_DARK_MODE comes here too.
+NTSYS(NtUserSetWindowCompositionAttribute) {
+    Window* w = window(c.arg(0));
+    if (!w || !c.arg(1)) return 0;
+    const u32 what = *gp<u32>(c.arg(1));
+    const u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u64>(c.arg(1) + 0x10);
+    PN_TRACE("[win32k] window %llx: composition attribute %u", static_cast<unsigned long long>(w->hwnd), what);
+    if (what == 26 && data && size >= 4 && w->dark != (*gp<u32>(data) != 0)) {
+        w->dark = !w->dark;
+        redraw_title(w);
+        damage(w);
+    }
+    return 1;
+}
 // NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u64 size@0x10}): 1 is whether
 // the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; 8 is
 // where the visible frame is on the screen; the rest are at their defaults.
