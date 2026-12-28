@@ -1143,11 +1143,11 @@ final class PanelView extends View {
         clickAtCursor(bit);
     }
 
-    /** The dock's wheel: dy is how far the finger went down the screen, in view pixels. */
+    /** The dock's wheel: dy is how far the finger went down the screen, in view pixels. It turns as a mouse's: pulled down, the page goes on. */
     void dockWheel(float dy) {
         if (!mouseMode) return;
         sideways = false;
-        scroll(0, dy);
+        scroll(0, -dy);
     }
 
     private void releaseVirtualMouse() {
