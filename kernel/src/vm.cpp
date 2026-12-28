@@ -607,7 +607,6 @@ std::vector<std::shared_ptr<Section>> AddressSpace::sections() {
 }
 
 static bool access_ok(u32 prot, bool write) {
-    if (prot & PAGE_GUARD) return false;
     switch (prot & 0xFF) {
         case PAGE_READONLY:
         case PAGE_EXECUTE:
@@ -621,36 +620,26 @@ static bool access_ok(u32 prot, bool write) {
 }
 
 
-bool AddressSpace::readable(u64 addr, u64 len) {
-    std::lock_guard lk(mu_);
-    u64 end = addr + (len ? len : 1);
+bool AddressSpace::accessible(u64 addr, u64 len, bool write) {
+    const u64 end = addr + (len ? len : 1);
     if (end < addr) return false;
-    auto it = regions_.upper_bound(addr);
-    if (it == regions_.begin()) return false;
-    --it;
-    for (u64 cur = addr; cur < end;) {
-        if (it == regions_.end() || it->first > cur || it->second.end <= cur) return false;
-        if (it->second.state != MEM_COMMIT || !access_ok(it->second.prot, false)) return false;
-        cur = it->second.end;
-        ++it;
+    u64 guard = 0;
+    {
+        std::lock_guard lk(mu_);
+        auto it = regions_.upper_bound(addr);
+        if (it == regions_.begin()) return false;
+        --it;
+        for (u64 cur = addr; cur < end && !guard;) {
+            if (it == regions_.end() || it->first > cur || it->second.end <= cur) return false;
+            if (it->second.state != MEM_COMMIT) return false;
+            if (it->second.prot & PAGE_GUARD) guard = cur;
+            else if (!access_ok(it->second.prot, write)) return false;
+            cur = it->second.end;
+            ++it;
+        }
     }
-    return true;
-}
-
-bool AddressSpace::writable(u64 addr, u64 len) {
-    std::lock_guard lk(mu_);
-    u64 end = addr + (len ? len : 1);
-    if (end < addr) return false;
-    auto it = regions_.upper_bound(addr);
-    if (it == regions_.begin()) return false;
-    --it;
-    for (u64 cur = addr; cur < end;) {
-        if (it == regions_.end() || it->first > cur || it->second.end <= cur) return false;
-        if (it->second.state != MEM_COMMIT || !access_ok(it->second.prot, true)) return false;
-        cur = it->second.end;
-        ++it;
-    }
-    return true;
+    // What a program gives to the kernel can be on a part of its stack that it has not been to yet.
+    return !guard || (grow_stack(guard) != StackGrowth::None && accessible(addr, len, write));
 }
 
 void AddressSpace::mark(u64 start, u64 size, bool clean) {

@@ -1127,7 +1127,9 @@ NTSYS(NtUserShowWindow) {
 // NtUserShowWindowAsync(hwnd, cmd)
 NTSYS(NtUserShowWindowAsync) {
     Window* w = window(c.arg(0));
-    return show_window(c, w, c.arg32(1)) ? 1 : 0;
+    if (!w) return 0;
+    show_window(c, w, c.arg32(1));
+    return 1;  // it was begun; not, as for NtUserShowWindow, whether it was seen before
 }
 
 // NtUserSetWindowPos(hwnd, after, x, y, cx, cy, flags)

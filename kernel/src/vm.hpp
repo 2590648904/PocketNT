@@ -69,8 +69,9 @@ public:
     std::vector<std::shared_ptr<Section>> sections();  // of all views
 
     // True when [addr, addr+len) is committed and accessible for the access.
-    bool readable(u64 addr, u64 len);
-    bool writable(u64 addr, u64 len);
+    bool readable(u64 addr, u64 len) { return accessible(addr, len, false); }
+    bool writable(u64 addr, u64 len) { return accessible(addr, len, true); }
+    bool accessible(u64 addr, u64 len, bool write);
 
     // Windows' translator marks pages with code that it has translated as clean. Who then writes to one is stopped (trap.cpp), so
     // that the translator hears of it, and it marks the page as dirty again.
@@ -132,6 +133,11 @@ private:
     std::atomic<size_t> cleans_{0};
     size_t next_known_ = 0;
 };
+
+// A fiber's stack is committed as it is used: there are guard pages below what is, and when the running thread comes to them, Windows
+// moves them on without the program hearing of it. (The threads' own stacks are all there from the start.) trap.cpp
+enum class StackGrowth { None, Done, Overflow };
+StackGrowth grow_stack(u64 addr);
 
 int host_prot(u32 win_prot);
 bool valid_protection(u32 prot);

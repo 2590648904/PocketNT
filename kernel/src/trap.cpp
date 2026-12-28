@@ -400,10 +400,44 @@ static void tell_translator(ucontext_t* uc) {
     raise_code_written(uc, page);
 }
 
+StackGrowth grow_stack(u64 addr) {
+    if (!t_self || !t_self->teb) return StackGrowth::None;
+    auto& as = AddressSpace::get();
+    const u64 page = align_down(addr, kPage);
+    for (int wow = 0; wow <= int(g_wow); ++wow) {  // a 32-bit thread has two stacks
+        const u64 teb = t_self->teb + (wow ? 0x2000 : 0);
+        auto get = [&](u32 at, u32 at32) { return wow ? u64(*gp<u32>(teb + at32)) : *gp<u64>(teb + at); };
+        const u64 base = get(0x08, 0x04), limit = get(0x10, 0x08);
+        const u64 guaranteed = wow ? *gp<u32>(teb + 0xF78) : *gp<u32>(teb + 0x1748);  // SetThreadStackGuarantee
+        MemInfo m;
+        if (page >= limit || limit > base || !as.query(page, m)) continue;
+        const u64 lowest = m.AllocationBase;  // the TEB's DeallocationStack is 0 in a fiber
+        if (!as.query(limit, m) || m.AllocationBase != lowest || !as.clear_guard(page)) continue;
+        auto commit = [&](u64 from, u64 to, u32 prot) {
+            u64 size = to - from;
+            return from >= to || nt_success(as.allocate(from, size, MEM_COMMIT, prot));
+        };
+        auto set_limit = [&](u64 v) { wow ? void(*gp<u32>(teb + 0x08) = u32(v)) : void(*gp<u64>(teb + 0x10) = v); };
+        if (!commit(page + kPage, limit, PAGE_READWRITE)) return StackGrowth::None;  // guard pages that it jumped over
+        const u64 guard = std::max<u64>(3 * kPage, align_up(guaranteed, kPage) + kPage), floor = lowest + kPage;
+        if (page < floor + guard) {  // the rest is for the program to handle that
+            commit(floor, page, PAGE_READWRITE);
+            set_limit(std::min(floor, page));
+            return StackGrowth::Overflow;
+        }
+        if (!commit(page - guard, page, PAGE_READWRITE | PAGE_GUARD)) return StackGrowth::None;
+        set_limit(page);
+        return StackGrowth::Done;
+    }
+    return StackGrowth::None;
+}
+
 static void on_fault(int sig, siginfo_t* si, void* ucv) {
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
     u64 pc = uc->uc_mcontext.pc;
+    const StackGrowth grown = sig == SIGSEGV && si->si_code == SEGV_ACCERR ? grow_stack(reinterpret_cast<u64>(si->si_addr)) : StackGrowth::None;
+    if (grown == StackGrowth::Done || (grown == StackGrowth::Overflow && host_pc(pc))) return;
     if (const u64 at = reinterpret_cast<u64>(si->si_addr); sig == SIGSEGV && si->si_code == SEGV_ACCERR && AddressSpace::get().clean(at) && fault_esr(uc) >> 6 & 1) {
         if (host_pc(pc)) return about_to_write(at, 1);
         if (t_self && t_self->writes_code) return AddressSpace::get().mark(at, 1, false);
@@ -441,7 +475,9 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     switch (sig) {
         case SIGSEGV:
         case SIGBUS: {
-            if (sig == SIGSEGV && AddressSpace::get().clear_guard(addr)) {
+            if (grown == StackGrowth::Overflow) {
+                rec.ExceptionCode = st::STACK_OVERFLOW;
+            } else if (sig == SIGSEGV && AddressSpace::get().clear_guard(addr)) {
                 rec.ExceptionCode = st::GUARD_PAGE_VIOLATION;
             } else if (sig == SIGBUS && code == BUS_ADRALN) {
                 rec.ExceptionCode = st::DATATYPE_MISALIGNMENT;

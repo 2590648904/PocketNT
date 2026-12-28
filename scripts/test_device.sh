@@ -100,6 +100,7 @@ if command -v zig >/dev/null; then
     guest textscale -luser32 -lgdi32
     guest placement -luser32
     guest awake -lpowrprof
+    guest fibers
     guest opening -lshlwapi -luser32 -ladvapi32
     guest resources
     guest labels -ladvapi32

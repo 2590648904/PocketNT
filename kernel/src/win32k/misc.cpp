@@ -900,6 +900,10 @@ NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one
 NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
+// Direct Manipulation asks for a window's touches before the program sees them. It gets none: a finger that scrolls comes as the
+// mouse's wheel here, which programs understand anyway. But those that use it (Zed) want it to start.
+NTSYS(NtUserDelegateInput) { return window(c.arg(3)) != nullptr; }
+NTSYS(NtUserUndelegateInput) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserSetGestureConfig) { return 1; }
 // (hwnd, POINT*): everything is at one DPI
 NTSYS(NtUserPhysicalToLogicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
