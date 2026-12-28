@@ -41,6 +41,8 @@
   works. Before, some asked again and again, and kept a processor busy.
 - Fewer broken pictures in games that write to buffers from the GPU, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#329](https://github.com/everettjf/PocketNT/pull/329)). Programs whose manifest names Windows 10 with a prefix see it, by
   [@akhandagrwl-29](https://github.com/akhandagrwl-29) ([#336](https://github.com/everettjf/PocketNT/pull/336)). The disk has a test, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#326](https://github.com/everettjf/PocketNT/pull/326)), and so do the counters of programs ([#324](https://github.com/everettjf/PocketNT/pull/324)).
+- A step towards OpenGL, which programs cannot use yet: shaders for OpenGL 3.2 are translated, and `pntgl --gl32` draws with one. By [@BaranBey1331](https://github.com/BaranBey1331)
+  ([#333](https://github.com/everettjf/PocketNT/pull/333)).
 - **The first benchmark**: how fast ARM64, x64 and 32-bit programs run is in the [documentation](docs/development.md#how-fast-it-is).
 
 A Windows that is installed already keeps running. *Install Windows again* brings it what is new among its files: the signatures, the .NET Framework for x64 and the
