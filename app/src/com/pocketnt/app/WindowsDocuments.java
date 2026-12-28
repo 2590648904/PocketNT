@@ -24,10 +24,10 @@ import java.util.Locale;
 /**
  * Drive C: in Android's file manager, and wherever apps let the user choose a file. The user's own folders are a place of
  * their own there, beside the whole drive. What is in C:\Windows can be read, but not changed: one slip would break Windows.
- * A document is known by its path on the drive, "" for the drive itself.
+ * A document is known by its path on the drive, "/" for the drive itself: Android cannot ask for one without a name.
  */
 public final class WindowsDocuments extends DocumentsProvider {
-    private static final String HOME = "Users/user";
+    private static final String HOME = "Users/user", ALL = "/";
     private static final String[] ROOT = {Root.COLUMN_ROOT_ID, Root.COLUMN_TITLE, Root.COLUMN_SUMMARY, Root.COLUMN_ICON, Root.COLUMN_FLAGS,
             Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES};
     private static final String[] DOCUMENT = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
@@ -58,17 +58,17 @@ public final class WindowsDocuments extends DocumentsProvider {
 
     /** The file of a document. Nothing outside of the drive has one, nor what is reached through a link. */
     private File file(String id) throws FileNotFoundException {
-        File drive = drive(), f = id.isEmpty() ? drive : new File(drive, id);
+        File drive = drive(), f = id.equals(ALL) ? drive : new File(drive, id);
         for (String part : id.split("/")) if (part.equals("..") || part.equals(".")) throw new FileNotFoundException(id);
         for (File k = f; !k.equals(drive); k = k.getParentFile())
             if (k == null || Files.isSymbolicLink(k.toPath())) throw new FileNotFoundException(id);
-        if (!f.exists()) throw new FileNotFoundException(id);
+        if (!f.exists() || !id(f).equals(id)) throw new FileNotFoundException(id);  // also written in another way
         return f;
     }
 
     private String id(File f) {
         String base = drive().getPath();
-        return f.getPath().equals(base) ? "" : f.getPath().substring(base.length() + 1);
+        return f.getPath().equals(base) ? ALL : f.getPath().substring(base.length() + 1);
     }
 
     private static boolean ofWindows(String id) {
@@ -91,12 +91,12 @@ public final class WindowsDocuments extends DocumentsProvider {
         MatrixCursor c = new MatrixCursor(columns != null ? columns : ROOT);
         if (!installed()) return c;
         String name = context().getString(R.string.app_name);
-        for (String id : new String[] {HOME, ""}) {
+        for (String id : new String[] {HOME, ALL}) {
             if (!new File(drive(), id).isDirectory()) continue;
-            c.newRow().add(Root.COLUMN_ROOT_ID, id.isEmpty() ? "c" : "home")
+            c.newRow().add(Root.COLUMN_ROOT_ID, id.equals(ALL) ? "c" : "home")
                     .add(Root.COLUMN_DOCUMENT_ID, id)
                     .add(Root.COLUMN_TITLE, name)
-                    .add(Root.COLUMN_SUMMARY, "C:\\" + id.replace('/', '\\'))
+                    .add(Root.COLUMN_SUMMARY, id.equals(ALL) ? "C:\\" : "C:\\" + id.replace('/', '\\'))
                     .add(Root.COLUMN_ICON, R.drawable.ic_launcher)
                     .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD | Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_SEARCH)
                     .add(Root.COLUMN_AVAILABLE_BYTES, drive().getUsableSpace());
@@ -106,14 +106,14 @@ public final class WindowsDocuments extends DocumentsProvider {
 
     private void add(MatrixCursor c, File f) {
         String id = id(f);
-        boolean folder = f.isDirectory(), fixed = ofWindows(id) || id.isEmpty() || id.equals("Users") || id.equals(HOME);
+        boolean folder = f.isDirectory(), fixed = ofWindows(id) || id.equals(ALL) || id.equals("Users") || id.equals(HOME);
         int flags = 0;
         if (!ofWindows(id)) flags |= folder ? Document.FLAG_DIR_SUPPORTS_CREATE : Document.FLAG_SUPPORTS_WRITE;
         if (!fixed) flags |= Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME | Document.FLAG_SUPPORTS_MOVE;
         String type = folder ? Document.MIME_TYPE_DIR : WindowsFiles.typeOf(f.getName());
         if (type.startsWith("image/")) flags |= Document.FLAG_SUPPORTS_THUMBNAIL;
         c.newRow().add(Document.COLUMN_DOCUMENT_ID, id)
-                .add(Document.COLUMN_DISPLAY_NAME, id.isEmpty() ? "C:" : f.getName())
+                .add(Document.COLUMN_DISPLAY_NAME, id.equals(ALL) ? "C:" : f.getName())
                 .add(Document.COLUMN_MIME_TYPE, type)
                 .add(Document.COLUMN_FLAGS, flags)
                 .add(Document.COLUMN_SIZE, folder ? null : f.length())
@@ -151,7 +151,7 @@ public final class WindowsDocuments extends DocumentsProvider {
         MatrixCursor c = new MatrixCursor(columns != null ? columns : DOCUMENT);
         String want = query.toLowerCase(Locale.ROOT);
         ArrayDeque<File> open = new ArrayDeque<>();
-        open.add(file(root.equals("home") ? HOME : ""));
+        open.add(file(root.equals("home") ? HOME : ALL));
         long until = System.currentTimeMillis() + 5000;
         while (!open.isEmpty() && c.getCount() < 200 && System.currentTimeMillis() < until) {
             File[] files = open.poll().listFiles();
@@ -173,7 +173,7 @@ public final class WindowsDocuments extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parent, String id) {
-        return parent.isEmpty() || id.startsWith(parent + "/");
+        return parent.equals(ALL) || id.startsWith(parent + "/");
     }
 
     @Override
@@ -245,7 +245,7 @@ public final class WindowsDocuments extends DocumentsProvider {
 
     /** What may be renamed, moved and deleted: not the drive itself and the folders the user's own are in. */
     private File own(String id) throws FileNotFoundException {
-        if (id.isEmpty() || id.equals("Users") || id.equals(HOME)) throw new FileNotFoundException("Stays: " + id);
+        if (id.equals(ALL) || id.equals("Users") || id.equals(HOME)) throw new FileNotFoundException("Stays: " + id);
         return changeable(id);
     }
 

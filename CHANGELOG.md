@@ -30,6 +30,7 @@
 - **The virtual mouse**: two taps away from a pointer that rests open what is under the finger.
 - **Typing in programs with web pages in them (WebView2)**, and **text from Android's keyboard that waited in the corner of the screen**: fixed by [@juliogiraldo](https://github.com/juliogiraldo) ([#265](https://github.com/everettjf/PocketNT/pull/265), [#267](https://github.com/everettjf/PocketNT/pull/267)), who also
   made Setup's buttons fit on Samsung's phones ([#269](https://github.com/everettjf/PocketNT/pull/269)), the menu open right after Setup ([#266](https://github.com/everettjf/PocketNT/pull/266)), and shared memory safer ([#268](https://github.com/everettjf/PocketNT/pull/268)).
+- **Start stays open** when it is tapped in the first seconds after Windows starts. The desktop's icons, which appear a moment later, closed it.
 - **Start's search** finds programs when Android's keyboard adds a space after the word, and with every region.
 - **Files are found faster**: opening and closing one takes a fifth to a third less time. By [@felix021](https://github.com/felix021) ([#279](https://github.com/everettjf/PocketNT/pull/279)).
 - **x64 programs that change their own code**, as many with a compiler inside do, run at full speed.
