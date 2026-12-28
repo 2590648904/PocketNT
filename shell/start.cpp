@@ -1,6 +1,7 @@
 #include "start.hpp"
 
 #include "programs.hpp"
+#include "taskbar.hpp"
 
 #include <objbase.h>
 
@@ -16,6 +17,8 @@ using ui::px;
 namespace start {
 
 static constexpr UINT kFound = WM_APP;  // lParam: the programs
+static constexpr UINT kBack = WM_APP + 1;  // to the front again
+static ULONGLONG g_begun;
 static constexpr UINT_PTR kSlide = 1;
 
 static HWND g_window;
@@ -358,7 +361,15 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE) hide();
+            if (LOWORD(wp) != WA_INACTIVE) return 0;
+            // The desktop takes the keyboard when its icons are there, some seconds after the taskbar: a menu that was opened
+            // meanwhile stays, unless a tap on the desktop closes it.
+            if (g_shown && GetTickCount64() - g_begun < 30000 && reinterpret_cast<HWND>(lp) == taskbar::desktop() && GetAsyncKeyState(VK_LBUTTON) >= 0)
+                PostMessageW(w, kBack, 0, 0);
+            else hide();
+            return 0;
+        case kBack:
+            if (g_shown) SetForegroundWindow(w), SetFocus(w);
             return 0;
         case WM_KILLFOCUS: caret(false); return 0;
         case WM_LBUTTONDOWN:
@@ -428,6 +439,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void init() {
+    g_begun = GetTickCount64();
     g_window = ui::popup(L"PntStart", proc);
     g_pins = programs::pins();
     look();
