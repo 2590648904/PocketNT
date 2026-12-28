@@ -199,6 +199,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
+| `firsthand` | A program that hears of every exception first, as Java does, hears of none from Windows' own libraries |
 | `messages` | Messages between threads and processes, timeouts, programs that hang |
 | `winhooks` | Window hooks, and the hook of the message loop |
 | `hotkeys` | Hot keys and the shell hook |
