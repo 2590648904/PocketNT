@@ -16,6 +16,7 @@
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../win32k/host.hpp"
+#include "token.hpp"
 
 namespace pn {
 
@@ -84,7 +85,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
         ke::Guard g;
         for (ke::Cell* c : ke::processes()) {
             std::u16string path(c->nt_path.begin(), c->nt_path.end());
-            all.push_back({path.substr(path.rfind(u'\\') + 1), c->pid, c->parent, {}, 1});
+            all.push_back({path.substr(path.rfind(u'\\') + 1), c->pid, c->parent, {}, token_session(c->token)});
             host.push_back(c->host_pid);
         }
     }
@@ -624,21 +625,26 @@ void ensure_namespace() {
     static bool done = false;
     if (done) return;
     done = true;
-    for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\1",
+    for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\0", u"\\Sessions\\1",
                               u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
                               u"\\GLOBAL??", u"\\??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
                               u"\\Sessions\\BNOLINKS", u"\\KnownDlls", u"\\KnownDlls32",
                               u"\\Security", u"\\DriverStore", u"\\DriverStore\\Nodes"})
         directory(d);
     std::shared_ptr<Object> ex;
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Global",
-                            std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Local",
-                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Session",
-                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\BaseNamedObjects\\Global", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\BaseNamedObjects\\Local", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    // Session zero's default directory is also the global directory.
+    const std::u16string global = u"\\BaseNamedObjects", user = u"\\Sessions\\1\\BaseNamedObjects";
+    auto link = [&](const std::u16string& from, const std::u16string& to) {
+        Namespace::get().insert(from, std::make_shared<SymbolicLink>(to), ex);
+    };
+    link(u"\\Sessions\\0\\BaseNamedObjects", global);
+    link(u"\\Sessions\\BNOLINKS\\0", global);
+    link(u"\\Sessions\\BNOLINKS\\1", user);
+    for (const auto& dir : {global, user}) {
+        link(dir + u"\\Global", global);
+        link(dir + u"\\Local", dir);
+        link(dir + u"\\Session", u"\\Sessions\\BNOLINKS");
+    }
     // Drive letters and volume names are links to volumes. The files on them are found without these.
     for (auto& v : volumes())
         for (const std::u16string& name : {v.drive(), v.name()})

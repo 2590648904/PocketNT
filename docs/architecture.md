@@ -153,6 +153,15 @@ number of processes and ending with the job are enforced; memory and time limits
 kernel starts the service control manager when a program first looks for one of its ports, and
 the programs of `--system` run with the system's token.
 
+**Windows sessions.** System launches and service accounts start in session 0,
+interactive programs in session 1. A child takes its primary token's session.
+CSR uses `\Windows` in session 0 and `\Sessions\1\Windows` in session 1.
+The default directories for events, mutants, semaphores and sections are
+`\BaseNamedObjects` and `\Sessions\1\BaseNamedObjects`, respectively.
+`Local\` selects the default directory and `Global\` selects the first.
+Both sessions still share desktop state.
+See the [session tests and limits](user-boot.md).
+
 **The user.** Programs run as a user that Windows itself knows. On a new root the host starts
 `lsass.exe` once as Windows Setup would, since only then does it create its policy and accounts.
 Then `pntshell.exe logon` adds the account `user`, an administrator without a password, and logs it
