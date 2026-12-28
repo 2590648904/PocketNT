@@ -2,6 +2,7 @@
 
 #include "fs.hpp"
 
+#include <atomic>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -73,16 +74,19 @@ bool x64_allowed() {
 }
 bool g_wow = false, g_wow_up = false;
 bool x86_allowed() {
-    static const bool yes = [] {
+    static std::atomic<bool> yes{false};
+    if (yes) return true;
+    static const bool off = [] {
         const char* v = std::getenv("POCKETNT_X86");  // 0: do without
-        if (v && *v == '0') return false;
-        for (const char16_t* f : {u"\\??\\C:\\Windows\\SysWOW64\\ntdll.dll", u"\\??\\C:\\Windows\\System32\\xtajit.dll"}) {
-            ResolvedPath rp;
-            if (!nt_success(resolve_nt_path(f, rp)) || !rp.exists) return false;
-        }
-        return true;
+        return v && *v == '0';
     }();
-    return yes;
+    if (off) return false;
+    // Only a yes is kept: the app can add these files while programs run, ntdll.dll as the last one.
+    for (const char16_t* f : {u"\\??\\C:\\Windows\\SysWOW64\\ntdll.dll", u"\\??\\C:\\Windows\\System32\\xtajit.dll"}) {
+        ResolvedPath rp;
+        if (!nt_success(resolve_nt_path(f, rp)) || !rp.exists) return false;
+    }
+    return yes = true;
 }
 bool ImageInfo::runs() const {
     if (g_wow && machine == IMAGE_FILE_MACHINE_I386) return true;

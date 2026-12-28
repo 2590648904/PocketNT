@@ -209,6 +209,7 @@ struct Queue {
     svector<Sent*> handling;  // taken off sent, being answered
     svector<Timer> timers;
     bool quit = false;
+    char16_t accent = 0;  // a dead key that waits for its letter
     i32 exit_code = 0;
     u32 wake = 0;  // QS_* bits not yet looked at
     u64 timers_seen = 0;  // when the program last looked; timers that ran out before are not news
@@ -360,6 +361,7 @@ u64 system_menu(Call& c, Window* w);
 
 struct Input {
     u8 keys[256] = {};  // bit 7: down; bit 0: toggled
+    char16_t types[256] = {};  // what the key types on the keyboard it is from, 0: what the layout says
     i32 x = 0, y = 0;
     u32 buttons = 0;
     u32 foreground = 0;  // thread
@@ -461,6 +463,8 @@ struct DisplayRequest {
 
 struct Display {
     i32 w = 0, h = 0;  // the screen
+    i32 own_w = 0, own_h = 0;  // its size while a program has it in another mode, otherwise 0
+    u32 mode_pid = 0;          // that program
     u32 dpi = 96;      // of the whole session: every program is told that it draws at it
     Rect dirty;
     ShmEvent ev;
@@ -514,6 +518,11 @@ i32 screen_h();
 u32 system_dpi();
 i32 dp(i32 v);  // a length at 96 DPI, at the DPI of the session
 void resize_screen(i32 w, i32 h);
+// The screen's own size, whatever mode a program has it in.
+Rect own_screen();
+void own_screen(i32 w, i32 h);        // it has this one now
+bool set_mode(u32 pid, i32 w, i32 h);  // 0, 0: its own again. False: there is no such mode
+std::vector<std::pair<i32, i32>> screen_modes();
 void fill_screen_metrics(u64 psi);  // sysparams.cpp
 void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list

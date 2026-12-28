@@ -63,6 +63,7 @@ if command -v zig >/dev/null; then
     guest changes
     guest starting
     guest keys -luser32
+    guest layouts -luser32
     guest pictures -luser32 -lgdi32
     guest pressed -luser32
     guest layered -lgdi32 -luser32
@@ -89,6 +90,7 @@ if command -v zig >/dev/null; then
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1
     guest display -ldxgi -luser32
+    guest modes -ldxgi -luser32
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid
     guest textscale -luser32 -lgdi32
     guest placement -luser32
