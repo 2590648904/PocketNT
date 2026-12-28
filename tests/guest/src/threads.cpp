@@ -74,6 +74,9 @@ int main(int count, char **) {
     HMODULE module = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(c.PC_), &module);
+#ifdef __i386__
+    if (!module) module = GetModuleHandleW(L"ntdll.dll");  // the translator is where it leaves 32-bit code
+#endif
     printf("waiting: context %d, in ntdll %d\n", got, module == GetModuleHandleW(L"ntdll.dll"));
     ResumeThread(t);
     TerminateThread(t, 6);

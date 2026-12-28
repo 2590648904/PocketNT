@@ -468,6 +468,19 @@ NTSYS(NtSetInformationThread) {
             if (cells) *gp<u64>(cells + u64(i) * 8) = 0;
         }
     }
+    if (c.arg32(1) == 0x1D) {  // ThreadWow64Context: the registers its 32-bit code goes on with
+        constexpr u32 kSize = 0x2CC;
+        if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+        if (c.arg32(3) != kSize) return st::INFO_LENGTH_MISMATCH;
+        const u64 cpu = *gp<u64>(th->teb + 0x1488), from = c.arg(2);
+        if (!cpu || !AddressSpace::get().writable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
+        static constexpr struct { u32 flag, at, end; } kParts[] = {
+            {1, 0xB4, 0xCC}, {2, 0x9C, 0xB4}, {4, 0x8C, 0x9C}, {8, 0x1C, 0x8C}, {0x10, 0x04, 0x1C}, {0x20, 0xCC, kSize}};
+        for (auto& part : kParts)
+            if (*gp<u32>(from) & part.flag) std::memcpy(gp<void>(cpu + 4 + part.at), gp<void>(from + part.at), part.end - part.at);
+        *gp<u16>(cpu) |= 1;  // WOW64_CPURESERVED_FLAG_RESET_STATE
+        return st::SUCCESS;
+    }
     if (c.arg32(1) == 0x26) {  // ThreadNameInformation (SetThreadDescription)
         if (c.arg32(3) < sizeof(UnicodeString)) return st::INFO_LENGTH_MISMATCH;
         std::u16string name = read_ustr(c.arg(2));

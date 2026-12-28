@@ -61,7 +61,7 @@ static void close_waiting() {
         unended += o.Internal != 0xC0000120;
         memset(&o, 0x55, sizeof o);
         for (int k = 0; k < 20; ++k) SwitchToThread();
-        late += o.Internal != 0x5555555555555555;
+        late += o.Internal != ULONG_PTR(0x5555555555555555);
         CloseHandle(i & 1 ? client : server);
     }
     printf("closed while reading: %d not ended, %d written to later\n", unended, late);

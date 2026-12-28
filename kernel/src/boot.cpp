@@ -321,6 +321,15 @@ static void wow_process(u64 p, u64 pp) {
     text(0x24, 0x38), word(0x2C, 0x48), text(0x30, 0x50), text(0x38, 0x60), text(0x40, 0x70);
     for (u32 i = 0; i < 9; ++i) word(0x4C + 4 * i, 0x88 + 4 * i);
     text(0x70, 0xB0), text(0x78, 0xC0), text(0x80, 0xD0), text(0x88, 0xE0);
+    // The C runtime's table of open files, {count, a byte of flags each, a handle each}, comes with handles of 64 bits from every
+    // program: wow64.dll widens it for a 32-bit one that starts another.
+    if (const u32 at = *gp<u32>(q + 0x8C), size = *gp<u16>(q + 0x88); at && size > 4) {
+        const u32 n = *gp<u32>(at);
+        if (n && size == 4 + u64(n) * 9) {
+            for (u32 i = 0; i < n; ++i) std::memmove(gp<u8>(at + 4 + n + 4 * i), gp<u8>(at + 4 + n + 8 * i), 4);
+            gp<u16>(q + 0x88)[0] = gp<u16>(q + 0x88)[1] = static_cast<u16>(4 + n * 5);
+        }
+    }
     word(0x290, 0x3F0);
     *gp<u32>(q) = *gp<u32>(q + 4) = static_cast<u32>(pool - q);
     // An environment of its own: the 64-bit ntdll frees the other when it has its copy.
