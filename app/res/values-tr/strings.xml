@@ -270,4 +270,7 @@
     <string name="add32_working">%%%1$d tamamlandı.</string>
     <string name="add32_stop">Durdur</string>
     <string name="add32_again">Bu Windows, PocketNT\'nin şimdi kurduğu sürüm değil. 32 bit programları çalıştırabilen bir Windows için \"Windows\'u yeniden kur\" seçeneğini kullanın.</string>
+    <string name="display_res_label">Çözünürlük: %1$d × %2$d</string>
+    <string name="display_res_native">Yerel</string>
+    <string name="display_res_custom">Özel</string>
 </resources>

@@ -270,4 +270,7 @@
     <string name="add32_working">%1$d %% selesai.</string>
     <string name="add32_stop">Hentikan</string>
     <string name="add32_again">Windows ini bukan versi yang kini dipasang oleh PocketNT. Gunakan “Pasang semula Windows” untuk mendapatkan Windows yang boleh menjalankan program 32-bit.</string>
+    <string name="display_res_label">Resolusi: %1$d × %2$d</string>
+    <string name="display_res_native">Asli</string>
+    <string name="display_res_custom">Tersuai</string>
 </resources>

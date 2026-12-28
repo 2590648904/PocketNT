@@ -270,4 +270,7 @@
     <string name="add32_working">%1$d %% হয়েছে।</string>
     <string name="add32_stop">থামান</string>
     <string name="add32_again">PocketNT এখন যে ভার্সন ইনস্টল করে, এই Windows সেই ভার্সনের নয়। 32-বিট প্রোগ্রাম চালাতে পারে এমন Windows পেতে “Windows আবার ইনস্টল করুন” ব্যবহার করুন।</string>
+    <string name="display_res_label">রেজোলিউশন: %1$d × %2$d</string>
+    <string name="display_res_native">নেটিভ</string>
+    <string name="display_res_custom">কাস্টম</string>
 </resources>

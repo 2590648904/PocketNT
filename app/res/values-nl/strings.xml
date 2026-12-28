@@ -270,4 +270,7 @@
     <string name="add32_working">%1$d%% is klaar.</string>
     <string name="add32_stop">Stoppen</string>
     <string name="add32_again">Deze Windows-installatie is niet de versie die PocketNT nu installeert. Kies ‘Windows opnieuw installeren’ voor een versie die 32-bits programma\'s uitvoert.</string>
+    <string name="display_res_label">Resolutie: %1$d × %2$d</string>
+    <string name="display_res_native">Eigen</string>
+    <string name="display_res_custom">Aangepast</string>
 </resources>

@@ -5,7 +5,7 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.2.5 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
+Last tested with PocketNT 0.2.6 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
 
 ## With one tap
 
@@ -25,7 +25,10 @@ takes the version it knows. Nothing installed this way updates itself: install i
 | [WinMerge](https://winmerge.org/) | 2.16.60.2 | the ARM64 zip. The installer is an x86 program |
 | [SumatraPDF](https://www.sumatrapdfreader.org/) | 3.6.1 | the ARM64 installer or zip |
 | [VLC](https://www.videolan.org/) | 3.0.24 | the ARM64 7z, with 7-Zip. The installer is an x86 program |
-| [Visual Studio Code](https://code.visualstudio.com/) | 1.151.1 | the ARM64 zip. The installer is an x86 program |
+| [Visual Studio Code](https://code.visualstudio.com/) | 1.151.1 | the ARM64 installer or zip. Its terminal, Git and an extension were tried |
+| [Zed](https://zed.dev/) | 1.33.0 | the ARM64 installer. It draws with the GPU |
+| [Anki](https://apps.ankiweb.net/) | 26.11 | the ARM64 MSI |
+| [Prism Launcher](https://prismlauncher.org/) | 12.0.0 | the ARM64 installer. Its window opens. Minecraft needs an account and is **not tried** |
 | [Paint.NET](https://www.getpaint.net/) | 5.2.1 | the portable ARM64 zip. Brings its own .NET |
 | [HandBrake](https://handbrake.fr/) | 1.12.0 | the ARM64 zip. Needs [.NET 10](#net) |
 | [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer. Before 0.2.5, with *Take out the program*; see [below](#installers). Windows' H.264 decoder does not run in it |
@@ -41,7 +44,7 @@ takes the version it knows. Nothing installed this way updates itself: install i
 | [Godot](https://godotengine.org/) | 4.8 | the ARM64 zip. Its project manager was tried |
 | [Zen](https://zen-browser.app/) | 1.28b | the ARM64 installer, as for Firefox: see [below](#installers) |
 | [PicView](https://picview.org/) | 5.3.1 | the ARM64 zip. Its window opens, **but the picture stays gray** |
-| [Google Chrome](https://www.google.com/chrome/) | the newest | *Get programs* in the menu, with one tap |
+| [Google Chrome](https://www.google.com/chrome/) | the newest | *Get programs* in the menu, with one tap, or Chrome's own installer |
 | [Helium](https://helium.computer/) | 0.23.4.1 | the ARM64 installer. Before 0.2.5, with *Take out the program*; see [below](#installers) |
 | [Microsoft Edge](https://www.microsoft.com/edge) | 158 | comes with Windows. Its own PDF viewer **stays empty**: use SumatraPDF |
 
@@ -49,6 +52,10 @@ takes the version it knows. Nothing installed this way updates itself: install i
 
 | Program | What to get | Tested |
 | --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs) | its installer for PowerShell, or npm | its screen draws and takes keys, up to the sign-in. What comes after needs an account and is **not tried** |
+| [Codex](https://developers.openai.com/codex) | its installer for PowerShell, or npm | the same, up to the sign-in; the rest is **not tried**. PocketNT does not enforce the walls that its sandbox builds |
+| [Grok Build](https://docs.x.ai/build/overview) | its installer for PowerShell | the same, up to the sign-in; the rest is **not tried** |
+| [OpenCode](https://opencode.ai/) 2.6.7 | the ARM64 zip | its screen draws and takes text |
 | [Git](https://git-scm.com/) 2.56.1.2 | MinGit, the ARM64 zip | a repository with a commit; a clone over HTTPS |
 | [Node.js](https://nodejs.org/) 26.15.1 | the ARM64 zip | a web server that asks itself, a child process, `npm install` with its npm |
 | [Python](https://www.python.org/) 3.15.3 | the embeddable ARM64 zip | SQLite, a child process |
@@ -86,6 +93,7 @@ version where there is one: it starts faster and needs less memory.
 | [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window opens. **No sound**: it wants XAudio2 |
 | [Daggerfall Unity](https://www.dfworkshop.net/) | the x64 zip | reaches its menu, drawn by the GPU |
 | [MoreLogin](https://www.morelogin.com/) 2.77.0 | its installer, with 7-Zip | its window opens. We did not log in, so what comes after is **not tried** |
+| [Steam](https://store.steampowered.com/about/) | its installer | installs, updates itself and shows its sign-in. We did not sign in, so games are **not tried** |
 | [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x64.exe` | installs |
 | [WinRust](https://github.com/HuhDept/WinRust) 0.9.0 | its installer | a desktop of its own: taskbar, Start and file manager work. Its file search **does not get installed**: it needs the Task Scheduler |
 
@@ -116,7 +124,8 @@ We have not tried these ourselves: people who use PocketNT told us of them, on G
 | --- | --- | --- |
 | [PPSSPP](https://www.ppsspp.org/) | ARM64 | plays with Direct3D 11 at several times the speed of the console, on an Adreno 610 ([#91](https://github.com/everettjf/PocketNT/issues/91)). Vulkan and OpenGL **do not work** |
 | [CPU-Z](https://www.cpuid.com/softwares/cpu-z.html) | ARM64 | opens and runs its benchmark, **but opens slowly** ([#49](https://github.com/everettjf/PocketNT/issues/49)) |
-| [Prism Launcher](https://prismlauncher.org/) | ARM64 | its window opens. **Minecraft itself was not reported yet** |
+| [Telegram Desktop](https://desktop.telegram.org/) | ARM64, x64, x86 | installs and starts, up to the login, by the author of the fix ([#306](https://github.com/everettjf/PocketNT/pull/306)) |
+| [MetaTrader 5](https://www.metatrader5.com/) | x64 | installs and opens; trading was **not tried**, by the author of the fix ([#290](https://github.com/everettjf/PocketNT/pull/290)) |
 | [AB Download Manager](https://abdownloadmanager.com/) | not said | downloads files |
 
 More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.

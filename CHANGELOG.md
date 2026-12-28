@@ -11,6 +11,55 @@
 - **The virtual mouse and its buttons are on from the start.** *Mouse* in the menu turns them off, for touching the desktop itself.
 - **PocketNT's menu has an icon on the desktop.** It is put there once; who deletes it is not given another.
 
+## 0.2.6
+
+- **Windows in 17 more languages** ([#130](https://github.com/everettjf/PocketNT/issues/130), [#204](https://github.com/everettjf/PocketNT/issues/204)): Arabic, Chinese (Traditional), Czech, Dutch, French, German, Italian, Japanese, Korean, Polish, Portuguese (Brazil),
+  Romanian, Russian, Spanish, Thai, Turkish and Ukrainian. Setup proposes the phone's language. The keyboard's layout is that of the language. In Arabic, windows run
+  from right to left. We tested German, Japanese and Arabic thoroughly and the others briefly; please tell us what is wrong. The entry for Spanish is by [@juliogiraldo](https://github.com/juliogiraldo) ([#270](https://github.com/everettjf/PocketNT/pull/270)).
+- **Claude Code, Codex, Grok Build, OpenCode and Visual Studio Code** install with their own installers and run, as far as one gets without an account; Zed runs too
+  ([#271](https://github.com/everettjf/PocketNT/issues/271), [#286](https://github.com/everettjf/PocketNT/issues/286)).
+- **Steam** installs, updates itself and shows its sign-in ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)). [@BaranBey1331](https://github.com/BaranBey1331) found the same place for
+  `AcceptEx`'s addresses ([#339](https://github.com/everettjf/PocketNT/issues/339), [#344](https://github.com/everettjf/PocketNT/pull/344)). We did not sign in, so its games are **not tried**. **Google Chrome's own installer** works.
+- **Installers that stopped go on**: .NET 10's SDK ([#253](https://github.com/everettjf/PocketNT/issues/253), [#257](https://github.com/everettjf/PocketNT/issues/257)), Codex, those that ask for the disk's serial number ([#256](https://github.com/everettjf/PocketNT/issues/256)) or for room in the registry, such
+  as Office 2016 ([#302](https://github.com/everettjf/PocketNT/issues/302)). Windows' files are signed now for programs that check, such as LINE ([#252](https://github.com/everettjf/PocketNT/issues/252)). PocketNT itself has not run Office.
+- **.NET Framework programs for x64 and x86** have their files ([#256](https://github.com/everettjf/PocketNT/issues/256)).
+- **Telegram Desktop starts** ([#200](https://github.com/everettjf/PocketNT/issues/200)), by [@asidko](https://github.com/asidko) ([#306](https://github.com/everettjf/PocketNT/pull/306)), and **MetaTrader 5** and other protected programs install and run ([#242](https://github.com/everettjf/PocketNT/issues/242), [#288](https://github.com/everettjf/PocketNT/issues/288)), by [@asidko](https://github.com/asidko) ([#290](https://github.com/everettjf/PocketNT/pull/290)).
+- **Anki and other programs with a browser inside** draw with the GPU ([#236](https://github.com/everettjf/PocketNT/issues/236)): Direct3D 11 programs can share textures between their devices, and have fences.
+- **White pages with a Mali GPU** ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182)): older drivers get what is drawn in a simpler way, and the check at the start draws a picture and looks at it.
+  **The GPU is used where the driver prints a line at its start** ([#291](https://github.com/everettjf/PocketNT/issues/291), [#234](https://github.com/everettjf/PocketNT/issues/234), [#273](https://github.com/everettjf/PocketNT/issues/273)), by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#322](https://github.com/everettjf/PocketNT/pull/322)). We have no phone with a Mali: please tell us.
+- **Windows without garbled tiles on the Adreno 610**, by [@BunnHack](https://github.com/BunnHack), who found the cause on such a tablet ([#338](https://github.com/everettjf/PocketNT/pull/338)).
+- **PocketNT starts on phones with a Linux before 4.11** ([#287](https://github.com/everettjf/PocketNT/issues/287)), by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#325](https://github.com/everettjf/PocketNT/pull/325)).
+- **Links in programs open the browser** ([#230](https://github.com/everettjf/PocketNT/issues/230), [#262](https://github.com/everettjf/PocketNT/issues/262)), as many programs need to log in. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#327](https://github.com/everettjf/PocketNT/pull/327)).
+- **Windows' files in Android's file manager** ([#244](https://github.com/everettjf/PocketNT/issues/244)): the user's folders and drive C:, also while Windows does not run.
+- **Older games** can switch the screen to the usual smaller sizes, with 16 or 32 bits, by DirectDraw and Direct3D 9 too ([#250](https://github.com/everettjf/PocketNT/issues/250)). By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#328](https://github.com/everettjf/PocketNT/pull/328)).
+- **Display** has a lower resolution for slow phones and for games, by
+  [@delusional-png](https://github.com/delusional-png) ([#255](https://github.com/everettjf/PocketNT/pull/255)).
+- **A window's X closes it** in Visual Studio Code and other programs that draw their own frame ([#183](https://github.com/everettjf/PocketNT/issues/183)). Floating windows have no wide white border any more, by
+  [@JamieJiami](https://github.com/JamieJiami) ([#254](https://github.com/everettjf/PocketNT/pull/254)).
+- ***Always use it* is remembered** for text files ([#161](https://github.com/everettjf/PocketNT/issues/161)).
+- **The pointer no longer jumps to the middle** of the screen at the left and the upper edge, in games ([#263](https://github.com/everettjf/PocketNT/issues/263)). By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#323](https://github.com/everettjf/PocketNT/pull/323)).
+- **The virtual mouse**: two taps away from a pointer that rests open what is under the finger.
+- **Typing in programs with web pages in them (WebView2)**, and **text from Android's keyboard that waited in the corner of the screen**: fixed by [@juliogiraldo](https://github.com/juliogiraldo) ([#265](https://github.com/everettjf/PocketNT/pull/265), [#267](https://github.com/everettjf/PocketNT/pull/267)), who also
+  made Setup's buttons fit on Samsung's phones ([#269](https://github.com/everettjf/PocketNT/pull/269)), the menu open right after Setup ([#266](https://github.com/everettjf/PocketNT/pull/266)), and shared memory safer ([#268](https://github.com/everettjf/PocketNT/pull/268)).
+- **Start stays open** when it is tapped in the first seconds after Windows starts. The desktop's icons, which appear a moment later, closed it.
+- **Start's search** finds programs when Android's keyboard adds a space after the word, and with every region.
+- **Files are found faster**: opening and closing one takes a fifth to a third less time. By [@felix021](https://github.com/felix021) ([#279](https://github.com/everettjf/PocketNT/pull/279)).
+- **x64 programs that change their own code**, as many with a compiler inside do, run at full speed.
+- **Memory that programs say they can do without** goes back to Android when it runs short, by [@BaranBey1331](https://github.com/BaranBey1331) ([#334](https://github.com/everettjf/PocketNT/pull/334)), who also made the log clearer about processes that Windows
+  must not lose ([#318](https://github.com/everettjf/PocketNT/pull/318)).
+- **Services have a session of their own**, as on Windows. By [@JamieJiami](https://github.com/JamieJiami) ([#249](https://github.com/everettjf/PocketNT/pull/249)). Those that programs installed start by themselves.
+- **32-bit programs** hand open files to the programs they start. The 32-bit part of Windows can be added from every window ([#251](https://github.com/everettjf/PocketNT/issues/251)).
+- Programs that list devices, ask who is at the other end of a connection, wait for the network to change, or ask whether there is one get Windows' answers. `netstat -o`
+  works. Before, some asked again and again, and kept a processor busy.
+- Fewer broken pictures in games that write to buffers from the GPU, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#329](https://github.com/everettjf/PocketNT/pull/329)). Programs whose manifest names Windows 10 with a prefix see it, by
+  [@akhandagrwl-29](https://github.com/akhandagrwl-29) ([#336](https://github.com/everettjf/PocketNT/pull/336)). The disk has a test, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#326](https://github.com/everettjf/PocketNT/pull/326)), and so do the counters of programs ([#324](https://github.com/everettjf/PocketNT/pull/324)).
+- A step towards OpenGL, which programs cannot use yet: shaders for OpenGL 3.2 are translated, and `pntgl --gl32` draws with one. By [@BaranBey1331](https://github.com/BaranBey1331)
+  ([#333](https://github.com/everettjf/PocketNT/pull/333)).
+- **The first benchmark**: how fast ARM64, x64 and 32-bit programs run is in the [documentation](docs/development.md#how-fast-it-is).
+
+A Windows that is installed already keeps running. *Install Windows again* brings it what is new among its files: the signatures, the .NET Framework for x64 and the
+parts that .NET 10's installer needs.
+
 ## 0.2.5
 
 - **32-bit programs (x86) run**, with the translator that comes with Windows, and so do the many installers that are 32-bit programs: tried with

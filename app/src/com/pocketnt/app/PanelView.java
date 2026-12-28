@@ -38,7 +38,7 @@ import java.util.function.IntUnaryOperator;
  * A tap clicks. A finger that moves scrolls, or drags where there is something to take hold of, such
  * as a title bar, which the host tells; after a long press it always drags, and a long press alone is
  * the right button. Two fingers scroll, and zoom. A mouse, a pen and a keyboard work as on a PC. Text
- * an input method is still composing is drawn at the caret.
+ * an input method is still composing is drawn at the caret; where no caret is known, Windows gets it as it comes.
  */
 final class PanelView extends View {
     private Link link;
@@ -51,6 +51,7 @@ final class PanelView extends View {
     private volatile Bitmap shown;
     private final Rect caret = new Rect();
     private String composing = "";
+    private String typed;  // how much of it Windows has already, null where it is drawn here
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
 
@@ -106,9 +107,52 @@ final class PanelView extends View {
         return insets;
     }
 
-    private void setComposing(String s) {
+    /** A program that does not show where its caret is would seem to get nothing until the input method is done. */
+    private void compose(String s) {
+        if (typed == null && caret.isEmpty() && !s.isEmpty()) typed = "";
+        if (typed != null) retype(s);
         composing = s;
+        if (s.isEmpty()) typed = null;
         invalidate();
+    }
+
+    /** The input method is done, and this is what came of it. */
+    private void composed(String s) {
+        if (typed != null) retype(s);
+        else type(s);
+        composing = "";
+        typed = null;
+        invalidate();
+    }
+
+    /** Makes s of what Windows has. */
+    private void retype(String s) {
+        int same = 0;
+        while (same < typed.length() && same < s.length() && typed.charAt(same) == s.charAt(same)) same++;
+        if (same > 0 && Character.isHighSurrogate(typed.charAt(same - 1))) same--;
+        for (int i = typed.codePointCount(same, typed.length()); i > 0; i--) link.press(8);
+        if (same < s.length()) type(s.substring(same));
+        typed = s;
+    }
+
+    private void type(String s) {
+        // Return arrives as "\n" from some keyboards; Windows edits want a key press.
+        if (latched != 0 && s.length() == 1 && typeKey(s.charAt(0))) return;
+        String[] lines = s.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (!lines[i].isEmpty()) link.text(lines[i]);
+            if (i < lines.length - 1) link.press(13);
+        }
+    }
+
+    /** What is being composed belongs where the input is before the touch, which may give it to something else. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && !composing.isEmpty() && link != null) {
+            composed(composing);
+            getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     @Override
@@ -119,7 +163,7 @@ final class PanelView extends View {
         synchronized (b) {
             canvas.drawBitmap(b, null, dst, paint);
         }
-        if (!composing.isEmpty()) drawComposing(canvas, scale);
+        if (!composing.isEmpty() && typed == null) drawComposing(canvas, scale);
         if (ownPointer()) drawCursor(canvas);
     }
 
@@ -849,6 +893,7 @@ final class PanelView extends View {
     private boolean cursorKnown;               // the pointer has been somewhere but the corner
     private float cursorX = -1, cursorY = -1;  // in desktop pixels
     private int virtualButtons;
+    private long cursorMovedAt;                // ms when a finger last moved it
     private long lastLocalCursor;              // ms when we last moved the pointer ourselves
     private long clickPulseUntil;
     private boolean mouseTouching;
@@ -908,7 +953,7 @@ final class PanelView extends View {
     private void ensureCursor() {
         Bitmap b = shown;
         if (b == null) return;
-        if (!cursorKnown || cursorX < 0 || cursorY < 0) {
+        if (!cursorKnown) {
             cursorX = b.getWidth() / 2f;
             cursorY = b.getHeight() / 2f;
             cursorKnown = true;
@@ -916,9 +961,10 @@ final class PanelView extends View {
         clampCursor();
     }
 
+    /** A mouse that goes on at the left or the upper edge gets here with less than 0: that is the edge, not a pointer nobody knows. */
     private void clampCursor() {
         Bitmap b = shown;
-        if (b == null || cursorX < 0 || cursorY < 0) return;
+        if (b == null || !cursorKnown) return;
         cursorX = Math.max(0, Math.min(b.getWidth() - 1, cursorX));
         cursorY = Math.max(0, Math.min(b.getHeight() - 1, cursorY));
         if (cursorClip == null || cursorClip.isEmpty()) return;
@@ -977,6 +1023,7 @@ final class PanelView extends View {
         float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
         cursorX += dx * sx * gain;
         cursorY += dy * sy * gain;
+        cursorMovedAt = now;
         clampCursor();
         keepCursorInView();
         sendMoved(dx * sx * gain, dy * sy * gain);
@@ -1096,6 +1143,8 @@ final class PanelView extends View {
 
     private void releaseVirtualMouse() {
         removeCallbacks(mLongPress);
+        removeCallbacks(clickAfterAll);
+        awayAt = 0;
         if (virtualButtons != 0) {
             virtualButtons = 0;
             if (link != null && cursorX >= 0 && cursorY >= 0) {
@@ -1173,6 +1222,10 @@ final class PanelView extends View {
                     if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(3)) {
                         mMoved = true;
                         removeCallbacks(mLongPress);
+                        if (awayAt != 0) {  // a tap still waits: it is for where the pointer was
+                            removeCallbacks(clickAfterAll);
+                            clickAfterAll.run();
+                        }
                         dx = x - mDownX;
                         dy = y - mDownY;
                     }
@@ -1195,7 +1248,7 @@ final class PanelView extends View {
                 removeCallbacks(mLongPress);
                 if (mDoing == M_ONE) {
                     if (mMoved || mDragHeld) releaseDrag();
-                    else clickAtCursor(MB_LEFT);
+                    else tapMouse(e.getX(), e.getY(), e.getEventTime());
                 }
                 mDoing = M_NONE;
                 mDragHeld = false;
@@ -1211,6 +1264,45 @@ final class PanelView extends View {
             default:
                 return true;
         }
+    }
+
+    // Two taps away from a pointer that has been left alone open what is under the finger. Its first tap waits for the second, so that
+    // nothing is clicked at the pointer; right after the pointer was moved, taps are for what it points at.
+    private float awayX, awayY;
+    private long awayAt;
+    private final Runnable clickAfterAll = () -> {
+        awayAt = 0;
+        clickAtCursor(MB_LEFT);
+    };
+
+    private void tapMouse(float x, float y, long now) {
+        if (awayAt != 0 && Math.hypot(x - awayX, y - awayY) < dp(40)) {
+            awayAt = 0;
+            removeCallbacks(clickAfterAll);
+            cursorX = toDesktopX(x);
+            cursorY = toDesktopY(y);
+            clampCursor();
+            cursorMovedAt = SystemClock.uptimeMillis();
+            sendCursor();
+            clickAtCursor(MB_LEFT);
+            clickAtCursor(MB_LEFT);
+            return;
+        }
+        awayAt = 0;
+        Bitmap b = shown;
+        boolean away = false;
+        if (b != null && dst.width() > 0 && SystemClock.uptimeMillis() - cursorMovedAt > 2000) {
+            float atX = dst.left + cursorX * dst.width() / b.getWidth(), atY = dst.top + cursorY * dst.height() / b.getHeight();
+            away = Math.hypot(x - atX, y - atY) > dp(64);
+        }
+        if (!away) {
+            clickAtCursor(MB_LEFT);
+            return;
+        }
+        awayX = x;
+        awayY = y;
+        awayAt = now;
+        postDelayed(clickAfterAll, 300);
     }
 
     /** Two fingers: apart they zoom the desktop in the view, together they turn the wheel. */
@@ -1315,36 +1407,23 @@ final class PanelView extends View {
                 | EditorInfo.IME_ACTION_NONE;
         return new BaseInputConnection(this, false) {
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
-            // and sent once the keyboard commits it.
+            // and sent once the keyboard commits it; without a caret it is sent at once.
             @Override
             public boolean setComposingText(CharSequence text, int newCursorPosition) {
-                setComposing(text.toString());
+                compose(text.toString());
                 return true;
             }
 
             @Override
             public boolean finishComposingText() {
-                String s = composing;
-                setComposing("");
-                if (!s.isEmpty()) send(s);
+                if (!composing.isEmpty()) composed(composing);
                 return true;
             }
 
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
-                setComposing("");
-                send(text.toString());
+                composed(text.toString());
                 return true;
-            }
-
-            private void send(String s) {
-                // Return arrives as "\n" from some keyboards; Windows edits want a key press.
-                if (latched != 0 && s.length() == 1 && typeKey(s.charAt(0))) return;
-                String[] lines = s.split("\n", -1);
-                for (int i = 0; i < lines.length; i++) {
-                    if (!lines[i].isEmpty()) link.text(lines[i]);
-                    if (i < lines.length - 1) link.press(13);
-                }
             }
 
             @Override
@@ -1396,17 +1475,17 @@ final class PanelView extends View {
         if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_ADD && !event.isNumLockOn()) return super.onKeyDown(keyCode, event);
-        int vk = virtualKey(keyCode), plain = usCharacter(keyCode, false);
+        int vk = virtualKey(keyCode);
         boolean command = event.isCtrlPressed() || event.isMetaPressed()
                 || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
         int ch = event.getUnicodeChar();
-        if (ch > 0 && !command && (vk == 0 || plain != 0) && ch != usCharacter(keyCode, event.isShiftPressed())) {
+        if (ch > 0 && !command && (vk == 0 || ch > 0xFFFF)) {
             link.text(new String(Character.toChars(ch)));
             return true;
         }
         if (vk == 0) return super.onKeyDown(keyCode, event);
         held.put(keyCode, vk);
-        link.key(vk, true);
+        link.key(vk, true, ch > 0 && !command && usCharacter(keyCode, false) != 0 ? ch : 0);
         return true;
     }
 

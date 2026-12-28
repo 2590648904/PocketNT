@@ -270,4 +270,7 @@
     <string name="add32_working">Виконано %1$d %%.</string>
     <string name="add32_stop">Зупинити</string>
     <string name="add32_again">Версія цієї Windows відрізняється від тієї, яку PocketNT установлює зараз. Щоб запускати 32-розрядні програми, виберіть «Перевстановити Windows».</string>
+    <string name="display_res_label">Роздільність: %1$d × %2$d</string>
+    <string name="display_res_native">Рідна</string>
+    <string name="display_res_custom">Власна</string>
 </resources>

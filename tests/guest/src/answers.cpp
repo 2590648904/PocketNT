@@ -78,7 +78,7 @@ static void processes() {
     printf("extended basic information: %lx, %lu bytes, size %llu, id %s\n", s, n, v[0], v[5] == GetCurrentProcessId() ? "right" : "wrong");
     s = process(GetCurrentProcess(), 0, v, 0x30, &n);
     printf("basic information: %lx, %lu bytes, id %s\n", s, n, v[4] == GetCurrentProcessId() ? "right" : "wrong");
-    HANDLE t = CreateThread(0, 0, [](void*) -> DWORD { return 0; }, 0, CREATE_SUSPENDED, 0);
+    HANDLE t = CreateThread(0, 0, [](void*) WINAPI -> DWORD { return 0; }, 0, CREATE_SUSPENDED, 0);
     SuspendThread(t);
     ULONG count = 9;
     s = thread(t, 0x23, &count, 4, &n);
@@ -94,6 +94,32 @@ static void processes() {
     sub = 99;
     s = thread(GetCurrentThread(), 0x2D, &sub, 4, &n);
     printf("thread subsystem: %lx, %lu bytes, %lu\n", s, n, sub);
+}
+
+// Whether somebody debugs a program, as those ask that do not want it: with wrong lengths and bad addresses, too.
+static void debuggers() {
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    Query process = (Query)GetProcAddress(nt, "NtQueryInformationProcess"), thread = (Query)GetProcAddress(nt, "NtQueryInformationThread");
+    typedef NTSTATUS(NTAPI * Set)(HANDLE, ULONG, void*, ULONG);
+    Set set = (Set)GetProcAddress(nt, "NtSetInformationThread");
+    HANDLE me = GetCurrentProcess(), here = GetCurrentThread();
+    ULONG *nowhere = (ULONG*)1, n = 0;
+    ULONG64 v[2] = {99};
+    NTSTATUS port = process(me, 7, v, 8, &n);
+    printf("debug port: %lx, %llu, %lu bytes", port, v[0], n);
+    NTSTATUS object = process(me, 0x1E, v, 8, (ULONG*)v);  // one address for the handle and the length
+    printf("; object: %lx, %llu", object, v[0]);
+    v[0] = 0;
+    NTSTATUS flags = process(me, 0x1F, v, 4, &n);
+    printf("; flags: %lx, %llu, %lu bytes\n", flags, v[0], n);
+    printf("wrong: length %lx, handle %lx, address %lx, alignment %lx, address of the length %lx, without a length %lx\n",
+           process(me, 0x1E, v, 9, 0), process((HANDLE)0x9998, 0x1E, v, 8, 0), process(me, 0x1E, 0, 8, 0),
+           process(me, 0x1E, (char*)v + 1, 8, 0), process(me, 0x1E, v, 8, nowhere), process(me, 0x1E, v, 0, nowhere));
+    BYTE before = 9, after = 9;
+    thread(here, 0x11, &before, 1, 0);
+    NTSTATUS wrong = set(here, 0x11, &n, 4), right = set(here, 0x11, 0, 0);
+    thread(here, 0x11, &after, 1, 0);
+    printf("hidden: %d, set with a length %lx, without %lx, then %d\n", before, wrong, right, after);
 }
 
 static void memory() {
@@ -235,6 +261,16 @@ static void processors() {
     for (ULONG i = 0; ok && (i + 1) * 32 <= need; ++i) good += *(DWORD*)(c + 32 * i) == 32 && *(DWORD*)(c + 32 * i + 8) == 256 + i && c[32 * i + 14] == i;
     free(c);
     printf("cpu sets: %d, one for each processor: %d\n", ok, good == (int)si.dwNumberOfProcessors);
+    ULONG highest = 9;
+    BOOL numa = GetNumaHighestNodeNumber(&highest);
+    printf("highest NUMA node: %d, %lu\n", numa, highest);
+    IO_COUNTERS io{};
+    SIZE_T least = 0, most = 0;
+    BOOL counted = GetProcessIoCounters(GetCurrentProcess(), &io), sizes = GetProcessWorkingSetSize(GetCurrentProcess(), &least, &most);
+    DWORD quota = 0, used = 0;
+    BOOL grows = GetSystemRegistryQuota(&quota, &used);
+    printf("registry: %d, room for more: %d\n", grows, quota - used > 1u << 30);
+    printf("reads and writes: %d, some %d, working set: %d, from %zu to %zu KB\n", counted, io.ReadOperationCount && io.WriteTransferCount, sizes, least >> 10, most >> 10);
 }
 
 // Who is at the two ends of a pipe, and which processors' programs run.
@@ -262,6 +298,7 @@ int main() {
     sockets();
     job();
     processes();
+    debuggers();
     memory();
     classes();
     numbers();

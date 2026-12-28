@@ -270,4 +270,7 @@
     <string name="add32_working">%1$d %% sind fertig.</string>
     <string name="add32_stop">Abbrechen</string>
     <string name="add32_again">Dieses Windows hat nicht die Version, die PocketNT jetzt installiert. Mit „Windows neu installieren“ erhalten Sie eines, das 32-Bit-Programme ausführt.</string>
+    <string name="display_res_label">Auflösung: %1$d × %2$d</string>
+    <string name="display_res_native">Nativ</string>
+    <string name="display_res_custom">Eigene</string>
 </resources>

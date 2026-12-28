@@ -11,7 +11,7 @@ a translator for them, Prism, and PocketNT runs it.
 
 [![Watch the video on YouTube: PocketNT 0.2.0 runs x64 Windows programs on a Pixel 10 Pro](site/static/images/video-x64.jpg)](https://youtu.be/5ws9RY33JBY)
 
-**New in 0.2.5: 32-bit programs**, and the app in 25 languages. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
+**New in 0.2.6: Windows in 19 languages**, Claude Code, Codex and Visual Studio Code with their own installers, and Windows' files in Android's file manager. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
 [from the download of Windows to its desktop](https://youtu.be/SWrLO1bKi5s) (1:49):
 
 [<img src="site/static/images/video.jpg" width="320" alt="Watch the first video on YouTube: PocketNT 0.1.0, from the download of Windows to its programs">](https://youtu.be/SWrLO1bKi5s)
@@ -37,12 +37,12 @@ These pictures are from the app on a Pixel 10 Pro, with an English Windows.
 PocketNT is young: 0.1.0 was its first public version, and many programs will not start yet.
 
 It has been tested on one device, a Pixel 10 Pro, with Windows 11 Pro 26H2 (build 26300.10251),
-in English and in Simplified Chinese. We have no other phones to try it on, so this is where
+in English, Chinese, Japanese, German and Arabic. We have no other phones to try it on, so this is where
 [your report](https://github.com/everettjf/PocketNT/issues) helps most.
 
 | Area | Works today |
 | --- | --- |
-| Phone | Setup on the phone alone, with the download of Windows; the app in 25 languages, touch, programs as Android windows, the phone's files as a drive |
+| Phone | Setup on the phone alone, with the download of Windows, in 19 languages; the app in 25, touch, programs as Android windows, the phone's files as a drive |
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
@@ -74,7 +74,7 @@ Windows. Do not use PocketNT to open what you do not trust.
 You need an arm64 phone or tablet with Android 10 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
-2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.
+2. Choose the language of Windows, one of 19, and accept Microsoft's terms.
 3. Tap *Download and install*. The app contains no Windows files; it downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it.
 
 [Install](docs/install.md) has the details, and what to do if it does not work.

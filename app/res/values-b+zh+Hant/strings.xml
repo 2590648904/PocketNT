@@ -238,4 +238,7 @@
     <string name="add32_working">已完成 %1$d %%。</string>
     <string name="add32_stop">停止</string>
     <string name="add32_again">這個 Windows 不是 PocketNT 目前安裝的版本。請使用「重新安裝 Windows」，以取得可執行 32 位元程式的版本。</string>
+    <string name="display_res_label">解析度：%1$d × %2$d</string>
+    <string name="display_res_native">原生</string>
+    <string name="display_res_custom">自訂</string>
 </resources>

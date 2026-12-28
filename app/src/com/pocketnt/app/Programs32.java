@@ -36,6 +36,10 @@ final class Programs32 {
         return k.installed() && !last(k).isFile();
     }
 
+    static boolean working() {
+        return working;
+    }
+
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences("app", Context.MODE_PRIVATE);
     }
@@ -43,7 +47,8 @@ final class Programs32 {
     /** The image this Windows is from; null if it is of another version, or was made on a computer. */
     private static WindowsImage image(Context ctx) {
         if (!WindowsImage.VERSION.equals(prefs(ctx).getString("windows version", null))) return null;
-        return WindowsImage.of(prefs(ctx).getString("windows language", "en"));
+        WindowsImage i = WindowsImage.of(prefs(ctx).getString("windows language", "en"));
+        return i.x86 == null ? null : i;
     }
 
     /** At the start, with the desktop there. True if it has something to say. */
@@ -63,7 +68,7 @@ final class Programs32 {
     }
 
     /** Asks, or says how far it is. */
-    static void show(MainActivity a) {
+    static void show(PanelActivity a) {
         if (working) {
             new AlertDialog.Builder(a).setTitle(R.string.bar_32).setMessage(a.getString(R.string.add32_working, percent))
                     .setPositiveButton(R.string.next, null)
@@ -89,7 +94,7 @@ final class Programs32 {
         if (p != null) p.destroy();
     }
 
-    private static void begin(MainActivity a, WindowsImage image, Uri here) {
+    private static void begin(PanelActivity a, WindowsImage image, Uri here) {
         Kernel k = a.session.kernel;
         Context ctx = a.getApplicationContext();
         long free = k.root().getUsableSpace();

@@ -270,4 +270,7 @@
     <string name="add32_working">Ukończono %1$d %%.</string>
     <string name="add32_stop">Zatrzymaj</string>
     <string name="add32_again">Ten Windows jest w innej wersji niż ta, którą PocketNT teraz instaluje. Aby uruchamiać programy 32-bitowe, użyj opcji „Zainstaluj ponownie Windows”.</string>
+    <string name="display_res_label">Rozdzielczość: %1$d × %2$d</string>
+    <string name="display_res_native">Natywna</string>
+    <string name="display_res_custom">Własna</string>
 </resources>

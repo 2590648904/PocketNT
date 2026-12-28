@@ -20,7 +20,7 @@ The first public version. A phone is all it takes to get to a Windows desktop an
 | Graphics | Direct3D 11 on the phone's GPU, Direct2D, DirectWrite; Direct3D 9 and 12 on the processor |
 | Frameworks | .NET Framework, PowerShell, MSI installers, sound, Microsoft Edge |
 | Phone | Setup that downloads Windows, touch and keyboard, programs as Android windows, the phone's files as a drive |
-| Languages | English and Simplified Chinese, for Windows and for the app. All tests pass with both. The app is also in Spanish |
+| Languages | Windows in 19 languages, the app in 25. All tests pass with English, Chinese, Japanese, German and Arabic |
 
 ## 0.1.1 (done)
 
@@ -45,7 +45,7 @@ Everybody can install the app, or is told why Windows cannot run; and the tests 
 
 The current Windows, more programs, sharp text, and less waiting.
 
-- The app installs the Windows that Microsoft offers now, 26H2, in English or Simplified Chinese, and only that is tested.
+- The app installs the Windows that Microsoft offers now, 26H2, and only that is tested.
   A 24H2 that is installed goes on working.
 - [A list of programs](programs.md) with 19 native ARM64 ones to begin with, each with a smoke test on the device. Among them
   are an Electron program, current .NET, and a browser that is not Windows' own.
@@ -138,86 +138,31 @@ There is no 0.2.4: the app's languages are part of this version.
 - Disc images (ISO). USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)) need somebody who has one to test it.
 - The app in 25 languages ([#130](https://github.com/everettjf/PocketNT/issues/130)), and on Android 10 and 11, which we could not try.
 
-## 0.2.6: What users reported, and Windows in more languages
+## 0.2.6: What users reported, and Windows in more languages (done)
 
-One version, in this order. Parts 1 to 4 have to be done; of parts 5 and 6 as much as goes; part 7 moves on if it holds up the rest.
-The plan follows a reading of every open issue, the chats and the answers on X at the end of December 2026.
+- **Windows in 19 languages** ([#130](https://github.com/everettjf/PocketNT/issues/130), [#204](https://github.com/everettjf/PocketNT/issues/204)), each with its keyboard layout, and Arabic with windows from right to left. All tests pass with English, Chinese,
+  Japanese, German and Arabic; the others had a short check. For Indonesian, Vietnamese, Hindi, Bengali, Malay and Filipino, Microsoft has no such image; they keep the
+  English one.
+- **Installers and .NET**: .NET 10's SDK, .NET Framework for x64, signed files, a serial number for the disk, *Add* for the 32-bit part in every window.
+- **Programming on the phone**: Claude Code, Codex, Grok Build, OpenCode and Visual Studio Code, tested up to the sign-in.
+- **Pictures and windows**: a simpler way to draw for older Mali drivers, the usual smaller sizes of the screen, a lower resolution, the X of programs with a frame of
+  their own.
+- Steam's client up to its sign-in, Anki on the GPU, Prism Launcher, Telegram and MetaTrader 5.
+- Windows' files in Android's file manager, and a [first benchmark](development.md#how-fast-it-is).
 
-**1. Installers and .NET**
+## 0.2.7: What 0.2.6 left
 
-| What | Reports | What we know |
-| --- | --- | --- |
-| The installer of .NET 10 does not get through | [#253](https://github.com/everettjf/PocketNT/issues/253), [#257](https://github.com/everettjf/PocketNT/issues/257) | In the log of the first, the 32-bit part of the installer ends with `0xC0000409`, right after its window's program was started |
-| 32-bit programs for .NET Framework end at the start, and the files of .NET Framework for x64 are missing | [#256](https://github.com/everettjf/PocketNT/issues/256) | The reporter copied `Framework64` and `GAC_64`, and x64 programs ran. Setup should install them |
-| Programs that ask for the disk's serial number fail | [#256](https://github.com/everettjf/PocketNT/issues/256) | There is no serial number and no `PhysicalDrive0` |
-| LINE does not start | [#252](https://github.com/everettjf/PocketNT/issues/252) | It finds no signature on one of Windows' own files, and 32-bit processes of Windows Installer end with `0xC0000005` |
-| The message about 32-bit programs has no *Add* | [#251](https://github.com/everettjf/PocketNT/issues/251) | Programs that run already remember that the part was missing: look again each time, so that no restart is needed. Show *Add* in programs' own windows too, and the progress while it is being added |
-
-**2. Pictures and windows**
-
-| What | Reports | How we go about it |
-| --- | --- | --- |
-| White pages in Edge and Chrome with a Mali GPU | [#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182) | Both logs that say so have picture memory that is *imported*: start there. A build to try goes to those who reported it |
-| All windows flicker | [#245](https://github.com/everettjf/PocketNT/issues/245) | Find the phone and its GPU first; it may be the same fault |
-| A window's X does nothing when tapped | [#183](https://github.com/everettjf/PocketNT/issues/183) | Two people. Try small buttons at every scale, with the finger and with the virtual mouse |
-| Older games find no resolution, and do not open | [#250](https://github.com/everettjf/PocketNT/issues/250) | Programs hear of one screen mode only. Offer the usual smaller ones, and scale the picture |
-| *Always use it* is forgotten for text files | [#161](https://github.com/everettjf/PocketNT/issues/161) | Can be tried on the Pixel |
-| Windows is very slow on a Dimensity 8400 | [#238](https://github.com/everettjf/PocketNT/issues/238) | The log does not say why. Ask what is slow and when, and compare with the benchmark of part 6 |
-| Android 10 | [#239](https://github.com/everettjf/PocketNT/issues/239), [#240](https://github.com/everettjf/PocketNT/issues/240) | Two reports from one phone, one good and one bad: ask, then look |
-| Programs with web technology end on phones with 4 GB of memory | [#165](https://github.com/everettjf/PocketNT/issues/165) | Measure what Visual Studio Code needs, and tell the user when memory runs out |
-
-**3. Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130), [#204](https://github.com/everettjf/PocketNT/issues/204))
-
-The images are Microsoft's own, one for each language, and the kernel has the code pages and fonts for all of them. To offer one takes its address, size
-and checksum in the app, all of which Microsoft's catalogue has. The phone's language chooses the image, and the user can change it.
-
-- **16 more languages:** Japanese, German, Korean, French, Spanish, Portuguese (Brazil), Italian, Russian, Ukrainian, Polish, Czech, Dutch, Romanian, Turkish,
-  Thai and Chinese (Traditional).
-- **All tests** pass with Japanese and German, which stand for the two kinds of languages. **A short check**, by a script, covers each of the others: installation, desktop, Explorer,
-  typing in Notepad, installing a program, and a restart.
-- **Keyboards.** Windows is told of a US keyboard only, so a German or French keyboard connected to the phone can type wrong letters. Each language gets its layout.
-- Arabic follows once windows that run from right to left are tested. For Indonesian, Vietnamese, Hindi, Bengali, Malay and Filipino, Microsoft has no such image; they keep
-  the English one.
-
-**4. Programming on the phone**
-
-All four have programs for Windows on ARM64, and Node.js, Git and PowerShell run already.
-
-| Program | What is tested |
-| --- | --- |
-| [Claude Code](https://code.claude.com/docs) | Installs with its own installer and with npm; its text interface draws and takes keys in Command Prompt and PowerShell; it changes a file and runs a command |
-| [Codex](https://developers.openai.com/codex) | The same, for the command line program. Its sandbox builds on restricted tokens and permissions of files, which PocketNT keeps but does not enforce: see whether it starts, and say so to users. The desktop app comes from the Store, which does not work yet |
-| [Grok Build](https://docs.x.ai/build/overview) | The same, with its PowerShell installer |
-| [Visual Studio Code](https://code.visualstudio.com/) | Runs from its zip since long. New: its installer, a 32-bit program; the terminal in it; Git; an extension from the marketplace; and the three programs above in its terminal |
-
-What needs an account is tested up to the sign-in, and beyond it once somebody signs in. All four go onto the [list](https://pocketnt.com/software) with what was tried.
-
-**5. Other programs that were asked for**, tried one by one. Each either gets onto the list, or its issue says what is missing.
-
-- MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)) installs and starts, then shows an error and ends itself after two seconds. It may be its protection against debuggers; we cannot promise that it will run.
-- Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), Steam's client ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)).
-- Java: Minecraft's launchers. Java itself starts since 0.2.5, as a user of Bitwig Studio confirmed ([#235](https://github.com/everettjf/PocketNT/issues/235)); Bitwig's window waits for OpenGL in 0.3.0.
-
-**6. Everyday use**
-
-- **Windows' files in Android's file manager** ([#244](https://github.com/everettjf/PocketNT/issues/244)), without the desktop.
-- **Signing in to Edge with a Microsoft account** ([#246](https://github.com/everettjf/PocketNT/issues/246)).
-- **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
-- **A tap beside the pointer** of the virtual mouse opens what is under the finger.
-- **A first benchmark**, for ARM64, x64 and x86, on the same phone each time. Several people asked how fast PocketNT is, and we have no number to give.
-
-**7. Below the surface**
-
+- **Programs drawn on phones we do not have.** Users of a Mali GPU tell us whether pages are white still ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182)). Windows that flicker
+  ([#245](https://github.com/everettjf/PocketNT/issues/245)), a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)), Android 10 ([#239](https://github.com/everettjf/PocketNT/issues/239), [#240](https://github.com/everettjf/PocketNT/issues/240)) and phones with 4 GB of memory ([#165](https://github.com/everettjf/PocketNT/issues/165)) need their users' help.
+- **LINE** ([#252](https://github.com/everettjf/PocketNT/issues/252)) installs, and stays at *It's taking a while to open LINE*.
+- **The phone's processor and GPU by their names** in Windows, from [#335](https://github.com/everettjf/PocketNT/pull/335), and **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+- Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)), and Minecraft in its launchers ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)).
+- **32-bit programs that draw into their own title bar**, such as SumatraPDF: the bar is black.
+- **Remote Desktop** ([#289](https://github.com/everettjf/PocketNT/issues/289)) to a real computer.
 - **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
   next one, *System Events Broker*, refuses its request, and we do not know why yet.
 - **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
 - **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
-
-**Contributions to test and merge:** services in a session of their own, as on Windows ([#249](https://github.com/everettjf/PocketNT/pull/249), once all tests pass on the phone); window frames without the wide white border
-([#254](https://github.com/everettjf/PocketNT/pull/254)); a lower resolution for slow phones and for games ([#255](https://github.com/everettjf/PocketNT/pull/255)).
-
-**Done when** parts 1 to 4 are done, and all tests pass with English, Chinese, Japanese and German. Where only somebody else's phone shows a fault, a fix is out and was tried by at
-least one of those who reported it.
 
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers ([#247](https://github.com/everettjf/PocketNT/issues/247)) is asked for, too, and will be looked at after 0.3.
@@ -253,7 +198,7 @@ their own, and go as far as reports from users carry them.
 
 Goal: enough programs, well enough tested, to rely on.
 
-- The [compatibility list](https://pocketnt.com/software), 48 programs with 0.2.5, has 60 or more.
+- The [compatibility list](https://pocketnt.com/software), 62 programs with 0.2.6, keeps growing, and more of it is tried beyond the first window.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - Stronger walls between programs: security descriptors, restricted tokens and integrity levels are enforced.
 - **Done when** all tests of the list pass three times in a row.
@@ -275,7 +220,6 @@ Apart from what the next versions are about:
   need services that are not started.
 - .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.
 - Remote Desktop Connection stops where it asks for the password, in a window made with XAML.
-- The network icon's service says that there is no connection, though there is. Programs that ask it may believe that.
 - AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
 - Where a program draws its caret itself, PocketNT looks for it in the picture after a tap. A caret that does not blink, or
   fades, is not found; then the keyboard has to be opened from the bar.
@@ -284,13 +228,15 @@ Apart from what the next versions are about:
   protects less than on Windows.
 - Edge's own PDF viewer stays empty ([#112](https://github.com/everettjf/PocketNT/issues/112)): its process asks for 64 GB of addresses in one
   piece, and an Android process has 512 GB in all, which are divided already. Another PDF program works.
-- Textures cannot be shared between processes that draw with Direct3D 11 on the GPU.
+- Programs cannot share textures with each other that they draw with Direct3D 11 on the GPU. Inside one program it works.
+- A 32-bit program that ends one of its own threads by force while that computes (`TerminateThread`) can hang when it ends: the translator's lock stays taken.
+- The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
+- There are no devices to list: programs that look for USB devices, printers or game controllers find none.
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.
 - Security descriptors are kept with files but not enforced.
 - There is one DPI for the whole session, set when Windows starts. Programs that do not know about DPI are not scaled; they
   are told that they are aware of it.
-- `TranslateMessage` knows a US keyboard only; text from Android's keyboard is not affected.
 - Performance Monitor lacks some counters, `tasklist` needs WMI, which does not run, and the on-screen
   keyboard, Magnifier and Narrator do not start.
 

@@ -149,6 +149,7 @@ std::string encode_spec(const BootSpec& s) {
     w.num(s.attr);
     for (u32 v : {s.in_cp, s.out_cp, s.in_mode, s.out_mode}) w.num(v);
     w.num<u8>(s.console_windows);
+    w.num<u32>(s.console_flags);
     return w.out;
 }
 
@@ -176,6 +177,7 @@ bool decode_spec(const std::string& data, BootSpec& s) {
     s.attr = r.num<u16>();
     for (u32* v : {&s.in_cp, &s.out_cp, &s.in_mode, &s.out_mode}) *v = r.num<u32>();
     s.console_windows = r.num<u8>();
+    s.console_flags = r.num<u32>();
     return r.ok;
 }
 
@@ -266,11 +268,15 @@ std::string vulkan_program() {
     return {};
 }
 
+// The socket, the ring and the log become descriptors 3, 4 and 2 (kSocketFd and kRingFd of the protocols). The usual three
+// stay what they are for everybody: some phones' Vulkan drivers print to standard output, which must not be the ring.
 [[noreturn]] void exec_daemon(std::vector<int>& fds, const std::string& path, const char* argv0) {
-    int n = static_cast<int>(fds.size());
+    if (fds.size() != 3) _exit(127);
     for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);
-    for (int k = 0; k < n; ++k) dup2(fds[k], k);
-    close_from(n);
+    int null = fcntl(::open("/dev/null", O_RDWR | O_CLOEXEC), F_DUPFD_CLOEXEC, 200);
+    const int as[] = {null, fds[2], fds[2], fds[0], fds[1]};
+    for (int k = 0; k < 5; ++k) dup2(as[k], k);
+    close_from(5);
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, nullptr);

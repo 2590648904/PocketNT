@@ -16,6 +16,7 @@
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../win32k/host.hpp"
+#include "token.hpp"
 
 namespace pn {
 
@@ -84,7 +85,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
         ke::Guard g;
         for (ke::Cell* c : ke::processes()) {
             std::u16string path(c->nt_path.begin(), c->nt_path.end());
-            all.push_back({path.substr(path.rfind(u'\\') + 1), c->pid, c->parent, {}, 1});
+            all.push_back({path.substr(path.rfind(u'\\') + 1), c->pid, c->parent, {}, token_session(c->token)});
             host.push_back(c->host_pid);
         }
     }
@@ -315,6 +316,13 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             u32 v[4] = {};
             return put_fixed(buf, len, ret, v);
         }
+        case 0x25: {  // SystemRegistryQuotaInformation: installers ask whether the registry can grow
+            struct {
+                u32 allowed, used;  // bytes
+                u64 pool;
+            } v{0xFFF00000, 128u << 20, 0};
+            return put_fixed(buf, len, ret, v);
+        }
         case 0x2C:  // SystemCurrentTimeZoneInformation
         case 0x66: {  // SystemDynamicTimeZoneInformation
             u32 n = cls == 0x2C ? 0xAC : 0x1B0;
@@ -335,11 +343,12 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
         }
         case 0x37:    // SystemNumaProcessorMap
         case 0x3C: {  // SystemNumaAvailableMemory
-            constexpr u32 n = 0x408;
+            const u32 n = len < 8 ? 0x408 : std::min<u32>(len, 0x408);  // GetNumaHighestNodeNumber has room only for the number
             if (ret) *ret = n;
             if (len < n) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, n);
             *gp<u32>(buf) = 0;  // HighestNodeNumber: one node
+            if (n < 16) return st::SUCCESS;
             if (cls == 0x37) {
                 *gp<u64>(buf + 8) = (1ull << g_config.cpus) - 1;  // GROUP_AFFINITY {Mask, Group 0}
             } else {
@@ -624,21 +633,26 @@ void ensure_namespace() {
     static bool done = false;
     if (done) return;
     done = true;
-    for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\1",
+    for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\0", u"\\Sessions\\1",
                               u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
                               u"\\GLOBAL??", u"\\??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
                               u"\\Sessions\\BNOLINKS", u"\\KnownDlls", u"\\KnownDlls32",
                               u"\\Security", u"\\DriverStore", u"\\DriverStore\\Nodes"})
         directory(d);
     std::shared_ptr<Object> ex;
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Global",
-                            std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Local",
-                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\Sessions\\1\\BaseNamedObjects\\Session",
-                            std::make_shared<SymbolicLink>(u"\\Sessions\\1\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\BaseNamedObjects\\Global", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
-    Namespace::get().insert(u"\\BaseNamedObjects\\Local", std::make_shared<SymbolicLink>(u"\\BaseNamedObjects"), ex);
+    // Session zero's default directory is also the global directory.
+    const std::u16string global = u"\\BaseNamedObjects", user = u"\\Sessions\\1\\BaseNamedObjects";
+    auto link = [&](const std::u16string& from, const std::u16string& to) {
+        Namespace::get().insert(from, std::make_shared<SymbolicLink>(to), ex);
+    };
+    link(u"\\Sessions\\0\\BaseNamedObjects", global);
+    link(u"\\Sessions\\BNOLINKS\\0", global);
+    link(u"\\Sessions\\BNOLINKS\\1", user);
+    for (const auto& dir : {global, user}) {
+        link(dir + u"\\Global", global);
+        link(dir + u"\\Local", dir);
+        link(dir + u"\\Session", u"\\Sessions\\BNOLINKS");
+    }
     // Drive letters and volume names are links to volumes. The files on them are found without these.
     for (auto& v : volumes())
         for (const std::u16string& name : {v.drive(), v.name()})
@@ -863,7 +877,8 @@ void write_trace_metrics(u32* w, const TraceSession& s) {
 // named sessions (including "NT Kernel Logger" and "EVENTLOG-*") and expect their handles and
 // metadata to persist for the lifetime of the session.
 NTSYS(NtTraceControl) {
-    switch (c.arg32(0)) {
+    const u32 code = c.arg32(0) & 0x7FFFFFFF;  // the highest bit: for a 32-bit program
+    switch (code) {
         case 0x0F: {  // register a provider: its handle, and that it is not enabled
             u64 out = c.arg(3);
             if (!out || c.arg32(4) < 0xA0) return st::BUFFER_TOO_SMALL;
@@ -873,7 +888,6 @@ NTSYS(NtTraceControl) {
         }
         // Trace sessions: WMI_LOGGER_INFORMATION, with the session handle at Wnode.HistoricalContext (+0x08).
         case 1: case 2: case 3: case 4: case 5: {  // start, stop, query, update, flush
-            const u32 code = c.arg32(0);
             const u64 in = c.arg(1), out = c.arg(3);
             const u32 in_len = c.arg32(2), out_len = c.arg32(4);
             if (!in || !out || in_len < 0xB0 || out_len < 0xB0) return st::BUFFER_TOO_SMALL;
@@ -951,7 +965,9 @@ NTSYS(NtTraceControl) {
             return st::SUCCESS;
         }
         case 0x18:  // lsass: the security log's provider
-        case 0x1B:  // the event to signal when a trace wants something from this process
+        // The event to signal when a trace wants something from this process. .NET takes it as a fault if
+        // that fails.
+        case 0x1B:
         case 0x1E:  // provider traits
             return st::SUCCESS;
     }
@@ -1021,6 +1037,9 @@ static const char* hard_error_name(u32 code) {
     case 0xC000007Bu: return "STATUS_INVALID_IMAGE_FORMAT";
     case 0xC000012Fu: return "STATUS_INVALID_IMAGE_NOT_MZ";
     case 0xC0000005u: return "STATUS_ACCESS_VIOLATION";
+    case 0xC0000144u:
+    case 0xD0000144u: return "STATUS_UNHANDLED_EXCEPTION";
+    case 0x40000015u: return "STATUS_FATAL_APP_EXIT";
     default: return nullptr;
     }
 }

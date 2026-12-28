@@ -71,6 +71,7 @@ final class Kernel {
         if (!made.renameTo(root())) throw new IOException("rename " + made);
         tidy();
         updatePrograms();
+        WindowsDocuments.changed(ctx);
     }
 
     /** Finishes what replaceRoot() began, at the next start if the app ended in between. */
@@ -230,6 +231,7 @@ final class Kernel {
         pb.environment().put("POCKETNT_SERVICES", Services.setting(ctx));
         pb.environment().put("POCKETNT_LOGTIME", "1");
         if (Gpu.unfit()) pb.environment().put("POCKETNT_GPU", "0");
+        if (Gpu.old()) pb.environment().put("POCKETNT_GPU_OLD", "1");
         if ((ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {  // files/environment: NAME=value lines, for tests
             File more = new File(ctx.getFilesDir(), "environment");
             if (more.exists())
