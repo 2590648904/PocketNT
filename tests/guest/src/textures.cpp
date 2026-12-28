@@ -1,7 +1,7 @@
 // Textures that two devices of a program share: by a handle or the older kind of number, with a keyed mutex and without,
 // drawn by one and read by the other, with WARP and with the GPU's driver.
 #include <windows.h>
-#include <d3d11_1.h>
+#include <d3d11_4.h>
 #include <dxgi1_2.h>
 #include <stdio.h>
 #include <string.h>
@@ -129,6 +129,42 @@ static void handle_only(Dev* v) {
             if (round) CloseHandle(h[i]);
         }
 }
+// How new programs take turns: a fence that one device signals, once it has drawn, and the other waits for.
+static void fenced(Dev* v) {
+    printf(" fence\n");
+    D3D11_TEXTURE2D_DESC d = {64, 64, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT,
+                              D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED};
+    ID3D11Device5* d5[2];
+    ID3D11DeviceContext4* c4[2];
+    for (int i = 0; i < 2; ++i) {
+        CK(v[i].d->QueryInterface(&d5[i]));
+        CK(v[i].c->QueryInterface(&c4[i]));
+    }
+    ID3D11Fence *mine = nullptr, *its = nullptr;
+    HANDLE shared = nullptr, picture = nullptr, done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    CK(d5[0]->CreateFence(0, D3D11_FENCE_FLAG_SHARED, __uuidof(ID3D11Fence), (void**)&mine));
+    CK(mine->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &shared));
+    CK(d5[1]->OpenSharedFence(shared, __uuidof(ID3D11Fence), (void**)&its));
+    ID3D11Texture2D *a = nullptr, *b = nullptr;
+    IDXGIResource1* r = nullptr;
+    CK(v[0].d->CreateTexture2D(&d, nullptr, &a));
+    CK(a->QueryInterface(&r));
+    CK(r->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &picture));
+    CK(v[1].d1->OpenSharedResource1(picture, __uuidof(ID3D11Texture2D), (void**)&b));
+    for (UINT64 turn = 1; turn <= 3; ++turn) {
+        CK(its->SetEventOnCompletion(turn, done));
+        if (!fill(v[0], a, turn == 1, turn == 2, turn == 3, 1)) return;
+        CK(c4[0]->Signal(mine, turn));
+        v[0].c->Flush();
+        CK(c4[1]->Wait(its, turn));
+        const unsigned seen = first_pixel(v[1], b, 4);
+        const bool told = WaitForSingleObject(done, 5000) == WAIT_OBJECT_0;
+        printf("  %08x, at %u, event %s\n", seen, unsigned(its->GetCompletedValue()), told ? "set" : "not set");
+    }
+    b->Release(), r->Release(), a->Release(), its->Release(), mine->Release();
+    for (int i = 0; i < 2; ++i) c4[i]->Release(), d5[i]->Release();
+    CloseHandle(shared), CloseHandle(picture), CloseHandle(done);
+}
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     for (auto type : {D3D_DRIVER_TYPE_WARP, D3D_DRIVER_TYPE_HARDWARE}) {
@@ -148,5 +184,6 @@ int main(int argc, char** argv) {
         share("one byte a pixel", v, DXGI_FORMAT_R8_UNORM, 1, kOld);
         share("eight bytes a pixel", v, DXGI_FORMAT_R16G16B16A16_FLOAT, 8, kNt | kKey);
         handle_only(v);
+        fenced(v);
     }
 }

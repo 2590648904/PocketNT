@@ -195,6 +195,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `profile` | `LoadUserProfile` keeps the person's own profile |
 | `answers` | what programs are told about sockets, jobs, processes, memory and window classes, and the counters Task Manager reads; services that share processes |
 | `clients` | Services go on when many of their clients end, some of them in the middle of a call |
+| `textures` | Textures that two devices of a program share: with handles, numbers, keyed mutexes and fences, with WARP and with the GPU |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
@@ -236,6 +237,12 @@ skipped. A fault in any of their processes is a failure too. With names, it runs
 tests the Android app: that Windows starts, programs in the desktop and in windows of their own, that Edge stays open, a
 start without the GPU, and what happens when Windows is killed. It installs a debug build of its own beside the usual
 app; Windows has to be installed in that one by hand, once.
+
+```bash
+./scripts/bench.sh
+```
+
+measures how fast programs are: the same work, built for ARM64, x64 and x86.
 
 All but `test_gpu.sh` run in the Android emulator too, on a Mac with an Apple chip, with an image of 4 KB pages. There are two limits:
 

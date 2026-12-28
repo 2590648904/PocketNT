@@ -28,6 +28,7 @@ struct Header {
     volatile u32 waiting;    // somebody waits for `completed`
     volatile u32 lost;       // the reader is gone, or could not start
     volatile u32 ready;
+    volatile u32 submitted;  // the last submission that was given to the GPU
     u32 max_samples;         // bits: 2, 4, 8
     u64 timestamp_frequency;
     u8 formats[192];         // Features of each DXGI format

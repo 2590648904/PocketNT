@@ -1,15 +1,19 @@
 // The graphics kernel's half of what Direct3D 12 needs (WDDM 2): contexts that do commands, signals and
 // waits in order, fences whose value the program reads from memory, and addresses for the GPU.
 //
-// Only d3d10warp.dll uses it. The commands it submits are a request to be told when it is their turn:
-// its own threads do the work and say when it is done. For the "GPU" an address is the program's own.
+// The commands that d3d10warp.dll submits are a request to be told when it is their turn: its own threads do the
+// work and say when it is done. For the "GPU" an address is the program's own. The driver of the phone's GPU has
+// contexts of the older model, and the program that has Vulkan does all of its work in the order it came.
 #include <chrono>
 #include <cstring>
+#include <deque>
+#include <thread>
 
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "dxgk.hpp"
+#include "gpu.hpp"
 #include "win32k.hpp"
 
 namespace pn::win32k {
@@ -118,6 +122,39 @@ bool read_fences(u32 n, u64 handles, u64 values, Work& w) {
     return true;
 }
 
+// What a program tells the phone's GPU to signal, until the GPU has done what was submitted before.
+struct Later {
+    u32 serial;
+    Work work;
+};
+std::deque<Later> g_later;
+std::condition_variable g_more_later;
+
+// With g_mu held.
+void do_now(const Work& w, std::vector<std::shared_ptr<pn::Event>>& set) {
+    if (w.kind == Work::Signal)
+        for (size_t i = 0; i < w.fences.size(); ++i) raise(*w.fences[i], w.values[i]);
+    if (w.kind == Work::Tell && w.event) set.push_back(w.event);
+}
+void do_later() {
+    std::unique_lock lk(g_mu);
+    for (;;) {
+        g_more_later.wait(lk, [] { return !g_later.empty(); });
+        const u32 serial = g_later.front().serial;
+        lk.unlock();
+        gpu_wait(serial);
+        lk.lock();
+        std::vector<std::shared_ptr<pn::Event>> set;
+        do_now(g_later.front().work, set);
+        g_later.pop_front();
+        auto more = go_on();
+        set.insert(set.end(), more.begin(), more.end());
+        lk.unlock();
+        set_all(set);
+        lk.lock();
+    }
+}
+
 // A context of the older model has no queue. What it was given has to be done first.
 void give(const std::shared_ptr<Object>& ctx, Work w) {
     PN_TRACE("    context %p: work of kind %d (value %llu) behind %zu", static_cast<void*>(ctx.get()), w.kind,
@@ -132,9 +169,15 @@ void give(const std::shared_ptr<Object>& ctx, Work w) {
         if (ctx->queued) {
             ctx->work.push_back(std::move(w));
         } else {
-            if (w.kind == Work::Signal)
-                for (size_t i = 0; i < w.fences.size(); ++i) raise(*w.fences[i], w.values[i]);
-            if (w.kind == Work::Tell && w.event) set.push_back(w.event);
+            const u32 serial = gpu_submitted();
+            if (!g_later.empty() || !gpu_done(serial)) {
+                static std::once_flag once;
+                std::call_once(once, [] { std::thread(do_later).detach(); });
+                g_later.push_back({serial, std::move(w)});
+                g_more_later.notify_one();
+                return;
+            }
+            do_now(w, set);
         }
         auto more = go_on();
         set.insert(set.end(), more.begin(), more.end());
@@ -248,6 +291,21 @@ NTSYS(NtGdiDdDDIOpenSynchronizationObject) {
     gp<u32>(p)[1] = add(o);
     return st::SUCCESS;
 }
+// D3DKMT_OPENSYNCOBJECTFROMNTHANDLE2 {handle, hDevice@8, flags, hSyncObject@0x10 out, of a monitored fence its value for the program*@0x18
+// out, for the GPU*@0x20 out}, and the older form {handle, hSyncObject@8 out}
+static NTSTATUS open_fence(u64 p, u32 to) {
+    NTSTATUS s = st::INVALID_HANDLE;
+    std::shared_ptr<Object> f;
+    if (p)
+        for (auto& o : shared_objects(*gp<u64>(p), s))
+            if (o->type == Object::Fence) f = o;
+    if (!f) return nt_success(s) ? st::INVALID_PARAMETER : s;
+    *gp<u32>(p + to) = add(f);
+    if (to == 0x10 && f->monitored) gp<u64>(p + 0x18)[0] = gp<u64>(p + 0x18)[1] = f->memory;
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDIOpenSyncObjectFromNtHandle) { return open_fence(c.arg(0), 8); }
+NTSYS(NtGdiDdDDIOpenSyncObjectFromNtHandle2) { return open_fence(c.arg(0), 0x10); }
 // D3DKMT_DESTROYSYNCHRONIZATIONOBJECT {hSyncObject}
 NTSYS(NtGdiDdDDIDestroySynchronizationObject) {
     return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER;
@@ -258,7 +316,8 @@ static NTSTATUS from_gpu(u64 p, Work::Kind kind) {
     auto ctx = p ? find(*gp<u32>(p), Object::Context) : nullptr;
     if (!ctx) return st::INVALID_PARAMETER;
     Work w{kind, {}, {}, nullptr};
-    if (!ctx->queued) return st::SUCCESS;  // work of the older model is done in order, and a present is over when it returns
+    // The GPU does the work of all contexts in the order it came, so that what one waits for is done.
+    if (!ctx->queued && kind == Work::Wait) return st::SUCCESS;
     if (!read_fences(gp<u32>(p)[1], *gp<u64>(p + 8), *gp<u64>(p + 0x10), w)) return st::INVALID_PARAMETER;
     give(ctx, std::move(w));
     return st::SUCCESS;

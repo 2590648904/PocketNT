@@ -30,6 +30,7 @@ if [ ${#names[@]} -eq 0 ]; then
     for f in tests/guest/*.cmd; do
         n=$(basename "$f" .cmd)
         [[ $n == _* ]] && continue  # helpers that tests call
+        [[ -n "${X86:-}" && ( $n == atomics || $n == answers ) ]] && continue  # both know 64-bit processors and structures only
         [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
         names+=("$n")
     done
@@ -59,7 +60,7 @@ if command -v zig >/dev/null; then
     }
     mkdir -p build/guest/x64 build/guest/x86
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
-    guest atomics
+    [ -n "${X86:-}" ] || guest atomics
     guest changes
     guest starting
     guest keys -luser32

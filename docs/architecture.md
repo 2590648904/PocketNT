@@ -287,6 +287,10 @@ program → d3d11.dll → pntd3d.dll ──ring and arenas──► pntgpu → V
   5) and are translated to SPIR-V once (`dxbc.cpp`). This translates a graphics language for
   the GPU, not processor instructions.
 
+  The driver speaks the interface of WDDM 2.0, which gives programs fences: one device signals what it
+  has drawn, and another, or the program, waits for it. New programs, browsers above all, pass textures
+  from device to device that way (`dxgk_share.cpp`). It works inside one program, not between two.
+
 **Direct3D 12** runs on WARP with display driver model 2: programs submit command lists to queues, wait
 for fences in shared memory, and use the GPU's addresses, which for WARP are those of the process
 (`dxgk_work.cpp`). The kernel keeps the order of submissions, waits and signals; WARP's threads draw.

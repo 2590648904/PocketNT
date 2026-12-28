@@ -221,7 +221,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         put(data, adapter_name(gpu));
         return st::SUCCESS;
     case 11: case 55: return number(0);     // CHECKDRIVERUPDATESTATUS: no driver is being replaced
-    case 13: return number(gpu ? (getenv("PNTW") ? atoi(getenv("PNTW")) : 1105) : 2000);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 2.0 with WARP's
+    case 13: return number(2000);           // DRIVERVERSION: WDDM 2.0, as the driver interfaces of both do
     case 56: return number(2000);           // the same of what draws: Task Manager lists a GPU from 2.0 on
     case 15: case 57: return number(gpu ? 0x3 : 0x5);   // ADAPTERTYPE: renders, and shows or is software
     case 17:  // WDDM_1_2_CAPS {preemption of graphics and of compute, flags: 0x20 software bitmaps}
@@ -351,7 +351,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         for (u64 at : {p + 0x14, p + 0x340}) {  // {bus, vendor, device, subsystem x 2, revision, driver model, name}
             gp<u32>(at)[1] = kIds[gpu][0];
             gp<u32>(at)[2] = kIds[gpu][1];
-            gp<u32>(at)[6] = gpu ? 1105 : 2000;
+            gp<u32>(at)[6] = 2000;
             put(at + 0x1C, adapter_name(gpu));
         }
         if (gp<u32>(p + 8)[0] == display_luid() && gp<u32>(p + 8)[2] == 0) {  // and its display, or there is no IDXGIOutput

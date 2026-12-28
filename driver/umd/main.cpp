@@ -928,6 +928,11 @@ BOOL WINAPI flush1(Handle h, UINT) {
     return TRUE;
 }
 
+BOOL WINAPI flush2(Handle h, UINT, UINT) {
+    flush(h);
+    return TRUE;
+}
+
 // ---- queries ----
 
 enum { QEvent, QOcclusion, QTimestamp, QDisjoint, QStatistics, QOcclusionAny, QStreamStatistics, QStreamOverflow, QStatistics11 };
@@ -1036,6 +1041,13 @@ void WINAPI sample_quality(Handle h, UINT f, UINT count, UINT* levels) {
     *levels = ok;
 
 }
+void WINAPI sample_quality2(Handle h, UINT f, UINT count, UINT flags, UINT* levels) {
+    if (flags) *levels = 0;  // of tiled resources, which there are none of
+    else sample_quality(h, f, count, levels);
+}
+// Where a texture's pieces lie in memory: for resources that say so, which there are none of.
+void WINAPI no_layout(Handle, Handle, UINT, UINT* allocation, UINT* layout, UINT* transition, void*) { *allocation = *layout = *transition = 0; }
+HRESULT WINAPI no_comment(Handle, Handle, WCHAR*, SIZE_T*) { return E_NOTIMPL; }
 void WINAPI counter_info(Handle, UINT* info) { info[0] = info[1] = 0, *reinterpret_cast<u8*>(info + 2) = 0; }
 void WINAPI check_counter(Handle h, UINT, void*, UINT*, char*, UINT*, char*, UINT*, char*, UINT*) { dev(h).error(HRESULT(0x887B0002)); }
 void WINAPI deferred_sizes(Handle, UINT* n, void*) { *n = 0; }
@@ -1121,6 +1133,21 @@ HRESULT WINAPI present(PresentArgs* a) {
     p.context = d.present;
     return reinterpret_cast<HRESULT (WINAPI*)(HANDLE, PresentCallbackArgs*)>(d.dxgi[0])(d.runtime.p, &p);
 }
+struct Surface1 { Handle resource; UINT sub; };
+struct Present1Args {  // DXGI_DDI_ARG_PRESENT1
+    Handle device;
+    const Surface1* from;
+    UINT count;
+    Handle to;
+    UINT to_sub;
+    void* context;
+    UINT flags, interval;
+};
+HRESULT WINAPI present1(Present1Args* a) {
+    const Surface1& last = a->from[a->count - 1];
+    PresentArgs p{a->device, last.resource, last.sub, a->to, a->to_sub, a->context, a->flags, a->interval};
+    return present(&p);
+}
 struct GammaCaps { BOOL scale; float max, min; UINT points; float at[1025]; };
 struct GammaArgs { Handle device; GammaCaps* caps; };
 HRESULT WINAPI gamma_caps(GammaArgs* a) {
@@ -1175,14 +1202,19 @@ void WINAPI no_processor_format(Handle, Handle, UINT, UINT* what) { *what = 0; }
 void WINAPI no_processor(Handle, Handle, UINT* caps) { memset(caps, 0, 9 * sizeof *caps); }
 HRESULT WINAPI no_protection(Handle, const GUID*, const GUID*, void*) { return HRESULT(0x8876087A); }
 
+void WINAPI no_capabilities(Handle, UINT, UINT size, void* data) { memset(data, 0, size); }
+struct ConversionArgs { UINT from, from_colors, to, to_colors; BOOL supported; };
+void WINAPI no_conversion(Handle, Handle, ConversionArgs* a) { a->supported = FALSE; }
+void WINAPI no_private_data(Handle, const GUID*, const GUID*, const GUID*, UINT* in, UINT* out) { *in = *out = 0; }
+
 struct VideoInput { BOOL relocate; void** funcs; };
 HRESULT WINAPI sub_object(Handle, UINT id, SIZE_T size, void* in, SIZE_T, void*) {
-    if (id != 2 || size < sizeof(VideoInput)) {
+    if ((id != 2 && id != 3) || size < sizeof(VideoInput)) {
         say("[pntd3d] no part %u, asked with %u bytes", id, unsigned(size));
         return E_NOTIMPL;
     }
     void** t = static_cast<VideoInput*>(in)->funcs;
-    for (int i = 0; i < kVideoFunctions; ++i) t[i] = fn(no_video);
+    for (int i = 0; i < (id == 3 ? kVideoFunctions2 : kVideoFunctions); ++i) t[i] = fn(no_video);
     for (int i : {7, 14, 22, 48, 51, 54, 60, 71}) t[i] = fn(small);  // CalcPrivate...Size
     t[VideoDecoderProfileCount] = fn(no_profiles);
     t[CheckVideoDecoderFormat] = fn(no_decoder_format);
@@ -1190,6 +1222,11 @@ HRESULT WINAPI sub_object(Handle, UINT id, SIZE_T size, void* in, SIZE_T, void*)
     t[CheckVideoProcessorFormat] = fn(no_processor_format);
     t[VideoProcessorCaps] = fn(no_processor);
     t[ContentProtectionCaps] = fn(no_protection);
+    if (id == 3) {
+        t[QueryVideoCapabilities] = fn(no_capabilities);
+        t[CheckVideoProcessorFormatConversion] = fn(no_conversion);
+        t[GetCryptoSessionPrivateDataSize] = fn(no_private_data);
+    }
     return S_OK;
 }
 
@@ -1197,6 +1234,9 @@ HRESULT WINAPI sub_object(Handle, UINT id, SIZE_T size, void* in, SIZE_T, void*)
 
 // D3D11_1_DDI_INTERFACE_VERSION of the WDK's d3d10umddi.h: major 11, minor 15. Its build is 0.
 constexpr UINT k11_1 = 11 << 16 | 15;
+// D3DWDDM2_0_DDI_INTERFACE_VERSION: minor 32, build 9. Only drivers with it get fences that programs wait for (CreateFence),
+// which is what new programs share textures with.
+constexpr UINT k2_0 = 11 << 16 | 32;
 
 SIZE_T WINAPI size_device(Handle, const UINT*) { return sizeof(Device); }
 
@@ -1227,7 +1267,9 @@ HRESULT WINAPI create_device(Handle, CreateDeviceArgs* a) {
     d.present = ctx.context;
 
     void** t = a->funcs;
-    if (a->interface_version >= k11_1) Fill<kFunctions - 1>::at(t);
+    const bool newest = a->interface_version >= k2_0;
+    if (newest) Fill<kFunctions - 1>::at(t);
+    else if (a->interface_version >= k11_1) Fill<kFunctions11_1 - 1>::at(t);
     else Fill<Discard - 1>::at(t);
     const bool later = a->interface_version >= k11_1;
     t[DefaultConstantBufferUpdateSubresourceUP] = t[ResourceUpdateSubresourceUP] = later ? fn(update1) : fn(update);
@@ -1329,6 +1371,16 @@ HRESULT WINAPI create_device(Handle, CreateDeviceArgs* a) {
         t[ClearView] = fn(clear_view);
         if (a->sub_object) *static_cast<void**>(a->sub_object) = fn(sub_object);
     }
+    if (newest) {
+        t[CheckMultisampleQualityLevels] = fn(sample_quality2);
+        t[SetMarker] = fn(nothing<>);
+        t[SetMarkerMode] = fn(nothing<UINT, UINT>);
+        t[SetHardwareProtection] = fn(nothing<Handle, BOOL>);
+        t[SetHardwareProtectionState] = fn(nothing<BOOL>);
+        t[Flush] = fn(flush2);
+        t[GetResourceLayout] = fn(no_layout);
+        t[RetrieveShaderComment] = fn(no_comment);
+    }
 
     d.dxgi = reinterpret_cast<void**>(a->dxgi.callbacks);
     void** g = a->dxgi.funcs;
@@ -1346,6 +1398,12 @@ HRESULT WINAPI create_device(Handle, CreateDeviceArgs* a) {
         g[10] = fn(reclaim);
         for (int i = 11; i < 15; ++i) g[i] = fn(no_video);  // planes of a screen
     }
+    if (newest) {
+        g[15] = fn(no_video);
+        g[16] = fn(present1);
+        g[17] = fn(no_video);  // CheckPresentDurationSupport
+        for (int i = 18; i < 21; ++i) g[i] = fn(no_video);  // TrimResidencySet, planes in other color spaces
+    }
     return S_OK;
 }
 
@@ -1353,12 +1411,15 @@ HRESULT WINAPI close_adapter(Handle) { return S_OK; }
 HRESULT WINAPI versions(Handle, UINT32* n, UINT64* v) {
     if (v && *n >= 1) v[0] = 0x000B000A00020009;  // Direct3D 11.0
     if (v && *n >= 2) v[1] = u64(k11_1) << 32;
-    *n = 2;
+    if (v && *n >= 3) v[2] = u64(k2_0) << 32 | 9 << 16;
+    *n = 3;
     return S_OK;
 }
 HRESULT WINAPI caps(Handle, const CapsArgs* a) {
     memset(a->data, 0, a->size);
     if (a->type == 130) *static_cast<UINT*>(a->data) = 0x7;  // 3DPIPELINESUPPORT: 10.0, 10.1, 11.0
+    if (a->type == 145) *static_cast<UINT*>(a->data) = 1;    // MEMORY_ARCHITECTURE: one memory for both
+    if (a->type == 153) *static_cast<UINT*>(a->data) = 40;   // GPUVA_CAPS: address bits of a resource
     if (a->type == 129) *static_cast<UINT*>(a->data) = 0x2;  // SHADER: compute shaders
     return S_OK;
 }

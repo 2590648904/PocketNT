@@ -95,6 +95,15 @@ NTSTATUS add_arena(Escape& e) {
 
 }  // namespace
 
+u32 gpu_submitted() { return g_header ? __atomic_load_n(&g_header->submitted, __ATOMIC_ACQUIRE) : 0; }
+bool gpu_done(u32 serial) { return !g_header || g_header->lost || static_cast<i32>(g_header->completed - serial) >= 0; }
+void gpu_wait(u32 serial) {
+    while (!gpu_done(serial)) {
+        Escape e{Escape::kMagic, Escape::Wait, serial, 1000, 0};
+        gpu_escape(e);
+    }
+}
+
 NTSTATUS gpu_escape(Escape& e) {
     if (e.op == Escape::Connect) return connect(e);
     if (!g_header) return st::INVALID_PARAMETER;

@@ -78,7 +78,7 @@ static void processes() {
     printf("extended basic information: %lx, %lu bytes, size %llu, id %s\n", s, n, v[0], v[5] == GetCurrentProcessId() ? "right" : "wrong");
     s = process(GetCurrentProcess(), 0, v, 0x30, &n);
     printf("basic information: %lx, %lu bytes, id %s\n", s, n, v[4] == GetCurrentProcessId() ? "right" : "wrong");
-    HANDLE t = CreateThread(0, 0, [](void*) -> DWORD { return 0; }, 0, CREATE_SUSPENDED, 0);
+    HANDLE t = CreateThread(0, 0, [](void*) WINAPI -> DWORD { return 0; }, 0, CREATE_SUSPENDED, 0);
     SuspendThread(t);
     ULONG count = 9;
     s = thread(t, 0x23, &count, 4, &n);

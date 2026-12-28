@@ -284,7 +284,7 @@ Apart from what the next versions are about:
   protects less than on Windows.
 - Edge's own PDF viewer stays empty ([#112](https://github.com/everettjf/PocketNT/issues/112)): its process asks for 64 GB of addresses in one
   piece, and an Android process has 512 GB in all, which are divided already. Another PDF program works.
-- Textures cannot be shared between processes that draw with Direct3D 11 on the GPU.
+- Programs cannot share textures with each other that they draw with Direct3D 11 on the GPU. Inside one program it works.
 - Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
   those of the program that set them.
 - Security descriptors are kept with files but not enforced.

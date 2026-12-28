@@ -7,6 +7,9 @@
 #ifdef __x86_64__
 #define PC_ Rip
 #define ARG_ Rcx
+#elif defined __i386__
+#define PC_ Eip
+#define ARG_ Eax
 #else
 #define PC_ Pc
 #define ARG_ X[0]
