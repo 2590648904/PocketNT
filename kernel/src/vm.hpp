@@ -7,7 +7,9 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <atomic>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "nt.hpp"
@@ -70,6 +72,13 @@ public:
     bool readable(u64 addr, u64 len);
     bool writable(u64 addr, u64 len);
 
+    // Windows' translator marks pages with code that it has translated as clean. Who then writes to one is stopped (trap.cpp), so
+    // that the translator hears of it, and it marks the page as dirty again.
+    void mark(u64 start, u64 size, bool clean);
+    bool clean(u64 addr);
+    // The kernel is about to write there itself. The pages that were clean and no longer are.
+    std::vector<u64> open_clean(u64 addr, u64 len);
+
     // Clears PAGE_GUARD from the page containing addr. Returns false when it had none.
     bool clear_guard(u64 addr);
 
@@ -119,6 +128,8 @@ private:
         u64 size = 0, from = 0;
     };
     std::array<Known, 16> known_;
+    std::set<u64> clean_;  // addresses of pages
+    std::atomic<size_t> cleans_{0};
     size_t next_known_ = 0;
 };
 

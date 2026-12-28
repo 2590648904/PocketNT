@@ -1156,6 +1156,7 @@ NTSTATUS afd_ioctl(Call& c, const std::shared_ptr<File>& f, u64 event, u64 apc, 
                 if (data) {
                     pollfd p{t->fd, POLLIN, 0};
                     if (::poll(&p, 1, 2000) > 0) {
+                        about_to_write(out, data);
                         ssize_t n = ::recv(t->fd, gp<void>(out), data, MSG_DONTWAIT);
                         info = n > 0 ? static_cast<u64>(n) : 0;
                     }

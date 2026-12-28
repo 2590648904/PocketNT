@@ -352,6 +352,7 @@ NTSYS(NtReadFile) {
     u64 off_ptr = c.arg(7);
     ssize_t n;
     if (f->dev == Device::Afd) return afd_read_write(c, f, false);
+    about_to_write(buf, len);
     if (f->dev == Device::Pipe && f->sock) return pipe_read(c, f, buf, len);
     if (f->dev == Device::ConDrv) {
         u64 done = 0;

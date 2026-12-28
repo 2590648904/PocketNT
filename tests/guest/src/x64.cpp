@@ -142,6 +142,41 @@ int main(int count, char **) {
     }
     printf("hot code that changed: %d old results\n", old);
 
+    // The same without telling anybody, by what the kernel and Windows' own code write; and data beside code that runs meanwhile.
+    auto *page = static_cast<uint8_t *>(VirtualAlloc(nullptr, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    auto *number = reinterpret_cast<int (*)()>(page);
+    uint8_t is[] = {0xB8, 0, 0, 0, 0, 0xC3};  // mov eax, imm32; ret
+    wchar_t file[MAX_PATH];
+    GetTempPathW(MAX_PATH, file);
+    lstrcatW(file, L"x64code.bin");
+    HANDLE f = CreateFileW(file, GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    old = 0;
+    DWORD done;
+    for (int n = 1; n <= 60; n++) {
+        is[1] = static_cast<uint8_t>(n);
+        if (n % 3 == 0) {
+            SetFilePointer(f, 0, nullptr, FILE_BEGIN);
+            WriteFile(f, is, sizeof is, &done, nullptr);
+            SetFilePointer(f, 0, nullptr, FILE_BEGIN);
+            ReadFile(f, page, sizeof is, &done, nullptr);
+        } else if (n % 3 == 1) {
+            RtlMoveMemory(page, is, sizeof is);
+        } else {
+            WriteProcessMemory(GetCurrentProcess(), page, is, sizeof is, nullptr);
+        }
+        old += number() != n;
+    }
+    CloseHandle(f);
+    const ULONGLONG t0 = GetTickCount64();
+    unsigned sum = 0;
+    for (int n = 0; n < 20000; n++) {
+        reinterpret_cast<volatile int *>(page)[512 + n % 512] = n;
+        sum += number();
+    }
+    const ULONGLONG took = GetTickCount64() - t0;
+    printf("code that was replaced: %d old results; data beside code: %u, %s\n", old, sum, took < 4000 ? "fast enough" : "slow");
+    if (getenv("X64TIME")) printf("%llu ms\n", took);
+
     kept();
 
     // Libraries that take each other's place: their code is at the same address, and what it reads is not.

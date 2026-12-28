@@ -136,6 +136,9 @@ into the process of an x64 program. System DLLs run in their x64 view, whose cod
 - where a thread is to go on at an x64 address, after an exception, for instance, it goes to `KiUserEmulationDispatcher`;
 - a thread in translated code is not stopped where it is: the kernel rings the translator's doorbell, and the thread stops at the
   next x64 instruction where its registers are known;
+- the translator marks pages whose code it has translated as clean (`NtSetInformationVirtualMemory`). A write to one, by the program or by
+  the kernel for it, raises an exception that the translator handles: it forgets that code, and the write is done again. Without this
+  it would translate code beside data anew each time it runs;
 - x64 programs may read and write at any address in an order that ARM64 only guarantees at aligned ones: such an access
   faults, and the kernel does it;
 - the drivers for graphics and sound are also built for x64 (`pntd3d64.dll`, `pntaudio64.dll`).

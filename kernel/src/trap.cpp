@@ -375,10 +375,42 @@ struct Stand {
 };
 static thread_local Stand* t_stand = nullptr;
 
+// A write to a page whose code Windows' translator has translated. It handles this exception, and the write is done again.
+static void raise_code_written(ucontext_t* uc, u64 addr) {
+    ExceptionRecord rec{};
+    rec.ExceptionCode = 0xC0000006;  // STATUS_IN_PAGE_ERROR
+    rec.ExceptionAddress = uc->uc_mcontext.pc;
+    rec.NumberParameters = 3;
+    rec.ExceptionInformation[0] = 1;
+    rec.ExceptionInformation[1] = addr;
+    rec.ExceptionInformation[2] = 0xFFFFFFFFC0000723ull;  // STATUS_EXECUTABLE_MEMORY_WRITE, a signed number
+    if (g_verbose >= 2) logf("[exception] translated code written at %llx, pc=%llx", (unsigned long long)addr, (unsigned long long)rec.ExceptionAddress);
+    raise_exception(uc, rec);
+}
+
+void about_to_write(u64 addr, u64 len) {
+    auto pages = AddressSpace::get().open_clean(addr, len);
+    if (t_self) t_self->wrote_code.insert(t_self->wrote_code.end(), pages.begin(), pages.end());
+}
+
+// Of what the kernel wrote to for the program the translator hears afterwards, one page after the other.
+static void tell_translator(ucontext_t* uc) {
+    if (!t_self || t_self->wrote_code.empty()) return;
+    const u64 page = t_self->wrote_code.back();
+    t_self->wrote_code.pop_back();
+    raise_code_written(uc, page);
+}
+
 static void on_fault(int sig, siginfo_t* si, void* ucv) {
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
     u64 pc = uc->uc_mcontext.pc;
+    if (const u64 at = reinterpret_cast<u64>(si->si_addr); sig == SIGSEGV && si->si_code == SEGV_ACCERR && AddressSpace::get().clean(at) && fault_esr(uc) >> 6 & 1) {
+        if (host_pc(pc)) return about_to_write(at, 1);
+        if (t_self && t_self->writes_code) return AddressSpace::get().mark(at, 1, false);
+        leave_piece(uc);
+        return raise_code_written(uc, at);
+    }
     if (Stand* s = t_stand; s && (sig == SIGSEGV || sig == SIGBUS)) {
         s->sig = sig, s->code = si->si_code, s->addr = reinterpret_cast<u64>(si->si_addr);
         siglongjmp(s->back, 1);
@@ -389,7 +421,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     u64 addr = reinterpret_cast<u64>(si->si_addr);
     int code = si->si_code;
     bool stood = false;
-    if ((g_ec || g_wow) && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return;
+    if ((g_ec || g_wow) && sig == SIGBUS && code == BUS_ADRALN && run_unaligned(uc)) return tell_translator(uc);
     if (sig == SIGILL) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
@@ -397,7 +429,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             const bool done = run_atomic(uc);
             t_stand = nullptr;
             if (done && g_verbose >= 3) logf("[trap] an atomic instruction at %llx, from %llx", (unsigned long long)pc, (unsigned long long)uc->uc_mcontext.regs[30]);
-            if (done || emulate_sysreg(uc)) return;
+            if (done || emulate_sysreg(uc)) return tell_translator(uc);
         } else {
             t_stand = nullptr;
             sig = s.sig, code = s.code, addr = s.addr, stood = true;
@@ -466,7 +498,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
             } else if ((g_ec || g_wow) && imm >= 0xF800 && imm <= 0xF803) {
-                if (run_split_lock(uc, imm & 3)) return;
+                if (run_split_lock(uc, imm & 3)) return tell_translator(uc);
                 rec.ExceptionCode = st::ACCESS_VIOLATION;
                 rec.NumberParameters = 2;
                 rec.ExceptionInformation[0] = 1;
@@ -869,6 +901,7 @@ static void on_sigsys(int, siginfo_t* si, void* ucv) {
         // Whoever suspends it takes in_call for a sign that it will look here.
         th->in_call.store(nullptr);
         if (th->control.load()) obey(th, uc);
+        tell_translator(uc);
         to_emulator(uc);
     }
 }

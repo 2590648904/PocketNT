@@ -188,6 +188,10 @@ void AddressSpace::apply(u64 start, u64 end, u32 state, u32 prot) {
         it->second.state = state;
         it->second.prot = prot;
     }
+    if (cleans_) {
+        clean_.erase(clean_.lower_bound(start), clean_.lower_bound(end));
+        cleans_ = clean_.size();
+    }
 }
 
 static u64 zero_bits_limit(u64 zero_bits, u64 limit) {
@@ -647,6 +651,35 @@ bool AddressSpace::writable(u64 addr, u64 len) {
         ++it;
     }
     return true;
+}
+
+void AddressSpace::mark(u64 start, u64 size, bool clean) {
+    std::lock_guard lk(mu_);
+    const u64 end = align_up(start + size, kPage);
+    for (u64 page = align_down(start, kPage); page < end; page += kPage) {
+        auto it = regions_.upper_bound(page);
+        if (it == regions_.begin() || (--it)->second.end <= page || it->second.state != MEM_COMMIT) continue;
+        const int host = host_prot(it->second.prot);
+        if (!(host & PROT_WRITE) || !(host & PROT_EXEC)) continue;
+        if (clean ? !clean_.insert(page).second : !clean_.erase(page)) continue;
+        mprotect(reinterpret_cast<void*>(page), kPage, clean ? host & ~PROT_WRITE : host);
+    }
+    cleans_ = clean_.size();
+}
+
+bool AddressSpace::clean(u64 addr) {
+    if (!cleans_) return false;
+    std::lock_guard lk(mu_);
+    return clean_.count(align_down(addr, kPage));
+}
+
+std::vector<u64> AddressSpace::open_clean(u64 addr, u64 len) {
+    std::vector<u64> pages;
+    if (!cleans_ || !len) return pages;
+    std::lock_guard lk(mu_);
+    for (auto it = clean_.lower_bound(align_down(addr, kPage)); it != clean_.end() && *it < addr + len; ++it) pages.push_back(*it);
+    for (u64 p : pages) mark(p, kPage, false);
+    return pages;
 }
 
 bool AddressSpace::clear_guard(u64 addr) {

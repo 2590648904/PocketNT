@@ -446,6 +446,8 @@ NTSYS(NtSetInformationThread) {
     NTSTATUS s;
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
+    // ThreadManageWritesToExecutableMemory {Version : 8, ProcessEnableWriteExceptions : 1, ThreadAllowWrites : 1}
+    if (c.arg32(1) == 0x30 && c.arg32(3) >= 4) th->writes_code = *gp<u32>(c.arg(2)) >> 9 & 1;
     if (c.arg32(1) == 5) {  // ThreadImpersonationToken
         auto t = *gp<u64>(c.arg(2)) ? handles().get(*gp<u64>(c.arg(2))) : nullptr;
         if (t && t->type != ObjType::Token) return st::OBJECT_TYPE_MISMATCH;
