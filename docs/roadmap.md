@@ -165,7 +165,7 @@ There is no 0.2.4: the app's languages are part of this version.
 
 - The download of Windows says what is wrong with the connection, and tries again by itself for longer. One icon among Android's apps instead of two.
 
-## The next version: many fixes
+## 0.2.9: Many fixes
 
 A larger one, for what users reported since 0.2.5. What can be seen on our own phone comes first, since there we can tell that it is fixed.
 
