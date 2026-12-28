@@ -57,6 +57,7 @@ struct DispatchableObject {
     uintptr_t loader_magic = kIcdMagic;
     uint64_t remote_handle = 0;
     uint64_t owner_device = 0;  // owning logical device handle (for command buffers)
+    DispatchableObject* queue = nullptr;  // of a device, once it is asked for
 };
 
 struct VkExtensionProperties {
@@ -359,6 +360,7 @@ void VKAPI_CALL pnt_vkDestroyDevice(VkInstance device, const void*) {
         pntvk::u64 dh = obj->remote_handle;
         (void)c->query(pntvk::Op::DestroyDevice, &dh, sizeof(dh), nullptr, 0, nullptr);
     }
+    delete obj->queue;
     delete obj;
 }
 
@@ -467,8 +469,21 @@ VkResult VKAPI_CALL pnt_vkAllocateMemory(VkInstance device, const VkMemoryAlloca
     return VK_SUCCESS;
 }
 
+struct MappedRegion {
+    uint64_t device = 0;
+    uint64_t offset = 0;
+    std::vector<uint8_t> shadow;
+};
+
+std::mutex g_maps_mu;
+std::unordered_map<uint64_t, MappedRegion> g_maps;
+
 void VKAPI_CALL pnt_vkFreeMemory(VkInstance device, uint64_t memory, const void*) {
     if (!device || !memory) return;
+    {
+        std::lock_guard lk(g_maps_mu);
+        g_maps.erase(memory);
+    }
     if (pntvk::IcdClient* c = get_client()) {
         auto* dev = reinterpret_cast<DispatchableObject*>(device);
         (void)c->free_memory(dev->remote_handle, memory);
@@ -716,6 +731,21 @@ VkResult VKAPI_CALL pnt_vkDeviceWaitIdle(VkInstance device) {
     return c->device_wait_idle(dev->remote_handle) ? VK_SUCCESS : VK_ERROR_DEVICE_LOST;
 }
 
+// A device has one queue here, which goes by the device's handle.
+void VKAPI_CALL pnt_vkGetDeviceQueue(VkInstance device, uint32_t, uint32_t, VkInstance* pQueue) {
+    if (!pQueue) return;
+    *pQueue = nullptr;
+    if (!device) return;
+    static std::mutex mu;
+    std::lock_guard lk(mu);
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    if (!dev->queue) {
+        dev->queue = new DispatchableObject{};
+        dev->queue->remote_handle = dev->remote_handle;
+    }
+    *pQueue = dev->queue;
+}
+
 VkResult VKAPI_CALL pnt_vkQueueWaitIdle(VkInstance device) {
     if (!device) return VK_ERROR_INITIALIZATION_FAILED;
     pntvk::IcdClient* c = get_client();
@@ -735,6 +765,19 @@ struct VkAttachmentDescriptionAbi {
     uint32_t initialLayout;
     uint32_t finalLayout;
 };
+struct VkAttachmentReferenceAbi { uint32_t attachment, layout; };
+struct VkSubpassDescriptionAbi {
+    VkFlags flags;
+    uint32_t pipelineBindPoint;
+    uint32_t inputAttachmentCount;
+    const VkAttachmentReferenceAbi* pInputAttachments;
+    uint32_t colorAttachmentCount;
+    const VkAttachmentReferenceAbi* pColorAttachments;
+    const VkAttachmentReferenceAbi* pResolveAttachments;
+    const VkAttachmentReferenceAbi* pDepthStencilAttachment;
+    uint32_t preserveAttachmentCount;
+    const uint32_t* pPreserveAttachments;
+};
 struct VkRenderPassCreateInfoAbi {
     uint32_t sType;
     const void* pNext;
@@ -742,7 +785,7 @@ struct VkRenderPassCreateInfoAbi {
     uint32_t attachmentCount;
     const VkAttachmentDescriptionAbi* pAttachments;
     uint32_t subpassCount;
-    const void* pSubpasses;
+    const VkSubpassDescriptionAbi* pSubpasses;
     uint32_t dependencyCount;
     const void* pDependencies;
 };
@@ -808,6 +851,27 @@ struct VkPipelineRasterizationStateCreateInfoAbi {
     float depthBiasSlopeFactor;
     float lineWidth;
 };
+struct VkPipelineMultisampleStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t rasterizationSamples;
+    VkBool32 sampleShadingEnable;
+    float minSampleShading;
+    const uint32_t* pSampleMask;
+    VkBool32 alphaToCoverageEnable, alphaToOneEnable;
+};
+struct VkPipelineColorBlendAttachmentStateAbi { VkBool32 blendEnable; uint32_t factors[6]; VkFlags colorWriteMask; };
+struct VkPipelineColorBlendStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    VkBool32 logicOpEnable;
+    uint32_t logicOp;
+    uint32_t attachmentCount;
+    const VkPipelineColorBlendAttachmentStateAbi* pAttachments;
+    float blendConstants[4];
+};
 struct VkGraphicsPipelineCreateInfoAbi {
     uint32_t sType;
     const void* pNext;
@@ -819,9 +883,9 @@ struct VkGraphicsPipelineCreateInfoAbi {
     const void* pTessellationState;
     const VkPipelineViewportStateCreateInfoAbi* pViewportState;
     const VkPipelineRasterizationStateCreateInfoAbi* pRasterizationState;
-    const void* pMultisampleState;
+    const VkPipelineMultisampleStateCreateInfoAbi* pMultisampleState;
     const void* pDepthStencilState;
-    const void* pColorBlendState;
+    const VkPipelineColorBlendStateCreateInfoAbi* pColorBlendState;
     const void* pDynamicState;
     uint64_t layout;
     uint64_t renderPass;
@@ -866,12 +930,17 @@ struct VkSubmitInfoAbi {
 
 VkResult VKAPI_CALL pnt_vkCreateRenderPass(VkInstance device, const VkRenderPassCreateInfoAbi* ci, const void*, uint64_t* pRp) {
     if (!device || !ci || !pRp || !ci->pAttachments) return VK_ERROR_INITIALIZATION_FAILED;
-    if (ci->attachmentCount != 1 || ci->subpassCount != 1 || ci->dependencyCount != 0) return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (ci->attachmentCount != 1 || ci->subpassCount != 1 || ci->dependencyCount != 0 || !ci->pSubpasses) return VK_ERROR_FEATURE_NOT_PRESENT;
+    const VkSubpassDescriptionAbi& sub = ci->pSubpasses[0];
+    if (ci->pAttachments[0].samples != 1 || sub.pipelineBindPoint != 0 || sub.inputAttachmentCount || sub.colorAttachmentCount != 1 ||
+        !sub.pColorAttachments || sub.pColorAttachments[0].attachment != 0 || sub.pResolveAttachments || sub.pDepthStencilAttachment)
+        return VK_ERROR_FEATURE_NOT_PRESENT;
     pntvk::IcdClient* c = get_client();
     if (!c) return VK_ERROR_DEVICE_LOST;
     auto* dev = reinterpret_cast<DispatchableObject*>(device);
     const auto& att = ci->pAttachments[0];
-    pntvk::CreateRenderPassReq req{dev->remote_handle, att.format, att.loadOp, att.storeOp, att.finalLayout};
+    pntvk::CreateRenderPassReq req{dev->remote_handle, att.format, att.loadOp, att.storeOp, att.initialLayout, att.finalLayout,
+                                   sub.pColorAttachments[0].layout};
     pntvk::u64 h = 0;
     if (!c->create_render_pass(req, h)) return VK_ERROR_INITIALIZATION_FAILED;
     *pRp = h;
@@ -933,15 +1002,26 @@ VkResult VKAPI_CALL pnt_vkCreateGraphicsPipelines(VkInstance device, uint64_t, u
     if (!device || !createInfoCount || !pCreateInfos || !pPipelines) return VK_ERROR_INITIALIZATION_FAILED;
     if (createInfoCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
     const auto& ci = pCreateInfos[0];
-    if (ci.stageCount != 2 || !ci.pStages || !ci.pInputAssemblyState || !ci.pViewportState ||
-        !ci.pRasterizationState || ci.pDynamicState != nullptr)
+    // What the daemon cannot do is refused, never left out. Depth and stencil do nothing without an attachment for them.
+    if (ci.stageCount != 2 || !ci.pStages || !ci.pInputAssemblyState || !ci.pViewportState || !ci.pRasterizationState ||
+        !ci.pMultisampleState || !ci.pColorBlendState || ci.pTessellationState || ci.pDynamicState || ci.subpass)
         return VK_ERROR_FEATURE_NOT_PRESENT;
     if (ci.pVertexInputState &&
         (ci.pVertexInputState->vertexBindingDescriptionCount != 0 || ci.pVertexInputState->vertexAttributeDescriptionCount != 0))
         return VK_ERROR_FEATURE_NOT_PRESENT;
-    if (!ci.pViewportState->viewportCount || !ci.pViewportState->pViewports) return VK_ERROR_INITIALIZATION_FAILED;
+    const auto& views = *ci.pViewportState;
+    const auto& raster = *ci.pRasterizationState;
+    const auto& samples = *ci.pMultisampleState;
+    const auto& blend = *ci.pColorBlendState;
+    if (views.viewportCount != 1 || !views.pViewports || views.scissorCount != 1 || !views.pScissors) return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (ci.pInputAssemblyState->primitiveRestartEnable || raster.depthClampEnable || raster.rasterizerDiscardEnable || raster.polygonMode ||
+        raster.depthBiasEnable || samples.rasterizationSamples != 1 || samples.sampleShadingEnable || samples.pSampleMask ||
+        samples.alphaToCoverageEnable || samples.alphaToOneEnable || blend.logicOpEnable || blend.attachmentCount != 1 ||
+        !blend.pAttachments || blend.pAttachments[0].blendEnable)
+        return VK_ERROR_FEATURE_NOT_PRESENT;
     uint64_t vert = 0, frag = 0;
     for (uint32_t i = 0; i < 2; ++i) {
+        if (!ci.pStages[i].pName || std::strcmp(ci.pStages[i].pName, "main") || ci.pStages[i].pSpecializationInfo) return VK_ERROR_FEATURE_NOT_PRESENT;
         if (ci.pStages[i].stage == 0x01u) vert = ci.pStages[i].module;       // VK_SHADER_STAGE_VERTEX_BIT
         else if (ci.pStages[i].stage == 0x10u) frag = ci.pStages[i].module;  // VK_SHADER_STAGE_FRAGMENT_BIT
     }
@@ -949,11 +1029,13 @@ VkResult VKAPI_CALL pnt_vkCreateGraphicsPipelines(VkInstance device, uint64_t, u
     pntvk::IcdClient* c = get_client();
     if (!c) return VK_ERROR_DEVICE_LOST;
     auto* dev = reinterpret_cast<DispatchableObject*>(device);
-    const auto& vp = ci.pViewportState->pViewports[0];
+    const auto& vp = views.pViewports[0];
+    const auto& sc = views.pScissors[0];
     pntvk::CreateGraphicsPipelineReq req{dev->remote_handle, ci.renderPass, ci.layout, vert, frag,
-                                         static_cast<uint32_t>(vp.width), static_cast<uint32_t>(vp.height),
-                                         ci.pInputAssemblyState->topology, ci.pRasterizationState->cullMode,
-                                         ci.subpass, 0};
+                                         {vp.x, vp.y, vp.width, vp.height, vp.minDepth, vp.maxDepth},
+                                         sc.offset.x, sc.offset.y, sc.extent.width, sc.extent.height,
+                                         ci.pInputAssemblyState->topology, raster.cullMode, raster.frontFace, raster.lineWidth,
+                                         blend.pAttachments[0].colorWriteMask, 0};
     pntvk::u64 h = 0;
     if (!c->create_graphics_pipeline(req, h)) return VK_ERROR_INITIALIZATION_FAILED;
     pPipelines[0] = h;
@@ -1086,15 +1168,6 @@ struct VkBufferImageCopyAbi {
     VkExtent3DAbi imageExtent;
 };
 
-struct MappedRegion {
-    uint64_t device = 0;
-    uint64_t offset = 0;
-    std::vector<uint8_t> shadow;
-};
-
-std::mutex g_maps_mu;
-std::unordered_map<uint64_t, MappedRegion> g_maps;
-
 struct VkBufferCopyAbi { VkDeviceSize srcOffset, dstOffset, size; };
 
 void VKAPI_CALL pnt_vkCmdBindVertexBuffers(VkInstance cmd, uint32_t firstBinding, uint32_t bindingCount,
@@ -1153,13 +1226,16 @@ void VKAPI_CALL pnt_vkCmdSetScissor(VkInstance cmd, uint32_t firstScissor, uint3
 
 void VKAPI_CALL pnt_vkCmdCopyImageToBuffer(VkInstance cmd, uint64_t srcImage, uint32_t srcImageLayout,
                                            uint64_t dstBuffer, uint32_t regionCount, const VkBufferImageCopyAbi* pRegions) {
-    if (!cmd || !srcImage || !dstBuffer || regionCount != 1 || !pRegions) return;
-    if (pntvk::IcdClient* c = get_client()) {
-        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
-        const auto& r = pRegions[0];
-        pntvk::CmdCopyImageToBufferReq req{obj->owner_device, obj->remote_handle, srcImage, dstBuffer,
-                                           srcImageLayout, r.imageSubresource.aspectMask,
-                                           r.imageExtent.width, r.imageExtent.height, r.imageExtent.depth, 0};
+    if (!cmd || !srcImage || !dstBuffer || !pRegions) return;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return;
+    auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+    for (uint32_t i = 0; i < regionCount; ++i) {
+        const auto& r = pRegions[i];
+        pntvk::CmdCopyImageToBufferReq req{obj->owner_device, obj->remote_handle, srcImage, dstBuffer, r.bufferOffset, r.bufferRowLength,
+                                           r.bufferImageHeight, srcImageLayout, r.imageSubresource.aspectMask, r.imageSubresource.mipLevel,
+                                           r.imageSubresource.baseArrayLayer, r.imageSubresource.layerCount, r.imageOffset.x, r.imageOffset.y,
+                                           r.imageOffset.z, r.imageExtent.width, r.imageExtent.height, r.imageExtent.depth, 0};
         (void)c->cmd_copy_image_to_buffer(req);
     }
 }
@@ -1198,7 +1274,8 @@ VkResult VKAPI_CALL pnt_vkQueueSubmit(VkInstance queue, uint32_t submitCount, co
     if (!queue || !submitCount || !pSubmits) return VK_ERROR_INITIALIZATION_FAILED;
     if (submitCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
     const VkSubmitInfoAbi& s = pSubmits[0];
-    if (s.commandBufferCount != 1 || !s.pCommandBuffers || s.waitSemaphoreCount > 1 || s.signalSemaphoreCount > 1)
+    if (s.commandBufferCount != 1 || !s.pCommandBuffers || s.waitSemaphoreCount > 1 || s.signalSemaphoreCount > 1 ||
+        (s.waitSemaphoreCount && (!s.pWaitSemaphores || !s.pWaitDstStageMask)))
         return VK_ERROR_FEATURE_NOT_PRESENT;
     pntvk::IcdClient* c = get_client();
     if (!c) return VK_ERROR_DEVICE_LOST;
@@ -1209,6 +1286,7 @@ VkResult VKAPI_CALL pnt_vkQueueSubmit(VkInstance queue, uint32_t submitCount, co
     req.cmd = cobj->remote_handle;
     req.fence = fence;
     req.wait_semaphore = (s.waitSemaphoreCount && s.pWaitSemaphores) ? s.pWaitSemaphores[0] : 0;
+    req.wait_stage = s.waitSemaphoreCount ? s.pWaitDstStageMask[0] : 0;
     req.signal_semaphore = (s.signalSemaphoreCount && s.pSignalSemaphores) ? s.pSignalSemaphores[0] : 0;
     return c->queue_submit(req) ? VK_SUCCESS : VK_ERROR_DEVICE_LOST;
 }
@@ -1304,6 +1382,8 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkResetCommandPool);
     if (std::strcmp(name, "vkDeviceWaitIdle") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDeviceWaitIdle);
+    if (std::strcmp(name, "vkGetDeviceQueue") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetDeviceQueue);
     if (std::strcmp(name, "vkQueueWaitIdle") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkQueueWaitIdle);
     if (std::strcmp(name, "vkCreateRenderPass") == 0)

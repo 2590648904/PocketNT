@@ -784,6 +784,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
             auto st = command_pools.get(req.handle);
             if (!st || st->owner_device != req.device) return -1;
             command_pools.erase(req.handle);
+            (void)command_buffers.take_if([&](const CommandBufferState& c) { return c.pool == st->pool; });  // they go with it
             if (st->pool != VK_NULL_HANDLE) vkDestroyCommandPool(st->device, st->pool, nullptr);
             return 0;
         }
@@ -808,9 +809,9 @@ struct VulkanDaemon final : ControlHandler, Backend {
             att.storeOp = static_cast<VkAttachmentStoreOp>(req.store_op);
             att.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
             att.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-            att.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            att.initialLayout = static_cast<VkImageLayout>(req.initial_layout);
             att.finalLayout = static_cast<VkImageLayout>(req.final_layout);
-            VkAttachmentReference cref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+            VkAttachmentReference cref{0, static_cast<VkImageLayout>(req.attachment_layout)};
             VkSubpassDescription sub{};
             sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
             sub.colorAttachmentCount = 1;
@@ -933,8 +934,8 @@ struct VulkanDaemon final : ControlHandler, Backend {
             VkPipelineInputAssemblyStateCreateInfo ias{};
             ias.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
             ias.topology = static_cast<VkPrimitiveTopology>(req.topology);
-            VkViewport vp{0.0f, 0.0f, static_cast<float>(req.width), static_cast<float>(req.height), 0.0f, 1.0f};
-            VkRect2D sc{{0, 0}, {req.width, req.height}};
+            VkViewport vp{req.viewport[0], req.viewport[1], req.viewport[2], req.viewport[3], req.viewport[4], req.viewport[5]};
+            VkRect2D sc{{req.scissor_x, req.scissor_y}, {req.scissor_width, req.scissor_height}};
             VkPipelineViewportStateCreateInfo vps{};
             vps.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
             vps.viewportCount = 1;
@@ -945,14 +946,13 @@ struct VulkanDaemon final : ControlHandler, Backend {
             rs.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
             rs.polygonMode = VK_POLYGON_MODE_FILL;
             rs.cullMode = req.cull_mode;
-            rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-            rs.lineWidth = 1.0f;
+            rs.frontFace = static_cast<VkFrontFace>(req.front_face);
+            rs.lineWidth = req.line_width;
             VkPipelineMultisampleStateCreateInfo ms{};
             ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
             ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
             VkPipelineColorBlendAttachmentState cba{};
-            cba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                                 VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            cba.colorWriteMask = req.color_write_mask;
             VkPipelineColorBlendStateCreateInfo cb{};
             cb.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
             cb.attachmentCount = 1;
@@ -969,7 +969,6 @@ struct VulkanDaemon final : ControlHandler, Backend {
             pci.pColorBlendState = &cb;
             pci.layout = los->layout;
             pci.renderPass = rps->rp;
-            pci.subpass = req.subpass;
             VkPipeline pl = VK_NULL_HANDLE;
             if (vkCreateGraphicsPipelines(rps->device, VK_NULL_HANDLE, 1, &pci, nullptr, &pl) != VK_SUCCESS || pl == VK_NULL_HANDLE)
                 return -1;
@@ -1119,7 +1118,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
                 fence = fs->fence;
             }
             VkSemaphore wait_sem = VK_NULL_HANDLE, sig_sem = VK_NULL_HANDLE;
-            VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            VkPipelineStageFlags wait_stage = req.wait_stage;
             if (req.wait_semaphore) {
                 auto ws = semaphores.get(req.wait_semaphore);
                 if (!ws || ws->owner_device != req.device) return -1;
@@ -1152,7 +1151,11 @@ struct VulkanDaemon final : ControlHandler, Backend {
             if (cs->owner_device != req.device || im->owner_device != req.device || buf->owner_device != req.device) return -1;
             if (!req.width || !req.height || !req.depth) return -1;
             VkBufferImageCopy region{};
-            region.imageSubresource = {req.aspect_mask ? req.aspect_mask : VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.bufferOffset = req.buffer_offset;
+            region.bufferRowLength = req.row_length;
+            region.bufferImageHeight = req.image_height;
+            region.imageSubresource = {req.aspect_mask, req.mip_level, req.base_layer, req.layer_count};
+            region.imageOffset = {req.x, req.y, req.z};
             region.imageExtent = {req.width, req.height, req.depth};
             vkCmdCopyImageToBuffer(cs->cmd, im->image, static_cast<VkImageLayout>(req.src_layout), buf->buffer, 1, &region);
             return 0;

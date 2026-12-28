@@ -97,6 +97,7 @@ if command -v zig >/dev/null; then
     guest vk_smoke
     guest vk_triangle
     guest vk_objects
+    guest vk_draw
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1
     guest display -ldxgi -luser32

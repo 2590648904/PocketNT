@@ -22,6 +22,9 @@
 - **Free up space** in the menu ([#320](https://github.com/everettjf/PocketNT/issues/320)).
 - **Setups that bring Visual C++ 2005 or 2008** have the shared assemblies that they need, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#359](https://github.com/everettjf/PocketNT/pull/359)).
 - **Downloads in *Get programs*** go on where they were when the connection is lost.
+- A step towards Vulkan, which programs cannot show pictures with yet: one can draw into memory with the phone's GPU and read the picture. By
+  [@BaranBey1331](https://github.com/BaranBey1331) ([#208](https://github.com/everettjf/PocketNT/pull/208), [#316](https://github.com/everettjf/PocketNT/pull/316),
+  [#317](https://github.com/everettjf/PocketNT/pull/317)).
 
 ## 0.2.6
 

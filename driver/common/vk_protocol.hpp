@@ -420,9 +420,11 @@ struct CreateRenderPassReq {
     u32 color_format;
     u32 load_op;
     u32 store_op;
+    u32 initial_layout;
     u32 final_layout;
+    u32 attachment_layout;  // while it is drawn on
 };
-static_assert(sizeof(CreateRenderPassReq) == 24);
+static_assert(sizeof(CreateRenderPassReq) == 32);
 
 struct CreateFramebufferReq {
     u64 device;
@@ -441,14 +443,17 @@ struct CreateGraphicsPipelineReq {
     u64 layout;
     u64 vert_shader;
     u64 frag_shader;
-    u32 width;
-    u32 height;
+    float viewport[6];  // x, y, width, height, depths
+    i32 scissor_x, scissor_y;
+    u32 scissor_width, scissor_height;
     u32 topology;
     u32 cull_mode;
-    u32 subpass;
+    u32 front_face;
+    float line_width;
+    u32 color_write_mask;
     u32 reserved;
 };
-static_assert(sizeof(CreateGraphicsPipelineReq) == 64);
+static_assert(sizeof(CreateGraphicsPipelineReq) == 104);
 
 struct AllocateCmdBufReq {
     u64 device;
@@ -516,22 +521,31 @@ struct SubmitCmdReq {
     u64 fence;
     u64 wait_semaphore;
     u64 signal_semaphore;
+    u32 wait_stage;
+    u32 reserved;
 };
-static_assert(sizeof(SubmitCmdReq) == 40);
+static_assert(sizeof(SubmitCmdReq) == 48);
 
 struct CmdCopyImageToBufferReq {
     u64 device;
     u64 cmd;
     u64 src_image;
     u64 dst_buffer;
+    u64 buffer_offset;
+    u32 row_length;
+    u32 image_height;
     u32 src_layout;
     u32 aspect_mask;
+    u32 mip_level;
+    u32 base_layer;
+    u32 layer_count;
+    i32 x, y, z;
     u32 width;
     u32 height;
     u32 depth;
     u32 reserved;
 };
-static_assert(sizeof(CmdCopyImageToBufferReq) == 56);
+static_assert(sizeof(CmdCopyImageToBufferReq) == 96);
 
 struct MemoryIoReq {
     u64 device;
