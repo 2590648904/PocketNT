@@ -1286,6 +1286,9 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     RegNode& text = ensure(*classes, u"txtfilelegacy", false);
     set_sz(text, u"", u"Text Document");
     set_sz(text, u"FriendlyTypeName", u"@%SystemRoot%\\system32\\notepad.exe,-469", reg::REG_EXPAND_SZ);
+    set_sz(ensure(text, u"DefaultIcon", false), u"", u"%SystemRoot%\\system32\\imageres.dll,-102", reg::REG_EXPAND_SZ);
+    set_sz(ensure(ensure(ensure(text, u"shell", false), u"open", false), u"command", false), u"", u"%SystemRoot%\\system32\\notepad.exe \"%1\"",
+           reg::REG_EXPAND_SZ);
 
     // Many packages for x64 and ARM64 have parts for 32-bit programs. Without Windows' 32-bit part
     // our shell finds a way around them (shell/packages.cpp).
