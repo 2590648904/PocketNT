@@ -121,6 +121,7 @@ final class PanelView extends View {
         }
         if (!composing.isEmpty()) drawComposing(canvas, scale);
         if (ownPointer()) drawCursor(canvas);
+        tellPointer();
     }
 
     /** Fits the frame into the view, with zoom and pan; the same rectangle maps touches to the desktop. */
@@ -166,6 +167,21 @@ final class PanelView extends View {
         float size = dp(26 + 6 * z);  // as large as Android's own for a mouse
         boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
+    }
+
+    interface PointerSeen {
+        /** Where the pointer is drawn, in this view; far away when none is. */
+        void at(float x, float y);
+    }
+
+    private PointerSeen pointerSeen = (x, y) -> { };
+
+    void onPointerSeen(PointerSeen p) { pointerSeen = p; }
+
+    private void tellPointer() {
+        Bitmap b = shown;
+        if (!ownPointer() || !cursorKnown || b == null || cursorX < 0 || cursorY < 0) pointerSeen.at(-1e6f, -1e6f);
+        else pointerSeen.at(dst.left + cursorX * dst.width() / b.getWidth(), dst.top + cursorY * dst.height() / b.getHeight());
     }
 
     /** What the input method composes, underlined at the caret, as Windows shows it inline. */
