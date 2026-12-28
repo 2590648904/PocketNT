@@ -527,6 +527,7 @@ static void frame_done(u64 p, Thread* th) {
         std::lock_guard lk(wait_mutex());
         slot->add(1, nullptr);
     }
+    if (*gp<u32>(p + 0x168) == 2) frame_shown(*gp<u64>(p + 0x180));
 }
 
 // Memory for a frame, of an earlier one of the same size if there is one: new memory for each has to be cleared by

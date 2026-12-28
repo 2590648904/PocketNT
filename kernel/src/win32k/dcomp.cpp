@@ -77,6 +77,7 @@ struct Surface : pn::Object {
     Surface() : pn::Object(pn::ObjType::Other) { kind = kKind; }
     std::mutex mu;
     std::shared_ptr<Frame> frame;
+    std::shared_ptr<Semaphore> slot;  // of the swap chain, see frame_shown
     void set(std::shared_ptr<Frame> f) {
         std::lock_guard lk(mu);
         frame = std::move(f);
@@ -563,6 +564,14 @@ bool show_frame(u64 surface, std::shared_ptr<Frame> f) {
     else redraw_soon();
     return true;
 }
+// A program may wait until its swap chain takes another frame (IDXGISwapChain2::GetFrameLatencyWaitableObject): for a semaphore,
+// up to 40, that DXGI makes just before the chain's surface, on the same thread. No present names it.
+void frame_shown(u64 surface) {
+    auto s = object_as<Surface>(surface);
+    if (!s || !s->slot) return;
+    std::lock_guard lk(wait_mutex());
+    s->slot->add(1, nullptr);
+}
 void show_texture(std::shared_ptr<Frame> f) {
     std::shared_ptr<Surface> s;
     {
@@ -579,7 +588,9 @@ void show_texture(std::shared_ptr<Frame> f) {
 // NtCreateCompositionSurfaceHandle(OBJECT_ATTRIBUTES*, access, handle* out)
 NTSYS(NtCreateCompositionSurfaceHandle) {
     if (!c.arg(2)) return st::INVALID_PARAMETER;
-    put_word(c.arg(2), handles().insert(std::make_shared<Surface>(), c.arg32(1)));
+    auto s = std::make_shared<Surface>();
+    if (c.th) s->slot = std::exchange(c.th->chain_slot, {}).lock();
+    put_word(c.arg(2), handles().insert(s, c.arg32(1)));
     return st::SUCCESS;
 }
 NTSYS(NtBindCompositionSurface) { return object_as<Surface>(c.arg(0)) ? st::SUCCESS : st::INVALID_HANDLE; }

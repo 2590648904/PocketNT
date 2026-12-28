@@ -269,8 +269,11 @@ NTSYS(NtReleaseMutant) {
 NTSYS(NtCreateSemaphore) {
     int32_t init = static_cast<int32_t>(c.arg32(3)), max = static_cast<int32_t>(c.arg32(4));
     if (max <= 0 || init < 0 || init > max) return st::INVALID_PARAMETER;
-    return create_named<Semaphore>(c, c.arg(0), c.arg32(1), c.arg(2), ObjType::Semaphore,
-                                   [&] { return std::make_shared<Semaphore>(init, max); });
+    return create_named<Semaphore>(c, c.arg(0), c.arg32(1), c.arg(2), ObjType::Semaphore, [&] {
+        auto sem = std::make_shared<Semaphore>(init, max);
+        if (max == 40 && c.th) c.th->chain_slot = sem;
+        return sem;
+    });
 }
 
 NTSYS(NtOpenSemaphore) {

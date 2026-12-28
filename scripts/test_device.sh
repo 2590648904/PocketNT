@@ -93,6 +93,7 @@ if command -v zig >/dev/null; then
     guest resources
     guest labels -ladvapi32
     guest scrolldc -lgdi32 -luser32
+    guest waitable -ld3d11 -ldxgi -ldxguid -luser32
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
     for v in a:1:0x300000 b:2:64; do  # its two libraries
