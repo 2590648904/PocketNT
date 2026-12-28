@@ -157,6 +157,14 @@ final class Kernel {
                 Log.i(TAG, "not updated: " + e);  // the APK may have been built without them
             }
         }
+        File icon = new File(root(), "ProgramData/PocketNT/menu.ico");  // of the menu's shortcut on the desktop (shell/main.cpp)
+        if (icon.isFile()) return;
+        icon.getParentFile().mkdirs();
+        try (InputStream in = ctx.getResources().openRawResource(R.raw.menu)) {
+            Files.write(icon.toPath(), readAll(in));
+        } catch (IOException e) {
+            Log.i(TAG, "no icon: " + e);
+        }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

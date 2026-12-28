@@ -55,6 +55,32 @@ static constexpr WPARAM kIcons = 2;  // 1 is a wallpaper, which would need the d
 
 static Tray g_tray;
 
+// The app's menu on the desktop too, for those who do not find it in the taskbar. Made once: who deletes it does not get it back.
+static void menu_on_desktop() {
+    constexpr wchar_t kMade[] = L"MenuOnDesktop";
+    if (RegGetValueW(HKEY_CURRENT_USER, ui::kKey, kMade, RRF_RT_REG_DWORD, nullptr, nullptr, nullptr) == ERROR_SUCCESS) return;
+    wchar_t *desktop = nullptr, program[MAX_PATH], icon[MAX_PATH];
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktop))) return;
+    GetModuleFileNameW(nullptr, program, MAX_PATH);
+    ExpandEnvironmentStringsW(L"%ProgramData%\\PocketNT\\menu.ico", icon, MAX_PATH);  // from the app (Kernel.java)
+    IShellLinkW *link = nullptr;
+    IPersistFile *file = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void **>(&link)))) {
+        link->SetPath(program);
+        link->SetArguments(L"android menu \"\"");
+        if (GetFileAttributesW(icon) != INVALID_FILE_ATTRIBUTES) link->SetIconLocation(icon, 0);
+        const std::wstring path = std::wstring(desktop) + L"\\" + ui::word(ui::Word::AppMenu) + L".lnk";
+        if (SUCCEEDED(link->QueryInterface(IID_IPersistFile, reinterpret_cast<void **>(&file)))) {
+            const DWORD yes = 1;
+            if (SUCCEEDED(file->Save(path.c_str(), TRUE)))
+                RegSetKeyValueW(HKEY_CURRENT_USER, ui::kKey, kMade, REG_DWORD, &yes, sizeof yes);
+            file->Release();
+        }
+        link->Release();
+    }
+    CoTaskMemFree(desktop);
+}
+
 // A new profile's folders get their desktop.ini, with the name in the language of Windows and the icon.
 static void set_up_folders() {
     HANDLE t = CreateThread(nullptr, 0, [](void *) -> DWORD {
@@ -70,6 +96,7 @@ static void set_up_folders() {
             }
             CoTaskMemFree(path);
         }
+        menu_on_desktop();
         CoUninitialize();
         return 0;
     }, nullptr, 0, nullptr);

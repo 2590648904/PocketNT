@@ -4,6 +4,7 @@
 
 - **Get programs** installs the newest VLC, Notepad++ and 7-Zip, not the one that was new when PocketNT was made. It is still the maker's own file,
   for ARM64, and checked.
+- **PocketNT's menu has an icon on the desktop.** It is put there once; who deletes it is not given another.
 
 ## 0.2.5
 
