@@ -148,7 +148,6 @@ There is no 0.2.4: its languages are part of this version. It is a big one, and 
 - Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
 - Windows whose close button does nothing ([#183](https://github.com/everettjf/PocketNT/issues/183)); Steam's connection ([#141](https://github.com/everettjf/PocketNT/issues/141)).
 - USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)): needs somebody who has one to test it. Disc images (ISO) work.
-- x64 and 32-bit programs start faster: Windows can keep translated code between runs (`XtaCache`). The service starts, but ends at once.
 - A first step to newer OpenGL ([#185](https://github.com/everettjf/PocketNT/pull/185)).
 
 **Languages** ([#130](https://github.com/everettjf/PocketNT/issues/130))
@@ -161,7 +160,8 @@ There is no 0.2.4: its languages are part of this version. It is a big one, and 
 update from 0.2.3 have been tried.
 
 Without a version yet: the Task Scheduler. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the next one, *System Events
-Broker*, refuses its request, and we do not know why. Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
+Broker*, refuses its request, and we do not know why. Translated code kept between runs (`XtaCache`), so that x64 and 32-bit programs start faster:
+the service runs and answers, but has kept nothing yet. Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games

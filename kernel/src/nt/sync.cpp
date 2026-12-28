@@ -687,7 +687,9 @@ NTSYS(NtQueryObject) {
                 extern std::u16string file_device_path(Object*);
                 name = file_device_path(obj.get());
             }
-            return put_name(name, 0);
+            const NTSTATUS s = put_name(name, 0);
+            // Of files the file system tells the name, and says in its own way that there is more of it.
+            return s == st::INFO_LENGTH_MISMATCH && obj->type == ObjType::File && len >= sizeof(UnicodeString) ? st::BUFFER_OVERFLOW : s;
         }
         case 2: {  // ObjectTypeInformation: a UNICODE_STRING name then fixed fields
             std::u16string tn = widen(type_name(obj->type));
