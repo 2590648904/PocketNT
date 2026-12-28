@@ -232,6 +232,7 @@ public final class MainActivity extends PanelActivity {
             TextView t = barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
             t.setText(getString(R.string.language_sign, t.getText()));
         }
+        barButton(R.string.bar_clean, R.drawable.ic_menu_clean, () -> Cleanup.show(this));
         barButton(R.string.bar_log, R.drawable.ic_menu_log, this::showLog);
         barButton(R.string.bar_again, R.drawable.ic_menu_again, () -> showSetup(false, true));
     }
@@ -369,7 +370,6 @@ public final class MainActivity extends PanelActivity {
         Gpu.pretend = intent.getStringExtra("gpu");
         Updates.pretendCurrent = intent.getStringExtra("version");
         Updates.pretendLatest = intent.getStringExtra("latest");
-        Updates.pretendApk = intent.getStringExtra("apk");
     }
 
     private void receive(Intent intent) {
@@ -739,12 +739,17 @@ public final class MainActivity extends PanelActivity {
         nlp.topMargin = dp(4);
         root.addView(smoothNote, nlp);
 
+        CheckBox zoomBox = new CheckBox(dlgCtx);
+        zoomBox.setText(R.string.display_zoom);
+        zoomBox.setChecked(savedZoom());
+
         CheckBox turnBox = new CheckBox(dlgCtx);
         turnBox.setText(R.string.display_turn);
         turnBox.setChecked(turns());
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = dp(12);
+        root.addView(zoomBox, tlp);
         root.addView(turnBox, tlp);
 
         CheckBox clearBox = new CheckBox(dlgCtx);
@@ -776,11 +781,13 @@ public final class MainActivity extends PanelActivity {
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
                             .putInt(PREF_THEME, mode)
                             .putInt(PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
+                            .putBoolean(PREF_ZOOM, zoomBox.isChecked())
                             .putBoolean("turns", turnBox.isChecked())
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
                     Older.theme(MainActivity.this, mode);
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
+                    if (panel != null) panel.setZoomable(savedZoom());
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());
                     onSize();  // the shape

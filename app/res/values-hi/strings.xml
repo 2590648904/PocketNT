@@ -203,8 +203,6 @@
     <string name="update_save">इंस्टॉल करने पर Windows बंद हो जाएगा, इसलिए पहले वहां अपना काम सेव कर लें.</string>
     <string name="update_no_news">नए बदलावों की जानकारी नहीं मिल सकी. वह डाउनलोड पेज पर है.</string>
     <string name="update_now">अपडेट करें</string>
-    <string name="update_loading">PocketNT %1$s डाउनलोड हो रहा है</string>
-    <string name="update_failed">अपडेट डाउनलोड नहीं हो सका</string>
     <string name="update_get">डाउनलोड पेज</string>
     <string name="update_skip">यह वर्शन छोड़ें</string>
     <string name="update_looking">नया वर्शन खोजा जा रहा है…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">रिज़ॉल्यूशन: %1$d × %2$d</string>
     <string name="display_res_native">मूल</string>
     <string name="display_res_custom">कस्टम</string>
+    <string name="kept_title">जब Android, Windows को बंद कर दे</string>
+    <string name="kept_what">क्या करें</string>
+    <string name="kept_phone">डेवलपर के लिए सेटिंग और टूल चालू करें</string>
+    <string name="kept_phone_about">बिल्ड नंबर पर सात बार टैप करें। कुछ फ़ोन में यह \"सॉफ़्टवेयर जानकारी\" में होता है।</string>
+    <string name="kept_developer_about">डेवलपर विकल्पों में एक स्विच। इसके बाद Windows जितनी ज़रूरत हो उतनी प्रोसेस रख सकता है।</string>
+    <string name="kept_battery">PocketNT को बैकग्राउंड में चलने दें</string>
+    <string name="kept_battery_about">बैटरी में बिना पाबंदी वाली सेटिंग चुनें।</string>
+    <string name="kept_more">और पढ़ें</string>
+    <string name="bar_clean">जगह खाली करें</string>
+    <string name="clean_looking">हटाने लायक चीज़ें खोजी जा रही हैं…</string>
+    <string name="clean_nothing">खाली करने के लिए कुछ नहीं है।</string>
+    <string name="clean_about">%1$s जगह खाली हो सकती है: अस्थायी फ़ाइलें, ब्राउज़र के रखे वेब पेज और हट चुके प्रोग्राम के बचे हिस्से। आपकी फ़ाइलें बनी रहेंगी। इसके लिए Windows फिर से शुरू होगा, इसलिए पहले वहाँ अपना काम सेव करें।</string>
+    <string name="clean_doing">जगह खाली की जा रही है…</string>
+    <string name="clean_done">%1$s खाली हुई</string>
+    <string name="display_zoom">दो उंगलियों से ज़ूम</string>
+    <string name="programs_basics">बुनियादी प्रोग्राम</string>
+    <string name="programs_everyday">रोज़मर्रा के टूल</string>
+    <string name="program_find">नाम से फ़ाइलें खोजें</string>
+    <string name="kept_developer">चाइल्ड प्रोसेस से जुड़ी पाबंदियां हटाएं</string>
 </resources>

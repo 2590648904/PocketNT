@@ -203,8 +203,6 @@
     <string name="update_save">Isasara ng pag-install ang Windows, kaya i-save mo muna ang iyong ginagawa roon.</string>
     <string name="update_no_news">Hindi mabasa kung ano ang bago. Nasa page ng pag-download ito.</string>
     <string name="update_now">I-update</string>
-    <string name="update_loading">Dina-download ang PocketNT %1$s</string>
-    <string name="update_failed">Hindi ma-download ang update</string>
     <string name="update_get">Page ng pag-download</string>
     <string name="update_skip">Laktawan ang bersyong ito</string>
     <string name="update_looking">Naghahanap ng bagong bersyon…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Resolusyon: %1$d × %2$d</string>
     <string name="display_res_native">Likas</string>
     <string name="display_res_custom">Sarili</string>
+    <string name="kept_title">Kapag isinara ng Android ang Windows</string>
+    <string name="kept_what">Ano ang gagawin</string>
+    <string name="kept_phone">I-unlock ang mga opsyon ng developer</string>
+    <string name="kept_phone_about">I-tap nang pitong beses ang build number. Sa ilang telepono, nasa \"Impormasyon ng software\" ito.</string>
+    <string name="kept_developer_about">Isang switch sa mga opsyon ng developer. Magkakaroon na ang Windows ng lahat ng prosesong kailangan nito.</string>
+    <string name="kept_battery">Hayaang tumakbo sa background ang PocketNT</string>
+    <string name="kept_battery_about">Sa Baterya, piliin ang setting na walang limitasyon.</string>
+    <string name="kept_more">Magbasa pa</string>
+    <string name="bar_clean">Magbakante ng espasyo</string>
+    <string name="clean_looking">Hinahanap ang puwedeng alisin…</string>
+    <string name="clean_nothing">Walang puwedeng alisin.</string>
+    <string name="clean_about">%1$s ang puwedeng mabakante: mga pansamantalang file, mga web page na itinabi ng mga browser, at mga naiwan ng mga programang wala na. Mananatili ang mga file mo. Magre-restart ang Windows para dito, kaya i-save muna ang ginagawa mo roon.</string>
+    <string name="clean_doing">Nagbabakante ng espasyo…</string>
+    <string name="clean_done">%1$s ang nabakante</string>
+    <string name="display_zoom">Mag-zoom gamit ang dalawang daliri</string>
+    <string name="programs_basics">Mga pangunahing programa</string>
+    <string name="programs_everyday">Mga pang-araw-araw na tool</string>
+    <string name="program_find">Maghanap ng mga file ayon sa pangalan</string>
+    <string name="kept_developer">I-disable ang mga paghihigpit sa proseso ng child</string>
 </resources>

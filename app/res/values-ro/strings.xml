@@ -174,8 +174,6 @@
     <string name="update_save">Instalarea închide Windows, așa că salvează-ți mai întâi lucrul.</string>
     <string name="update_no_news">Noutățile nu au putut fi încărcate. Le găsești pe pagina de descărcare.</string>
     <string name="update_now">Actualizează</string>
-    <string name="update_loading">Se descarcă PocketNT %1$s</string>
-    <string name="update_failed">Actualizarea nu a putut fi descărcată</string>
     <string name="update_get">Pagina de descărcare</string>
     <string name="update_skip">Omite această versiune</string>
     <string name="update_looking">Se caută o versiune nouă…</string>
@@ -241,4 +239,23 @@
     <string name="display_res_label">Rezoluție: %1$d × %2$d</string>
     <string name="display_res_native">Nativă</string>
     <string name="display_res_custom">Personalizată</string>
+    <string name="kept_title">Când Android închide Windows</string>
+    <string name="kept_what">Ce este de făcut</string>
+    <string name="kept_phone">Activați opțiunile pentru dezvoltatori</string>
+    <string name="kept_phone_about">Atingeți de șapte ori numărul versiunii. Pe unele telefoane se află la „Informații software”.</string>
+    <string name="kept_developer_about">Un comutator din opțiunile pentru dezvoltatori. Windows poate avea apoi câte procese are nevoie.</string>
+    <string name="kept_battery">Permiteți ca PocketNT să ruleze în fundal</string>
+    <string name="kept_battery_about">La Baterie, alegeți setarea fără restricții.</string>
+    <string name="kept_more">Citiți mai mult</string>
+    <string name="bar_clean">Eliberați spațiu</string>
+    <string name="clean_looking">Se caută ce poate fi șters…</string>
+    <string name="clean_nothing">Nu este nimic de eliberat.</string>
+    <string name="clean_about">Se pot elibera %1$s: fișiere temporare, pagini web păstrate de browsere și resturi ale programelor care nu mai există. Fișierele dvs. rămân. Windows repornește pentru aceasta, așa că salvați-vă mai întâi lucrul.</string>
+    <string name="clean_doing">Se eliberează spațiu…</string>
+    <string name="clean_done">S-au eliberat %1$s</string>
+    <string name="display_zoom">Zoom cu două degete</string>
+    <string name="programs_basics">Programe de bază</string>
+    <string name="programs_everyday">Instrumente de zi cu zi</string>
+    <string name="program_find">Găsiți fișiere după nume</string>
+    <string name="kept_developer">Dezactivează restricțiile pentru procese secundare</string>
 </resources>

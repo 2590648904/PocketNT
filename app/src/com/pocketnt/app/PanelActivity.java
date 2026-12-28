@@ -183,6 +183,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         shown = true;
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
+            panel.setZoomable(savedZoom());
             panel.post(this::onSize);
         }
     }
@@ -291,7 +292,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
-    protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom";
+    protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom", PREF_ZOOM = "display_zoom";
     protected static final String PREF_RES_SCALE = "display_res_percent";
     protected static final String PREF_RES_W = "display_res_w";
     protected static final String PREF_RES_H = "display_res_h";
@@ -313,6 +314,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** Whether zoomed/scaled frames use bilinear filtering (1:1 frames always stay crisp). */
     protected boolean savedSmoothZoom() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_SMOOTH_ZOOM, true);
+    }
+
+    /** Whether two fingers zoom the picture. They scroll in any case. */
+    protected boolean savedZoom() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_ZOOM, true);
     }
 
     /** Saved render resolution percent (100 = Native, 75, 50, 35, 25, or 0 = Custom WxH). */
@@ -452,6 +458,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         frame.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
         panel.setSmoothWhenZoomed(savedSmoothZoom());
+        panel.setZoomable(savedZoom());
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) onSize();
@@ -523,7 +530,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         panel.onKeyboard(height -> {
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
-            keys.setTranslationY(-height);
+            keys.setTranslationY(-height - clear.bottom);  // upright, the panel ends above Android's own bar
             keyboardShown = height > 0;
             matchKeyboardButton();
             refreshMouseDock();
@@ -929,9 +936,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setMessage(why).setCancelable(false)
                 .setNegativeButton(R.string.close, (d, w) -> finishAndRemoveTask());
         if (again != null) b.setPositiveButton(R.string.lost_again, (d, w) -> again.run());
-        AlertDialog d = b.setNeutralButton(R.string.help_report, null).show();
-        // The report opens above it, and leads back to it.
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> Report.show(this));
+        boolean killed = title == R.string.lost_title && session.kernel.wasKilled();
+        AlertDialog d = b.setNeutralButton(killed ? R.string.kept_what : R.string.help_report, null).show();
+        // What it opens is above it, and leads back to it.
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (killed) Kept.show(this);
+            else Report.show(this);
+        });
     }
 
     protected TextView text(String s, int sp, int color) {

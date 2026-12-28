@@ -203,8 +203,6 @@
     <string name="update_save">L\'installation arrête Windows : enregistrez-y d\'abord votre travail.</string>
     <string name="update_no_news">Impossible de charger les nouveautés. Elles sont sur la page de téléchargement.</string>
     <string name="update_now">Mettre à jour</string>
-    <string name="update_loading">Téléchargement de PocketNT %1$s</string>
-    <string name="update_failed">La mise à jour n\'a pas pu être téléchargée</string>
     <string name="update_get">Page de téléchargement</string>
     <string name="update_skip">Ignorer cette version</string>
     <string name="update_looking">Recherche d\'une nouvelle version…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Résolution : %1$d × %2$d</string>
     <string name="display_res_native">Native</string>
     <string name="display_res_custom">Personnalisée</string>
+    <string name="kept_title">Quand Android arrête Windows</string>
+    <string name="kept_what">Que faire ?</string>
+    <string name="kept_phone">Activer les options pour les développeurs</string>
+    <string name="kept_phone_about">Appuyez sept fois sur le numéro de build. Sur certains téléphones, il se trouve dans « Informations sur le logiciel ».</string>
+    <string name="kept_developer_about">Un réglage des options pour les développeurs. Windows peut alors avoir autant de processus que nécessaire.</string>
+    <string name="kept_battery">Laisser PocketNT fonctionner en arrière-plan</string>
+    <string name="kept_battery_about">Dans Batterie, choisissez le réglage sans restriction.</string>
+    <string name="kept_more">En savoir plus</string>
+    <string name="bar_clean">Libérer de l\'espace</string>
+    <string name="clean_looking">Recherche de ce qui peut être supprimé…</string>
+    <string name="clean_nothing">Il n\'y a rien à libérer.</string>
+    <string name="clean_about">%1$s peuvent être libérés : fichiers temporaires, pages web conservées par les navigateurs et restes de programmes disparus. Vos fichiers sont conservés. Windows redémarre pour cela : enregistrez-y d\'abord votre travail.</string>
+    <string name="clean_doing">Libération de l\'espace…</string>
+    <string name="clean_done">%1$s libérés</string>
+    <string name="display_zoom">Zoomer avec deux doigts</string>
+    <string name="programs_basics">Programmes de base</string>
+    <string name="programs_everyday">Outils de tous les jours</string>
+    <string name="program_find">Trouver des fichiers par leur nom</string>
+    <string name="kept_developer">Désactiver les limites pour les processus enfant</string>
 </resources>

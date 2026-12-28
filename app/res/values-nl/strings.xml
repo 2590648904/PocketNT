@@ -203,8 +203,6 @@
     <string name="update_save">Bij het installeren wordt Windows afgesloten. Sla je werk daar dus eerst op.</string>
     <string name="update_no_news">Het overzicht van wat er nieuw is, kan niet worden geladen. Het staat op de downloadpagina.</string>
     <string name="update_now">Updaten</string>
-    <string name="update_loading">PocketNT %1$s wordt gedownload</string>
-    <string name="update_failed">De update kan niet worden gedownload</string>
     <string name="update_get">Downloadpagina</string>
     <string name="update_skip">Deze versie overslaan</string>
     <string name="update_looking">Zoeken naar een nieuwe versie…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Resolutie: %1$d × %2$d</string>
     <string name="display_res_native">Eigen</string>
     <string name="display_res_custom">Aangepast</string>
+    <string name="kept_title">Als Android Windows beëindigt</string>
+    <string name="kept_what">Wat te doen</string>
+    <string name="kept_phone">Ontwikkelaarsopties ontgrendelen</string>
+    <string name="kept_phone_about">Tik zeven keer op het buildnummer. Op sommige telefoons staat het onder \"Software-informatie\".</string>
+    <string name="kept_developer_about">Een schakelaar in de ontwikkelaarsopties. Windows mag dan zoveel processen hebben als nodig is.</string>
+    <string name="kept_battery">PocketNT op de achtergrond laten werken</string>
+    <string name="kept_battery_about">Kies onder Batterij de instelling zonder beperkingen.</string>
+    <string name="kept_more">Meer lezen</string>
+    <string name="bar_clean">Ruimte vrijmaken</string>
+    <string name="clean_looking">Zoeken wat weg kan…</string>
+    <string name="clean_nothing">Er valt niets vrij te maken.</string>
+    <string name="clean_about">Er kan %1$s vrijkomen: tijdelijke bestanden, webpagina\'s die browsers bewaren en resten van programma\'s die er niet meer zijn. Je bestanden blijven. Windows start hiervoor opnieuw op, dus sla daar eerst je werk op.</string>
+    <string name="clean_doing">Ruimte wordt vrijgemaakt…</string>
+    <string name="clean_done">%1$s vrijgemaakt</string>
+    <string name="display_zoom">Zoomen met twee vingers</string>
+    <string name="programs_basics">Basisprogramma\'s</string>
+    <string name="programs_everyday">Voor elke dag</string>
+    <string name="program_find">Bestanden op naam zoeken</string>
+    <string name="kept_developer">Beperkingen voor onderliggende processen uitzetten</string>
 </resources>

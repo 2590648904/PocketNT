@@ -21,35 +21,81 @@ final class Download {
 
     private Download() { }
 
+    private static final int TRIES = 10;  // without anything new in between
+
+    private static final class Cancelled extends IOException {
+        Cancelled() {
+            super("cancelled");
+        }
+    }
+
     /** Not for the main thread. sha256 is null for a file that is always the newest. */
     static void get(Context ctx, String address, String sha256, File to, Progress progress) throws IOException {
         File part = new File(to.getPath() + ".part");
-        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
-        try {
-            c.setRequestProperty("User-Agent", "PocketNT");
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(30000);
-            if (c.getResponseCode() != 200) throw new IOException(new URL(address).getHost() + ": " + c.getResponseCode());
-            long all = Math.max(c.getContentLengthLong(), 0), done = 0;
+        try (OutputStream out = new FileOutputStream(part)) {
             MessageDigest sum = MessageDigest.getInstance("SHA-256");
-            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
-                byte[] b = new byte[1 << 16];
-                for (int n; (n = in.read(b)) > 0; ) {
-                    out.write(b, 0, n);
-                    sum.update(b, 0, n);
-                    done += n;
-                    if (!progress.at(done, all)) throw new IOException("cancelled");
+            long[] at = {0, 0};  // done, all
+            String[] which = {null};
+            // Phones lose their connection, or change from Wi-Fi to the mobile network: it goes on from where it was.
+            for (int tries = 0; ; tries++) {
+                long before = at[0];
+                try {
+                    more(address, out, sum, at, which, progress);
+                    if (at[1] == 0 || at[0] == at[1]) break;
+                    throw new IOException(ctx.getString(R.string.program_broken));
+                } catch (Cancelled e) {
+                    throw e;
+                } catch (IOException e) {
+                    if (at[0] > before) tries = 0;
+                    // Without a first piece there may be no connection at all, or no such file: no need to wait for that.
+                    if (at[0] == 0 || which[0] == null || tries == TRIES) throw e;
+                    for (int i = 0; i < 6; i++) {
+                        Thread.sleep(500);
+                        if (!progress.at(at[0], at[1])) throw new Cancelled();
+                    }
                 }
             }
             StringBuilder hex = new StringBuilder();
             for (byte x : sum.digest()) hex.append(String.format("%02x", x));
-            if ((all > 0 && done != all) || (sha256 != null && !sha256.contentEquals(hex)))
-                throw new IOException(ctx.getString(R.string.program_broken));
+            if (sha256 != null && !sha256.contentEquals(hex)) throw new IOException(ctx.getString(R.string.program_broken));
             if (!part.renameTo(to)) throw new IOException("rename " + part);
-        } catch (NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException | InterruptedException e) {
             throw new IOException(e);
         } finally {
             part.delete();
+        }
+    }
+
+    /** From at[0] on. `which` is what the server calls this version of the file: another one is not a rest of it. */
+    private static void more(String address, OutputStream out, MessageDigest sum, long[] at, String[] which, Progress progress) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        try {
+            c.setRequestProperty("User-Agent", "PocketNT");
+            c.setRequestProperty("Accept-Encoding", "identity");
+            if (at[0] > 0) {
+                c.setRequestProperty("Range", "bytes=" + at[0] + "-");
+                c.setRequestProperty("If-Range", which[0]);
+            }
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(30000);
+            int code = c.getResponseCode();
+            if (code != (at[0] > 0 ? HttpURLConnection.HTTP_PARTIAL : HttpURLConnection.HTTP_OK))
+                throw new IOException(new URL(address).getHost() + ": " + code);
+            if (at[0] == 0) {
+                at[1] = Math.max(c.getContentLengthLong(), 0);
+                String tag = c.getHeaderField("ETag");
+                which[0] = tag != null && !tag.startsWith("W/") ? tag : c.getHeaderField("Last-Modified");
+            }
+            try (InputStream in = c.getInputStream()) {
+                byte[] b = new byte[1 << 16];
+                for (int n; (n = in.read(b)) > 0; ) {
+                    out.write(b, 0, n);
+                    sum.update(b, 0, n);
+                    at[0] += n;
+                    if (!progress.at(at[0], at[1])) throw new Cancelled();
+                }
+            }
+        } finally {
             c.disconnect();
         }
     }

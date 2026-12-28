@@ -72,6 +72,16 @@ final class PanelView extends View {
         unit = dpi / 96f;
     }
 
+    private boolean zoomable = true;  // with two fingers
+
+    void setZoomable(boolean on) {
+        zoomable = on;
+        if (on || zoom == 1) return;
+        zoom = 1;
+        panX = panY = 0;
+        invalidate();
+    }
+
     /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
     void setSmoothWhenZoomed(boolean smooth) {
         if (smoothWhenZoomed == smooth) return;
@@ -501,9 +511,11 @@ final class PanelView extends View {
         if (doing != Doing.TWO && doing != Doing.ZOOMING && doing != Doing.SCROLLING) return;
         float x = average(e, true), y = average(e, false), now = spanOf(e);
         if (doing == Doing.TWO) {
-            if (Math.abs(now - span0) > slop * 2) {
+            // Two fingers that scroll are never quite as fast as each other: it is a zoom only where they mostly go apart or together.
+            float apart = Math.abs(now - span0), along = (float) Math.hypot(x - downX, y - downY);
+            if (zoomable && apart > slop * 2 && apart > along * 1.5f) {
                 doing = Doing.ZOOMING;
-            } else if (Math.hypot(x - downX, y - downY) > slop) {
+            } else if (along > slop && (!zoomable || apart <= along * 1.5f)) {
                 doing = zoom > 1 ? Doing.ZOOMING : Doing.SCROLLING;
                 sideways = Math.abs(x - downX) > Math.abs(y - downY);
                 leftX = leftY = 0;

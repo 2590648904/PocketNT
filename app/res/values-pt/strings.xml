@@ -174,8 +174,6 @@
     <string name="update_save">A instalação encerra o Windows. Salve seu trabalho antes.</string>
     <string name="update_no_news">Não foi possível carregar as novidades. Elas estão na página de download.</string>
     <string name="update_now">Atualizar</string>
-    <string name="update_loading">Baixando o PocketNT %1$s</string>
-    <string name="update_failed">Não foi possível baixar a atualização</string>
     <string name="update_get">Página de download</string>
     <string name="update_skip">Pular esta versão</string>
     <string name="update_looking">Procurando nova versão…</string>
@@ -241,4 +239,23 @@
     <string name="display_res_label">Resolução: %1$d × %2$d</string>
     <string name="display_res_native">Nativa</string>
     <string name="display_res_custom">Personalizada</string>
+    <string name="kept_title">Quando o Android encerra o Windows</string>
+    <string name="kept_what">O que fazer</string>
+    <string name="kept_phone">Ativar as opções do desenvolvedor</string>
+    <string name="kept_phone_about">Toque sete vezes no número da versão. Em alguns telefones, ele fica em \"Informações do software\".</string>
+    <string name="kept_developer_about">Uma chave nas opções do desenvolvedor. Assim o Windows pode ter quantos processos precisar.</string>
+    <string name="kept_battery">Permitir que o PocketNT funcione em segundo plano</string>
+    <string name="kept_battery_about">Em Bateria, escolha a configuração sem restrições.</string>
+    <string name="kept_more">Saiba mais</string>
+    <string name="bar_clean">Liberar espaço</string>
+    <string name="clean_looking">Procurando o que pode ser removido…</string>
+    <string name="clean_nothing">Não há nada para liberar.</string>
+    <string name="clean_about">É possível liberar %1$s: arquivos temporários, páginas da web guardadas pelos navegadores e restos de programas que não existem mais. Seus arquivos ficam. O Windows reinicia para isso, então salve antes o seu trabalho.</string>
+    <string name="clean_doing">Liberando espaço…</string>
+    <string name="clean_done">%1$s liberados</string>
+    <string name="display_zoom">Zoom com dois dedos</string>
+    <string name="programs_basics">Programas básicos</string>
+    <string name="programs_everyday">Ferramentas do dia a dia</string>
+    <string name="program_find">Encontrar arquivos pelo nome</string>
+    <string name="kept_developer">Desativar restrições de processos filhos</string>
 </resources>

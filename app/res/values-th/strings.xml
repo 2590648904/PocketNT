@@ -174,8 +174,6 @@
     <string name="update_save">การติดตั้งจะปิด Windows โปรดบันทึกงานของคุณก่อน</string>
     <string name="update_no_news">โหลดข้อมูลว่ามีอะไรใหม่ไม่ได้ ดูได้ที่หน้าดาวน์โหลด</string>
     <string name="update_now">อัปเดต</string>
-    <string name="update_loading">กำลังดาวน์โหลด PocketNT %1$s</string>
-    <string name="update_failed">ดาวน์โหลดอัปเดตไม่ได้</string>
     <string name="update_get">หน้าดาวน์โหลด</string>
     <string name="update_skip">ข้ามเวอร์ชันนี้</string>
     <string name="update_looking">กำลังตรวจหาเวอร์ชันใหม่…</string>
@@ -241,4 +239,23 @@
     <string name="display_res_label">ความละเอียด: %1$d × %2$d</string>
     <string name="display_res_native">ดั้งเดิม</string>
     <string name="display_res_custom">กำหนดเอง</string>
+    <string name="kept_title">เมื่อ Android ปิด Windows</string>
+    <string name="kept_what">วิธีแก้ไข</string>
+    <string name="kept_phone">เปิดตัวเลือกสำหรับนักพัฒนาแอป</string>
+    <string name="kept_phone_about">แตะหมายเลขบิลด์เจ็ดครั้ง ในโทรศัพท์บางรุ่นจะอยู่ใน \"ข้อมูลซอฟต์แวร์\"</string>
+    <string name="kept_developer_about">สวิตช์ในตัวเลือกสำหรับนักพัฒนาแอป เมื่อเปิดแล้ว Windows จะมีโปรเซสได้มากเท่าที่ต้องการ</string>
+    <string name="kept_battery">อนุญาตให้ PocketNT ทำงานในเบื้องหลัง</string>
+    <string name="kept_battery_about">ในส่วนแบตเตอรี่ ให้เลือกการตั้งค่าแบบไม่จำกัด</string>
+    <string name="kept_more">อ่านเพิ่มเติม</string>
+    <string name="bar_clean">เพิ่มพื้นที่ว่าง</string>
+    <string name="clean_looking">กำลังค้นหาสิ่งที่ลบได้…</string>
+    <string name="clean_nothing">ไม่มีอะไรให้ลบ</string>
+    <string name="clean_about">เพิ่มพื้นที่ว่างได้ %1$s จากไฟล์ชั่วคราว หน้าเว็บที่เบราว์เซอร์เก็บไว้ และสิ่งที่เหลือจากโปรแกรมที่ไม่มีแล้ว ไฟล์ของคุณจะยังอยู่ Windows จะรีสตาร์ต โปรดบันทึกงานในนั้นก่อน</string>
+    <string name="clean_doing">กำลังเพิ่มพื้นที่ว่าง…</string>
+    <string name="clean_done">เพิ่มพื้นที่ว่างแล้ว %1$s</string>
+    <string name="display_zoom">ซูมด้วยสองนิ้ว</string>
+    <string name="programs_basics">โปรแกรมพื้นฐาน</string>
+    <string name="programs_everyday">เครื่องมือประจำวัน</string>
+    <string name="program_find">ค้นหาไฟล์ตามชื่อ</string>
+    <string name="kept_developer">ปิดการจำกัดการประมวลผลข้อมูลย่อย</string>
 </resources>

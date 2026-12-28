@@ -203,8 +203,6 @@
     <string name="update_save">Pemasangan akan menamatkan Windows, jadi simpan kerja anda di sana dahulu.</string>
     <string name="update_no_news">Maklumat tentang perkara baharu tidak dapat dibaca. Maklumat itu ada di halaman muat turun.</string>
     <string name="update_now">Kemas kini</string>
-    <string name="update_loading">Memuat turun PocketNT %1$s</string>
-    <string name="update_failed">Kemas kini tidak dapat dimuat turun</string>
     <string name="update_get">Halaman muat turun</string>
     <string name="update_skip">Langkau versi ini</string>
     <string name="update_looking">Mencari versi baharu…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Resolusi: %1$d × %2$d</string>
     <string name="display_res_native">Asli</string>
     <string name="display_res_custom">Tersuai</string>
+    <string name="kept_title">Apabila Android menamatkan Windows</string>
+    <string name="kept_what">Apa yang perlu dibuat</string>
+    <string name="kept_phone">Buka pilihan pembangun</string>
+    <string name="kept_phone_about">Ketik nombor binaan tujuh kali. Pada sesetengah telefon, ia berada di \"Maklumat perisian\".</string>
+    <string name="kept_developer_about">Suis dalam pilihan pembangun. Selepas itu Windows boleh mempunyai seberapa banyak proses yang diperlukan.</string>
+    <string name="kept_battery">Benarkan PocketNT berjalan di latar belakang</string>
+    <string name="kept_battery_about">Di bawah Bateri, pilih tetapan tanpa sekatan.</string>
+    <string name="kept_more">Baca lagi</string>
+    <string name="bar_clean">Kosongkan ruang</string>
+    <string name="clean_looking">Mencari apa yang boleh dibuang…</string>
+    <string name="clean_nothing">Tiada apa-apa untuk dikosongkan.</string>
+    <string name="clean_about">%1$s boleh dikosongkan: fail sementara, halaman web yang disimpan oleh pelayar, dan sisa program yang sudah tiada. Fail anda kekal. Windows akan dimulakan semula untuk ini, jadi simpan kerja anda di situ dahulu.</string>
+    <string name="clean_doing">Mengosongkan ruang…</string>
+    <string name="clean_done">%1$s dikosongkan</string>
+    <string name="display_zoom">Zum dengan dua jari</string>
+    <string name="programs_basics">Program asas</string>
+    <string name="programs_everyday">Alat harian</string>
+    <string name="program_find">Cari fail mengikut nama</string>
+    <string name="kept_developer">Lumpuhkan sekatan proses anak</string>
 </resources>

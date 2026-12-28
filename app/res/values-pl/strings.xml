@@ -203,8 +203,6 @@
     <string name="update_save">Instalacja zamyka Windows, więc najpierw zapisz w nim swoją pracę.</string>
     <string name="update_no_news">Nie udało się wczytać listy zmian. Znajdziesz ją na stronie pobierania.</string>
     <string name="update_now">Aktualizuj</string>
-    <string name="update_loading">Pobieranie PocketNT %1$s</string>
-    <string name="update_failed">Nie udało się pobrać aktualizacji</string>
     <string name="update_get">Strona pobierania</string>
     <string name="update_skip">Pomiń tę wersję</string>
     <string name="update_looking">Sprawdzanie aktualizacji…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Rozdzielczość: %1$d × %2$d</string>
     <string name="display_res_native">Natywna</string>
     <string name="display_res_custom">Własna</string>
+    <string name="kept_title">Gdy Android zamyka Windows</string>
+    <string name="kept_what">Co zrobić</string>
+    <string name="kept_phone">Odblokuj opcje programisty</string>
+    <string name="kept_phone_about">Stuknij siedem razy numer kompilacji. W niektórych telefonach jest w sekcji „Informacje o oprogramowaniu”.</string>
+    <string name="kept_developer_about">Przełącznik w opcjach programisty. Windows może wtedy mieć tyle procesów, ile potrzebuje.</string>
+    <string name="kept_battery">Zezwól PocketNT na działanie w tle</string>
+    <string name="kept_battery_about">W sekcji Bateria wybierz ustawienie bez ograniczeń.</string>
+    <string name="kept_more">Więcej informacji</string>
+    <string name="bar_clean">Zwolnij miejsce</string>
+    <string name="clean_looking">Szukanie tego, co można usunąć…</string>
+    <string name="clean_nothing">Nie ma czego zwolnić.</string>
+    <string name="clean_about">Można zwolnić %1$s: pliki tymczasowe, strony internetowe zachowane przez przeglądarki i pozostałości programów, których już nie ma. Twoje pliki zostaną. Windows uruchomi się w tym celu ponownie, więc najpierw zapisz w nim swoją pracę.</string>
+    <string name="clean_doing">Zwalnianie miejsca…</string>
+    <string name="clean_done">Zwolniono %1$s</string>
+    <string name="display_zoom">Powiększanie dwoma palcami</string>
+    <string name="programs_basics">Podstawowe programy</string>
+    <string name="programs_everyday">Narzędzia na co dzień</string>
+    <string name="program_find">Wyszukiwanie plików po nazwie</string>
+    <string name="kept_developer">Wyłącz ograniczenia procesów podrzędnych aplikacji</string>
 </resources>

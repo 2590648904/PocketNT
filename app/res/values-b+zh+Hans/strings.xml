@@ -187,8 +187,6 @@
     <string name="update_save">安装时 Windows 会关闭，请先保存其中的工作。</string>
     <string name="update_no_news">暂时读取不到更新内容，可以在下载页查看。</string>
     <string name="update_now">立即更新</string>
-    <string name="update_loading">正在下载 PocketNT %1$s</string>
-    <string name="update_failed">更新下载失败</string>
     <string name="update_get">前往下载</string>
     <string name="update_skip">跳过这个版本</string>
     <string name="update_looking">正在检查新版本…</string>
@@ -262,4 +260,20 @@
     <string name="display_res_label">渲染分辨率：%1$d × %2$d</string>
     <string name="display_res_native">原生</string>
     <string name="display_res_custom">自定义</string>
+    <string name="kept_title">安卓结束 Windows 时怎么办</string>
+    <string name="kept_what">怎么办</string>
+    <string name="kept_phone">打开开发者选项</string>
+    <string name="kept_phone_about">连续点按版本号七次。部分手机在“软件信息”里。</string>
+    <string name="kept_developer_about">开发者选项里的一个开关。打开后，Windows 需要多少进程就可以有多少。</string>
+    <string name="kept_battery">允许 PocketNT 在后台运行</string>
+    <string name="kept_battery_about">在“电池”里选择无限制。</string>
+    <string name="kept_more">了解更多</string>
+    <string name="bar_clean">清理空间</string>
+    <string name="clean_looking">正在查找可以清理的内容…</string>
+    <string name="clean_nothing">没有可以清理的内容。</string>
+    <string name="clean_about">可以清理 %1$s：临时文件、浏览器缓存的网页，以及已经不在的程序留下的内容。您的文件不受影响。清理时 Windows 会重新启动，请先保存其中的工作。</string>
+    <string name="clean_doing">正在清理…</string>
+    <string name="clean_done">已清理 %1$s</string>
+    <string name="display_zoom">双指缩放</string>
+    <string name="kept_developer">停止限制子进程</string>
 </resources>

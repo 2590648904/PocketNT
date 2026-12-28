@@ -203,8 +203,6 @@
     <string name="update_save">При установке Windows завершит работу, поэтому сначала сохраните в ней всё нужное.</string>
     <string name="update_no_news">Не удалось загрузить список изменений. Он есть на странице скачивания.</string>
     <string name="update_now">Обновить</string>
-    <string name="update_loading">Скачивание PocketNT %1$s</string>
-    <string name="update_failed">Не удалось скачать обновление</string>
     <string name="update_get">Страница скачивания</string>
     <string name="update_skip">Пропустить эту версию</string>
     <string name="update_looking">Проверка обновлений…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Разрешение: %1$d × %2$d</string>
     <string name="display_res_native">Родное</string>
     <string name="display_res_custom">Своё</string>
+    <string name="kept_title">Когда Android завершает Windows</string>
+    <string name="kept_what">Что делать</string>
+    <string name="kept_phone">Открыть параметры разработчика</string>
+    <string name="kept_phone_about">Нажмите семь раз на номер сборки. На некоторых телефонах он находится в разделе «Сведения о ПО».</string>
+    <string name="kept_developer_about">Переключатель в параметрах разработчика. После этого у Windows может быть столько процессов, сколько нужно.</string>
+    <string name="kept_battery">Разрешить PocketNT работать в фоне</string>
+    <string name="kept_battery_about">В разделе «Батарея» выберите режим без ограничений.</string>
+    <string name="kept_more">Подробнее</string>
+    <string name="bar_clean">Освободить место</string>
+    <string name="clean_looking">Поиск того, что можно удалить…</string>
+    <string name="clean_nothing">Освобождать нечего.</string>
+    <string name="clean_about">Можно освободить %1$s: временные файлы, сохранённые браузерами веб-страницы и остатки программ, которых больше нет. Ваши файлы останутся. Windows для этого перезапустится, поэтому сначала сохраните в ней всё нужное.</string>
+    <string name="clean_doing">Освобождение места…</string>
+    <string name="clean_done">Освобождено: %1$s</string>
+    <string name="display_zoom">Масштаб двумя пальцами</string>
+    <string name="programs_basics">Основные программы</string>
+    <string name="programs_everyday">На каждый день</string>
+    <string name="program_find">Поиск файлов по имени</string>
+    <string name="kept_developer">Отключить ограничения для дочерних процессов</string>
 </resources>

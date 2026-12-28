@@ -203,8 +203,6 @@
     <string name="update_save">Beim Installieren wird Windows beendet. Speichern Sie dort vorher Ihre Arbeit.</string>
     <string name="update_no_news">Die Neuerungen konnten nicht geladen werden. Sie stehen auf der Downloadseite.</string>
     <string name="update_now">Aktualisieren</string>
-    <string name="update_loading">PocketNT %1$s wird heruntergeladen</string>
-    <string name="update_failed">Das Update konnte nicht heruntergeladen werden</string>
     <string name="update_get">Downloadseite</string>
     <string name="update_skip">Diese Version überspringen</string>
     <string name="update_looking">Suche nach einer neuen Version…</string>
@@ -273,4 +271,23 @@
     <string name="display_res_label">Auflösung: %1$d × %2$d</string>
     <string name="display_res_native">Nativ</string>
     <string name="display_res_custom">Eigene</string>
+    <string name="kept_title">Wenn Android Windows beendet</string>
+    <string name="kept_what">Was tun?</string>
+    <string name="kept_phone">Entwickleroptionen freischalten</string>
+    <string name="kept_phone_about">Tippen Sie siebenmal auf die Build-Nummer. Bei manchen Smartphones steht sie unter „Softwareinformationen“.</string>
+    <string name="kept_developer_about">Ein Schalter in den Entwickleroptionen. Windows darf dann so viele Prozesse haben, wie es braucht.</string>
+    <string name="kept_battery">PocketNT im Hintergrund laufen lassen</string>
+    <string name="kept_battery_about">Wählen Sie unter „Akku“ die Einstellung ohne Einschränkungen.</string>
+    <string name="kept_more">Mehr dazu</string>
+    <string name="bar_clean">Speicherplatz freigeben</string>
+    <string name="clean_looking">Es wird gesucht, was weg kann…</string>
+    <string name="clean_nothing">Es gibt nichts freizugeben.</string>
+    <string name="clean_about">%1$s können frei werden: temporäre Dateien, von Browsern aufbewahrte Webseiten und Reste von Programmen, die es nicht mehr gibt. Ihre Dateien bleiben. Windows startet dafür neu. Speichern Sie dort vorher Ihre Arbeit.</string>
+    <string name="clean_doing">Speicherplatz wird freigegeben…</string>
+    <string name="clean_done">%1$s freigegeben</string>
+    <string name="display_zoom">Mit zwei Fingern zoomen</string>
+    <string name="programs_basics">Grundausstattung</string>
+    <string name="programs_everyday">Für jeden Tag</string>
+    <string name="program_find">Dateien nach Namen finden</string>
+    <string name="kept_developer">Beschränkungen für Unterprozesse deaktivieren</string>
 </resources>

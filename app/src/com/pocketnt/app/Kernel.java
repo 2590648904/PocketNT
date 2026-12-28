@@ -275,6 +275,12 @@ final class Kernel {
         }
     }
 
+    /** Whether Android ended the last session, or whoever else may. */
+    boolean wasKilled() {
+        Integer code = exit;
+        return code != null && code == 128 + OsConstants.SIGKILL && root().getUsableSpace() >= 100_000_000;
+    }
+
     /** Why the last session ended when nobody wanted it to, in words that help. */
     String why() {
         Integer code = exit;

@@ -208,8 +208,6 @@
     <string name="update_save">Installing ends Windows, so save your work there first.</string>
     <string name="update_no_news">What is new could not be read. It is on the download page.</string>
     <string name="update_now">Update</string>
-    <string name="update_loading">Downloading PocketNT %1$s</string>
-    <string name="update_failed">The update could not be downloaded</string>
     <string name="update_get">Download page</string>
     <string name="update_skip">Skip this version</string>
     <string name="update_looking">Looking for a new version…</string>
@@ -281,4 +279,20 @@
     <string name="display_res_label">Render resolution: %1$d × %2$d</string>
     <string name="display_res_native">Native</string>
     <string name="display_res_custom">Custom</string>
+    <string name="kept_title">When Android ends Windows</string>
+    <string name="kept_what">What to do</string>
+    <string name="kept_phone">Unlock the developer options</string>
+    <string name="kept_phone_about">Tap the build number seven times. On some phones it is under \"Software information\".</string>
+    <string name="kept_developer_about">A switch in the developer options. Windows may then have as many processes as it needs.</string>
+    <string name="kept_battery">Let PocketNT run in the background</string>
+    <string name="kept_battery_about">Under Battery, choose the setting without restrictions.</string>
+    <string name="kept_more">Read more</string>
+    <string name="bar_clean">Free up space</string>
+    <string name="clean_looking">Looking for what can go…</string>
+    <string name="clean_nothing">There is nothing to free up.</string>
+    <string name="clean_about">%1$s can be freed: temporary files, what browsers keep of web pages, and leftovers of programs that are gone. Your files stay. Windows restarts for this, so save your work there first.</string>
+    <string name="clean_doing">Freeing up space…</string>
+    <string name="clean_done">%1$s freed</string>
+    <string name="display_zoom">Zoom with two fingers</string>
+    <string name="kept_developer">Disable child process restrictions</string>
 </resources>
