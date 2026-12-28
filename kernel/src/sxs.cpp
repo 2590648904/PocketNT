@@ -87,14 +87,16 @@ std::string manifest_of(u64 base) {
     return std::string(reinterpret_cast<const char*>(image + rd(root + at)), rd(root + at + 4));
 }
 
-// The values of `attribute` in every element <name ...> of a manifest.
+// The values of `attribute` in every element <name ...> of a manifest. The element may have a namespace's prefix, as
+// in manifests that mt.exe merged: <ms_compatibility:supportedOS ...> is the same to Windows.
 std::vector<std::string> attributes(const std::string& xml, const std::string& name, const std::string& attribute) {
     std::vector<std::string> out;
-    for (size_t at = 0; (at = xml.find("<" + name, at)) != std::string::npos;) {
-        size_t end = xml.find('>', at += name.size() + 1);
+    for (size_t at = 0; (at = xml.find(name, at)) != std::string::npos;) {
+        const char before = at ? xml[at - 1] : 0;
+        size_t end = xml.find('>', at += name.size());
         if (end == std::string::npos) break;
         std::string tag = xml.substr(at, end - at);
-        if (tag.empty() || !std::isspace(static_cast<u8>(tag[0]))) continue;
+        if ((before != '<' && before != ':') || tag.empty() || !std::isspace(static_cast<u8>(tag[0]))) continue;
         for (size_t p = 0; (p = tag.find(attribute, p + 1)) != std::string::npos;) {
             size_t q = tag.find_first_not_of(" \t\r\n", p + attribute.size());
             if (!std::isspace(static_cast<u8>(tag[p - 1])) || q == std::string::npos || tag[q] != '=') continue;
