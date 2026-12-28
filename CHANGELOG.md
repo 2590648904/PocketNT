@@ -19,6 +19,7 @@
   that Android refuses, and now they get Windows' answer. Java also hears of the processors' caches, and its windows close. Tried with OpenJDK 25. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#225](https://github.com/everettjf/PocketNT/pull/225)).
 - **The desktop can have the shape of a PC's screen**: *Display*, *Shape of the desktop*, 16:9, 16:10 or 4:3 ([#224](https://github.com/everettjf/PocketNT/issues/224)). By
   [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#226](https://github.com/everettjf/PocketNT/pull/226)).
+- **Task Manager shows how busy the processor is**, in all and for each program ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the sizes of its caches.
 - **.NET programs for any processor have the network** also after the 32-bit part came: their encrypted connections failed.
 - Folders list `.` and `..` first. Installers that count on it copied files to where they do not belong.
 - **A light theme** for the app, Start and the taskbar: *Display*, *Theme*. It follows Android unless you choose one. By [@asidko](https://github.com/asidko) ([#217](https://github.com/everettjf/PocketNT/pull/217)).
