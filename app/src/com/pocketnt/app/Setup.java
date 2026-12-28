@@ -159,8 +159,9 @@ final class Setup {
         String unfit = Kernel.unfit(activity);
         if (unfit != null) card().addView(text(unfit, 15, R.color.warning));  // better to know before the download
         RadioGroup group = new RadioGroup(activity);
+        final boolean few = WindowsImage.ALL.length <= 4;
         for (int i = 0; i < WindowsImage.ALL.length; i++) {
-            if (i != 0 && WindowsImage.ALL[i] != image) continue;  // the others are one step away
+            if (!few && i != 0 && WindowsImage.ALL[i] != image) continue;  // the others are one step away
             RadioButton b = new RadioButton(activity);
             b.setId(i + 1);
             b.setText(WindowsImage.ALL[i].name);
@@ -173,7 +174,7 @@ final class Setup {
         }
         group.setOnCheckedChangeListener((g, id) -> image = WindowsImage.ALL[id - 1]);
         col.addView(group);
-        col.addView(button(R.string.get_change, v -> chooseWindows()), new LinearLayout.LayoutParams(-2, -2));
+        if (!few) col.addView(button(R.string.get_change, v -> chooseWindows()), new LinearLayout.LayoutParams(-2, -2));
         TextView note = text(string(R.string.language_note), 13, R.color.faint);
         note.setPadding(0, dp(4), 0, dp(16));
         col.addView(note);

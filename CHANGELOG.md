@@ -23,11 +23,14 @@
 - **Run without administrator rights**, in the menu of every program: some refuse to run as an administrator, which the account here is. Programs can
   start others like that too.
 - **The pointer of the virtual mouse is larger**: it was hard to see on tablets.
+- **Quick taps on text** in Task Manager, the Control Panel and other programs of that kind are no longer lost ([#228](https://github.com/everettjf/PocketNT/issues/228)). By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#231](https://github.com/everettjf/PocketNT/pull/231)).
 - **A drive can be opened as a whole**: the list of all its files and the journal of what changed, which quick searches and programs that show what fills a disk ask for.
 - Programs that ask Windows for its displays (`QueryDisplayConfig`) get an answer on 26H2 too.
 - **.NET programs for any processor have the network** also after the 32-bit part came: their encrypted connections failed.
 - Folders list `.` and `..` first. Installers that count on it copied files to where they do not belong.
 - **A light theme** for the app, Start and the taskbar: *Display*, *Theme*. It follows Android unless you choose one. By [@asidko](https://github.com/asidko) ([#217](https://github.com/everettjf/PocketNT/pull/217)).
+- **The app in 20 more languages** ([#130](https://github.com/everettjf/PocketNT/issues/130)): Bengali, Czech, Dutch, Filipino, French, German, Hindi, Indonesian, Italian, Japanese, Korean, Malay, Polish, Portuguese, Romanian,
+  Russian, Thai, Traditional Chinese, Ukrainian and Vietnamese. We do not speak all of them: please tell us what sounds wrong.
 - **The app in Turkish** ([#204](https://github.com/everettjf/PocketNT/issues/204)). By [@BaranBey1331](https://github.com/BaranBey1331) ([#205](https://github.com/everettjf/PocketNT/pull/205)).
 - **Programs start faster**: the registry compares names without copying them. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#211](https://github.com/everettjf/PocketNT/pull/211)).
 - **Take out the program** brings the whole program, also what is beside its folder `bin`, and opens Squirrel's installers. For those made

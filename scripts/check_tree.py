@@ -42,8 +42,9 @@ def shell_texts(path):
     return {n: re.findall("%.", t) for n, t in re.findall(r'^TEXT_\((\w+), u"([^"\\]*)"\)$', path.read_text(), re.M)}
 
 
-def compare(where, texts, english):
-    bad.extend(f"{where}: {n} is missing" for n in english if n not in texts)
+def compare(where, texts, english, whole=True):
+    if whole:
+        bad.extend(f"{where}: {n} is missing" for n in english if n not in texts)
     bad.extend(f"{where}: {n} is not in the English texts" for n in texts if n not in english)
     bad.extend(f"{where}: {n} has {texts[n]}, the English text {english[n]}" for n in english if n in texts and english[n] != texts[n])
 
@@ -51,7 +52,8 @@ def compare(where, texts, english):
 english = strings("values")
 languages = [d.name for d in sorted((ROOT / "app/res").glob("values-*")) if (d / "strings.xml").exists()]
 for d in languages:
-    compare(f"app/res/{d}", strings(d), english)
+    # Android shows the English text where a language has none, so a new text need not wait for all of them.
+    compare(f"app/res/{d}", strings(d), english, whole=d == "values-b+zh+Hans")
 offered = len(re.findall("<locale ", (ROOT / "app/res/xml/locales_config.xml").read_text()))
 if offered != len(languages) + 1:
     bad.append(f"locales_config.xml has {offered} languages, app/res {len(languages) + 1}")
