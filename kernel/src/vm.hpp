@@ -4,6 +4,7 @@
 // was reserved through this class, which keeps the Windows bookkeeping (allocation base,
 // state, protection, type) and applies it to the host mapping.
 #pragma once
+#include <array>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -80,6 +81,7 @@ private:
         u32 state;  // MEM_RESERVE or MEM_COMMIT
         u32 prot;   // meaningful when committed
         u32 type;   // MEM_PRIVATE, MEM_MAPPED, MEM_IMAGE
+        bool shared = false;  // a view: what is written to it goes to the section
     };
     struct Alloc {
         u64 size;
@@ -99,7 +101,9 @@ private:
 
     u64 find_free(u64 size, u64 lowest, u64 limit, u64 align, bool top_down);
     bool range_free(u64 base, u64 size) const;
+    void freed(u64 start);  // after something in regions_ went
     void split_at(u64 addr);
+    bool make_private(u64 start, u64 end);
     void apply(u64 start, u64 end, u32 state, u32 prot);
     void reload_host_ranges();
     void avoid(u64 base, u64 size);
@@ -110,6 +114,12 @@ private:
     std::map<u64, Region> regions_;  // key: start
     std::map<u64, Alloc> allocs_;    // key: allocation base
     std::vector<std::pair<u64, u64>> host_;  // host mappings, refreshed on conflicts
+    // Where to begin to look for so much room: there is none below. A program can have many thousands of regions.
+    struct Known {
+        u64 size = 0, from = 0;
+    };
+    std::array<Known, 16> known_;
+    size_t next_known_ = 0;
 };
 
 int host_prot(u32 win_prot);

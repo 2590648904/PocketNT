@@ -123,12 +123,25 @@ u64 AddressSpace::find_free(u64 size, u64 lowest, u64 limit, u64 align, bool top
         return false;
     };
     if (!top_down) {
-        u64 cand = lowest;
+        // What is there for less than this has no room for this either.
+        const u64 whole = align_up(size, kAllocationGranularity);
+        u64 from = kAllocationGranularity;
+        for (auto& k : known_)
+            if (k.size && k.size <= whole) from = std::max(from, k.from);
+        const bool all = lowest <= from;  // whether the search says something about everything below
+        u64 cand = std::max(lowest, from);
         for (int attempts = 0; attempts < 100000; ++attempts) {
             cand = align_up(cand, align);
             if (cand + size > limit || cand + size < cand) return 0;
             u64 lo;
-            if (!conflict(cand, lo)) return cand;
+            if (!conflict(cand, lo)) {
+                if (all && align == kAllocationGranularity) {
+                    auto k = std::find_if(known_.begin(), known_.end(), [&](const Known& e) { return e.size == whole; });
+                    if (k == known_.end()) k = known_.begin() + static_cast<ptrdiff_t>(next_known_++ % known_.size());
+                    *k = {whole, cand};
+                }
+                return cand;
+            }
             // Skip past the occupant.
             u64 next = cand;
             auto it = regions_.upper_bound(cand + size - 1);
@@ -150,6 +163,12 @@ u64 AddressSpace::find_free(u64 size, u64 lowest, u64 limit, u64 align, bool top
         cand = next < cand ? next : cand - align;
     }
     return 0;
+}
+
+void AddressSpace::freed(u64 start) {
+    auto it = regions_.upper_bound(start);
+    const u64 hole = it == regions_.begin() ? 0 : std::prev(it)->second.end;
+    for (auto& k : known_) k.from = std::min(k.from, hole);
 }
 
 void AddressSpace::split_at(u64 addr) {
@@ -194,6 +213,7 @@ AddressSpace::Alloc* AddressSpace::placeholder_at(u64 base, u64 size) {
 void AddressSpace::to_placeholder(u64 start, u64 size) {
     mmap(reinterpret_cast<void*>(start), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
     regions_.erase(regions_.lower_bound(start), regions_.lower_bound(start + size));
+    freed(start);
     regions_[start] = Region{start + size, start, PAGE_NOACCESS, MEM_RESERVE, 0, MEM_PRIVATE};
     allocs_[start] = Alloc{size, MEM_PRIVATE, nullptr, 0, true};
 }
@@ -359,6 +379,7 @@ NTSTATUS AddressSpace::free(u64& base, u64& size, u32 type) {
         munmap(reinterpret_cast<void*>(ab), alloc.size);
         size = alloc.size;
         regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + alloc.size));
+        freed(ab);
         ec_mark(ab, alloc.size, false);
         allocs_.erase(ab);
         return st::SUCCESS;
@@ -402,6 +423,25 @@ static bool detach_from_file(u64 start, u64 end, int prot) {
     return done;
 }
 
+// Pages of a view are to be copied when they are written to. Windows' database engine changes its files in memory like this, and
+// only after its log does it write to them.
+bool AddressSpace::make_private(u64 start, u64 end) {
+    auto it = std::prev(regions_.upper_bound(start));
+    if (it->second.type != MEM_MAPPED) return true;
+    const auto a = allocs_.find(it->second.alloc_base);
+    if (a == allocs_.end() || !a->second.section || a->second.section->fd < 0) return true;
+    split_at(start);
+    split_at(end);
+    for (it = regions_.lower_bound(start); it != regions_.end() && it->first < end; ++it) {
+        if (!it->second.shared) continue;
+        if (mmap(reinterpret_cast<void*>(it->first), it->second.end - it->first, host_prot(it->second.prot), MAP_PRIVATE | MAP_FIXED,
+                 a->second.section->fd, static_cast<off_t>(a->second.offset + it->first - a->first)) == MAP_FAILED)
+            return false;
+        it->second.shared = false;
+    }
+    return true;
+}
+
 NTSTATUS AddressSpace::protect(u64& base, u64& size, u32 prot, u32& old_prot) {
     prot = without_targets(prot);
     if (!valid_protection(prot)) return st::INVALID_PAGE_PROTECTION;
@@ -417,6 +457,7 @@ NTSTATUS AddressSpace::protect(u64& base, u64& size, u32 prot, u32& old_prot) {
     for (auto j = it; j != regions_.end() && j->first < end; ++j) {
         if (j->second.alloc_base != ab || j->second.state != MEM_COMMIT) return st::NOT_COMMITTED;
     }
+    if (prot & (PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY) && !make_private(start, end)) return st::NO_MEMORY;
     const int host = host_prot(prot);
     if (mprotect(reinterpret_cast<void*>(start), end - start, host) != 0 &&
         !(errno == EACCES && host & PROT_EXEC && allocs_.at(ab).type == MEM_IMAGE && detach_from_file(start, end, host)))
@@ -506,7 +547,7 @@ NTSTATUS AddressSpace::map_view(u64& base, u64 size, u32 type, u32 prot, int fd,
         }
     }
     len -= behind;
-    regions_[start] = Region{start + len, start, prot, MEM_COMMIT, prot, type};
+    regions_[start] = Region{start + len, start, prot, MEM_COMMIT, prot, type, shared && fd >= 0};
     allocs_[start] = Alloc{len, type, std::move(section), offset, false, behind};
     if (behind) regions_[start + len] = Region{start + len + behind, start + len, PAGE_NOACCESS, MEM_RESERVE, 0, MEM_PRIVATE};
     if (committed && committed < len) {
@@ -521,6 +562,7 @@ void AddressSpace::drop_behind(u64 end, u64 size) {
     pieces_unmapped(end);
     munmap(reinterpret_cast<void*>(end), size);
     regions_.erase(regions_.lower_bound(end), regions_.lower_bound(end + size));
+    freed(end);
 }
 
 NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
@@ -536,6 +578,7 @@ NTSTATUS AddressSpace::unmap_view(u64 base, bool leave_placeholder) {
     if (leave_placeholder) return to_placeholder(ab, a->second.size), st::SUCCESS;
     munmap(reinterpret_cast<void*>(ab), a->second.size);
     regions_.erase(regions_.lower_bound(ab), regions_.lower_bound(ab + a->second.size));
+    freed(ab);
     ec_mark(ab, a->second.size, false);
     allocs_.erase(a);
     return st::SUCCESS;

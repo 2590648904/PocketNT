@@ -45,6 +45,10 @@ const char* const kParts[] = {
     "Windows/Microsoft.NET/FrameworkArm64", "Windows/Microsoft.NET/assembly/GAC_MSIL",
     "Windows/Microsoft.NET/assembly/GAC_Arm64", "Windows/assembly/GAC_MSIL", "Windows/assembly/GAC_Arm64",
     "Windows/assembly/GAC_64", "Windows/System32/WindowsPowerShell", "Windows/System32/wbem", "Windows/Media",
+    // The same for x64 programs, which it runs with other files.
+    "Windows/Microsoft.NET/Framework64", "Windows/Microsoft.NET/assembly/GAC_64",
+    // Windows' own files are signed by lists of them, and here is where to look one up.
+    "Windows/System32/CatRoot", "Windows/System32/catroot2",
     // The registry and the Start menu.
     "Windows/System32/config/SYSTEM", "Windows/System32/config/SOFTWARE", "Windows/System32/config/DEFAULT",
     "Windows/System32/config/SAM", "Windows/System32/config/SECURITY",
