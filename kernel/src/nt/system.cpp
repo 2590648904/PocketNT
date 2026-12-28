@@ -380,7 +380,7 @@ NTSYS(NtQuerySystemInformationEx) {
             bool wow = g_wow;
             if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
                 if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
-                    wow = static_cast<Process*>(o.get())->image.Machine == IMAGE_FILE_MACHINE_I386;
+                    wow = runs_x86(static_cast<Process*>(o.get())->image);
             std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
             *gp<u32>(buf) = wow ? 0x7AA64 : 0xFAA64;
             *gp<u32>(buf + 4) = wow ? 0x1A014C : 0x12014C;
