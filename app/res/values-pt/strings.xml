@@ -59,7 +59,7 @@
     <string name="ready_about">A primeira inicialização demora um pouco mais.</string>
     <string name="ready_tap">Toque para clicar e mantenha pressionado para clicar com o botão direito</string>
     <string name="ready_scroll">Use um dedo para rolar e dois para dar zoom</string>
-    <string name="ready_bar">A alça na borda esquerda abre o teclado e outras opções</string>
+    <string name="ready_bar">O botão ☰ na barra de tarefas abre o teclado e outras opções</string>
     <string name="ready_kept">O arquivo de instalação foi guardado para a próxima vez: %1$s, %2$s</string>
     <string name="ready_delete">Excluir</string>
     <string name="ready_deleted">O arquivo de instalação foi excluído.</string>

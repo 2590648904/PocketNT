@@ -73,7 +73,7 @@
     <string name="ready_about">Перший запуск триватиме трохи довше.</string>
     <string name="ready_tap">Дотик — клацання, утримання — клацання правою кнопкою</string>
     <string name="ready_scroll">Один палець прокручує, два змінюють масштаб</string>
-    <string name="ready_bar">Ручка біля лівого краю відкриває клавіатуру та інші функції</string>
+    <string name="ready_bar">Кнопка ☰ на панелі завдань відкриває клавіатуру та інші функції</string>
     <string name="ready_kept">Інсталяційний файл збережено на майбутнє: %1$s, %2$s</string>
     <string name="ready_delete">Видалити</string>
     <string name="ready_deleted">Інсталяційний файл видалено.</string>

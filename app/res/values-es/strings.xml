@@ -73,7 +73,7 @@
     <string name="ready_about">El primer arranque tarda un poco más.</string>
     <string name="ready_tap">Toca para hacer clic y mantén pulsado para el clic derecho</string>
     <string name="ready_scroll">Con un dedo te desplazas y con dos haces zoom</string>
-    <string name="ready_bar">La pestaña del borde izquierdo abre el teclado y más opciones</string>
+    <string name="ready_bar">El botón ☰ de la barra de tareas abre el teclado y más opciones</string>
     <string name="ready_kept">El archivo de instalación se guarda para la próxima vez: %1$s, %2$s</string>
     <string name="ready_delete">Eliminar</string>
     <string name="ready_deleted">Se ha eliminado el archivo de instalación.</string>

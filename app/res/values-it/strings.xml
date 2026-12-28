@@ -73,7 +73,7 @@
     <string name="ready_about">Il primo avvio richiede un po\' più di tempo.</string>
     <string name="ready_tap">Tocca per fare clic, tieni premuto per il clic destro</string>
     <string name="ready_scroll">Un dito per scorrere, due dita per lo zoom</string>
-    <string name="ready_bar">La maniglia sul bordo sinistro apre la tastiera e altro</string>
+    <string name="ready_bar">Il pulsante ☰ sulla barra delle applicazioni apre la tastiera e altro</string>
     <string name="ready_kept">Il file di installazione viene conservato per la prossima volta: %1$s, %2$s</string>
     <string name="ready_delete">Elimina</string>
     <string name="ready_deleted">Il file di installazione è stato eliminato.</string>

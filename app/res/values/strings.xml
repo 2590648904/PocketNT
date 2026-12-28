@@ -76,7 +76,7 @@
     <string name="ready_about">The first start takes a little longer.</string>
     <string name="ready_tap">Tap to click, hold for a right click</string>
     <string name="ready_scroll">One finger scrolls, two fingers zoom</string>
-    <string name="ready_bar">The handle at the left edge opens the keyboard and more</string>
+    <string name="ready_bar">The ☰ button in the taskbar opens the keyboard and more</string>
     <string name="ready_kept">The setup file is kept for next time: %1$s, %2$s</string>
     <string name="ready_delete">Delete</string>
     <string name="ready_deleted">The setup file is deleted.</string>

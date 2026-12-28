@@ -59,7 +59,7 @@
     <string name="ready_about">Lần khởi động đầu tiên sẽ lâu hơn một chút.</string>
     <string name="ready_tap">Nhấn để nhấp chuột, nhấn giữ để nhấp chuột phải</string>
     <string name="ready_scroll">Một ngón để cuộn, hai ngón để thu phóng</string>
-    <string name="ready_bar">Tay nắm ở cạnh trái mở bàn phím và các mục khác</string>
+    <string name="ready_bar">Nút ☰ trên thanh tác vụ mở bàn phím và các mục khác</string>
     <string name="ready_kept">Tệp cài đặt được giữ lại cho lần sau: %1$s, %2$s</string>
     <string name="ready_delete">Xóa</string>
     <string name="ready_deleted">Đã xóa tệp cài đặt.</string>

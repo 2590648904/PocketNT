@@ -73,7 +73,7 @@
     <string name="ready_about">Pierwsze uruchomienie trwa nieco dłużej.</string>
     <string name="ready_tap">Dotknij, aby kliknąć; przytrzymaj, aby kliknąć prawym przyciskiem</string>
     <string name="ready_scroll">Jeden palec przewija, dwa palce powiększają</string>
-    <string name="ready_bar">Uchwyt przy lewej krawędzi otwiera klawiaturę i inne opcje</string>
+    <string name="ready_bar">Przycisk ☰ na pasku zadań otwiera klawiaturę i inne opcje</string>
     <string name="ready_kept">Plik instalacyjny został zachowany na przyszłość: %1$s, %2$s</string>
     <string name="ready_delete">Usuń</string>
     <string name="ready_deleted">Plik instalacyjny został usunięty.</string>

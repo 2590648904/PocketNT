@@ -59,7 +59,7 @@
     <string name="ready_about">初回の起動には少し時間がかかります。</string>
     <string name="ready_tap">タップでクリック、長押しで右クリック</string>
     <string name="ready_scroll">1 本指でスクロール、2 本指でズーム</string>
-    <string name="ready_bar">左端のハンドルからキーボードなどを開けます</string>
+    <string name="ready_bar">タスクバーの ☰ ボタンからキーボードなどを開けます</string>
     <string name="ready_kept">セットアップ ファイルは次回のために残してあります: %1$s、%2$s</string>
     <string name="ready_delete">削除</string>
     <string name="ready_deleted">セットアップ ファイルを削除しました。</string>

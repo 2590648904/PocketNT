@@ -59,7 +59,7 @@
     <string name="ready_about">第一次啟動需要稍長的時間。</string>
     <string name="ready_tap">輕觸即可點選，按住則是按右鍵</string>
     <string name="ready_scroll">單指捲動，雙指縮放</string>
-    <string name="ready_bar">左側邊緣的把手可開啟鍵盤和其他功能</string>
+    <string name="ready_bar">工作列上的 ☰ 按鈕可開啟鍵盤和其他功能</string>
     <string name="ready_kept">安裝檔已保留供下次使用：%1$s，%2$s</string>
     <string name="ready_delete">刪除</string>
     <string name="ready_deleted">已刪除安裝檔。</string>

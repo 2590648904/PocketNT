@@ -68,7 +68,7 @@
     <string name="ready_about">يستغرق التشغيل الأول وقتاً أطول قليلاً.</string>
     <string name="ready_tap">المس للنقر، واضغط مطولاً للنقر بالزر الأيمن</string>
     <string name="ready_scroll">إصبع واحد للتمرير، وإصبعان للتكبير</string>
-    <string name="ready_bar">المقبض عند الحافة اليسرى يفتح لوحة المفاتيح وغيرها</string>
+    <string name="ready_bar">يفتح الزر ☰ في شريط المهام لوحة المفاتيح وغيرها</string>
     <string name="ready_kept">احتُفظ بملف الإعداد للمرة القادمة: %1$s، %2$s</string>
     <string name="ready_delete">حذف</string>
     <string name="ready_deleted">حُذف ملف الإعداد.</string>

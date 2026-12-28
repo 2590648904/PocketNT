@@ -73,7 +73,7 @@
     <string name="ready_about">Первый запуск займёт чуть больше времени.</string>
     <string name="ready_tap">Касание — щелчок, удержание — щелчок правой кнопкой</string>
     <string name="ready_scroll">Один палец прокручивает, два меняют масштаб</string>
-    <string name="ready_bar">Ручка у левого края открывает клавиатуру и другие функции</string>
+    <string name="ready_bar">Кнопка ☰ на панели задач открывает клавиатуру и другие функции</string>
     <string name="ready_kept">Установочный файл сохранён на будущее: %1$s, %2$s</string>
     <string name="ready_delete">Удалить</string>
     <string name="ready_deleted">Установочный файл удалён.</string>

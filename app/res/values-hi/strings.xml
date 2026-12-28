@@ -73,7 +73,7 @@
     <string name="ready_about">पहली बार शुरू होने में थोड़ा ज़्यादा समय लगता है.</string>
     <string name="ready_tap">क्लिक के लिए टैप करें, राइट क्लिक के लिए दबाकर रखें</string>
     <string name="ready_scroll">एक उंगली से स्क्रोल करें, दो उंगलियों से ज़ूम करें</string>
-    <string name="ready_bar">बाएं किनारे के हैंडल से कीबोर्ड और दूसरे विकल्प खुलते हैं</string>
+    <string name="ready_bar">टास्कबार के ☰ बटन से कीबोर्ड और दूसरे विकल्प खुलते हैं</string>
     <string name="ready_kept">सेटअप फ़ाइल अगली बार के लिए रखी गई है: %1$s, %2$s</string>
     <string name="ready_delete">मिटाएं</string>
     <string name="ready_deleted">सेटअप फ़ाइल मिटा दी गई.</string>

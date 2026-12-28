@@ -59,7 +59,7 @@
     <string name="ready_about">Prima pornire durează puțin mai mult.</string>
     <string name="ready_tap">Atinge pentru clic, ține apăsat pentru clic dreapta</string>
     <string name="ready_scroll">Derulezi cu un deget, mărești sau micșorezi cu două</string>
-    <string name="ready_bar">Mânerul din marginea stângă deschide tastatura și alte opțiuni</string>
+    <string name="ready_bar">Butonul ☰ din bara de activități deschide tastatura și alte opțiuni</string>
     <string name="ready_kept">Fișierul de instalare se păstrează pentru data viitoare: %1$s, %2$s</string>
     <string name="ready_delete">Șterge</string>
     <string name="ready_deleted">Fișierul de instalare a fost șters.</string>

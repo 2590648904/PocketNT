@@ -73,7 +73,7 @@
     <string name="ready_about">Medyo mas matagal ang unang pagsisimula.</string>
     <string name="ready_tap">Mag-tap para mag-click, pindutin nang matagal para mag-right click</string>
     <string name="ready_scroll">Isang daliri para mag-scroll, dalawang daliri para mag-zoom</string>
-    <string name="ready_bar">Binubuksan ng handle sa kaliwang gilid ang keyboard at iba pa</string>
+    <string name="ready_bar">Binubuksan ng button na ☰ sa taskbar ang keyboard at iba pa</string>
     <string name="ready_kept">Itinabi ang file sa pag-set up para sa susunod: %1$s, %2$s</string>
     <string name="ready_delete">I-delete</string>
     <string name="ready_deleted">Na-delete na ang file sa pag-set up.</string>

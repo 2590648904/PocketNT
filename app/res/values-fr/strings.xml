@@ -73,7 +73,7 @@
     <string name="ready_about">Le premier démarrage est un peu plus long.</string>
     <string name="ready_tap">Touchez pour cliquer, maintenez pour un clic droit</string>
     <string name="ready_scroll">Un doigt pour faire défiler, deux doigts pour zoomer</string>
-    <string name="ready_bar">La poignée du bord gauche ouvre le clavier et d\'autres options</string>
+    <string name="ready_bar">Le bouton ☰ de la barre des tâches ouvre le clavier et d\'autres options</string>
     <string name="ready_kept">Le fichier d\'installation est conservé pour la prochaine fois : %1$s, %2$s</string>
     <string name="ready_delete">Supprimer</string>
     <string name="ready_deleted">Le fichier d\'installation est supprimé.</string>

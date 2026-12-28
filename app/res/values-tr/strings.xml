@@ -73,7 +73,7 @@
     <string name="ready_about">İlk açılış biraz daha uzun sürer.</string>
     <string name="ready_tap">Sol tık için dokunun, sağ tık için basılı tutun</string>
     <string name="ready_scroll">Tek parmakla kaydırın, iki parmakla yakınlaştırın</string>
-    <string name="ready_bar">Sol kenardaki tutamaç klavyeyi ve diğer araçları açar</string>
+    <string name="ready_bar">Görev çubuğundaki ☰ düğmesi klavyeyi ve diğer araçları açar</string>
     <string name="ready_kept">Kurulum dosyası bir sonraki sefer için saklandı: %1$s, %2$s</string>
     <string name="ready_delete">Sil</string>
     <string name="ready_deleted">Kurulum dosyası silindi.</string>

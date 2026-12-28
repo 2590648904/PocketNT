@@ -59,7 +59,7 @@
     <string name="ready_about">Saat pertama kali dimulai, prosesnya sedikit lebih lama.</string>
     <string name="ready_tap">Ketuk untuk klik, sentuh lama untuk klik kanan</string>
     <string name="ready_scroll">Satu jari untuk menggulir, dua jari untuk zoom</string>
-    <string name="ready_bar">Tuas di tepi kiri membuka keyboard dan lainnya</string>
+    <string name="ready_bar">Tombol ☰ di taskbar membuka keyboard dan lainnya</string>
     <string name="ready_kept">File penginstalan disimpan untuk lain kali: %1$s, %2$s</string>
     <string name="ready_delete">Hapus</string>
     <string name="ready_deleted">File penginstalan telah dihapus.</string>

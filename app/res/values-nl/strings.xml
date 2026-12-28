@@ -73,7 +73,7 @@
     <string name="ready_about">De eerste keer starten duurt iets langer.</string>
     <string name="ready_tap">Tik om te klikken, houd vast om met rechts te klikken</string>
     <string name="ready_scroll">Scrol met één vinger, zoom met twee vingers</string>
-    <string name="ready_bar">De greep aan de linkerrand opent het toetsenbord en meer</string>
+    <string name="ready_bar">De knop ☰ op de taakbalk opent het toetsenbord en meer</string>
     <string name="ready_kept">Het installatiebestand wordt bewaard voor de volgende keer: %1$s, %2$s</string>
     <string name="ready_delete">Verwijderen</string>
     <string name="ready_deleted">Het installatiebestand is verwijderd.</string>

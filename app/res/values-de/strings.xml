@@ -73,7 +73,7 @@
     <string name="ready_about">Der erste Start dauert etwas länger.</string>
     <string name="ready_tap">Tippen zum Klicken, halten für einen Rechtsklick</string>
     <string name="ready_scroll">Mit einem Finger scrollen, mit zwei Fingern zoomen</string>
-    <string name="ready_bar">Der Griff am linken Rand öffnet die Tastatur und mehr</string>
+    <string name="ready_bar">Die Schaltfläche ☰ in der Taskleiste öffnet die Tastatur und mehr</string>
     <string name="ready_kept">Die Installationsdatei wird für das nächste Mal aufbewahrt: %1$s, %2$s</string>
     <string name="ready_delete">Löschen</string>
     <string name="ready_deleted">Die Installationsdatei wurde gelöscht.</string>

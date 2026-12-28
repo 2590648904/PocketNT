@@ -73,7 +73,7 @@
     <string name="ready_about">প্রথমবার চালু হতে একটু বেশি সময় লাগে।</string>
     <string name="ready_tap">ক্লিকের জন্য ট্যাপ করুন, রাইট ক্লিকের জন্য চেপে ধরে রাখুন</string>
     <string name="ready_scroll">এক আঙুলে স্ক্রল, দুই আঙুলে জুম</string>
-    <string name="ready_bar">বাঁ প্রান্তের হ্যান্ডেল থেকে কীবোর্ড ও আরও অনেক কিছু খোলে</string>
+    <string name="ready_bar">টাস্কবারের ☰ বোতাম থেকে কীবোর্ড ও আরও অনেক কিছু খোলে</string>
     <string name="ready_kept">সেটআপ ফাইলটি পরের বারের জন্য রাখা আছে: %1$s, %2$s</string>
     <string name="ready_delete">মুছুন</string>
     <string name="ready_deleted">সেটআপ ফাইলটি মুছে ফেলা হয়েছে।</string>

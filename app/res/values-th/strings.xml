@@ -59,7 +59,7 @@
     <string name="ready_about">การเริ่มครั้งแรกจะใช้เวลานานกว่าปกติเล็กน้อย</string>
     <string name="ready_tap">แตะเพื่อคลิก แตะค้างไว้เพื่อคลิกขวา</string>
     <string name="ready_scroll">ใช้นิ้วเดียวเพื่อเลื่อน สองนิ้วเพื่อซูม</string>
-    <string name="ready_bar">แถบจับที่ขอบซ้ายใช้เปิดแป้นพิมพ์และอื่นๆ</string>
+    <string name="ready_bar">ปุ่ม ☰ บนแถบงานใช้เปิดแป้นพิมพ์และอื่นๆ</string>
     <string name="ready_kept">เก็บไฟล์ติดตั้งไว้ใช้ครั้งต่อไป: %1$s, %2$s</string>
     <string name="ready_delete">ลบ</string>
     <string name="ready_deleted">ลบไฟล์ติดตั้งแล้ว</string>

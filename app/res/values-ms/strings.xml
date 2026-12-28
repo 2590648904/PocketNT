@@ -73,7 +73,7 @@
     <string name="ready_about">Permulaan kali pertama mengambil masa lebih lama sedikit.</string>
     <string name="ready_tap">Ketik untuk klik, tekan lama untuk klik kanan</string>
     <string name="ready_scroll">Satu jari untuk menatal, dua jari untuk mengezum</string>
-    <string name="ready_bar">Pemegang di tepi kiri membuka papan kekunci dan banyak lagi</string>
+    <string name="ready_bar">Butang ☰ pada bar tugas membuka papan kekunci dan banyak lagi</string>
     <string name="ready_kept">Fail persediaan disimpan untuk kegunaan akan datang: %1$s, %2$s</string>
     <string name="ready_delete">Padam</string>
     <string name="ready_deleted">Fail persediaan telah dipadamkan.</string>

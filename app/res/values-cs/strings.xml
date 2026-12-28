@@ -73,7 +73,7 @@
     <string name="ready_about">První spuštění trvá o něco déle.</string>
     <string name="ready_tap">Klepnutím kliknete, podržením kliknete pravým tlačítkem</string>
     <string name="ready_scroll">Jedním prstem posouváte, dvěma měníte přiblížení</string>
-    <string name="ready_bar">Úchyt u levého okraje otevře klávesnici a další možnosti</string>
+    <string name="ready_bar">Tlačítko ☰ na hlavním panelu otevře klávesnici a další možnosti</string>
     <string name="ready_kept">Instalační soubor zůstává uložený pro příště: %1$s, %2$s</string>
     <string name="ready_delete">Smazat</string>
     <string name="ready_deleted">Instalační soubor byl smazán.</string>
