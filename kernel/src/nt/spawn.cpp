@@ -164,6 +164,7 @@ static NTSTATUS start_child(const BootSpec& spec, std::vector<int> fds, const st
     proc->remote = true;
     proc->host_pid = pid;
     proc->pid = static_cast<u64>(pid) * 8;
+    proc->session = token_session(spec.token);
     proc->peb = ready.peb;
     proc->params = ready.params;
     proc->main_tid = ready.tid;

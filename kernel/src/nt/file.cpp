@@ -1383,6 +1383,9 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
     std::shared_ptr<Object> obj = sec;
     if (!path.empty()) PN_TRACE("    section %s", narrow(path).c_str());
     if (!path.empty()) {
+        // A section cannot shadow a directory, a namespace link or a local object.
+        if (auto existing = Namespace::get().lookup(path))
+            return existing->type == ObjType::Section ? st::OBJECT_NAME_COLLISION : st::OBJECT_TYPE_MISMATCH;
         ke::Guard g;
         if (ke::Cell* cell = ke::find_name(path)) {
             if (cell->type != ObjType::Section) return st::OBJECT_TYPE_MISMATCH;

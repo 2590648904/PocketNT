@@ -142,6 +142,7 @@ Environment variables for debugging:
 | Variable | Effect |
 | --- | --- |
 | `POCKETNT_LOGTIME=1` | the time in front of each line, on one clock for all processes |
+| `POCKETNT_NTTRACE=errors` or `all` | with `-v`, record NT errors or entry and exit events for [offline analysis](user-boot.md) |
 | `POCKETNT_STACK=NtService` | who calls this service (needs `-vv`) |
 | `POCKETNT_SLOW=300` | every system call that takes this many milliseconds, and who called it |
 | `POCKETNT_COUNT=10` | every that many seconds, which services each process called most, and how long they took |
