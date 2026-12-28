@@ -149,6 +149,20 @@ enum class Op : u32 {
     ResetCommandPool = 48,
     DeviceWaitIdle = 49,
     QueueWaitIdle = 50,
+    CreateRenderPass = 51,
+    DestroyRenderPass = 52,
+    CreateFramebuffer = 53,
+    DestroyFramebuffer = 54,
+    CreatePipelineLayout = 55,
+    DestroyPipelineLayout = 56,
+    CreateGraphicsPipeline = 57,
+    DestroyPipeline = 58,
+    FreeCommandBuffers = 59,
+    CmdBeginRenderPass = 60,
+    CmdEndRenderPass = 61,
+    CmdBindPipeline = 62,
+    CmdDraw = 63,
+    CmdDrawIndexed = 64,
 };
 
 // Common header for every ring command; `size` includes this header and must be a multiple of 8.
@@ -392,6 +406,110 @@ struct CreateCommandPoolReq {
 };
 static_assert(sizeof(CreateCommandPoolReq) == 16);
 
+struct CreateRenderPassReq {
+    u64 device;
+    u32 color_format;
+    u32 load_op;
+    u32 store_op;
+    u32 final_layout;
+};
+static_assert(sizeof(CreateRenderPassReq) == 24);
+
+struct CreateFramebufferReq {
+    u64 device;
+    u64 render_pass;
+    u64 color_view;
+    u32 width;
+    u32 height;
+    u32 layers;
+    u32 reserved;
+};
+static_assert(sizeof(CreateFramebufferReq) == 40);
+
+struct CreateGraphicsPipelineReq {
+    u64 device;
+    u64 render_pass;
+    u64 layout;
+    u64 vert_shader;
+    u64 frag_shader;
+    u32 width;
+    u32 height;
+    u32 topology;
+    u32 cull_mode;
+    u32 subpass;
+    u32 reserved;
+};
+static_assert(sizeof(CreateGraphicsPipelineReq) == 64);
+
+struct AllocateCmdBufReq {
+    u64 device;
+    u64 command_pool;
+    u32 level;
+    u32 reserved;
+};
+static_assert(sizeof(AllocateCmdBufReq) == 24);
+
+struct BeginCmdBufReq {
+    u64 device;
+    u64 cmd;
+    u32 flags;
+    u32 reserved;
+};
+static_assert(sizeof(BeginCmdBufReq) == 24);
+
+struct CmdBeginRenderPassReq {
+    u64 device;
+    u64 cmd;
+    u64 render_pass;
+    u64 framebuffer;
+    i32 x;
+    i32 y;
+    u32 width;
+    u32 height;
+    float clear_rgba[4];
+};
+static_assert(sizeof(CmdBeginRenderPassReq) == 64);
+
+struct CmdBindPipelineReq {
+    u64 device;
+    u64 cmd;
+    u64 pipeline;
+    u32 bind_point;
+    u32 reserved;
+};
+static_assert(sizeof(CmdBindPipelineReq) == 32);
+
+struct CmdDrawReq {
+    u64 device;
+    u64 cmd;
+    u32 vertex_count;
+    u32 instance_count;
+    u32 first_vertex;
+    u32 first_instance;
+};
+static_assert(sizeof(CmdDrawReq) == 32);
+
+struct CmdDrawIndexedReq {
+    u64 device;
+    u64 cmd;
+    u32 index_count;
+    u32 instance_count;
+    u32 first_index;
+    i32 vertex_offset;
+    u32 first_instance;
+    u32 reserved;
+};
+static_assert(sizeof(CmdDrawIndexedReq) == 40);
+
+struct SubmitCmdReq {
+    u64 device;
+    u64 cmd;
+    u64 fence;
+    u64 wait_semaphore;
+    u64 signal_semaphore;
+};
+static_assert(sizeof(SubmitCmdReq) == 40);
+
 struct SyncObjCmd : Command {
     u64 device;
     u64 guest_handle;
@@ -441,7 +559,21 @@ inline constexpr u32 min_command_size(Op op) {
     case Op::GetFenceStatus:
     case Op::ResetCommandPool:
     case Op::DeviceWaitIdle:
-    case Op::QueueWaitIdle: return sizeof(HandleCmd);
+    case Op::QueueWaitIdle:
+    case Op::CreateRenderPass:
+    case Op::DestroyRenderPass:
+    case Op::CreateFramebuffer:
+    case Op::DestroyFramebuffer:
+    case Op::CreatePipelineLayout:
+    case Op::DestroyPipelineLayout:
+    case Op::CreateGraphicsPipeline:
+    case Op::DestroyPipeline:
+    case Op::FreeCommandBuffers:
+    case Op::CmdBeginRenderPass:
+    case Op::CmdEndRenderPass:
+    case Op::CmdBindPipeline:
+    case Op::CmdDraw:
+    case Op::CmdDrawIndexed: return sizeof(HandleCmd);
     case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
     case Op::CreateBuffer: return sizeof(CreateBufferCmd);
     case Op::CreateImage: return sizeof(CreateImageCmd);

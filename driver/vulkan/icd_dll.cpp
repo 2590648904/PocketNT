@@ -37,6 +37,7 @@ constexpr VkResult VK_ERROR_OUT_OF_HOST_MEMORY = -1;
 constexpr VkResult VK_ERROR_INITIALIZATION_FAILED = -3;
 constexpr VkResult VK_ERROR_DEVICE_LOST = -4;
 constexpr VkResult VK_ERROR_EXTENSION_NOT_PRESENT = -7;
+constexpr VkResult VK_ERROR_FEATURE_NOT_PRESENT = -8;
 
 constexpr uint32_t kIcdMagic = 0x01CDC0DEu;
 constexpr uint32_t kSupportedIcdVersion = 5;
@@ -52,6 +53,7 @@ using D3DKMTEscapeFn = LONG(WINAPI*)(const KmtEscape*);
 struct DispatchableObject {
     uintptr_t loader_magic = kIcdMagic;
     uint64_t remote_handle = 0;
+    uint64_t owner_device = 0;  // owning logical device handle (for command buffers)
 };
 
 struct VkExtensionProperties {
@@ -719,6 +721,376 @@ VkResult VKAPI_CALL pnt_vkQueueWaitIdle(VkInstance device) {
     return c->queue_wait_idle(dev->remote_handle) ? VK_SUCCESS : VK_ERROR_DEVICE_LOST;
 }
 
+struct VkAttachmentDescriptionAbi {
+    VkFlags flags;
+    uint32_t format;
+    uint32_t samples;
+    uint32_t loadOp;
+    uint32_t storeOp;
+    uint32_t stencilLoadOp;
+    uint32_t stencilStoreOp;
+    uint32_t initialLayout;
+    uint32_t finalLayout;
+};
+struct VkRenderPassCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t attachmentCount;
+    const VkAttachmentDescriptionAbi* pAttachments;
+    uint32_t subpassCount;
+    const void* pSubpasses;
+    uint32_t dependencyCount;
+    const void* pDependencies;
+};
+struct VkPipelineLayoutCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t setLayoutCount;
+    const uint64_t* pSetLayouts;
+    uint32_t pushConstantRangeCount;
+    const void* pPushConstantRanges;
+};
+struct VkPipelineShaderStageCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t stage;
+    uint64_t module;
+    const char* pName;
+    const void* pSpecializationInfo;
+};
+struct VkPipelineVertexInputStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t vertexBindingDescriptionCount;
+    const void* pVertexBindingDescriptions;
+    uint32_t vertexAttributeDescriptionCount;
+    const void* pVertexAttributeDescriptions;
+};
+struct VkPipelineInputAssemblyStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t topology;
+    VkBool32 primitiveRestartEnable;
+};
+struct VkViewportAbi { float x, y, width, height, minDepth, maxDepth; };
+struct VkOffset2DAbi { int32_t x, y; };
+struct VkExtent2DAbi { uint32_t width, height; };
+struct VkRect2DAbi { VkOffset2DAbi offset; VkExtent2DAbi extent; };
+struct VkPipelineViewportStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t viewportCount;
+    const VkViewportAbi* pViewports;
+    uint32_t scissorCount;
+    const VkRect2DAbi* pScissors;
+};
+struct VkPipelineRasterizationStateCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    VkBool32 depthClampEnable;
+    VkBool32 rasterizerDiscardEnable;
+    uint32_t polygonMode;
+    VkFlags cullMode;
+    uint32_t frontFace;
+    VkBool32 depthBiasEnable;
+    float depthBiasConstantFactor;
+    float depthBiasClamp;
+    float depthBiasSlopeFactor;
+    float lineWidth;
+};
+struct VkGraphicsPipelineCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint32_t stageCount;
+    const VkPipelineShaderStageCreateInfoAbi* pStages;
+    const VkPipelineVertexInputStateCreateInfoAbi* pVertexInputState;
+    const VkPipelineInputAssemblyStateCreateInfoAbi* pInputAssemblyState;
+    const void* pTessellationState;
+    const VkPipelineViewportStateCreateInfoAbi* pViewportState;
+    const VkPipelineRasterizationStateCreateInfoAbi* pRasterizationState;
+    const void* pMultisampleState;
+    const void* pDepthStencilState;
+    const void* pColorBlendState;
+    const void* pDynamicState;
+    uint64_t layout;
+    uint64_t renderPass;
+    uint32_t subpass;
+    uint64_t basePipelineHandle;
+    int32_t basePipelineIndex;
+};
+struct VkCommandBufferAllocateInfoAbi { uint32_t sType; const void* pNext; uint64_t commandPool; uint32_t level; uint32_t commandBufferCount; };
+struct VkCommandBufferBeginInfoAbi { uint32_t sType; const void* pNext; VkFlags flags; const void* pInheritanceInfo; };
+struct VkClearValueAbi { float color[4]; };
+struct VkRenderPassBeginInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    uint64_t renderPass;
+    uint64_t framebuffer;
+    VkRect2DAbi renderArea;
+    uint32_t clearValueCount;
+    const VkClearValueAbi* pClearValues;
+};
+struct VkFramebufferCreateInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    VkFlags flags;
+    uint64_t renderPass;
+    uint32_t attachmentCount;
+    const uint64_t* pAttachments;
+    uint32_t width;
+    uint32_t height;
+    uint32_t layers;
+};
+struct VkSubmitInfoAbi {
+    uint32_t sType;
+    const void* pNext;
+    uint32_t waitSemaphoreCount;
+    const uint64_t* pWaitSemaphores;
+    const VkFlags* pWaitDstStageMask;
+    uint32_t commandBufferCount;
+    VkInstance const* pCommandBuffers;
+    uint32_t signalSemaphoreCount;
+    const uint64_t* pSignalSemaphores;
+};
+
+VkResult VKAPI_CALL pnt_vkCreateRenderPass(VkInstance device, const VkRenderPassCreateInfoAbi* ci, const void*, uint64_t* pRp) {
+    if (!device || !ci || !pRp || !ci->pAttachments) return VK_ERROR_INITIALIZATION_FAILED;
+    if (ci->attachmentCount != 1 || ci->subpassCount != 1 || ci->dependencyCount != 0) return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    const auto& att = ci->pAttachments[0];
+    pntvk::CreateRenderPassReq req{dev->remote_handle, att.format, att.loadOp, att.storeOp, att.finalLayout};
+    pntvk::u64 h = 0;
+    if (!c->create_render_pass(req, h)) return VK_ERROR_INITIALIZATION_FAILED;
+    *pRp = h;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyRenderPass(VkInstance device, uint64_t rp, const void*) {
+    if (!device || !rp) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_render_pass(dev->remote_handle, rp);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkCreateFramebuffer(VkInstance device, const VkFramebufferCreateInfoAbi* ci, const void*, uint64_t* pFb) {
+    if (!device || !ci || !pFb || !ci->pAttachments) return VK_ERROR_INITIALIZATION_FAILED;
+    if (ci->attachmentCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::CreateFramebufferReq req{dev->remote_handle, ci->renderPass, ci->pAttachments[0], ci->width, ci->height, ci->layers, 0};
+    pntvk::u64 h = 0;
+    if (!c->create_framebuffer(req, h)) return VK_ERROR_INITIALIZATION_FAILED;
+    *pFb = h;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyFramebuffer(VkInstance device, uint64_t fb, const void*) {
+    if (!device || !fb) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_framebuffer(dev->remote_handle, fb);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkCreatePipelineLayout(VkInstance device, const VkPipelineLayoutCreateInfoAbi* ci, const void*, uint64_t* pLayout) {
+    if (!device || !ci || !pLayout) return VK_ERROR_INITIALIZATION_FAILED;
+    if (ci->setLayoutCount != 0 || ci->pushConstantRangeCount != 0) return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::u64 h = 0;
+    if (!c->create_pipeline_layout(dev->remote_handle, h)) return VK_ERROR_INITIALIZATION_FAILED;
+    *pLayout = h;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyPipelineLayout(VkInstance device, uint64_t layout, const void*) {
+    if (!device || !layout) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_pipeline_layout(dev->remote_handle, layout);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkCreateGraphicsPipelines(VkInstance device, uint64_t, uint32_t createInfoCount,
+                                                  const VkGraphicsPipelineCreateInfoAbi* pCreateInfos,
+                                                  const void*, uint64_t* pPipelines) {
+    if (!device || !createInfoCount || !pCreateInfos || !pPipelines) return VK_ERROR_INITIALIZATION_FAILED;
+    if (createInfoCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
+    const auto& ci = pCreateInfos[0];
+    if (ci.stageCount != 2 || !ci.pStages || !ci.pInputAssemblyState || !ci.pViewportState ||
+        !ci.pRasterizationState || ci.pDynamicState != nullptr)
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (ci.pVertexInputState &&
+        (ci.pVertexInputState->vertexBindingDescriptionCount != 0 || ci.pVertexInputState->vertexAttributeDescriptionCount != 0))
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (!ci.pViewportState->viewportCount || !ci.pViewportState->pViewports) return VK_ERROR_INITIALIZATION_FAILED;
+    uint64_t vert = 0, frag = 0;
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (ci.pStages[i].stage == 0x01u) vert = ci.pStages[i].module;       // VK_SHADER_STAGE_VERTEX_BIT
+        else if (ci.pStages[i].stage == 0x10u) frag = ci.pStages[i].module;  // VK_SHADER_STAGE_FRAGMENT_BIT
+    }
+    if (!vert || !frag) return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    const auto& vp = ci.pViewportState->pViewports[0];
+    pntvk::CreateGraphicsPipelineReq req{dev->remote_handle, ci.renderPass, ci.layout, vert, frag,
+                                         static_cast<uint32_t>(vp.width), static_cast<uint32_t>(vp.height),
+                                         ci.pInputAssemblyState->topology, ci.pRasterizationState->cullMode,
+                                         ci.subpass, 0};
+    pntvk::u64 h = 0;
+    if (!c->create_graphics_pipeline(req, h)) return VK_ERROR_INITIALIZATION_FAILED;
+    pPipelines[0] = h;
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkDestroyPipeline(VkInstance device, uint64_t pipeline, const void*) {
+    if (!device || !pipeline) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* dev = reinterpret_cast<DispatchableObject*>(device);
+        (void)c->destroy_pipeline(dev->remote_handle, pipeline);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkAllocateCommandBuffers(VkInstance device, const VkCommandBufferAllocateInfoAbi* ai, VkInstance* pCmds) {
+    if (!device || !ai || !pCmds || !ai->commandBufferCount) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    for (uint32_t i = 0; i < ai->commandBufferCount; ++i) {
+        pntvk::u64 h = 0;
+        if (!c->allocate_command_buffer(dev->remote_handle, ai->commandPool, ai->level, h)) {
+            for (uint32_t j = 0; j < i; ++j) {
+                auto* obj = reinterpret_cast<DispatchableObject*>(pCmds[j]);
+                (void)c->free_command_buffer(dev->remote_handle, obj->remote_handle);
+                delete obj;
+                pCmds[j] = nullptr;
+            }
+            return VK_ERROR_OUT_OF_HOST_MEMORY;
+        }
+        auto* obj = new DispatchableObject{};
+        obj->remote_handle = h;
+        obj->owner_device = dev->remote_handle;
+        pCmds[i] = obj;
+    }
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkFreeCommandBuffers(VkInstance device, uint64_t, uint32_t count, const VkInstance* pCmds) {
+    if (!device || !count || !pCmds) return;
+    auto* dev = reinterpret_cast<DispatchableObject*>(device);
+    pntvk::IcdClient* c = get_client();
+    for (uint32_t i = 0; i < count; ++i) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(pCmds[i]);
+        if (!obj) continue;
+        if (c) (void)c->free_command_buffer(dev->remote_handle, obj->remote_handle);
+        delete obj;
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkBeginCommandBuffer(VkInstance cmd, const VkCommandBufferBeginInfoAbi* bi) {
+    if (!cmd || !bi) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+    return c->begin_command_buffer(obj->owner_device, obj->remote_handle, bi->flags) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+}
+
+VkResult VKAPI_CALL pnt_vkEndCommandBuffer(VkInstance cmd) {
+    if (!cmd) return VK_ERROR_INITIALIZATION_FAILED;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+    return c->end_command_buffer(obj->owner_device, obj->remote_handle) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+}
+
+void VKAPI_CALL pnt_vkCmdBeginRenderPass(VkInstance cmd, const VkRenderPassBeginInfoAbi* bi, uint32_t) {
+    if (!cmd || !bi) return;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return;
+    auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+    pntvk::CmdBeginRenderPassReq req{};
+    req.device = obj->owner_device;
+    req.cmd = obj->remote_handle;
+    req.render_pass = bi->renderPass;
+    req.framebuffer = bi->framebuffer;
+    req.x = bi->renderArea.offset.x;
+    req.y = bi->renderArea.offset.y;
+    req.width = bi->renderArea.extent.width;
+    req.height = bi->renderArea.extent.height;
+    if (bi->clearValueCount && bi->pClearValues) {
+        std::memcpy(req.clear_rgba, bi->pClearValues[0].color, sizeof(req.clear_rgba));
+    }
+    (void)c->cmd_begin_render_pass(req);
+}
+
+void VKAPI_CALL pnt_vkCmdEndRenderPass(VkInstance cmd) {
+    if (!cmd) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        (void)c->cmd_end_render_pass(obj->owner_device, obj->remote_handle);
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdBindPipeline(VkInstance cmd, uint32_t bindPoint, uint64_t pipeline) {
+    if (!cmd || !pipeline) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        (void)c->cmd_bind_pipeline(obj->owner_device, obj->remote_handle, pipeline, bindPoint);
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdDraw(VkInstance cmd, uint32_t vtxCount, uint32_t instCount, uint32_t firstVtx, uint32_t firstInst) {
+    if (!cmd) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        pntvk::CmdDrawReq req{obj->owner_device, obj->remote_handle, vtxCount, instCount, firstVtx, firstInst};
+        (void)c->cmd_draw(req);
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdDrawIndexed(VkInstance cmd, uint32_t idxCount, uint32_t instCount, uint32_t firstIdx,
+                                     int32_t vtxOff, uint32_t firstInst) {
+    if (!cmd) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        pntvk::CmdDrawIndexedReq req{obj->owner_device, obj->remote_handle, idxCount, instCount, firstIdx, vtxOff, firstInst, 0};
+        (void)c->cmd_draw_indexed(req);
+    }
+}
+
+VkResult VKAPI_CALL pnt_vkQueueSubmit(VkInstance queue, uint32_t submitCount, const VkSubmitInfoAbi* pSubmits, uint64_t fence) {
+    if (!queue || !submitCount || !pSubmits) return VK_ERROR_INITIALIZATION_FAILED;
+    if (submitCount != 1) return VK_ERROR_FEATURE_NOT_PRESENT;
+    const VkSubmitInfoAbi& s = pSubmits[0];
+    if (s.commandBufferCount != 1 || !s.pCommandBuffers || s.waitSemaphoreCount > 1 || s.signalSemaphoreCount > 1)
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    pntvk::IcdClient* c = get_client();
+    if (!c) return VK_ERROR_DEVICE_LOST;
+    auto* qobj = reinterpret_cast<DispatchableObject*>(queue);
+    auto* cobj = reinterpret_cast<DispatchableObject*>(s.pCommandBuffers[0]);
+    pntvk::SubmitCmdReq req{};
+    req.device = qobj->remote_handle;
+    req.cmd = cobj->remote_handle;
+    req.fence = fence;
+    req.wait_semaphore = (s.waitSemaphoreCount && s.pWaitSemaphores) ? s.pWaitSemaphores[0] : 0;
+    req.signal_semaphore = (s.signalSemaphoreCount && s.pSignalSemaphores) ? s.pSignalSemaphores[0] : 0;
+    return c->queue_submit(req) ? VK_SUCCESS : VK_ERROR_DEVICE_LOST;
+}
+
 VkResult VKAPI_CALL pnt_vkRunTriangleTest(VkPhysicalDevice physicalDevice, pntvk::TriangleTestPayload* pOut) {
     if (!physicalDevice || !pOut) return VK_ERROR_INITIALIZATION_FAILED;
     pntvk::IcdClient* c = get_client();
@@ -812,6 +1184,42 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDeviceWaitIdle);
     if (std::strcmp(name, "vkQueueWaitIdle") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkQueueWaitIdle);
+    if (std::strcmp(name, "vkCreateRenderPass") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateRenderPass);
+    if (std::strcmp(name, "vkDestroyRenderPass") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyRenderPass);
+    if (std::strcmp(name, "vkCreateFramebuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateFramebuffer);
+    if (std::strcmp(name, "vkDestroyFramebuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyFramebuffer);
+    if (std::strcmp(name, "vkCreatePipelineLayout") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreatePipelineLayout);
+    if (std::strcmp(name, "vkDestroyPipelineLayout") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyPipelineLayout);
+    if (std::strcmp(name, "vkCreateGraphicsPipelines") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateGraphicsPipelines);
+    if (std::strcmp(name, "vkDestroyPipeline") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkDestroyPipeline);
+    if (std::strcmp(name, "vkAllocateCommandBuffers") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkAllocateCommandBuffers);
+    if (std::strcmp(name, "vkFreeCommandBuffers") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkFreeCommandBuffers);
+    if (std::strcmp(name, "vkBeginCommandBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkBeginCommandBuffer);
+    if (std::strcmp(name, "vkEndCommandBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkEndCommandBuffer);
+    if (std::strcmp(name, "vkCmdBeginRenderPass") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdBeginRenderPass);
+    if (std::strcmp(name, "vkCmdEndRenderPass") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdEndRenderPass);
+    if (std::strcmp(name, "vkCmdBindPipeline") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdBindPipeline);
+    if (std::strcmp(name, "vkCmdDraw") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdDraw);
+    if (std::strcmp(name, "vkCmdDrawIndexed") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdDrawIndexed);
+    if (std::strcmp(name, "vkQueueSubmit") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkQueueSubmit);
     if (std::strcmp(name, "vk_pntRunTriangleTest") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkRunTriangleTest);
     return nullptr;
