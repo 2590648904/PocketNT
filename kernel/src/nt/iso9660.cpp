@@ -101,9 +101,11 @@ bool Iso9660Reader::find_entry(const std::string& path, IsoEntry& out) {
     if (!mounted_) return false;
     IsoEntry cur = root_;
     size_t i = 0;
+    size_t depth = 0;
     while (i < path.size()) {
         while (i < path.size() && (path[i] == '/' || path[i] == '\\')) ++i;
         if (i >= path.size()) break;
+        if (++depth > 64) return false;  // guard against cyclic directory images
         size_t j = path.find_first_of("/\\", i);
         const std::string part = upper_copy(path.substr(i, j == std::string::npos ? path.size() - i : j - i));
         i = j == std::string::npos ? path.size() : j + 1;
