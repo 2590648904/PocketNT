@@ -232,7 +232,7 @@ NTSYS(NtQueryInformationProcess) {
         }
         case 0x15: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ProcessAffinityMask
         case 0x16: return put_fixed<u32>(buf, len, ret, 0);                // ProcessPriorityBoost (enabled)
-        case 0x18: return put_fixed<u32>(buf, len, ret, 1);         // ProcessSessionInformation
+        case 0x18: return put_fixed<u32>(buf, len, ret, p.session); // ProcessSessionInformation
         case 0x1A: return put_fixed<u64>(buf, len, ret, g_wow ? p.peb + kWowPeb : 0);  // ProcessWow64Information
         case 0x1B: return put_ustring_info(buf, len, ret, device_path(p.image_path));  // ProcessImageFileName
         case 0x1D: return put_fixed<u32>(buf, len, ret, 0);         // ProcessBreakOnTermination

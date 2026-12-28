@@ -562,7 +562,9 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     auto& proc = process();
     proc.pid = static_cast<u64>(getpid()) * 8;
     if (spec.child) set_process_token(spec.token);
+    proc.session = process_token()->session;
     ke::attach(spec.parent_pid);
+    PN_INFO("[boot] pid %llu session %u", (unsigned long long)proc.pid, proc.session);
 
     setup_kusd();
 
@@ -663,7 +665,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     *gp<u32>(p + peb::ImageSubsystemMajorVersion) = exe->img.subsystem_major;
     *gp<u32>(p + peb::ImageSubsystemMinorVersion) = exe->img.subsystem_minor;
     *gp<u64>(p + peb::ActiveProcessAffinityMask) = (1ull << g_config.cpus) - 1;
-    *gp<u32>(p + peb::SessionId) = 1;
+    *gp<u32>(p + peb::SessionId) = proc.session;
 
     // API set schema: the .apiset section of apisetschema.dll.
     auto apiset = pe_section_bytes(system32_file("apisetschema.dll"), ".apiset");
