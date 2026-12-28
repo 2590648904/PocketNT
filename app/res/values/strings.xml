@@ -117,6 +117,8 @@
     <string name="display_clear">Keep clear of the camera and the gesture bar</string>
     <string name="display_gpu">Direct3D 11 is drawn by the phone\'s GPU: %1$s</string>
     <string name="display_no_gpu">Direct3D is drawn by the processor, without the phone\'s GPU</string>
+    <string name="display_shape">Shape of the desktop</string>
+    <string name="shape_screen">As the screen</string>
     <string name="display_theme">Theme</string>
     <string name="theme_android">Follow Android</string>
     <string name="theme_light">Light</string>

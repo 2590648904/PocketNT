@@ -57,6 +57,7 @@ itself, and the pointer is the one of the virtual mouse. Choose it again to go b
 *Display* in the menu has the size of texts and windows, and:
 
 - *Turn the desktop with the phone*, for an upright desktop;
+- *Shape of the desktop*: as the screen, or 16:9, 16:10 or 4:3 as on a PC, with black bars beside it;
 - *Theme*, for the app, Start and the taskbar: as Android is, light or dark. Programs have their own setting;
 - *Keep clear of the camera and the gesture bar*, where they cover a part of the desktop;
 - a line that says which GPU draws Windows. Task Manager does not list it.

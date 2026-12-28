@@ -105,6 +105,8 @@
     <string name="display_clear">ترك مكان الكاميرا وشريط الإيماءات فارغًا</string>
     <string name="display_gpu">يرسم معالج رسومات الهاتف Direct3D 11:‏ %1$s</string>
     <string name="display_no_gpu">يرسم المعالج المركزي Direct3D من دون معالج رسومات الهاتف</string>
+    <string name="display_shape">أبعاد سطح المكتب</string>
+    <string name="shape_screen">مثل الشاشة</string>
     <string name="display_theme">المظهر</string>
     <string name="theme_android">حسب النظام</string>
     <string name="theme_light">فاتح</string>
