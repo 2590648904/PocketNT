@@ -272,6 +272,25 @@ translator. What they print is the same.
 asks whether Microsoft still has the Windows images the app downloads. `scripts/check_programs.py` asks the
 makers of the programs in *Get programs* the same, and compares the checksums. GitHub runs both once a week.
 
+## How fast it is
+
+`scripts/bench.sh` on a Pixel 10 Pro with PocketNT 0.2.6, the better of two runs. The same source is built for each kind of processor; x64 and x86 go through Prism.
+
+| Work, in a second | ARM64 | x64 | x86 |
+| --- | --- | --- | --- |
+| checksums (whole numbers) | 513 MB | 360 MB | 327 MB |
+| queens (branches and calls), boards | 38.5 million | 19.2 million | 19.2 million |
+| sorting, numbers | 13.8 million | 8.2 million | 5.0 million |
+| matrices (floating point), Mflop | 12,056 | 13,789 | 11,763 |
+| sines | 162 million | 104 million | 64 million |
+| copying memory | 19.1 GB | 18.2 GB | 18.3 GB |
+| calls of the system | 1.66 million | 1.59 million | 1.17 million |
+| files made, written and deleted | 10,090 | 9,910 | 9,660 |
+| programs started | 2.3 | 2.3 | 2.0 |
+
+ARM64 code runs as it is, so its numbers are those of the processor. x64 programs reach half of that where there are many branches, and nearly all of it where the
+work is in loops or in Windows. Starting a program is what costs most.
+
 ## Rules for this code base
 
 - Clean room: work from public documentation, public structure layouts and observed

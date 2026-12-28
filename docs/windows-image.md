@@ -76,7 +76,7 @@ types Chinese, Japanese and Korean text just as well; only its own menus and dia
 know Unicode need the Windows of their language.
 
 Microsoft has each version in 38 languages, one file each. PocketNT's kernel has the code pages and fonts for all of
-them. For the app to offer one, it takes a line in `WindowsImage.java` and a pass of all tests.
+them. For the app to offer one, it takes a line in `WindowsImage.java` and at least the short check of `scripts/test_language.sh`.
 
 The app itself follows the phone's language, or the one chosen in it, of 25. Its texts are in `app/res/values/strings.xml`; a
 translation is a copy of that file and a line in `app/res/xml/locales_config.xml`.
