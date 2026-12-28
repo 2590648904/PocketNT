@@ -32,8 +32,6 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -158,23 +156,12 @@ final class Setup {
         about(string(back == null ? R.string.language_about : R.string.again_about));
         String unfit = Kernel.unfit(activity);
         if (unfit != null) card().addView(text(unfit, 15, R.color.warning));  // better to know before the download
-        RadioGroup group = new RadioGroup(activity);
-        final boolean few = WindowsImage.ALL.length <= 4;
-        for (int i = 0; i < WindowsImage.ALL.length; i++) {
-            if (!few && i != 0 && WindowsImage.ALL[i] != image) continue;  // the others are one step away
-            RadioButton b = new RadioButton(activity);
-            b.setId(i + 1);
-            b.setText(WindowsImage.ALL[i].name);
-            b.setTextColor(color(R.color.ink));
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-            b.setMinHeight(dp(48));
-            b.setPadding(dp(8), 0, dp(24), 0);
-            group.addView(b);
-            if (WindowsImage.ALL[i] == image) group.check(i + 1);
-        }
-        group.setOnCheckedChangeListener((g, id) -> image = WindowsImage.ALL[id - 1]);
-        col.addView(group);
-        if (!few) col.addView(button(R.string.get_change, v -> chooseWindows()), new LinearLayout.LayoutParams(-2, -2));
+        Button choice = button(R.string.get_change, v -> chooseWindows());
+        choice.setText(image.name + "  \u25BE");
+        choice.setContentDescription(string(R.string.get_change) + ": " + image.name);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-2, -2);
+        at.setMarginStart(-around(choice));
+        col.addView(choice, at);
         TextView note = text(string(R.string.language_note), 13, R.color.faint);
         note.setPadding(0, dp(4), 0, dp(16));
         col.addView(note);
@@ -186,7 +173,7 @@ final class Setup {
         else row(col, next, button(R.string.again_back, v -> back.run()));
     }
 
-    /** All languages there are images in. */
+    /** All languages there are images in: a list that scrolls. */
     private void chooseWindows() {
         String[] names = new String[WindowsImage.ALL.length];
         for (int i = 0; i < names.length; i++) names[i] = WindowsImage.ALL[i].name;
@@ -663,8 +650,13 @@ final class Setup {
 
     private void add(LinearLayout to, Button b) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMarginStart(to.getChildCount() > 0 ? dp(4) : -dp(4));  // a button has 4 dp around it
+        lp.setMarginStart(to.getChildCount() > 0 ? dp(4) : -around(b));
         to.addView(b, lp);
+    }
+
+    /** The empty space around a button: 4 dp on most phones, none on Samsung's, where a button moved by it is cut off. */
+    private static int around(Button b) {
+        return b.getBackground().getOpticalInsets().left;
     }
 
     private TextView text(String s, int sp, int colorId) {
