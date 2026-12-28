@@ -5,6 +5,7 @@
 
 #include "roots.hpp"
 
+#include <asm/hwcap.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -21,6 +22,7 @@
 
 #include "boot.hpp"
 #include "log.hpp"
+#include "oldcpu.hpp"
 #include "../../shell/texts.hpp"
 #include "win32k/session.hpp"
 
@@ -618,11 +620,24 @@ void build_hardware(RegNode& machine) {
         set_sz(c, u"Identifier", u"ARMv8 (64-bit) Family 8 Model D4B Revision 0");
         set_sz(c, u"VendorIdentifier", u"ARM Limited");
         set_dword(c, u"~MHz", 2000);
-        // The processor's identification registers, as "CP" and the register's encoding. Linux answers for them.
+        // The processor's identification registers, as "CP" and the register's encoding. Linux answers for them, from 4.11 on.
+        // Before that, those of a program (S3_3) can be read, and for the others stands what Linux says that the processor has.
+        const unsigned long has = processor_features();
+        const bool readable = has & HWCAP_CPUID;
+        auto known = [&](std::u16string_view name) -> u64 {
+            if (name == u"CP 4000") return 0x410FD034;  // Cortex-A53
+            if (name == u"CP 4005") return 0x80000000 | i;
+            if (name == u"CP 4020") return 0x11;  // 64-bit programs and kernel, floating point, SIMD
+            if (name == u"CP 4038") return 0x1122;
+            if (name != u"CP 4030") return 0;
+            return (has & HWCAP_PMULL ? 0x20 : has & HWCAP_AES ? 0x10 : 0) | (has & HWCAP_SHA1 ? 0x100 : 0) | (has & HWCAP_SHA2 ? 0x1000 : 0) |
+                   (has & HWCAP_CRC32 ? 0x10000 : 0) | (has & HWCAP_ATOMICS ? 0x200000 : 0);
+        };
 #define PN_ID(name, reg)                                                       \
     {                                                                          \
         u64 v = 0;                                                             \
-        __asm__("mrs %0, " reg : "=r"(v));                                     \
+        if (readable || reg[3] == '3') __asm__("mrs %0, " reg : "=r"(v));      \
+        else v = known(name);                                                  \
         set_qword(c, name, v);                                                 \
     }
         PN_ID(u"CP 4000", "S3_0_C0_C0_0") PN_ID(u"CP 4005", "S3_0_C0_C0_5") PN_ID(u"CP 4006", "S3_0_C0_C0_6")

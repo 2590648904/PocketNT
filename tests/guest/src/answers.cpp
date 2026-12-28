@@ -264,6 +264,10 @@ static void processors() {
     ULONG highest = 9;
     BOOL numa = GetNumaHighestNodeNumber(&highest);
     printf("highest NUMA node: %d, %lu\n", numa, highest);
+    IO_COUNTERS io{};
+    SIZE_T least = 0, most = 0;
+    BOOL counted = GetProcessIoCounters(GetCurrentProcess(), &io), sizes = GetProcessWorkingSetSize(GetCurrentProcess(), &least, &most);
+    printf("reads and writes: %d, some %d, working set: %d, from %zu to %zu KB\n", counted, io.ReadOperationCount && io.WriteTransferCount, sizes, least >> 10, most >> 10);
 }
 
 // Who is at the two ends of a pipe, and which processors' programs run.
