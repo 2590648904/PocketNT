@@ -369,7 +369,20 @@ static void launch(pid_t host, int liveness_write) {
 
 static void map_session() {
     void* p = map_at(kSessionBase, kSessionSize, PROT_READ | PROT_WRITE, MAP_SHARED, kSessionFd);
-    if (p != reinterpret_cast<void*>(kSessionBase)) fatal("cannot map the session: %s", strerror(errno));
+    if (p == reinterpret_cast<void*>(kSessionBase)) return;
+    const int why = errno;
+    // Some Android has put something of its own there: say what, or nobody can tell from a log.
+    if (FILE* f = fopen("/proc/self/maps", "re")) {
+        char line[512];
+        while (fgets(line, sizeof line, f)) {
+            unsigned long long from = 0, to = 0;
+            if (sscanf(line, "%llx-%llx", &from, &to) != 2 || from >= kSessionBase + kSessionSize || to <= kSessionBase) continue;
+            line[strcspn(line, "\n")] = 0;
+            fprintf(stderr, "in the session's place: %s\n", line);
+        }
+        fclose(f);
+    }
+    fatal("cannot map the session: %s", strerror(why));
 }
 
 static void keep_as(int fd, int want) {
