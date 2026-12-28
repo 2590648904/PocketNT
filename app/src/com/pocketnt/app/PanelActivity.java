@@ -306,6 +306,19 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return new int[] {Math.max(320, Math.round(w / each)), Math.max(320, Math.round(h / each))};
     }
 
+    /** The largest size of a shape such as 16:9 within another one, turned like that. A shape of 0:0 is any. */
+    static int[] shaped(int w, int h, int across, int down) {
+        if (across <= 0 || down <= 0 || w <= 0 || h <= 0) return new int[] {w, h};
+        if (h > w) {  // upright
+            int turned = across;
+            across = down;
+            down = turned;
+        }
+        if ((long) w * down > (long) h * across) w = Math.round(h * (float) across / down);
+        else h = Math.round(w * (float) down / across);
+        return new int[] {w, h};
+    }
+
     /**
      * How far from the sides things have to stay, in Windows' pixels, so that the round corners of the screen do not
      * cut the clock, Start or a window's buttons. 0 on a screen, or in a part of it, that has none.
@@ -314,15 +327,17 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         WindowInsets in = panel.getRootWindowInsets();
         int[] size = desktopSize();
         if (in == null || size[0] <= 0) return 0;
-        double r = 0, scale = panel.getWidth() / (double) size[0];
+        double r = 0, scale = Math.min(panel.getWidth() / (double) size[0], panel.getHeight() / (double) size[1]);
         for (int at : new int[] {RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT,
                 RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT}) {
             RoundedCorner c = in.getRoundedCorner(at);
             if (c != null) r = Math.max(r, c.getRadius() / scale);
         }
         // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway, at 96 DPI.
-        double unit = desktopDpi() / 96.0, up = Math.max(0, r - 8 * unit);
-        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - 12 * unit));
+        // Black bars around the desktop keep it from the corners, too.
+        double beside = Math.max(0, panel.getWidth() / scale - size[0]) / 2, below = Math.max(0, panel.getHeight() / scale - size[1]) / 2;
+        double unit = desktopDpi() / 96.0, up = Math.max(0, r - below - 8 * unit);
+        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - beside - 12 * unit));
     }
 
     // ---- The camera and Android's gesture bar ----

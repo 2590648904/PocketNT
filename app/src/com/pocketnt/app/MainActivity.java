@@ -436,6 +436,21 @@ public final class MainActivity extends PanelActivity {
     private static final int[] SCALE_PRESETS = {0, 100, 125, 150, 175, 200, 225, 250, 300};
     private static final int SCALE_STEP = 5;
     private static final String PREF_THEME = "theme";
+    private static final String PREF_SHAPE = "display_shape";
+    private static final int[][] SHAPES = {{0, 0}, {16, 9}, {16, 10}, {4, 3}};
+
+    /** The shape of the desktop: an index into SHAPES, of which the first is the screen's own. */
+    private int shape() {
+        int i = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_SHAPE, 0);
+        return i > 0 && i < SHAPES.length ? i : 0;
+    }
+
+    /** Only here: a program in a window of Android's own fills that. */
+    @Override
+    protected int[] desktopSize() {
+        int[] all = super.desktopSize(), shape = SHAPES[shape()];
+        return shaped(all[0], all[1], shape[0], shape[1]);
+    }
 
     /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
     private boolean turns() {
@@ -558,6 +573,17 @@ public final class MainActivity extends PanelActivity {
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(16);
+        root.addView(caption(dlgCtx, R.string.display_shape), blp);
+        RadioGroup shapes = new RadioGroup(dlgCtx);
+        for (int i = 0; i < SHAPES.length; i++) {
+            RadioButton b = new RadioButton(dlgCtx);
+            b.setId(i + 1);
+            b.setText(i == 0 ? getString(R.string.shape_screen) : SHAPES[i][0] + ":" + SHAPES[i][1]);
+            shapes.addView(b);
+        }
+        shapes.check(shape() + 1);
+        root.addView(shapes);
+
         root.addView(caption(dlgCtx, R.string.display_theme), blp);
         // Android keeps the choice, but does not tell it: so it is kept here too.
         int theme = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_THEME, UiModeManager.MODE_NIGHT_AUTO);
@@ -617,6 +643,7 @@ public final class MainActivity extends PanelActivity {
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
                             .putInt(PREF_THEME, mode)
+                            .putInt(PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
                             .putBoolean("turns", turnBox.isChecked())
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
@@ -624,6 +651,7 @@ public final class MainActivity extends PanelActivity {
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());
+                    onSize();  // the shape
                     boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
                     if (session.running() && scaleChanged) {
                         new AlertDialog.Builder(this)
