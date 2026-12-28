@@ -268,4 +268,7 @@
     <string name="add32_working">%1$d %% na ang tapos.</string>
     <string name="add32_stop">Ihinto</string>
     <string name="add32_again">Hindi ito ang bersyon ng Windows na ini-install ngayon ng PocketNT. Gamitin ang “I-install ulit ang Windows” para makakuha ng Windows na nagpapatakbo ng mga 32-bit na program.</string>
+    <string name="display_res_label">Resolusyon: %1$d × %2$d</string>
+    <string name="display_res_native">Likas</string>
+    <string name="display_res_custom">Sarili</string>
 </resources>

@@ -236,4 +236,7 @@
     <string name="add32_working">%1$d%% 완료되었습니다.</string>
     <string name="add32_stop">중지</string>
     <string name="add32_again">이 Windows는 현재 PocketNT가 설치하는 버전이 아닙니다. 32비트 프로그램을 실행하려면 ‘Windows 다시 설치’를 사용하세요.</string>
+    <string name="display_res_label">해상도: %1$d × %2$d</string>
+    <string name="display_res_native">기본</string>
+    <string name="display_res_custom">사용자 지정</string>
 </resources>

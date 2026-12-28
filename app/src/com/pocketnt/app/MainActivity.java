@@ -701,16 +701,7 @@ public final class MainActivity extends PanelActivity {
             rc.setPadding(dp(8), dp(8), dp(8), dp(8));
             rc.setOnClickListener(v -> {
                 resChosen[0] = rp;
-                refreshResRef[0] = refreshRes;
-        TextWatcher resWatcher = new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence cs, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence cs, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable e) { refreshRes.run(); }
-        };
-        customW.addTextChangedListener(resWatcher);
-        customH.addTextChangedListener(resWatcher);
-        shapes.setOnCheckedChangeListener((g, id) -> refreshRes.run());
-        refreshRes.run();
+                refreshRes.run();
             });
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % 3 > 0) clp.leftMargin = dp(6);
@@ -721,6 +712,15 @@ public final class MainActivity extends PanelActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         crlp.topMargin = dp(8);
         root.addView(customResRow, crlp);
+        refreshResRef[0] = refreshRes;
+        TextWatcher resWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence cs, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence cs, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) { refreshRes.run(); }
+        };
+        customW.addTextChangedListener(resWatcher);
+        customH.addTextChangedListener(resWatcher);
+        shapes.setOnCheckedChangeListener((g, id) -> refreshRes.run());
         refreshRes.run();
 
         CheckBox smoothBox = new CheckBox(dlgCtx);

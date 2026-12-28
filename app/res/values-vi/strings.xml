@@ -236,4 +236,7 @@
     <string name="add32_working">Đã xong %1$d %%.</string>
     <string name="add32_stop">Dừng</string>
     <string name="add32_again">Bản Windows này không phải phiên bản mà PocketNT hiện cài đặt. Hãy dùng “Cài đặt lại Windows” để có bản chạy được chương trình 32-bit.</string>
+    <string name="display_res_label">Độ phân giải: %1$d × %2$d</string>
+    <string name="display_res_native">Gốc</string>
+    <string name="display_res_custom">Tùy chỉnh</string>
 </resources>

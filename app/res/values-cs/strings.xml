@@ -268,4 +268,7 @@
     <string name="add32_working">Hotovo %1$d %%.</string>
     <string name="add32_stop">Zastavit</string>
     <string name="add32_again">Tato verze Windows není ta, kterou PocketNT nyní instaluje. Chcete-li spouštět 32bitové programy, použijte „Přeinstalovat Windows“.</string>
+    <string name="display_res_label">Rozlišení: %1$d × %2$d</string>
+    <string name="display_res_native">Nativní</string>
+    <string name="display_res_custom">Vlastní</string>
 </resources>

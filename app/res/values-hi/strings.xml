@@ -268,4 +268,7 @@
     <string name="add32_working">%1$d %% पूरा हुआ.</string>
     <string name="add32_stop">रोकें</string>
     <string name="add32_again">यह Windows उस वर्शन का नहीं है जिसे PocketNT अब इंस्टॉल करता है. 32-बिट प्रोग्राम चलाने वाला Windows पाने के लिए “Windows फिर से इंस्टॉल करें” का इस्तेमाल करें.</string>
+    <string name="display_res_label">रिज़ॉल्यूशन: %1$d × %2$d</string>
+    <string name="display_res_native">मूल</string>
+    <string name="display_res_custom">कस्टम</string>
 </resources>

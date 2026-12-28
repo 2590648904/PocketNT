@@ -236,4 +236,7 @@
     <string name="add32_working">เสร็จแล้ว %1$d %%</string>
     <string name="add32_stop">หยุด</string>
     <string name="add32_again">Windows นี้ไม่ใช่เวอร์ชันที่ PocketNT ติดตั้งในปัจจุบัน ใช้ “ติดตั้ง Windows ใหม่” เพื่อให้ได้เวอร์ชันที่ใช้โปรแกรม 32 บิตได้</string>
+    <string name="display_res_label">ความละเอียด: %1$d × %2$d</string>
+    <string name="display_res_native">ดั้งเดิม</string>
+    <string name="display_res_custom">กำหนดเอง</string>
 </resources>
