@@ -1095,6 +1095,62 @@ struct MappedRegion {
 std::mutex g_maps_mu;
 std::unordered_map<uint64_t, MappedRegion> g_maps;
 
+struct VkBufferCopyAbi { VkDeviceSize srcOffset, dstOffset, size; };
+
+void VKAPI_CALL pnt_vkCmdBindVertexBuffers(VkInstance cmd, uint32_t firstBinding, uint32_t bindingCount,
+                                           const uint64_t* pBuffers, const VkDeviceSize* pOffsets) {
+    if (!cmd || !bindingCount || !pBuffers || !pOffsets) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        for (uint32_t i = 0; i < bindingCount; ++i) {
+            pntvk::CmdBindVertexBufferReq req{obj->owner_device, obj->remote_handle, pBuffers[i], pOffsets[i], firstBinding + i, 0};
+            (void)c->cmd_bind_vertex_buffer(req);
+        }
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdBindIndexBuffer(VkInstance cmd, uint64_t buffer, VkDeviceSize offset, uint32_t indexType) {
+    if (!cmd || !buffer) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        pntvk::CmdBindIndexBufferReq req{obj->owner_device, obj->remote_handle, buffer, offset, indexType, 0};
+        (void)c->cmd_bind_index_buffer(req);
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdCopyBuffer(VkInstance cmd, uint64_t srcBuffer, uint64_t dstBuffer,
+                                    uint32_t regionCount, const VkBufferCopyAbi* pRegions) {
+    if (!cmd || !srcBuffer || !dstBuffer || !regionCount || !pRegions) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        for (uint32_t i = 0; i < regionCount; ++i) {
+            pntvk::CmdCopyBufferReq req{obj->owner_device, obj->remote_handle, srcBuffer, dstBuffer,
+                                        pRegions[i].srcOffset, pRegions[i].dstOffset, pRegions[i].size};
+            (void)c->cmd_copy_buffer(req);
+        }
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdSetViewport(VkInstance cmd, uint32_t firstViewport, uint32_t viewportCount, const VkViewportAbi* pViewports) {
+    if (!cmd || firstViewport != 0 || viewportCount != 1 || !pViewports) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        const auto& v = pViewports[0];
+        pntvk::CmdSetViewportReq req{obj->owner_device, obj->remote_handle, v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth};
+        (void)c->cmd_set_viewport(req);
+    }
+}
+
+void VKAPI_CALL pnt_vkCmdSetScissor(VkInstance cmd, uint32_t firstScissor, uint32_t scissorCount, const VkRect2DAbi* pScissors) {
+    if (!cmd || firstScissor != 0 || scissorCount != 1 || !pScissors) return;
+    if (pntvk::IcdClient* c = get_client()) {
+        auto* obj = reinterpret_cast<DispatchableObject*>(cmd);
+        const auto& s = pScissors[0];
+        pntvk::CmdSetScissorReq req{obj->owner_device, obj->remote_handle, s.offset.x, s.offset.y, s.extent.width, s.extent.height};
+        (void)c->cmd_set_scissor(req);
+    }
+}
+
 void VKAPI_CALL pnt_vkCmdCopyImageToBuffer(VkInstance cmd, uint64_t srcImage, uint32_t srcImageLayout,
                                            uint64_t dstBuffer, uint32_t regionCount, const VkBufferImageCopyAbi* pRegions) {
     if (!cmd || !srcImage || !dstBuffer || regionCount != 1 || !pRegions) return;
@@ -1292,6 +1348,16 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkMapMemory);
     if (std::strcmp(name, "vkUnmapMemory") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkUnmapMemory);
+    if (std::strcmp(name, "vkCmdBindVertexBuffers") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdBindVertexBuffers);
+    if (std::strcmp(name, "vkCmdBindIndexBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdBindIndexBuffer);
+    if (std::strcmp(name, "vkCmdCopyBuffer") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdCopyBuffer);
+    if (std::strcmp(name, "vkCmdSetViewport") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdSetViewport);
+    if (std::strcmp(name, "vkCmdSetScissor") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdSetScissor);
     if (std::strcmp(name, "vk_pntRunTriangleTest") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkRunTriangleTest);
     return nullptr;

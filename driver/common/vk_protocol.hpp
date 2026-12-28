@@ -166,6 +166,11 @@ enum class Op : u32 {
     CmdCopyImageToBuffer = 65,
     ReadMemory = 66,
     WriteMemory = 67,
+    CmdBindVertexBuffers = 68,
+    CmdBindIndexBuffer = 69,
+    CmdCopyBuffer = 70,
+    CmdSetViewport = 71,
+    CmdSetScissor = 72,
 };
 
 // Common header for every ring command; `size` includes this header and must be a multiple of 8.
@@ -536,6 +541,59 @@ struct MemoryIoReq {
 };
 static_assert(sizeof(MemoryIoReq) == 32);
 
+struct CmdBindVertexBufferReq {
+    u64 device;
+    u64 cmd;
+    u64 buffer;
+    u64 offset;
+    u32 binding;
+    u32 reserved;
+};
+static_assert(sizeof(CmdBindVertexBufferReq) == 40);
+
+struct CmdBindIndexBufferReq {
+    u64 device;
+    u64 cmd;
+    u64 buffer;
+    u64 offset;
+    u32 index_type;
+    u32 reserved;
+};
+static_assert(sizeof(CmdBindIndexBufferReq) == 40);
+
+struct CmdCopyBufferReq {
+    u64 device;
+    u64 cmd;
+    u64 src_buffer;
+    u64 dst_buffer;
+    u64 src_offset;
+    u64 dst_offset;
+    u64 size;
+};
+static_assert(sizeof(CmdCopyBufferReq) == 56);
+
+struct CmdSetViewportReq {
+    u64 device;
+    u64 cmd;
+    float x;
+    float y;
+    float width;
+    float height;
+    float min_depth;
+    float max_depth;
+};
+static_assert(sizeof(CmdSetViewportReq) == 40);
+
+struct CmdSetScissorReq {
+    u64 device;
+    u64 cmd;
+    i32 x;
+    i32 y;
+    u32 width;
+    u32 height;
+};
+static_assert(sizeof(CmdSetScissorReq) == 32);
+
 struct SyncObjCmd : Command {
     u64 device;
     u64 guest_handle;
@@ -602,7 +660,12 @@ inline constexpr u32 min_command_size(Op op) {
     case Op::CmdDrawIndexed:
     case Op::CmdCopyImageToBuffer:
     case Op::ReadMemory:
-    case Op::WriteMemory: return sizeof(HandleCmd);
+    case Op::WriteMemory:
+    case Op::CmdBindVertexBuffers:
+    case Op::CmdBindIndexBuffer:
+    case Op::CmdCopyBuffer:
+    case Op::CmdSetViewport:
+    case Op::CmdSetScissor: return sizeof(HandleCmd);
     case Op::AllocateMemory: return sizeof(AllocateMemoryCmd);
     case Op::CreateBuffer: return sizeof(CreateBufferCmd);
     case Op::CreateImage: return sizeof(CreateImageCmd);

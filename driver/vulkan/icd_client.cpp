@@ -459,6 +459,31 @@ bool IcdClient::write_memory(u64 device, u64 memory, u64 offset, const void* in_
     return true;
 }
 
+bool IcdClient::cmd_bind_vertex_buffer(const CmdBindVertexBufferReq& req) {
+    if (!req.device || !req.cmd || !req.buffer) return false;
+    return query(Op::CmdBindVertexBuffers, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::cmd_bind_index_buffer(const CmdBindIndexBufferReq& req) {
+    if (!req.device || !req.cmd || !req.buffer) return false;
+    return query(Op::CmdBindIndexBuffer, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::cmd_copy_buffer(const CmdCopyBufferReq& req) {
+    if (!req.device || !req.cmd || !req.src_buffer || !req.dst_buffer || !req.size) return false;
+    return query(Op::CmdCopyBuffer, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::cmd_set_viewport(const CmdSetViewportReq& req) {
+    if (!req.device || !req.cmd) return false;
+    return query(Op::CmdSetViewport, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
+bool IcdClient::cmd_set_scissor(const CmdSetScissorReq& req) {
+    if (!req.device || !req.cmd) return false;
+    return query(Op::CmdSetScissor, &req, sizeof(req), nullptr, 0, nullptr);
+}
+
 bool IcdClient::map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr) {
     out_id = 0;
     out_guest_addr = 0;

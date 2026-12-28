@@ -90,6 +90,11 @@ public:
     bool cmd_copy_image_to_buffer(const CmdCopyImageToBufferReq& req);
     bool read_memory(u64 device, u64 memory, u64 offset, void* out_data, u64 size);
     bool write_memory(u64 device, u64 memory, u64 offset, const void* in_data, u64 size);
+    bool cmd_bind_vertex_buffer(const CmdBindVertexBufferReq& req);
+    bool cmd_bind_index_buffer(const CmdBindIndexBufferReq& req);
+    bool cmd_copy_buffer(const CmdCopyBufferReq& req);
+    bool cmd_set_viewport(const CmdSetViewportReq& req);
+    bool cmd_set_scissor(const CmdSetScissorReq& req);
 
     // Maps a page-aligned host-allocated memory FD (e.g. dma_buf / memfd) into guest memory.
     bool map_memory(u32 flags, u64 size, u32& out_id, u64& out_guest_addr);

@@ -1189,6 +1189,62 @@ struct VulkanDaemon final : ControlHandler, Backend {
             vkUnmapMemory(mst->device, mst->memory);
             return 0;
         }
+        case Op::CmdBindVertexBuffers: {
+            if (in_size < sizeof(CmdBindVertexBufferReq)) return -1;
+            CmdBindVertexBufferReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            auto buf = buffers.get(req.buffer);
+            if (!cs || !buf || cs->owner_device != req.device || buf->owner_device != req.device) return -1;
+            const VkDeviceSize off = req.offset;
+            vkCmdBindVertexBuffers(cs->cmd, req.binding, 1, &buf->buffer, &off);
+            return 0;
+        }
+        case Op::CmdBindIndexBuffer: {
+            if (in_size < sizeof(CmdBindIndexBufferReq)) return -1;
+            CmdBindIndexBufferReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            auto buf = buffers.get(req.buffer);
+            if (!cs || !buf || cs->owner_device != req.device || buf->owner_device != req.device) return -1;
+            vkCmdBindIndexBuffer(cs->cmd, buf->buffer, req.offset, static_cast<VkIndexType>(req.index_type));
+            return 0;
+        }
+        case Op::CmdCopyBuffer: {
+            if (in_size < sizeof(CmdCopyBufferReq)) return -1;
+            CmdCopyBufferReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            auto src = buffers.get(req.src_buffer);
+            auto dst = buffers.get(req.dst_buffer);
+            if (!cs || !src || !dst || cs->owner_device != req.device || src->owner_device != req.device ||
+                dst->owner_device != req.device || !req.size) return -1;
+            if (req.src_offset > src->size || req.size > src->size - req.src_offset) return -1;
+            if (req.dst_offset > dst->size || req.size > dst->size - req.dst_offset) return -1;
+            VkBufferCopy copy{req.src_offset, req.dst_offset, req.size};
+            vkCmdCopyBuffer(cs->cmd, src->buffer, dst->buffer, 1, &copy);
+            return 0;
+        }
+        case Op::CmdSetViewport: {
+            if (in_size < sizeof(CmdSetViewportReq)) return -1;
+            CmdSetViewportReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            if (!cs || cs->owner_device != req.device) return -1;
+            VkViewport vp{req.x, req.y, req.width, req.height, req.min_depth, req.max_depth};
+            vkCmdSetViewport(cs->cmd, 0, 1, &vp);
+            return 0;
+        }
+        case Op::CmdSetScissor: {
+            if (in_size < sizeof(CmdSetScissorReq)) return -1;
+            CmdSetScissorReq req{};
+            std::memcpy(&req, in, sizeof(req));
+            auto cs = command_buffers.get(req.cmd);
+            if (!cs || cs->owner_device != req.device) return -1;
+            VkRect2D sc{{req.x, req.y}, {req.width, req.height}};
+            vkCmdSetScissor(cs->cmd, 0, 1, &sc);
+            return 0;
+        }
         default:
             return -1;
         }
