@@ -7,7 +7,8 @@
   from right to left. We tested German, Japanese and Arabic thoroughly and the others briefly; please tell us what is wrong. The entry for Spanish is by [@juliogiraldo](https://github.com/juliogiraldo) ([#270](https://github.com/everettjf/PocketNT/pull/270)).
 - **Claude Code, Codex, Grok Build, OpenCode and Visual Studio Code** install with their own installers and run, as far as one gets without an account; Zed runs too
   ([#271](https://github.com/everettjf/PocketNT/issues/271), [#286](https://github.com/everettjf/PocketNT/issues/286)).
-- **Steam** installs, updates itself and shows its sign-in ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)). We did not sign in, so its games are **not tried**. **Google Chrome's own installer** works.
+- **Steam** installs, updates itself and shows its sign-in ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)). [@BaranBey1331](https://github.com/BaranBey1331) found the same place for
+  `AcceptEx`'s addresses ([#339](https://github.com/everettjf/PocketNT/issues/339), [#344](https://github.com/everettjf/PocketNT/pull/344)). We did not sign in, so its games are **not tried**. **Google Chrome's own installer** works.
 - **Installers that stopped go on**: .NET 10's SDK ([#253](https://github.com/everettjf/PocketNT/issues/253), [#257](https://github.com/everettjf/PocketNT/issues/257)), Codex, those that ask for the disk's serial number ([#256](https://github.com/everettjf/PocketNT/issues/256)) or for room in the registry, such
   as Office 2016 ([#302](https://github.com/everettjf/PocketNT/issues/302)). Windows' files are signed now for programs that check, such as LINE ([#252](https://github.com/everettjf/PocketNT/issues/252)). PocketNT itself has not run Office.
 - **.NET Framework programs for x64 and x86** have their files ([#256](https://github.com/everettjf/PocketNT/issues/256)).
@@ -29,6 +30,7 @@
 - **The virtual mouse**: two taps away from a pointer that rests open what is under the finger.
 - **Typing in programs with web pages in them (WebView2)**, and **text from Android's keyboard that waited in the corner of the screen**: fixed by [@juliogiraldo](https://github.com/juliogiraldo) ([#265](https://github.com/everettjf/PocketNT/pull/265), [#267](https://github.com/everettjf/PocketNT/pull/267)), who also
   made Setup's buttons fit on Samsung's phones ([#269](https://github.com/everettjf/PocketNT/pull/269)), the menu open right after Setup ([#266](https://github.com/everettjf/PocketNT/pull/266)), and shared memory safer ([#268](https://github.com/everettjf/PocketNT/pull/268)).
+- **Start's search** finds programs when Android's keyboard adds a space after the word, and with every region.
 - **Files are found faster**: opening and closing one takes a fifth to a third less time. By [@felix021](https://github.com/felix021) ([#279](https://github.com/everettjf/PocketNT/pull/279)).
 - **x64 programs that change their own code**, as many with a compiler inside do, run at full speed.
 - **Memory that programs say they can do without** goes back to Android when it runs short, by [@BaranBey1331](https://github.com/BaranBey1331) ([#334](https://github.com/everettjf/PocketNT/pull/334)), who also made the log clearer about processes that Windows
