@@ -5,8 +5,9 @@ they already use. Nothing is fixed to one phone model.
 
 ## Processor and system
 
-`kernel/src/hardware.cpp` reads Android system properties (`ro.soc.*`, `ro.product.*`, `ro.board.platform`,
-`ro.build.*`), `/proc/cpuinfo`, `/proc/device-tree/model` and Linux sysfs. It fills:
+`kernel/src/hardware.cpp` reads Android system properties (`ro.soc.*`, `ro.hardware.chipname`,
+`ro.product.*`, `ro.board.platform`, `ro.build.*`), `/proc/cpuinfo`, `/proc/device-tree/model` and
+Linux sysfs. It fills:
 
 - `HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\<n>`: `ProcessorNameString` (the SoC manufacturer and
   model), `Identifier`, `VendorIdentifier`, `~MHz`, and the ARM64 `CP <hex>` ID registers. The same values
@@ -20,7 +21,8 @@ they already use. Nothing is fixed to one phone model.
 - `NtQuerySystemInformation`: `SystemProcessorBrandString`, `SystemProcessorPerformanceInformation`,
   `SystemLogicalProcessorAndGroupInformation` and `SystemCpuSetInformation`.
 - `NtPowerInformation(ProcessorInformation)` and the PDH `Processor Information` counters: current and maximum
-  clocks from cpufreq sysfs, with zero (unknown) where Android does not expose them.
+  clocks from per-CPU or per-policy cpufreq sysfs (`scaling_cur_freq`, `cpuinfo_max_freq`, `time_in_state`),
+  with zero (unknown) where Android does not expose them.
 - `KUSER_SHARED_DATA.ProcessorFeatures`: ARM64 feature flags mapped from `AT_HWCAP`/`AT_HWCAP2`, so
   `IsProcessorFeaturePresent` and programs such as browsers and JITs see the real instruction sets.
 - `GetSystemFirmwareTable('RSMB', 0)`: a raw SMBIOS table built from the same data (BIOS, system, board,

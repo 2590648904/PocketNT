@@ -208,11 +208,19 @@ const char* implementer_name(u32 implementer) {
     }
 }
 
-std::string combine_soc(const char* manufacturer_prop, const char* model_prop) {
-    std::string mfr = property(manufacturer_prop), model = property(model_prop);
-    if (model.empty()) return {};
-    if (!mfr.empty() && lower(model).find(lower(mfr)) == std::string::npos) return mfr + " " + model;
-    return model;
+// Android's ro.soc.model is sometimes the SoC's internal part number rather than its
+// marketing name (Samsung Exynos in particular). These are SoC IDs, not phone models.
+std::string soc_marketing_model(const std::string& part) {
+    static const std::pair<const char*, const char*> kExynos[] = {
+        {"s5e8825", "Exynos 1280"}, {"s5e8835", "Exynos 1330"}, {"s5e8845", "Exynos 1380"},
+        {"s5e9925", "Exynos 2200"}, {"s5e9935", "Exynos 2400"}, {"s5e8535", "Exynos 850"},
+        {"s5e9610", "Exynos 9611"}, {"s5e9630", "Exynos 9610"}, {"s5e9830", "Exynos 980"},
+        {"s5e9840", "Exynos 880"},  {"s5e9845", "Exynos 990"}, {"s5e9955", "Exynos 2500"},
+    };
+    const std::string lower_part = lower(part);
+    for (const auto& [code, name] : kExynos)
+        if (lower_part == code) return name;
+    return part;
 }
 
 bool rank_values(const std::vector<u32>& values, std::vector<u8>& ranks) {
@@ -333,14 +341,24 @@ HostCpuInfo build_cpu() {
     out.identifier = ident;
 
     out.soc_manufacturer = property("ro.soc.manufacturer");
-    out.soc_model = property("ro.soc.model");
-    std::string soc = combine_soc("ro.soc.manufacturer", "ro.soc.model");
-    if (soc.empty()) soc = first_property({"ro.board.platform", "ro.hardware", "ro.product.board"});
-    if (soc.empty()) soc = first_file({"/proc/device-tree/model", "/sys/firmware/devicetree/base/model"});
+    out.soc_model = first_property({"ro.hardware.chipname", "ro.product.chipname", "ro.soc.model"});
+    if (out.soc_model.empty()) out.soc_model = first_property({"ro.board.platform", "ro.hardware", "ro.product.board"});
+    out.soc_model = soc_marketing_model(out.soc_model);
+    std::string soc;
+    if (!out.soc_model.empty()) {
+        const std::string lower_model = lower(out.soc_model);
+        if (!out.soc_manufacturer.empty() && lower_model.find(lower(out.soc_manufacturer)) == std::string::npos) {
+            std::string mfr = out.soc_manufacturer;
+            if (mfr[0] >= 'a' && mfr[0] <= 'z') mfr[0] = static_cast<char>(mfr[0] - 'a' + 'A');
+            soc = mfr + " " + out.soc_model;
+        } else {
+            soc = out.soc_model;
+        }
+    }
+    if (soc.empty()) soc = first_file({"/proc/device-tree/model", "/sys/firmware/devicetree/base/model", "/sys/devices/soc0/machine"});
     if (soc.empty()) soc = !info.hardware.empty() ? info.hardware : !info.model.empty() ? info.model : info.processor;
     if (soc.empty()) soc = "ARMv8 Processor";
     out.name = soc;
-    if (out.soc_model.empty() && !soc.empty()) out.soc_model = soc;
 
     // Max clocks, and the capacities the scheduler uses to tell big from little cores.
     out.max_mhz.resize(n);

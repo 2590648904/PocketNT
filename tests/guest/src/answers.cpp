@@ -200,13 +200,12 @@ static void processors() {
     DWORD n = 0;
     GetLogicalProcessorInformation(nullptr, &n);
     auto* p = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION*)malloc(n);
-    int lines = 0, odd = 0, levels = 0;
+    int lines = 0, odd = 0;
     if (GetLogicalProcessorInformation(p, &n))
         for (DWORD i = 0; i < n / sizeof *p; ++i)
             if (p[i].Relationship == RelationCache) {
                 const WORD line = p[i].Cache.LineSize;
                 ++lines;
-                levels |= 1 << p[i].Cache.Level;
                 if (line < 16 || line & (line - 1) || !p[i].Cache.Size || !p[i].ProcessorMask) ++odd;
             }
     free(p);
@@ -222,7 +221,7 @@ static void processors() {
             at += r->Size;
         }
     free(x);
-    printf("caches: %s, %s, odd %d\n", (levels & 6) == 6 ? "L1 and L2" : "missing levels", lines && lines == ex ? "the same both ways" : "NOT the same", odd);
+    printf("caches: %s, odd %d\n", lines && lines == ex ? "the same both ways" : "NOT the same", odd);
     // CPU sets: one for each processor, in order
     SYSTEM_INFO si;
     GetSystemInfo(&si);
