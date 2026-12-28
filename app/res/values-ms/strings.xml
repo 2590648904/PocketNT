@@ -105,6 +105,8 @@
     <string name="awake_off">Skrin akan mati mengikut tetapan Android, tetapi tidak semasa program seperti pemain video memerlukannya.</string>
     <string name="bar_keyboard">Papan kekunci</string>
     <string name="keyboard_button">Butang papan kekunci pada skrin</string>
+    <string name="keyboard_back">Kembali Android membuka papan kekunci</string>
+    <string name="keyboard_back_on">Kini Kembali membuka papan kekunci. Untuk keluar daripada PocketNT, gunakan Laman Utama Android.</string>
     <string name="bar_display">Paparan</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Pratetap</string>

@@ -87,6 +87,8 @@
     <string name="awake_off">画面は Android の設定どおりにオフになります。ただし、動画プレーヤーなどのプログラムが必要としている間はオフになりません。</string>
     <string name="bar_keyboard">キーボード</string>
     <string name="keyboard_button">画面上のキーボードボタン</string>
+    <string name="keyboard_back">Android の「戻る」でキーボードを開く</string>
+    <string name="keyboard_back_on">「戻る」でキーボードが開くようになりました。PocketNT を離れるには Android の「ホーム」を使います。</string>
     <string name="bar_display">ディスプレイ</string>
     <string name="display_auto">自動</string>
     <string name="display_presets">プリセット</string>

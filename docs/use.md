@@ -20,6 +20,9 @@ Three and four fingers work while the picture is not zoomed, and only where Andr
 make a screenshot with three. Their settings can turn that off.
 
 The **keyboard** appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
+Android's Back closes it. Under *More* are two other ways to open it: *Keyboard button on the screen*, a button that can be drawn to where you like it, and
+*Android's Back opens the keyboard*. With the latter, Android's Home leaves PocketNT. If Back is a swipe on your phone, Android takes the first one to show its
+bars, and the second opens the keyboard. With a keyboard connected, Back leaves PocketNT as before.
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 

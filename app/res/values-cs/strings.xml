@@ -105,6 +105,8 @@
     <string name="awake_off">Obrazovka se vypíná podle nastavení Androidu, kromě případů, kdy ji potřebuje program, například přehrávač videa.</string>
     <string name="bar_keyboard">Klávesnice</string>
     <string name="keyboard_button">Tlačítko klávesnice na obrazovce</string>
+    <string name="keyboard_back">Zpět v Androidu otevře klávesnici</string>
+    <string name="keyboard_back_on">Zpět teď otevírá klávesnici. PocketNT opustíte tlačítkem Domů.</string>
     <string name="bar_display">Obrazovka</string>
     <string name="display_auto">Automaticky</string>
     <string name="display_presets">Předvolby</string>

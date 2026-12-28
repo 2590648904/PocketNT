@@ -87,6 +87,8 @@
     <string name="awake_off">Layar akan mati sesuai setelan Android, kecuali saat program seperti pemutar video memerlukannya.</string>
     <string name="bar_keyboard">Keyboard</string>
     <string name="keyboard_button">Tombol keyboard di layar</string>
+    <string name="keyboard_back">Tombol Kembali Android membuka keyboard</string>
+    <string name="keyboard_back_on">Sekarang Kembali membuka keyboard. Untuk keluar dari PocketNT, gunakan tombol Beranda Android.</string>
     <string name="bar_display">Tampilan</string>
     <string name="display_auto">Otomatis</string>
     <string name="display_presets">Preset</string>

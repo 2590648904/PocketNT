@@ -611,7 +611,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     // ---- The button for the keyboard ----
 
     private android.widget.ImageView keyboardButton;
-    private TextView keyboardButtonSwitch;
+    private TextView keyboardButtonSwitch, backSwitch;
 
     private boolean wantsKeyboardButton() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean("keyboard button", false);
@@ -694,14 +694,35 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         keyboardButton.setVisibility(wantsKeyboardButton() && !keyboardShown ? View.VISIBLE : View.GONE);
         if (keyboardButtonSwitch == null) return;
         keyboardButtonSwitch.setText(wantsKeyboardButton() ? "\u2713 " + getString(R.string.keyboard_button) : getString(R.string.keyboard_button));
+        backSwitch.setText(backOpensKeyboard() ? "\u2713 " + getString(R.string.keyboard_back) : getString(R.string.keyboard_back));
     }
 
-    protected void addKeyboardButtonSwitch() {
+    /** What opens the keyboard, besides a tap where text goes. */
+    protected void addKeyboardSwitches() {
         keyboardButtonSwitch = barButton(R.string.keyboard_button, R.drawable.ic_menu_keyboard, () -> {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keyboard button", !wantsKeyboardButton()).apply();
             matchKeyboardButton();
         });
+        backSwitch = barButton(R.string.keyboard_back, R.drawable.ic_menu_back, () -> {
+            boolean on = !backOpensKeyboard();
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keyboard back", on).apply();
+            matchKeyboardButton();
+            if (on) Toast.makeText(this, R.string.keyboard_back_on, Toast.LENGTH_LONG).show();
+        });
         matchKeyboardButton();
+    }
+
+    private boolean backOpensKeyboard() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("keyboard back", false);
+    }
+
+    /** Whether Back was for the keyboard: for who wants no button on the screen. With a keyboard of their own it leaves the app as ever. */
+    protected boolean backForKeyboard() {
+        if (panel == null || !panel.isShown() || link() == null || !backOpensKeyboard()) return false;
+        Configuration c = getResources().getConfiguration();
+        if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return false;
+        panel.showKeyboard(!keyboardShown);  // an open keyboard mostly takes Back for itself
+        return true;
     }
 
     /** How far the handle goes from the middle of the left edge, so that the camera is not on it. */

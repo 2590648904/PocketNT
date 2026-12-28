@@ -215,7 +215,7 @@ public final class MainActivity extends PanelActivity {
         addAwakeButton();
         barTile(R.string.help, R.drawable.ic_menu_help, 0xFF0E7490, () -> Help.show(this));
 
-        addKeyboardButtonSwitch();
+        addKeyboardSwitches();
         addDockButton();
         barButton(R.string.bar_own_window, R.drawable.ic_menu_window, this::popOut);
         barButton(R.string.bar_shortcut, R.drawable.ic_menu_home, () -> {
@@ -333,11 +333,12 @@ public final class MainActivity extends PanelActivity {
         showLost(R.string.lost_title, why, () -> launch(null));
     }
 
-    /** Back hides the bar; without it, it leaves the app with Windows still running. */
+    /** Back hides the bar; without it, and unless it is for the keyboard, it leaves the app with Windows still running. */
     @Override
     public void onBackPressed() {
         if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
         else if (setup != null && setup.goBack()) return;
+        else if (backForKeyboard()) return;
         else if (setup != null && setup.working() || session.running()) moveTaskToBack(true);
         else finish();
     }

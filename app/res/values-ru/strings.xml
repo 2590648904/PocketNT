@@ -105,6 +105,8 @@
     <string name="awake_off">Экран выключается согласно настройкам Android, кроме случаев, когда он нужен программе, например видеоплееру.</string>
     <string name="bar_keyboard">Клавиатура</string>
     <string name="keyboard_button">Кнопка клавиатуры на экране</string>
+    <string name="keyboard_back">«Назад» в Android открывает клавиатуру</string>
+    <string name="keyboard_back_on">Теперь «Назад» открывает клавиатуру. Чтобы выйти из PocketNT, нажмите «Домой» в Android.</string>
     <string name="bar_display">Экран</string>
     <string name="display_auto">Авто</string>
     <string name="display_presets">Готовые варианты</string>

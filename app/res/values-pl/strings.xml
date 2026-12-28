@@ -105,6 +105,8 @@
     <string name="awake_off">Ekran wyłącza się zgodnie z ustawieniami Androida, chyba że potrzebuje go program, na przykład odtwarzacz wideo.</string>
     <string name="bar_keyboard">Klawiatura</string>
     <string name="keyboard_button">Przycisk klawiatury na ekranie</string>
+    <string name="keyboard_back">Wstecz w Androidzie otwiera klawiaturę</string>
+    <string name="keyboard_back_on">Wstecz otwiera teraz klawiaturę. Aby opuścić PocketNT, użyj ekranu głównego Androida.</string>
     <string name="bar_display">Ekran</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Gotowe ustawienia</string>

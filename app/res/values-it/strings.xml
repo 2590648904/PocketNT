@@ -105,6 +105,8 @@
     <string name="awake_off">Lo schermo si spegne come impostato in Android, ma non quando serve a un programma, come un lettore video.</string>
     <string name="bar_keyboard">Tastiera</string>
     <string name="keyboard_button">Pulsante della tastiera sullo schermo</string>
+    <string name="keyboard_back">Indietro di Android apre la tastiera</string>
+    <string name="keyboard_back_on">Ora Indietro apre la tastiera. Per uscire da PocketNT usa Home di Android.</string>
     <string name="bar_display">Schermo</string>
     <string name="display_auto">Automatica</string>
     <string name="display_presets">Valori predefiniti</string>

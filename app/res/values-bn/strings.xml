@@ -105,6 +105,8 @@
     <string name="awake_off">স্ক্রিন Android-এর সেটিংস অনুযায়ী বন্ধ হবে, তবে ভিডিও প্লেয়ারের মতো কোনো প্রোগ্রামের স্ক্রিন দরকার হলে নয়।</string>
     <string name="bar_keyboard">কীবোর্ড</string>
     <string name="keyboard_button">স্ক্রিনে কীবোর্ড বোতাম</string>
+    <string name="keyboard_back">Android-এর Back কিবোর্ড খোলে</string>
+    <string name="keyboard_back_on">এখন Back কিবোর্ড খোলে। PocketNT ছাড়তে Android-এর Home ব্যবহার করুন।</string>
     <string name="bar_display">ডিসপ্লে</string>
     <string name="display_auto">অটো</string>
     <string name="display_presets">আগে থেকে ঠিক করা বিকল্প</string>

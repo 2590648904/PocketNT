@@ -6,7 +6,7 @@
 - **Tablets where Windows did not start** with "cannot map the session" ([#259](https://github.com/everettjf/PocketNT/issues/259), [#340](https://github.com/everettjf/PocketNT/issues/340)): PocketNT now looks for a free place in memory. We have no such tablet, so please tell us how it goes.
 - **Google Play Protect** blocked the app for some. It no longer has the permission to install apps: *Update* opens the download in your browser instead. The
   [documentation](https://pocketnt.com/docs/use#when-google-play-protect-warns) says what to do, and what to check.
-- **A clearer menu**: six tiles for what is needed most, and the rest below. A button for the keyboard can be put on the screen, and *Get programs* installs the newest versions. By [@Alihkhawaher](https://github.com/Alihkhawaher) ([#356](https://github.com/everettjf/PocketNT/pull/356)).
+- **A clearer menu**: six tiles for what is needed most, and the rest below. A button for the keyboard can be put on the screen, *Android's Back opens the keyboard* does the same without a button, and *Get programs* installs the newest versions. By [@Alihkhawaher](https://github.com/Alihkhawaher) ([#356](https://github.com/everettjf/PocketNT/pull/356)).
 - **The phone stays cooler with programs made with .NET**, PowerShell among them: one that only waited kept a processor busy, ten seconds after its start. Found and fixed by
   [@Alihkhawaher](https://github.com/Alihkhawaher) ([#369](https://github.com/everettjf/PocketNT/pull/369)).
 - **Programs start faster where much is installed.** After LibreOffice and .NET, each program read 86,000 changes to the registry when it started. Now it reads those that it needs.
