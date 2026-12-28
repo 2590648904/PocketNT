@@ -663,10 +663,15 @@ NTSYS(NtSetInformationToken) {
     NTSTATUS s;
     auto t = token_of(c, c.arg(0), s);
     if (!t) return s;
-    if (c.arg32(1) == 12) {  // Session membership is fixed at launch.
+    if (c.arg32(1) == 12) {  // TokenSessionId: what is started with the token is in that session.
         if (c.arg32(3) != sizeof(u32)) return st::INFO_LENGTH_MISMATCH;
         if (!AddressSpace::get().readable(c.arg(2), sizeof(u32))) return st::ACCESS_VIOLATION;
-        return *gp<u32>(c.arg(2)) == t->session ? st::SUCCESS : st::NOT_SUPPORTED;
+        const u32 to = *gp<u32>(c.arg(2));
+        if (to == t->session) return st::SUCCESS;
+        if (effective_token()->account != Account::System) return st::PRIVILEGE_NOT_HELD;
+        if (to > 1) return st::INVALID_PARAMETER;
+        t->session = to;  // lsass does so with the token of who logs on
+        return st::SUCCESS;
     }
     if (c.arg32(1) == 25) {  // TokenIntegrityLevel
         Group g;

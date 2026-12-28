@@ -272,7 +272,9 @@ NTSTATUS AddressSpace::allocate(u64& base, u64& size, u32 type, u32 prot, const 
             len = align_up(size, kPage);
             // Browsers keep room for a sandbox, half as much each time that there is not enough. With 39 bits the first that
             // fits is a quarter of everything, and what comes later, such as Edge's PDF viewer with 64 GB, finds none.
-            if (limit_ <= 1ull << 39 && len >= limit_ / 4) return st::NO_MEMORY;
+            // A garbage collector's memory is another matter: .NET's for servers, with which its compiler runs, wants 256 GB and
+            // ends the program without it. That is not reserved as memory without access.
+            if (limit_ <= 1ull << 39 && len >= limit_ / 4 && prot == PAGE_NOACCESS) return st::NO_MEMORY;
             u64 lim = zero_bits_limit(where.zero_bits, limit_ - kAllocationGranularity);
             // The translator takes addresses of 32 bits for granted, also where it does not ask for them. What is not for the
             // program goes above the 2 GB that most 32-bit programs can use.

@@ -464,7 +464,10 @@ NTSYS(NtFlushBuffersFile) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
     if (!f) return s;
-    if (f->dev == Device::Disk) fsync(f->fd);
+    if (f->dev == Device::Disk) {
+        PN_TRACE("    flush of %s", f->host_path.c_str());
+        fsync(f->fd);
+    }
     put_iosb(c.arg(1), st::SUCCESS, 0);
     return st::SUCCESS;
 }

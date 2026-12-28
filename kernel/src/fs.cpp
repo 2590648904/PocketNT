@@ -339,6 +339,14 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
             if (stat(ours.c_str(), &sb) == 0) cur = ours;
         }
     }
+    // The Windows Update Agent ends the program that asks it if its other files are missing, as in a root made before 0.2.6:
+    // there, there is no such agent, which programs take for an answer.
+    if (drive == u'C' && comps.size() == 3 && ieq(comps[2], u"wuapi.dll") && (ieq(comps[1], u"System32") || ieq(comps[1], u"SysWOW64")) &&
+        stat((volume->host + "/Windows/UUS/uusp.json").c_str(), &sb) != 0) {
+        out.host = cur;
+        out.exists = false;
+        return st::SUCCESS;
+    }
     out.host = cur;
     out.exists = stat(cur.c_str(), &sb) == 0;
     return st::SUCCESS;
