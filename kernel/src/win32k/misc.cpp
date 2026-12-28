@@ -111,6 +111,7 @@ NTSYS(NtUserCloseDesktop) { return close_place(c.arg(0), false); }
 // Windows shows a ghost in place of one that no longer answers. There are none here.
 NTSYS(NtUserHungWindowFromGhostWindow) { return 0; }
 NTSYS(NtUserGhostWindowFromHungWindow) { return 0; }
+NTSYS(NtUserDisableProcessWindowsGhosting) { return 1; }  // so this has always been done
 
 // NtUserBuildNameList(hwinsta, size, NAMELIST* {bytes, count, names, each with its end}, *bytes needed):
 // the desktops of a window station, or with none, the window stations
