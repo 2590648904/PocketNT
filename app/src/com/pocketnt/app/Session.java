@@ -62,6 +62,7 @@ final class Session implements Link.Listener {
     private Link link, started;           // the running session, and the last one that was started
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
+    private volatile Rect cursorClip;     // what the desktop was last told of it
     private final List<ProgramActivity> programs = new ArrayList<>();
     private PanelActivity front;          // where the user is, or was last
     private final Map<Long, Window> windows = new LinkedHashMap<>();
@@ -190,6 +191,7 @@ final class Session implements Link.Listener {
 
     void attach(MainActivity a) {
         desktop = a;
+        if (cursorClip != null) a.onCursorClip(cursorClip);
     }
 
     void detach(MainActivity a) {
@@ -379,6 +381,13 @@ final class Session implements Link.Listener {
     public void onCursor(int x, int y, int buttons) {
         MainActivity d = desktop;
         if (d != null) d.onCursor(x, y, buttons);
+    }
+
+    @Override
+    public void onCursorClip(Rect clip) {
+        cursorClip = clip;
+        MainActivity d = desktop;
+        if (d != null) d.onCursorClip(clip);
     }
 
     @Override

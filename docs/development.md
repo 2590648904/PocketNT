@@ -200,9 +200,11 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
 | `firsthand` | A program that hears of every exception first, as Java does, hears of none from Windows' own libraries |
+| `layered` | A window with a picture from `UpdateLayeredWindow` shows that picture, whatever is painted into it |
 | `messages` | Messages between threads and processes, timeouts, programs that hang |
 | `winhooks` | Window hooks, and the hook of the message loop |
 | `hotkeys` | Hot keys and the shell hook |
+| `clip` | A program keeps the mouse in a part of the screen, until it lets go or another one comes to the front |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
 | `look` | What windows and controls look like; pictures stretched and scrolled |
 

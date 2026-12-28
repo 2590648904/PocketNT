@@ -648,6 +648,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         });
     }
 
+    @Override
+    public void onCursorClip(Rect clip) {
+        main.post(() -> {
+            if (panel != null) panel.setCursorClip(clip);
+        });
+    }
+
     void askForMicrophone() {
         if (!isDestroyed() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);

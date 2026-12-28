@@ -65,11 +65,13 @@ if command -v zig >/dev/null; then
     guest keys -luser32
     guest pictures -luser32 -lgdi32
     guest pressed -luser32
+    guest layered -lgdi32 -luser32
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
     guest hotkeys -luser32
+    guest clip -luser32
     guest maximize -luser32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32

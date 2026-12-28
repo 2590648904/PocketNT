@@ -405,10 +405,21 @@ NTSYS(NtUserShowCursor) {
     return static_cast<u64>(static_cast<i64>(c.arg32(0) ? ++q.cursor_count : --q.cursor_count));
 }
 
-NTSYS(NtUserClipCursor) { return 1; }
+// NtUserClipCursor(RECT*), none for the whole screen
+NTSYS(NtUserClipCursor) {
+    Input& in = input_state();
+    in.clip_tid = 0;
+    if (!c.arg(0)) return 1;
+    in.clip = *gp<Rect>(c.arg(0));
+    in.clip_tid = w32(c).tid;
+    i32 x = in.x, y = in.y;
+    keep_in_clip(x, y);
+    set_cursor_pos(x, y);
+    return 1;
+}
 NTSYS(NtUserGetClipCursor) {
     if (!c.arg(0)) return 0;
-    *gp<Rect>(c.arg(0)) = desktop()->rect();
+    *gp<Rect>(c.arg(0)) = cursor_clip();
     return 1;
 }
 // NtUserGetRequiredCursorSizes(cursor, ...): the sizes in which a cursor is wanted besides its own, for other displays. There

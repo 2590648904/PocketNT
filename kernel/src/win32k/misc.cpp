@@ -591,6 +591,7 @@ NTSYS(NtUserSetLayeredWindowAttributes) {
     w->colorkey = to_pixel(c.arg32(1) & 0xFFFFFF);
     w->alpha = (c.arg32(3) & 2) ? static_cast<u8>(c.arg32(2)) : 255;
     w->layered = static_cast<u8>(0x80 | (c.arg32(3) & 3) | 8);
+    if (w->own_picture) w->own_picture = false, ++layout_generation();  // its DCs draw again
     damage(w);
     return 1;
 }
@@ -621,7 +622,12 @@ NTSYS(NtUserUpdateLayeredWindow) {
                 if (sx + i >= 0 && sx + i < src->surface->width && sy + j >= 0 && sy + j < src->surface->height)
                     w->surf[size_t(j) * w->surf_w + i] = src->surface->row(sy + j)[sx + i];
     }
+    if (!w->own_picture) w->own_picture = true, ++layout_generation();  // its DCs draw no more
     u32 fl = c.arg32(8);
+    if (!c.arg(4) && !fl && (w->layered & 8)) {  // only moved: it looks as before
+        damage(w);
+        return 1;
+    }
     w->colorkey = to_pixel(c.arg32(6) & 0xFFFFFF);
     w->alpha = 255;
     w->layered = 0x80 | 8 | ((fl & 1) ? 1 : 0);

@@ -106,6 +106,7 @@ struct Window {
     u8 layered = 0;            // LWA_COLORKEY 1, LWA_ALPHA 2, per-pixel 4
     u8 alpha = 255;
     u32 colorkey = 0;
+    bool own_picture = false;  // UpdateLayeredWindow gave all of it: what is painted into the window is not shown
 
     template <typename T>
     T& f(u64 off) const { return *gp<T>(pwnd + off); }
@@ -383,6 +384,9 @@ struct Input {
     svector<RawUser> raw;
     i32 said_x = 0, said_y = 0;
     u64 warped = 0;  // ms: when a program last moved the pointer
+    // ClipCursor: where the thread keeps the mouse, until another one is in front. A finger still goes everywhere.
+    Rect clip;
+    u32 clip_tid = 0;
 };
 Input& input_state();
 // Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
@@ -391,6 +395,8 @@ u32 key_modifiers(const u8* keys);  // as a thread sees it
 void set_key(u8* keys, u8 vk, bool down);
 void cursor_pos(i32& x, i32& y);
 void set_cursor_pos(i32 x, i32 y);
+Rect cursor_clip();                  // where the mouse can go: the screen, if no program says less
+void keep_in_clip(i32& x, i32& y);
 u64 mouse_keys();  // MK_* of the buttons and modifiers
 // What a mouse or keyboard did, for the programs that asked for it. True: the program in front wants no other messages of it.
 bool raw_move(i32 dx, i32 dy);

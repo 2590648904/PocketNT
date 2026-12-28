@@ -8,6 +8,7 @@
 //                     d <x> <y> <width> <height>             this part of the frame is new
 //                     i <x> <y> <width> <height>             where the caret is; zeros: none
 //                     c <x> <y> <buttons>                    the pointer, where it is now
+//                     k <left> <top> <right> <bottom>        where a mouse can go: a program may keep it in
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
@@ -139,6 +140,7 @@ struct Client {
     u32 touch = 0, shape = 1;
     i32 seen_x = -1, seen_y = -1;  // the pointer, as last told: where it is and which buttons are down
     u32 seen_buttons = ~0u;
+    Rect clip;             // where the mouse can go, as last told
     ~Client() {
         if (frame) munmap(frame, kFrameHeader + size_t(frame_w) * frame_h * 4);
         if (memory >= 0) ::close(memory);
@@ -454,6 +456,10 @@ void look_at(Client& c, std::vector<std::string>& out) {
     if (u32 shape = cursor_shape(now.cursor); shape != c.shape) {
         c.shape = shape;
         out.push_back(numbers('q', {static_cast<i32>(shape)}));
+    }
+    if (const Rect r = cursor_clip(); std::memcmp(&r, &c.clip, sizeof r) != 0) {
+        c.clip = r;
+        out.push_back(numbers('k', {r.left, r.top, r.right, r.bottom}));
     }
     if (now.x != c.seen_x || now.y != c.seen_y || now.buttons != c.seen_buttons) {
         c.seen_x = now.x;
