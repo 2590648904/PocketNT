@@ -130,6 +130,7 @@
     <string name="bar_own_window">En su propia ventana</string>
     <string name="bar_shortcut">Añadir a la pantalla de inicio</string>
     <string name="bar_start_home">Inicio en la pantalla de inicio</string>
+    <string name="bar_start_listed">Inicio entre las aplicaciones de Android</string>
     <string name="bar_storage">Almacenamiento del móvil</string>
     <string name="bar_again">Reinstalar Windows</string>
     <string name="bar_log">Registro</string>

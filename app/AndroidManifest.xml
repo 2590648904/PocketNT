@@ -89,6 +89,19 @@
             android:taskAffinity="com.pocketnt.app.apps"
             android:theme="@style/Apps"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <!-- The same among Android's apps, for who switches it on in the menu: ProgramActivity.listApps. -->
+        <activity-alias
+            android:name=".StartIcon"
+            android:targetActivity="com.pocketnt.app.AppsActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_start"
+            android:label="@string/apps_title">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- A program's window by itself: from the list of programs, the desktop's bar, or a shortcut on the home screen. -->
         <activity
             android:name=".ProgramActivity"
