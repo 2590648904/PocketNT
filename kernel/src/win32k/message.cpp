@@ -16,7 +16,7 @@ namespace {
 
 constexpr u32 WM_QUIT = 0x12, WM_PAINT = 0x0F, WM_TIMER = 0x113, WM_SYSTIMER = 0x118;
 constexpr u32 QS_INPUT = 0x7, QS_POSTMESSAGE = 0x8, QS_TIMER = 0x10, QS_PAINT = 0x20, QS_SENDMESSAGE = 0x40,
-              QS_ALLPOSTMESSAGE = 0x100;
+              QS_ALLPOSTMESSAGE = 0x100, QS_RAWINPUT = 0x400;
 
 // CLIENTTHREADINFO, which user32 reads for GetFocus, GetActiveWindow, GetInputState.
 namespace cti {
@@ -75,7 +75,7 @@ u32 self(Call& c) { return static_cast<u32>(c.th->tid); }
 u32 queue_bits(Queue& q) {
     u32 b = 0;
     if (!q.posted.empty() || q.quit) b |= QS_POSTMESSAGE | QS_ALLPOSTMESSAGE;
-    if (!q.input.empty()) b |= QS_INPUT;
+    if (!q.input.empty()) b |= QS_INPUT | QS_RAWINPUT;
     if (!q.sent.empty()) b |= QS_SENDMESSAGE;
     if (q.paint_pending) b |= QS_PAINT;
     u64 t = now_ms();

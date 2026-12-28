@@ -918,7 +918,8 @@ void take_line(const std::string& line, Client* from = nullptr) {
             if (Window* w = window(from->view); w && (w->style() & WS_MINIMIZE)) fit_later(w);
             bring_to_front(from->view);
         } else if (display().front != from->view) {
-            if (line[0] == 'm' && line.ends_with(" 0")) return;  // a mouse that only passes
+            unsigned buttons = 0;
+            if (line[0] == 'm' && std::sscanf(line.c_str(), "m %*d %*d %u", &buttons) == 1 && !buttons) return;  // a mouse that only passes
             bring_to_front(from->view);
         }
     }

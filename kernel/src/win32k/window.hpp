@@ -378,6 +378,11 @@ struct Input {
     // The left button's last press and the last key, in ms, for drawncaret.cpp.
     u64 click = 0, click_in = 0, typed = 0;
     i32 click_at_x = 0, click_at_y = 0;
+    // Raw input (rawinput.cpp): who wants it, and where the pointer was last said to be.
+    struct RawUser { u32 pid, tid; u16 usage; u32 flags; u64 hwnd; };
+    svector<RawUser> raw;
+    i32 said_x = 0, said_y = 0;
+    u64 warped = 0;  // ms: when a program last moved the pointer
 };
 Input& input_state();
 // Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
@@ -387,6 +392,11 @@ void set_key(u8* keys, u8 vk, bool down);
 void cursor_pos(i32& x, i32& y);
 void set_cursor_pos(i32 x, i32 y);
 u64 mouse_keys();  // MK_* of the buttons and modifiers
+// What a mouse or keyboard did, for the programs that asked for it. True: the program in front wants no other messages of it.
+bool raw_move(i32 dx, i32 dy);
+bool raw_button(u32 flags, u32 data);  // RI_MOUSE_*
+bool raw_key(u8 vk, u32 scan, bool down);
+void raw_gone(u32 tid);
 // One line of input from outside (host.cpp): see the format there.
 void input_line(const std::string& line);
 

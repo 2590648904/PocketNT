@@ -676,6 +676,7 @@ final class PanelView extends View {
     // Android then keeps nothing for itself: no gestures of its own with three and four fingers, and no edge that the
     // pointer stops at or opens something. A mouse says how far it went, a trackpad where its fingers are.
 
+    private float movedX, movedY;           // how far it went that is not said yet
     private int padMost;                    // fingers since the first came
     private boolean padMoved, padSwiped;
     private float padDownX, padDownY;
@@ -719,12 +720,14 @@ final class PanelView extends View {
     private void moveCaptured(float dx, float dy, int buttons) {
         updateDst();
         if (dst.width() == 0 || dst.height() == 0) return;
-        cursorX += dx * shown.getWidth() / dst.width();
-        cursorY += dy * shown.getHeight() / dst.height();
+        dx *= (float) shown.getWidth() / dst.width();
+        dy *= (float) shown.getHeight() / dst.height();
+        cursorX += dx;
+        cursorY += dy;
         clampCursor();
         keepCursorInView();
         virtualButtons = buttons;
-        sendCursor();
+        sendMoved(dx, dy);
         invalidate();
     }
 
@@ -933,6 +936,18 @@ final class PanelView extends View {
         lastLocalCursor = SystemClock.uptimeMillis();
     }
 
+    /** The same for a mouse that went this far, in pixels of the screen. */
+    private void sendMoved(float dx, float dy) {
+        if (link == null || cursorX < 0 || cursorY < 0) return;
+        movedX += dx;  // what is less than a pixel counts the next time
+        movedY += dy;
+        int byX = Math.round(movedX), byY = Math.round(movedY);
+        movedX -= byX;
+        movedY -= byY;
+        link.pointer(Math.round(cursorX), Math.round(cursorY), virtualButtons, byX, byY);
+        lastLocalCursor = SystemClock.uptimeMillis();
+    }
+
     /** Moves the pointer by a finger's travel in the view; faster fingers go further. */
     private void moveCursorBy(float dx, float dy) {
         Bitmap b = shown;
@@ -960,7 +975,7 @@ final class PanelView extends View {
         cursorY += dy * sy * gain;
         clampCursor();
         keepCursorInView();
-        sendCursor();
+        sendMoved(dx * sx * gain, dy * sy * gain);
         invalidate();
     }
 

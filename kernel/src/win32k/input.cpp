@@ -209,6 +209,7 @@ NTSYS(NtUserSetKeyboardState) {
 // NtUserSetCursorPos(x, y)
 NTSYS(NtUserSetCursorPos) {
     set_cursor_pos(static_cast<i32>(c.arg32(0)), static_cast<i32>(c.arg32(1)));
+    input_state().warped = now_ms();
     return 1;
 }
 
@@ -288,7 +289,8 @@ NTSYS(NtUserVkKeyScanEx) {
 //   k <vk> <1|0>        a key down or up (Windows virtual-key code)
 //   c <codepoint>       a character, as a keyboard with an input method sends it
 //   t <utf-8 text>      characters
-//   m <x> <y> <buttons> the pointer, in screen pixels; buttons: 1 left, 2 right, 4 middle
+//   m <x> <y> <buttons> [<dx> <dy>]  the pointer, in screen pixels; buttons: 1 left, 2 right, 4 middle; how far a
+//                       mouse went, which is more than the pointer does at the edge of the screen
 //   w <delta>           the mouse wheel, in WHEEL_DELTA units of 120; positive is away
 //   h <delta>           the same sideways; positive is to the right
 //   p <utf-8 text>      the clipboard's text, from outside; \\n and \\\\ are escapes
@@ -344,10 +346,12 @@ void key(u8 vk, bool down, bool extended = false) {
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
     const u32 scan = vk == 0x13 ? 0x45 : scan_of_vk(vk);  // Pause has the number of Num Lock, which is an extended key
+    const bool quiet = raw_key(vk, scan | (extended ? 0xE000 : 0), down);
     u64 lp = 1 | (u64(scan & 0xFF) << 16) | (alt ? 1ull << 29 : 0) | (was_down || !down ? 1ull << 30 : 0) | (down ? 0 : 1ull << 31);
     if (scan >> 8 || extended || vk == 0x90) lp |= 1ull << 24;
     // Messages name Shift, Ctrl and Alt without the side, of which the extended bit and the scan code tell.
     if (vk >= 0xA0 && vk <= 0xA5) vk = static_cast<u8>(0x10 + (vk - 0xA0) / 2);
+    if (quiet) return;
     post_input(keyboard_target(), msg, vk, lp);
 }
 
@@ -384,8 +388,14 @@ void check_leave(i32 x, i32 y, Window* now) {
     in.over = h;
 }
 
-void pointer(i32 x, i32 y, u32 buttons) {
+void pointer(i32 x, i32 y, u32 buttons, const i32* moved = nullptr) {
     Input& in = input_state();
+    const i32 dx = moved ? moved[0] : x - in.said_x, dy = moved ? moved[1] : y - in.said_y;
+    in.said_x = x;
+    in.said_y = y;
+    // A game that puts the pointer back into the middle all the time wants to know how far the mouse went.
+    if (moved && in.warped && now_ms() - in.warped < 1000) x = in.x + dx, y = in.y + dy;
+    const bool moved_only = (dx || dy) && raw_move(dx, dy);
     set_cursor_pos(x, y);
     u32 old = in.buttons;
     in.buttons = buttons;
@@ -420,6 +430,9 @@ void pointer(i32 x, i32 y, u32 buttons) {
         if (!((buttons ^ old) & b.bit)) continue;
         any = true;
         in.alt_alone = false;
+        // RI_MOUSE_LEFT_BUTTON_DOWN 1, _UP 2, and so on for the right and the middle one
+        const u32 first = b.bit == 1 ? 1 : b.bit == 2 ? 4 : 0x10;
+        const bool quiet = raw_button((buttons & b.bit) ? first : first * 2, 0);
         set_key(input_state().keys, static_cast<u8>(b.bit), (buttons & b.bit) != 0);  // VK_LBUTTON 1, VK_RBUTTON 2, VK_MBUTTON 4
         if (b.bit == 1 && (buttons & 1)) {
             in.click = now_ms();
@@ -427,13 +440,14 @@ void pointer(i32 x, i32 y, u32 buttons) {
             in.click_at_x = in.x;
             in.click_at_y = in.y;
         }
-        send((buttons & b.bit) ? b.down : b.down + 1);
+        if (!quiet) send((buttons & b.bit) ? b.down : b.down + 1);
     }
-    if (!any) send(0x200);
+    if (!any && !moved_only) send(0x200);
 }
 
 void wheel(i32 delta, bool sideways = false) {
     Input& in = input_state();
+    if (raw_button(sideways ? 0x800 : 0x400, u32(delta) & 0xFFFF)) return;
     Window* w = window(in.capture);
     if (!w) w = window_from_point(in.x, in.y);
     if (!w || !w->tid) w = keyboard_target();
@@ -475,9 +489,10 @@ void input_line(const std::string& line) {
         break;
     }
     case 'm': {
-        int x = 0, y = 0;
+        int x = 0, y = 0, by[2] = {};
         unsigned b = 0;
-        if (std::sscanf(a, "%d %d %u", &x, &y, &b) == 3) pointer(x, y, b);
+        const int n = std::sscanf(a, "%d %d %u %d %d", &x, &y, &b, &by[0], &by[1]);
+        if (n >= 3) pointer(x, y, b, n == 5 ? by : nullptr);
         break;
     }
     case 'I':
@@ -558,7 +573,8 @@ NTSYS(NtUserSendInput) {
                 if (flags & (2u << (2 * b))) buttons |= 1u << b;
                 if (flags & (4u << (2 * b))) buttons &= ~(1u << b);
             }
-            if ((flags & 1) || buttons != input_state().buttons) pointer(x, y, buttons);
+            const i32 by[2] = {(flags & 1) ? dx : 0, (flags & 1) ? dy : 0};
+            if ((flags & 1) || buttons != input_state().buttons) pointer(x, y, buttons, (flags & 0x8001) == 0x8001 ? nullptr : by);
             if (flags & 0x800) wheel(data);
             if (flags & 0x1000) wheel(data, true);
         }

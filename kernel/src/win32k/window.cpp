@@ -895,6 +895,7 @@ void thread_gone(u32 tid) {
         if (Window* w = at(p); w && w->tid == tid) mine.push_back(w);
     for (Window* w : mine) reap(w);
     std::erase_if(state().hot_keys, [&](auto& k) { return k.tid == tid; });
+    raw_gone(tid);
     queue_gone(tid);
     hooks_gone(tid);
     window_hooks_gone(tid);
