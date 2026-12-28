@@ -106,6 +106,7 @@ if command -v zig >/dev/null; then
     guest resources
     guest labels -ladvapi32
     guest firsthand
+    guest disk
     guest volume
     guest usage
     guest limited -ladvapi32
