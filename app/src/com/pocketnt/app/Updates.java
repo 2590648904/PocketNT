@@ -244,7 +244,7 @@ final class Updates {
         return s.replaceAll("\\*([^*]+)\\*", "$1");
     }
 
-    private static String read(String address) throws IOException {
+    static String read(String address) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
         try {
             c.setRequestProperty("User-Agent", "PocketNT");

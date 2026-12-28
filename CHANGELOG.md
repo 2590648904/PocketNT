@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Get programs** installs the newest VLC, Notepad++ and 7-Zip, not the one that was new when PocketNT was made. It is still the maker's own file,
+  for ARM64, and checked.
+
 ## 0.2.5
 
 - **32-bit programs (x86) run**, with the translator that comes with Windows, and so do the many installers that are 32-bit programs: tried with

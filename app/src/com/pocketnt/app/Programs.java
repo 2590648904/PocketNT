@@ -7,8 +7,8 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Programs that are known to work, installed with one tap. Each comes from its maker's own site; res/raw/get.cmd then
- * installs it inside Windows, in a window the user sees.
+ * Programs that are known to work, installed with one tap. Each comes from its maker's own site, in the version that Newest
+ * finds, or else in the one that is here; res/raw/get.cmd then installs it inside Windows, in a window the user sees.
  */
 final class Programs {
     private static final class Program {
@@ -77,7 +77,7 @@ final class Programs {
     }
 
     private void ask(Program p, Runnable then) {
-        String from = p.address.split("/")[2];
+        String from = Newest.host(p.id, p.address);
         new AlertDialog.Builder(a).setTitle(p.name).setMessage(a.getString(R.string.program_about, from, p.mb, p.needs))
                 .setPositiveButton(has(p) ? R.string.program_again : R.string.program_get, (d, w) -> get(p, then))
                 .setNegativeButton(R.string.cancel, null).show();
@@ -103,7 +103,7 @@ final class Programs {
             try {
                 File to = new File(SevenZip.folder(a, root), p.file);
                 String first = p == SEVEN_ZIP ? "" : SevenZip.first(a, root, (done, all) -> !cancelled);
-                Download.get(a, p.address, p.sha256, to, (done, all) -> {
+                Newest.get(a, p.id, p.address, p.sha256, to, (done, all) -> {
                     if (all > 0) shown.setMax((int) (all >> 20));
                     shown.setProgress((int) (done >> 20));
                     return !cancelled;
