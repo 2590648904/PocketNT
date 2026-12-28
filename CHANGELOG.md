@@ -13,6 +13,10 @@
   only what runs as a program is copied first. With code by [@BaranBey1331](https://github.com/BaranBey1331) ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)). USB drives for CD and DVD are not supported yet.
 - **Unity games no longer freeze after a few frames** ([#202](https://github.com/everettjf/PocketNT/issues/202)), nor other programs that wait until Direct3D takes the next frame. Tried with Daggerfall Unity.
 - **Games that turn the view with the mouse** hear how far it went (raw input).
+- **Games can keep the mouse inside their window**, with the virtual mouse and with *Mouse and trackpad for Windows only*. By
+  [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#233](https://github.com/everettjf/PocketNT/pull/233)).
+- **Launchers with a picture as their window** no longer turn into a white rectangle ([#229](https://github.com/everettjf/PocketNT/issues/229)). By
+  [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#232](https://github.com/everettjf/PocketNT/pull/232)).
 - **MoreLogin starts**, and so may other programs with Chromium's older sandbox ([#197](https://github.com/everettjf/PocketNT/issues/197)): processes say how trusted they are.
 - **The console's text no longer repeats or garbles when it scrolls** in the programs that scroll a picture in memory ([#220](https://github.com/everettjf/PocketNT/issues/220)). With code by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#222](https://github.com/everettjf/PocketNT/pull/222)).
 - **Java programs, such as HMCL, no longer end as they start** ([#223](https://github.com/everettjf/PocketNT/issues/223)): Windows' own libraries ask the processor for something
