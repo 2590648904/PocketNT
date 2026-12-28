@@ -75,6 +75,7 @@ if command -v zig >/dev/null; then
     guest clip -luser32
     guest maximize -luser32
     guest mirrored -luser32 -lgdi32
+    guest links -luser32
     guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32

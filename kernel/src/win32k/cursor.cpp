@@ -143,7 +143,7 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags, bool flip)
             i32 y0 = (py - y) * f.cy / cy, y1 = std::max(y0 + 1, (py - y + 1) * f.cy / cy);
             for (i32 px = r.left; px < r.right; ++px) {
                 i32 x0 = (px - x) * f.cx / cx, x1 = std::max(x0 + 1, (px - x + 1) * f.cx / cx);
-                u32 sa = 0, sr = 0, sg = 0, sb = 0, n = 0;
+                u32 sa = 0, sr = 0, sg = 0, sb = 0, n = 0, alpha = 0;
                 bool invert = false;
                 for (i32 j = y0; j < y1; ++j)
                     for (i32 i = x0; i < x1; ++i, ++n) {
@@ -151,6 +151,7 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags, bool flip)
                         u32 v = f.color[at], a;
                         if (f.has_alpha) {
                             a = v >> 24;
+                            alpha += a;
                         } else {
                             a = (f.mask[at] & 1) ? 0 : 255;
                             if (!f.has_color) {
@@ -167,6 +168,10 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags, bool flip)
                     }
                 if (invert && !sa) {
                     row[px] ^= 0xFFFFFF;
+                    continue;
+                }
+                if (!(flags & 1) && f.has_alpha) {  // DI_IMAGE only: the picture as it is, for who keeps the transparency too
+                    row[px] = alpha / n << 24 | (sr / sa) << 16 | (sg / sa) << 8 | sb / sa;
                     continue;
                 }
                 if (!sa) continue;

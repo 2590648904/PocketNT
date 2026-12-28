@@ -339,8 +339,11 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out, struct 
             }
             cur = dir + "/" + real;
             have_parent = false;
+            if (k + 1 == comps.size()) found = lstat(cur.c_str(), &sb) == 0;
         }
     }
+    Link link;
+    out.link = found && S_ISLNK(sb.st_mode) && read_link(cur, link);
     out.exists = (found && !S_ISLNK(sb.st_mode)) || stat(cur.c_str(), &sb) == 0;
     auto redirect = [&](const std::string& ours) {
         struct stat replacement;
@@ -372,6 +375,70 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out, struct 
         out.exists = false;
     out.host = std::move(cur);
     return st::SUCCESS;
+}
+
+bool read_link(const std::string& host, Link& out) {
+    char text[4096];
+    const ssize_t n = readlink(host.c_str(), text, sizeof text);
+    if (n < 3 || n == sizeof text) return false;
+    std::string s(text, static_cast<size_t>(n));
+    out = {};
+    if (s.compare(0, 3, "///") == 0) out.tag = kSymbolicLink, s.erase(0, 2);
+    else if (s.compare(0, 2, "//") == 0) out.tag = kJunction, s.erase(0, 1);
+    else if (s.compare(0, 2, "./") == 0) out.tag = kSymbolicLink, out.relative = true, s.erase(0, 2);
+    else return false;
+    out.directory = out.tag == kJunction || s.back() == '/';
+    if (s.size() > 1 && s.back() == '/') s.pop_back();
+    out.target = std::move(s);
+    return true;
+}
+
+bool make_link(const std::string& host, const Link& link) {
+    std::string text = link.relative ? "./" : link.tag == kJunction ? "/" : "//";
+    text += link.target;
+    if (link.directory && link.tag == kSymbolicLink) text += '/';
+    // First beside it: not every file system has links, and then what is there stays.
+    const std::string beside = host + ".pnt-link";
+    ::unlink(beside.c_str());
+    if (symlink(text.c_str(), beside.c_str()) != 0) return false;
+    struct stat sb;
+    if (lstat(host.c_str(), &sb) == 0 && S_ISDIR(sb.st_mode) && rmdir(host.c_str()) != 0) {
+        const int e = errno;
+        ::unlink(beside.c_str());
+        errno = e;
+        return false;
+    }
+    return rename(beside.c_str(), host.c_str()) == 0;
+}
+
+std::string follow_links(std::string host) {
+    const Volume* v = volume_of(host);
+    size_t at = v ? v->host.size() + 1 : std::string::npos;
+    for (int links = 0; at < host.size();) {
+        const size_t end = std::min(host.find('/', at), host.size());
+        Link link;
+        if (!read_link(host.substr(0, end), link)) {
+            at = end + 1;
+            continue;
+        }
+        if (++links > 40) break;
+        std::string to = link.target;
+        if (link.relative) {
+            to = host.substr(0, at - 1);
+            for (size_t i = 0; i < link.target.size();) {
+                const size_t j = std::min(link.target.find('/', i), link.target.size());
+                const std::string part = link.target.substr(i, j - i);
+                if (part == "..") to.resize(std::min(to.rfind('/'), to.size()));
+                else if (!part.empty() && part != ".") to += "/" + part;
+                i = j + 1;
+            }
+        }
+        host = to + host.substr(end);
+        v = volume_of(host);
+        if (!v) break;
+        at = v->host.size() + 1;
+    }
+    return host;
 }
 
 std::u16string host_to_dos(const std::string& host) {

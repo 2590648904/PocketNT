@@ -165,7 +165,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
                 auto d = dc_get(wp);
                 if (!k || !d || !window(h)) continue;
                 i32* org = gp<i32>(d->user + dca::ptlViewportOrg);
-                i32 dx = mirrored(w) ? w->client().right - k->client().right : k->client().left - w->client().left, dy = k->client().top - w->client().top;
+                i32 dx = d->mirrored() ? k->client().right - w->client().right : k->client().left - w->client().left, dy = k->client().top - w->client().top;
                 org[0] += dx;
                 org[1] += dy;
                 update_matrix(*d);

@@ -35,6 +35,7 @@ The **keyboard** appears when you tap where text goes, in Edge too, with a row f
 | two fingers move | the wheel, or a zoom of the view |
 | two fingers apart or together | zoom |
 | tap with two fingers | the right button |
+| tap twice away from a pointer that rests | opens what is under the finger |
 | three fingers move | panning the view, when zoomed in |
 
 A small dock holds the left and right buttons and the wheel. The round button with the arrow folds it to one small button;
@@ -100,6 +101,10 @@ program on the home screen. The list comes from Start: it is there after the des
 A double tap opens a file in the best program that is installed: videos and music in VLC, pages and PDFs in Chrome, text in Notepad++ or
 Notepad, pictures in PocketNT's own viewer. What nothing here opens goes to Android's apps. **Open with** in the menu of a file lists the
 programs, and *Always use it* keeps the choice for the type. An installer that registers its own program for a type is respected.
+
+Android's file manager shows Windows' files, too, also while Windows does not run: **PocketNT** is in its menu twice, once with the user's own
+folders (`C:\Users\user`) and once with the whole drive C:. Copy, move, rename and delete there as anywhere else; other apps can open and
+save files there as well. What is in `C:\Windows` can only be read.
 
 ## Start and the taskbar
 

@@ -16,6 +16,7 @@ constexpr u32 FILE_DIRECTORY_FILE = 0x1;
 constexpr u32 FILE_NON_DIRECTORY_FILE = 0x40;
 constexpr u32 FILE_DELETE_ON_CLOSE = 0x1000;
 constexpr u32 FILE_OPEN_FOR_BACKUP_INTENT = 0x4000;
+constexpr u32 FILE_OPEN_REPARSE_POINT = 0x200000;
 
 enum class Device : u8 { Disk, Null, Pipe, Console, Random, Ksec, Afd, Nsi, Mount, CmNotify, Pcw, ConDrv, Sound, Android, Mmcss, Redirector };
 
@@ -34,6 +35,7 @@ struct File : Object {
     std::string host_path;
     std::u16string nt_path;
     bool directory = false;
+    bool link = false;     // a junction or symbolic link itself, not what it leads to
     bool whole = false;    // a drive, not its root directory (nt/volume.cpp)
     bool disk = false;     // ... or rather the disk that it is on
     bool changed = false;  // something was written through it

@@ -34,12 +34,20 @@ u64 new_dc_attr() {
 
 }  // namespace
 
-void update_matrix(Dc& d) {
+// How far the viewport and window origins move the program's coordinates. With a layout from the right gdi32 keeps the viewport's x negated.
+static Point origin(const Dc& d) {
     const i32 *v = gp<i32>(d.user + dca::ptlViewportOrg), *w = gp<i32>(d.user + dca::ptlWindowOrg);
+    return {(d.mirrored() ? -v[0] : v[0]) - w[0], v[1] - w[1]};
+}
+
+void update_matrix(Dc& d) {
+    const Point o = origin(d);
     // Drawing applies translations only, so that is what the matrix says too.
-    float x = d.world[4] + float(v[0] - w[0]), y = d.world[5] + float(v[1] - w[1]);
+    float x = d.world[4] + float(o.x), y = d.world[5] + float(o.y);
     float* m = gp<float>(d.user + dca::mxWorldToDevice);
-    m[0] = m[3] = 16;
+    if (d.mirrored()) x = float(d.wide - 1) - x;
+    m[0] = d.mirrored() ? -16 : 16;
+    m[3] = 16;
     m[1] = m[2] = 0;
     m[4] = x * 16;
     m[5] = y * 16;
@@ -47,17 +55,21 @@ void update_matrix(Dc& d) {
     fx[0] = static_cast<i32>(std::lround(m[4]));
     fx[1] = static_cast<i32>(std::lround(m[5]));
     // scale only, unity, to fixed point; no translation
-    *gp<u32>(d.user + dca::mxWorldToDevice + 0x20) = 0xB | (fx[0] || fx[1] ? 0 : 0x40);
+    *gp<u32>(d.user + dca::mxWorldToDevice + 0x20) = (d.mirrored() ? 0x9 : 0xB) | (fx[0] || fx[1] ? 0 : 0x40);
     *gp<u32>(d.user + dca::flXform) &= ~0xE000u;
 }
 
 void set_layout(Dc& d, u32 layout) {
     d.dir = layout;
     *gp<u32>(d.user + dca::dwLayout) = layout;
+    // gdi32 turns the sign once more for a layout from the right, so that a program sees none.
+    i32& wide = *gp<i32>(d.user + dca::szlWindowExt);
+    if ((wide < 0) != d.mirrored()) wide = -wide;
+    *gp<u32>(d.user + dca::flXform) |= 0xE000u;
 }
 
 NTSYS(NtGdiComputeXformCoefficients) {
-    auto d = gdi_get_as<Dc>(c.arg(0), GDI_DC);
+    auto d = dc_get(c.arg(0));
     if (!d) return 0;
     update_matrix(*d);
     return 1;
@@ -77,10 +89,13 @@ std::shared_ptr<Dc> new_dc(std::shared_ptr<Bitmap> surface, bool memory) {
 
 // Viewport and window origins move the program's coordinates; extents are not applied.
 static void set_origin(Dc& d) {
-    const i32 *v = gp<i32>(d.user + dca::ptlViewportOrg), *w = gp<i32>(d.user + dca::ptlWindowOrg);
-    d.org_x = d.base_x + (d.user ? v[0] - w[0] : 0) + static_cast<i32>(std::lround(d.world[4]));
-    d.org_y = d.base_y + (d.user ? v[1] - w[1] : 0) + static_cast<i32>(std::lround(d.world[5]));
-    if (d.memory && d.surface) d.wide = d.surface->width;
+    const Point o = d.user ? origin(d) : Point{0, 0};
+    d.org_x = d.base_x + o.x + static_cast<i32>(std::lround(d.world[4]));
+    d.org_y = d.base_y + o.y + static_cast<i32>(std::lround(d.world[5]));
+    if (d.memory && d.surface && d.wide != d.surface->width) {
+        d.wide = d.surface->width;
+        if (d.mirrored()) *gp<u32>(d.user + dca::flXform) |= 0xE000u;
+    }
 }
 
 std::shared_ptr<Dc> dc_get(u64 hdc) {
@@ -339,8 +354,9 @@ NTSYS(NtGdiModifyWorldTransform) {
 NTSYS(NtGdiGetTransform) {
     auto d = gdi_get_as<Dc>(c.arg(0), GDI_DC);
     if (!d || !c.arg(2)) return 0;
-    const i32 *v = gp<i32>(d->user + dca::ptlViewportOrg), *w = gp<i32>(d->user + dca::ptlWindowOrg);
-    float page[6] = {1, 0, 0, 1, float(v[0] - w[0]), float(v[1] - w[1])}, out[6];
+    const Point o = origin(*d);
+    float page[6] = {1, 0, 0, 1, float(o.x), float(o.y)}, out[6];
+    if (d->mirrored()) page[0] = -1, page[4] = float(d->wide - 1 - o.x);
     switch (c.arg32(1)) {
     case 0x203: std::memcpy(out, d->world, sizeof out); break;
     case 0x304: std::memcpy(out, page, sizeof out); break;
@@ -370,7 +386,7 @@ NTSYS(NtGdiTransformPoints) {
     const i32* in = gp<i32>(c.arg(1));
     i32* out = gp<i32>(c.arg(2));
     for (u32 i = 0; i < c.arg32(3); ++i) {
-        out[2 * i] = in[2 * i] + dx;
+        out[2 * i] = d->mirrored() ? d->wide - 1 - in[2 * i] + (c.arg32(4) == 0 ? dx : -dx) : in[2 * i] + dx;
         out[2 * i + 1] = in[2 * i + 1] + dy;
     }
     return 1;
@@ -480,6 +496,12 @@ NTSYS(NtGdiGetDCPoint) {
         case 0x60: p[0] = d->base_x + d->top_x; p[1] = d->base_y + d->top_y; return 1;
         default: PN_INFO("[gdi] NtGdiGetDCPoint %x not supported", c.arg32(1)); return 0;
     }
+}
+
+// NtGdiGetDeviceWidth(hdc): with it gdi32 turns the regions of a layout from the right
+NTSYS(NtGdiGetDeviceWidth) {
+    auto d = dc_get(c.arg(0));
+    return d ? static_cast<u64>(static_cast<i64>(d->wide)) : ~0ull;
 }
 
 // NtGdiSetLayout(hdc, width, layout) -> old layout; -1 = failure.

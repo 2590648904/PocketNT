@@ -71,6 +71,7 @@ final class Kernel {
         if (!made.renameTo(root())) throw new IOException("rename " + made);
         tidy();
         updatePrograms();
+        WindowsDocuments.changed(ctx);
     }
 
     /** Finishes what replaceRoot() began, at the next start if the app ended in between. */

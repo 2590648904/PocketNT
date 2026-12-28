@@ -88,13 +88,6 @@ Rect device(Dc& d, Call& c, int at) {
     return offset(on_surface(d, r), -d.base_x, -d.base_y);
 }
 
-// Regions in device coordinates, as the program has them, to those kept in the DC; and back.
-Rects turned(const Dc& d, Rects r) {
-    if (d.mirrored())
-        for (Rect& k : r) k = Rect{d.wide - k.right, k.top, d.wide - k.left, k.bottom};
-    return r;
-}
-
 void set_clip(Dc& d, Rects r) {
     d.region = std::move(r);
     d.has_region = true;
@@ -234,7 +227,7 @@ NTSYS(NtGdiGetRegionData) {
 
 // ---- a DC's clip region -------------------------------------------------------------------
 
-// NtGdiExtSelectClipRgn(hdc, hrgn, mode): device coordinates
+// NtGdiExtSelectClipRgn(hdc, hrgn, mode): device coordinates, which gdi32 has turned already for a layout from the right
 NTSYS(NtGdiExtSelectClipRgn) {
     auto d = dc_get(c.arg(0));
     if (!d) return 0;
@@ -246,9 +239,9 @@ NTSYS(NtGdiExtSelectClipRgn) {
         d->region.clear();
         d->layout = ~0ull;
     } else if (mode == 5) {
-        set_clip(*d, turned(*d, g->rects));
+        set_clip(*d, g->rects);
     } else {
-        set_clip(*d, combine(current_clip(*d), turned(*d, g->rects), mode));
+        set_clip(*d, combine(current_clip(*d), g->rects, mode));
     }
     dc_get(d->handle);
     return kind(d->clips);
@@ -305,7 +298,7 @@ NTSYS(NtGdiGetRandomRgn) {
     }
     default:
         if (!d->has_region) return 0;
-        g->rects = turned(*d, d->region);
+        g->rects = d->region;
         region_changed(*g);
         return 1;
     }

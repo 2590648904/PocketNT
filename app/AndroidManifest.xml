@@ -118,5 +118,17 @@
             android:authorities="com.pocketnt.app.files"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- Drive C: in Android's file manager. Only the system can ask it, for what the user chose. -->
+        <provider
+            android:name=".WindowsDocuments"
+            android:authorities="com.pocketnt.app.documents"
+            android:enabled="@bool/fits"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>

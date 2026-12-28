@@ -900,6 +900,7 @@ final class PanelView extends View {
     private boolean cursorKnown;               // the pointer has been somewhere but the corner
     private float cursorX = -1, cursorY = -1;  // in desktop pixels
     private int virtualButtons;
+    private long cursorMovedAt;                // ms when a finger last moved it
     private long lastLocalCursor;              // ms when we last moved the pointer ourselves
     private long clickPulseUntil;
     private boolean mouseTouching;
@@ -1028,6 +1029,7 @@ final class PanelView extends View {
         float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
         cursorX += dx * sx * gain;
         cursorY += dy * sy * gain;
+        cursorMovedAt = now;
         clampCursor();
         keepCursorInView();
         sendMoved(dx * sx * gain, dy * sy * gain);
@@ -1149,6 +1151,8 @@ final class PanelView extends View {
 
     private void releaseVirtualMouse() {
         removeCallbacks(mLongPress);
+        removeCallbacks(clickAfterAll);
+        awayAt = 0;
         if (virtualButtons != 0) {
             virtualButtons = 0;
             if (link != null && cursorX >= 0 && cursorY >= 0) {
@@ -1226,6 +1230,10 @@ final class PanelView extends View {
                     if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(3)) {
                         mMoved = true;
                         removeCallbacks(mLongPress);
+                        if (awayAt != 0) {  // a tap still waits: it is for where the pointer was
+                            removeCallbacks(clickAfterAll);
+                            clickAfterAll.run();
+                        }
                         dx = x - mDownX;
                         dy = y - mDownY;
                     }
@@ -1248,7 +1256,7 @@ final class PanelView extends View {
                 removeCallbacks(mLongPress);
                 if (mDoing == M_ONE) {
                     if (mMoved || mDragHeld) releaseDrag();
-                    else clickAtCursor(MB_LEFT);
+                    else tapMouse(e.getX(), e.getY(), e.getEventTime());
                 }
                 mDoing = M_NONE;
                 mDragHeld = false;
@@ -1264,6 +1272,45 @@ final class PanelView extends View {
             default:
                 return true;
         }
+    }
+
+    // Two taps away from a pointer that has been left alone open what is under the finger. Its first tap waits for the second, so that
+    // nothing is clicked at the pointer; right after the pointer was moved, taps are for what it points at.
+    private float awayX, awayY;
+    private long awayAt;
+    private final Runnable clickAfterAll = () -> {
+        awayAt = 0;
+        clickAtCursor(MB_LEFT);
+    };
+
+    private void tapMouse(float x, float y, long now) {
+        if (awayAt != 0 && Math.hypot(x - awayX, y - awayY) < dp(40)) {
+            awayAt = 0;
+            removeCallbacks(clickAfterAll);
+            cursorX = toDesktopX(x);
+            cursorY = toDesktopY(y);
+            clampCursor();
+            cursorMovedAt = SystemClock.uptimeMillis();
+            sendCursor();
+            clickAtCursor(MB_LEFT);
+            clickAtCursor(MB_LEFT);
+            return;
+        }
+        awayAt = 0;
+        Bitmap b = shown;
+        boolean away = false;
+        if (b != null && dst.width() > 0 && SystemClock.uptimeMillis() - cursorMovedAt > 2000) {
+            float atX = dst.left + cursorX * dst.width() / b.getWidth(), atY = dst.top + cursorY * dst.height() / b.getHeight();
+            away = Math.hypot(x - atX, y - atY) > dp(64);
+        }
+        if (!away) {
+            clickAtCursor(MB_LEFT);
+            return;
+        }
+        awayX = x;
+        awayY = y;
+        awayAt = now;
+        postDelayed(clickAfterAll, 300);
     }
 
     /** Two fingers: apart they zoom the desktop in the view, together they turn the wheel. */
