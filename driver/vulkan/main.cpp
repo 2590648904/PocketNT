@@ -805,6 +805,7 @@ int main(int argc, char** argv) {
     const size_t map_size = static_cast<size_t>(kHeaderBytes) + kRingSize;
     void* map = mmap(nullptr, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, kRingFd, 0);
     if (map == MAP_FAILED) return 1;
+    dup2(2, 1);  // some Vulkan drivers print to stdout, which was the ring until here
 
     auto* header = reinterpret_cast<Header*>(map);
     VulkanDaemon daemon;
