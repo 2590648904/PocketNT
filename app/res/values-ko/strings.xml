@@ -86,6 +86,7 @@
     <string name="awake_on">PocketNT가 열려 있는 동안 화면이 켜져 있습니다.</string>
     <string name="awake_off">화면이 Android 설정에 따라 꺼집니다. 단, 동영상 플레이어처럼 화면이 필요한 프로그램이 실행 중일 때는 꺼지지 않습니다.</string>
     <string name="bar_keyboard">키보드</string>
+    <string name="keyboard_button">화면의 키보드 버튼</string>
     <string name="bar_display">디스플레이</string>
     <string name="display_auto">자동</string>
     <string name="display_presets">사전 설정</string>

@@ -1,7 +1,6 @@
 package com.pocketnt.app;
 
 import android.content.Context;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -50,7 +49,7 @@ final class PanelView extends View {
     private final RectF dst = new RectF();
     private final int slop;
     private volatile Bitmap shown;
-    private final Rect caret = new Rect(), caretWindow = new Rect();
+    private final Rect caret = new Rect();
     private String composing = "";
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
@@ -89,12 +88,9 @@ final class PanelView extends View {
         postInvalidateOnAnimation();
     }
 
-    void setCaret(Rect r, Rect window) {
+    void setCaret(Rect r) {
         caret.set(r);
-        caretWindow.set(window);
         invalidate();
-        removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);  // it goes and comes as the focus moves
     }
 
     @Override
@@ -104,7 +100,7 @@ final class PanelView extends View {
         keyboardHeight = Math.max(0, Older.keyboard(insets) - below);
         if (keyboardHeight > 0) keyboardHeight += onKeyboard.applyAsInt(keyboardHeight);
         else onKeyboard.applyAsInt(0);
-        if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = byItself = false;  // swiped away
+        if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = false;  // swiped away
         shownKeyboard = keyboardHeight > 0;
         invalidate();
         return insets;
@@ -423,8 +419,6 @@ final class PanelView extends View {
         tapY = y;
         tapTime = now;
         click(x, y, 1);
-        removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);
     }
 
     /** Fingers apart zoom, together they scroll, or move what is zoomed. */
@@ -593,7 +587,6 @@ final class PanelView extends View {
             tapX = e.getX();
             tapY = e.getY();
             tapTime = SystemClock.uptimeMillis();
-            postDelayed(matchKeyboard, 250);
         }
         return true;
     }
@@ -1052,8 +1045,6 @@ final class PanelView extends View {
             }
         }
         tapTime = SystemClock.uptimeMillis();
-        removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);
     }
 
     private void virtualClick(int bit) {
@@ -1285,8 +1276,6 @@ final class PanelView extends View {
     private boolean keyboardWanted, shownKeyboard;
     private int keyboardHeight;
 
-    private boolean byItself;  // it came up for a text field, and goes with it
-    private final Runnable matchKeyboard = this::matchKeyboard;
     private IntUnaryOperator onKeyboard = h -> 0;
 
     /** Called with the keyboard's height, 0 without one: says how much more is covered above it. */
@@ -1294,8 +1283,8 @@ final class PanelView extends View {
         onKeyboard = r;
     }
 
+    /** The keyboard comes and goes only as the user asks: by itself it covered what they were looking at. */
     void toggleKeyboard() {
-        byItself = false;
         showKeyboard(!keyboardWanted);
     }
 
@@ -1308,21 +1297,6 @@ final class PanelView extends View {
             imm.showSoftInput(this, 0);
         } else {
             imm.hideSoftInputFromWindow(getWindowToken(), 0);
-        }
-    }
-
-    /** The keyboard comes up when the user has touched a text field, and goes when it loses the caret. */
-    private void matchKeyboard() {
-        Configuration c = getResources().getConfiguration();
-        if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return;
-        if (caret.isEmpty()) {
-            if (byItself && keyboardWanted) showKeyboard(false);
-            byItself = false;
-        } else if (!keyboardWanted && SystemClock.uptimeMillis() - tapTime < 2500
-                && caretWindow.contains((int) toDesktopX(tapX), (int) toDesktopY(tapY))) {
-            byItself = true;
-            tapTime = 0;
-            showKeyboard(true);
         }
     }
 

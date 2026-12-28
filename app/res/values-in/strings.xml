@@ -86,6 +86,7 @@
     <string name="awake_on">Layar tetap aktif selama PocketNT terbuka.</string>
     <string name="awake_off">Layar akan mati sesuai setelan Android, kecuali saat program seperti pemutar video memerlukannya.</string>
     <string name="bar_keyboard">Keyboard</string>
+    <string name="keyboard_button">Tombol keyboard di layar</string>
     <string name="bar_display">Tampilan</string>
     <string name="display_auto">Otomatis</string>
     <string name="display_presets">Preset</string>

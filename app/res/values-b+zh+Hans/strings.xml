@@ -95,6 +95,7 @@
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
     <string name="bar_keyboard">键盘</string>
+    <string name="keyboard_button">屏幕上的键盘按钮</string>
     <string name="bar_display">显示</string>
     <string name="display_auto">自动</string>
     <string name="display_presets">预设</string>

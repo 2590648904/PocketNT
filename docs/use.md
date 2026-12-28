@@ -19,7 +19,8 @@
 Three and four fingers work while the picture is not zoomed, and only where Android does not take them for itself: many phones
 make a screenshot with three. Their settings can turn that off.
 
-The **keyboard** appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
+The **keyboard** opens with its button at the lower right or with *Keyboard* in the menu, never by itself, so it does not cover what you look at. Android's Back closes it.
+Draw the button to where you like it; *Keyboard button on the screen* under *More* hides it, for a keyboard of your own. It has a row for Esc, Tab, Ctrl, Alt and other keys above it.
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 

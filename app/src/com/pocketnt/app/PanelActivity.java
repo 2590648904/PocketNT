@@ -108,6 +108,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         colorBar();
         keys.color();
         mouseDock.color();
+        colorKeyboardButton();
         bar.setVisibility(View.GONE);
         makeBar();
     }
@@ -474,11 +475,15 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
 
+        addKeyboardButton(frame);
+
         MouseDock dock = new MouseDock(this, panel);
         mouseDock = dock;
         frame.addView(dock, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.TOP));
         frame.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, oldRight, ob) -> {
-            if (right - l != oldRight - ol || b - t != ob - ot) dock.post(dock::place);
+            if (right - l == oldRight - ol && b - t == ob - ot) return;
+            dock.post(dock::place);
+            keyboardButton.post(() -> placeKeyboardButton());
         });
         dock.setVisibility(View.GONE);
 
@@ -486,6 +491,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
             keys.setTranslationY(-height);
             keyboardShown = height > 0;
+            matchKeyboardButton();
             refreshMouseDock();
             return height > 0 ? dp(40) : 0;
         });
@@ -506,6 +512,100 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         Older.hideBars(getWindow());
         panel.requestFocus();
         matchAwake();
+    }
+
+    // ---- The button for the keyboard ----
+
+    private android.widget.ImageView keyboardButton;
+    private TextView keyboardButtonSwitch;
+
+    private boolean wantsKeyboardButton() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("keyboard button", true);
+    }
+
+    /** Opens the keyboard, which Android's Back closes. It can be drawn to where it is not in the way. */
+    private void addKeyboardButton(FrameLayout frame) {
+        android.widget.ImageView b = new android.widget.ImageView(this);
+        keyboardButton = b;
+        b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        b.setAlpha(.75f);
+        b.setOnClickListener(v -> panel.toggleKeyboard());
+        int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        b.setOnTouchListener(new View.OnTouchListener() {
+            private float fromX, fromY, x, y;
+            private boolean drawn;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        fromX = e.getRawX();
+                        fromY = e.getRawY();
+                        x = v.getX();
+                        y = v.getY();
+                        drawn = false;
+                        v.setAlpha(1);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - fromX, dy = e.getRawY() - fromY;
+                        if (!drawn && Math.hypot(dx, dy) < slop) break;
+                        drawn = true;
+                        float w = frame.getWidth() - v.getWidth(), h = frame.getHeight() - v.getHeight();
+                        v.setX(Math.max(0, Math.min(w, x + dx)));
+                        v.setY(Math.max(0, Math.min(h, y + dy)));
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(.75f);
+                        if (drawn) getSharedPreferences("app", MODE_PRIVATE).edit()
+                                .putFloat("keyboard button x", v.getX() / Math.max(1, frame.getWidth() - v.getWidth()))
+                                .putFloat("keyboard button y", v.getY() / Math.max(1, frame.getHeight() - v.getHeight())).apply();
+                        else if (e.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
+                }
+                return true;
+            }
+        });
+        frame.addView(b, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.LEFT | Gravity.TOP));
+        colorKeyboardButton();
+        matchKeyboardButton();
+    }
+
+    private void colorKeyboardButton() {
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(getColor(R.color.bar));
+        back.setStroke(dp(1), getColor(R.color.dock_line));
+        back.setCornerRadius(dp(12));
+        keyboardButton.setBackground(back);
+        android.graphics.drawable.Drawable d = getDrawable(R.drawable.ic_menu_keyboard).mutate();
+        d.setTint(getColor(R.color.ink));
+        keyboardButton.setImageDrawable(d);
+        keyboardButton.setContentDescription(getString(R.string.bar_keyboard));
+    }
+
+    /** At the right, above the taskbar, until the user puts it elsewhere. */
+    private void placeKeyboardButton() {
+        if (keyboardButton == null) return;
+        View frame = (View) keyboardButton.getParent();
+        int w = frame.getWidth() - dp(44), h = frame.getHeight() - dp(44);
+        if (w <= 0 || h <= 0) return;
+        android.content.SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
+        keyboardButton.setX(p.contains("keyboard button x") ? p.getFloat("keyboard button x", 1) * w : w - dp(10));
+        keyboardButton.setY(p.contains("keyboard button y") ? p.getFloat("keyboard button y", 1) * h : h - dp(52));
+    }
+
+    private void matchKeyboardButton() {
+        keyboardButton.setVisibility(wantsKeyboardButton() && !keyboardShown ? View.VISIBLE : View.GONE);
+        if (keyboardButtonSwitch == null) return;
+        keyboardButtonSwitch.setText(wantsKeyboardButton() ? "\u2713 " + getString(R.string.keyboard_button) : getString(R.string.keyboard_button));
+    }
+
+    /** For who has a keyboard of their own, on an external display say. */
+    protected void addKeyboardButtonSwitch() {
+        keyboardButtonSwitch = barButton(R.string.keyboard_button, R.drawable.ic_menu_keyboard, () -> {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keyboard button", !wantsKeyboardButton()).apply();
+            matchKeyboardButton();
+        });
+        matchKeyboardButton();
     }
 
     /** How far the handle goes from the middle of the left edge, so that the camera is not on it. */
@@ -670,7 +770,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     public void onCaret(Rect caret, Rect window) {
         main.post(() -> {
-            if (panel != null) panel.setCaret(caret, window);
+            if (panel != null) panel.setCaret(caret);
         });
     }
 

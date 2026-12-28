@@ -111,6 +111,7 @@ public final class ProgramActivity extends PanelActivity {
         barTile(R.string.bar_shortcut, R.drawable.ic_menu_home, 0xFF0F7B4F, this::addShortcut);
         addAwakeButton();
 
+        addKeyboardButtonSwitch();
         addDockButton();
         addCaptureButton();
     }

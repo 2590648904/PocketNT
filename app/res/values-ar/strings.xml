@@ -115,6 +115,7 @@
     <string name="display_apply">تطبيق</string>
     <string name="display_restart_about">يسري الحجم الجديد بعد إعادة تشغيل ويندوز.</string>
     <string name="bar_keyboard">لوحة المفاتيح</string>
+    <string name="keyboard_button">زر لوحة المفاتيح على الشاشة</string>
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_storage">ملفات الهاتف</string>

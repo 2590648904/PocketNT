@@ -104,6 +104,7 @@
     <string name="awake_on">Mananatiling naka-on ang screen habang bukas ang PocketNT.</string>
     <string name="awake_off">Mag-o-off ang screen ayon sa setting ng Android, pero hindi habang kailangan ito ng isang program gaya ng video player.</string>
     <string name="bar_keyboard">Keyboard</string>
+    <string name="keyboard_button">Button ng keyboard sa screen</string>
     <string name="bar_display">Display</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Mga preset</string>

@@ -211,6 +211,7 @@ public final class MainActivity extends PanelActivity {
         addAwakeButton();
         barTile(R.string.help, R.drawable.ic_menu_help, 0xFF0E7490, () -> Help.show(this));
 
+        addKeyboardButtonSwitch();
         addDockButton();
         barButton(R.string.bar_own_window, R.drawable.ic_menu_window, this::popOut);
         barButton(R.string.bar_shortcut, R.drawable.ic_menu_home, () -> {

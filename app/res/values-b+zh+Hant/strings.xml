@@ -86,6 +86,7 @@
     <string name="awake_on">PocketNT 開啟時，螢幕會保持開啟。</string>
     <string name="awake_off">螢幕會依 Android 的設定關閉，但影片播放器等程式需要螢幕時不會關閉。</string>
     <string name="bar_keyboard">鍵盤</string>
+    <string name="keyboard_button">螢幕上的鍵盤按鈕</string>
     <string name="bar_display">顯示</string>
     <string name="display_auto">自動</string>
     <string name="display_presets">預設組合</string>

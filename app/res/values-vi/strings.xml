@@ -86,6 +86,7 @@
     <string name="awake_on">Màn hình luôn bật khi PocketNT đang mở.</string>
     <string name="awake_off">Màn hình tắt theo chế độ cài đặt của Android, trừ khi có chương trình cần màn hình, chẳng hạn như trình phát video.</string>
     <string name="bar_keyboard">Bàn phím</string>
+    <string name="keyboard_button">Nút bàn phím trên màn hình</string>
     <string name="bar_display">Màn hình</string>
     <string name="display_auto">Tự động</string>
     <string name="display_presets">Thiết lập sẵn</string>
