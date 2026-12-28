@@ -122,7 +122,7 @@ std::string label_of(u64 handle) {
     }
     if (!token) token = process_token();
     u8 b[40] = {};
-    const u32 sid = write_sid(reinterpret_cast<u64>(b) + 16, 16, {token->account == Account::User ? 0x3000u : 0x4000u});
+    const u32 sid = write_sid(reinterpret_cast<u64>(b) + 16, 16, {integrity(*token)});
     const u16 ace = static_cast<u16>(8 + sid), acl = static_cast<u16>(8 + ace), count = 1;
     b[0] = 2;  // ACL_REVISION
     std::memcpy(b + 2, &acl, 2);

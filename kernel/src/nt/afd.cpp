@@ -1368,6 +1368,18 @@ void attach_endpoint(File& f, int fd) {
     f.sock = ep;
 }
 
+void attach_watch(File& f, int fd) {
+    auto ep = std::make_shared<Endpoint>();
+    ep->fd = fd;
+    ep->connected = true;
+    f.sock = ep;
+}
+
+void drain_watch(File& f) {
+    char buf[4096];
+    while (::read(f.sock->fd, buf, sizeof buf) > 0) {}
+}
+
 NTSTATUS submit_io(Call& c, const std::shared_ptr<File>& f, short events, IoAttempt attempt) {
     Io io{c, f, c.arg(1), c.arg(2), c.arg(3), c.arg(4)};
     auto r = io.make();

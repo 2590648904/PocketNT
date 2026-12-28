@@ -93,6 +93,8 @@ if command -v zig >/dev/null; then
     guest resources
     guest labels -ladvapi32
     guest firsthand
+    guest volume
+    guest limited -ladvapi32
     guest disc
     guest scrolldc -lgdi32 -luser32
     guest rawinput -luser32

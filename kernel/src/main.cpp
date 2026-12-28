@@ -17,6 +17,7 @@
 #include "log.hpp"
 #include "nls.hpp"
 #include "nt/disc.hpp"
+#include "nt/volume.hpp"
 #include "nt/token.hpp"
 #include "thread.hpp"
 #include "spawn.hpp"
@@ -149,6 +150,7 @@ int main(int argc, char** argv) {
     // Before any thread exists and before the seccomp filter: the zygote that starts children.
     spawn_init(kernel_args);
     disc_init(root);
+    journal_init(root);
     fs_init(root);
     if (!iso.empty() && !child)
         if (const NTSTATUS s = disc_mount(iso); !nt_success(s)) {

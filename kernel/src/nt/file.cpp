@@ -38,6 +38,7 @@
 #include "mmcss.hpp"
 #include "sound.hpp"
 #include "token.hpp"
+#include "volume.hpp"
 
 namespace pn {
 
@@ -49,9 +50,11 @@ NTSTATUS pipe_fsctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u
 
 File::~File() {
     if (sock) afd_closed(*this);
-    if (directory && state) notify_cancel(*this, 0, nullptr, true);
+    if (directory && state && !whole) notify_cancel(*this, 0, nullptr, true);
+    if (changed && !delete_on_close) journal(host_path, kDataChanged);
     if (fd >= 0 && owns_fd) ::close(fd);
     if (delete_on_close && !host_path.empty()) {
+        journal(host_path, kDeleted);
         if ((directory ? rmdir(host_path.c_str()) : unlink(host_path.c_str())) != 0)
             PN_TRACE("    %s stays: %s", host_path.c_str(), std::strerror(errno));
     }
@@ -241,7 +244,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     bool exists = rp.exists && stat(rp.host.c_str(), &sb) == 0;
     u32 info = FILE_OPENED;
     const bool drive = exists && !path.empty() && (path.back() == u':' || path.back() == u'}') &&
-                       volume_of(rp.host) && volume_of(rp.host)->optical && volume_of(rp.host)->host == rp.host;  // \\.\E:, to eject the disc
+                       volume_of(rp.host) && volume_of(rp.host)->host == rp.host;  // \\.\C:, a drive as a whole
     // Write or append data, write attributes, delete, generic write, everything; or to make or empty a file.
     if (on_disc(rp.host) && !drive && ((access & 0x50010106) || (exists ? disposition != FILE_OPEN && disposition != FILE_OPEN_IF && disposition != FILE_CREATE
                                                                : disposition != FILE_OPEN && disposition != FILE_OVERWRITE)))
@@ -271,6 +274,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             set_attributes(rp.host, attributes | (options & FILE_DIRECTORY_FILE ? 0 : FILE_ATTRIBUTE_ARCHIVE));
         if (u64 sd = gp<ObjectAttributes>(attrs)->SecurityDescriptor) set_file_security(rp.host, sd, 7);  // owner, group, DACL
         stat(rp.host.c_str(), &sb);
+        journal(rp.host, kCreated);
     }
 
     int fd;
@@ -302,6 +306,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     f->host_path = rp.host;
     f->nt_path = path;
     f->directory = dir;
+    f->whole = drive;
     f->access = access;
     f->options = options;
     f->delete_on_close = options & FILE_DELETE_ON_CLOSE;
@@ -415,7 +420,7 @@ NTSYS(NtWriteFile) {
             at = (off == -2 || !off_ptr) ? f->pos() : static_cast<u64>(off);
         }
         n = pwrite(f->fd, gp<void>(buf), len, at);
-        if (n > 0) f->set_pos(at + n);
+        if (n > 0) f->set_pos(at + n), f->changed = true;
     }
     if (n < 0) return errno_status(errno);
     complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, n);
@@ -445,6 +450,7 @@ static NTSTATUS scattered(Call& c, bool write) {
         if (n < 0) return errno_status(errno);
         done += static_cast<u64>(n);
         at += n;
+        if (write) f->changed = true;
         if (n < count * 4096) break;
     }
     if (!write && !done && c.arg32(6)) return st::END_OF_FILE;
@@ -756,6 +762,7 @@ NTSYS(NtSetInformationFile) {
         case 20:   // FileEndOfFileInformation
             PN_TRACE("    %s: end at %lld", f->host_path.c_str(), (long long)*gp<int64_t>(buf));
             if (ftruncate(f->fd, *gp<int64_t>(buf)) != 0) return errno_status(errno);
+            f->changed = true;
             break;
         case 10:
         case 65:    // FileRenameInformation(Ex)
@@ -780,9 +787,12 @@ NTSYS(NtSetInformationFile) {
             if (link) {
                 s = rp.exists && rp.host == f->host_path ? st::SUCCESS : another_name(f->host_path, rp.host);
                 if (!nt_success(s)) return s;
+                journal(rp.host, kCreated);
                 break;
             }
+            journal(f->host_path, kOldName);
             if (rename(f->host_path.c_str(), rp.host.c_str()) != 0) return errno_status(errno);
+            journal(rp.host, kNewName);
             f->host_path = rp.host;
             f->nt_path = name;
             break;
@@ -1086,6 +1096,7 @@ NTSYS(NtDeleteFile) {
     s = resolve_nt_path(path, rp);
     if (!nt_success(s)) return s;
     if (!rp.exists) return st::OBJECT_NAME_NOT_FOUND;
+    journal(rp.host, kDeleted);
     if (unlink(rp.host.c_str()) != 0 && rmdir(rp.host.c_str()) != 0) return errno_status(errno);
     return st::SUCCESS;
 }
@@ -1198,6 +1209,10 @@ NTSYS(NtDeviceIoControlFile) {
             return s;
         }
     }
+    if (const Volume* v = whole_volume(*f)) {
+        s = volume_ioctl(c, f, *v);
+        if (s != st::INVALID_DEVICE_REQUEST) return s;
+    }
     PN_INFO("[file] NtDeviceIoControlFile code 0x%x not supported", c.arg32(5));
     return st::INVALID_DEVICE_REQUEST;
 }
@@ -1215,8 +1230,13 @@ NTSYS(NtFsControlFile) {
             return s;
         }
     }
+    if (const Volume* v = whole_volume(*f)) {
+        s = volume_fsctl(c, f, *v);
+        if (s != st::INVALID_DEVICE_REQUEST) return s;
+    }
     if (!f->host_path.empty()) {
         switch (c.arg32(5)) {
+        case 0x900EB: return file_usn(c, f);  // FSCTL_READ_FILE_USN_DATA
         case 0x900A8:  // FSCTL_GET_REPARSE_POINT
             return st::NOT_A_REPARSE_POINT;
         case 0x9009C:    // FSCTL_GET_OBJECT_ID
@@ -1290,6 +1310,7 @@ NTSYS(NtCopyFileChunk) {
         complete_plain(c.arg(2), c.arg(3), st::END_OF_FILE, 0);
         return st::END_OF_FILE;
     }
+    dst->changed = true;
     complete_plain(c.arg(2), c.arg(3), st::SUCCESS, done);
     return st::SUCCESS;
 }

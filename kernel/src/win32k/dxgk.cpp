@@ -259,10 +259,9 @@ NTSYS(NtUserGetDisplayConfigBufferSizes) {
 // NtUserQueryDisplayConfig(flags, count of paths*, paths, topology*, ..): the kernel's paths are not
 // the public DISPLAYCONFIG_PATH_INFO but bigger, and hold the modes too; user32 takes them apart. What is
 // in them was seen from outside: in the answers of a Windows with two displays, and by returning different
-// values here and calling the public QueryDisplayConfig, to see where each comes out. A wrong answer makes user32 write past the caller's arrays, so 26H2,
-// where nobody has looked yet, gets none.
+// values here and calling the public QueryDisplayConfig, to see where each comes out. A wrong answer makes
+// user32 write past the caller's arrays, so look again with a new Windows: 24H2 and 26H2 have the same.
 NTSYS(NtUserQueryDisplayConfig) {
-    if (g_config.build >= 26300) return st::NOT_SUPPORTED;
     if (!c.arg(1) || !c.arg(2)) return st::INVALID_PARAMETER;
     u32& n = *gp<u32>(c.arg(1));
     if (n < 1) return st::BUFFER_TOO_SMALL;
