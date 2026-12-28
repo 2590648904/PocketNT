@@ -451,7 +451,7 @@ struct Origin {
 };
 constexpr char kOriginMagic[8] = {'P', 'N', 'T', 'I', 'M', 'G', '0', '1'};
 constexpr char kOriginMagicPieces[8] = {'P', 'N', 'T', 'I', 'M', 'P', '0', '1'};  // made where atomics are replaced
-// Where they go: above what programs usually get, and the session (win32k::kSessionBase).
+// Where they go: above what programs usually get, and the session (win32k::g_session_base).
 constexpr u64 kSharedLow = 0x2000000000, kSharedHigh = 0x2F00000000;
 
 std::string g_images;  // the directory; empty: none
