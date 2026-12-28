@@ -125,7 +125,7 @@ The GPU of more phones.
 Still open, and in need of their users' help: Edge's end right after the start on some phones ([#184](https://github.com/everettjf/PocketNT/issues/184)), the memory of the
 Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's tablets ([#111](https://github.com/everettjf/PocketNT/issues/111), [#146](https://github.com/everettjf/PocketNT/issues/146)).
 
-## 0.2.5: 32-bit programs, and more of everything
+## 0.2.5: 32-bit programs, and more of everything (done)
 
 There is no 0.2.4: the app's languages are part of this version.
 

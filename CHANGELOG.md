@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.5 (not out yet)
+## 0.2.5
 
 - **32-bit programs (x86) run**, with the translator that comes with Windows, and so do the many installers that are 32-bit programs: tried with
   Firefox, 7-Zip, Notepad++, WinMerge, VLC, SumatraPDF, PuTTY, MPC-HC, Python and Microsoft's Visual C++ libraries
