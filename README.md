@@ -116,6 +116,7 @@ Also on [pocketnt.com](https://pocketnt.com/docs/install), with a [blog](https:/
 - [Programs that work](docs/programs.md): what was tried, where to get it, how to install it; also as [a list to search](https://pocketnt.com/software)
 - [The Windows image](docs/windows-image.md): where to get it, which files work
 - [Architecture](docs/architecture.md): how each part works
+- [Hardware reporting](docs/hardware.md): what Windows programs are told about the phone's CPU, GPU and memory
 - [Development](docs/development.md): build, run from a shell, debug, test
 - [Roadmap](docs/roadmap.md): what is done, what comes next, known limits
 - [Changelog](CHANGELOG.md)

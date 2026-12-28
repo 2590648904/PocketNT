@@ -140,7 +140,8 @@ static void numbers() {
     for (int i = 0; i < 4; ++i) {
         PDH_FMT_COUNTERVALUE v{};
         s = PdhGetFormattedCounterValue(c[i], PDH_FMT_DOUBLE, 0, &v);
-        printf("%ls: %s\n", names[i], s ? "none" : v.doubleValue > 0 && v.doubleValue < (i == 3 ? 10000 : 101) ? "a value" : "wrong");
+        printf("%ls: %s\n", names[i], s ? "none" : v.doubleValue >= 0 && v.doubleValue < (i == 3 ? 10000 : 101) &&
+                                                     (i == 3 || v.doubleValue > 0) ? "a value" : "wrong");
     }
     PdhCloseQuery(q);
 
@@ -221,7 +222,7 @@ static void processors() {
             at += r->Size;
         }
     free(x);
-    printf("caches: levels %x, %s, odd %d\n", levels, lines && lines == ex ? "the same both ways" : "NOT the same", odd);
+    printf("caches: %s, %s, odd %d\n", (levels & 6) == 6 ? "L1 and L2" : "missing levels", lines && lines == ex ? "the same both ways" : "NOT the same", odd);
     // CPU sets: one for each processor, in order
     SYSTEM_INFO si;
     GetSystemInfo(&si);

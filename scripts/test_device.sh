@@ -59,6 +59,7 @@ if command -v zig >/dev/null; then
     }
     mkdir -p build/guest/x64 build/guest/x86
     guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
+    guest hardware -ldxgi -ladvapi32 -lntdll
     guest atomics
     guest changes
     guest starting
