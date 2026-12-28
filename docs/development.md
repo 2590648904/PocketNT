@@ -240,7 +240,7 @@ Without a phone, `PNT_DIR=… ./scripts/test_local.sh` runs the guest tests on a
 GPU, sound and the network. GitHub does that for every pull request, with a Windows that `scripts/get_windows.py` and `pntsetup`
 get from Microsoft and install for the run; nothing of it is kept ([build.yml](../.github/workflows/build.yml) has the steps).
 
-`OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 12
+`OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 10 to 12
 (`kernel/src/oldlinux.hpp`).
 
 `OLD_CPU=1 ./scripts/test_device.sh` runs them as on a processor of ARMv8.0, which most budget phones up to the Snapdragon 680

@@ -161,8 +161,8 @@
     <string name="help">المساعدة والملاحظات</string>
     <string name="help_report">الإبلاغ عن مشكلة</string>
 
-    <string name="old_title">يحتاج PocketNT إلى أندرويد 12 أو أحدث</string>
-    <string name="old_about">على هذا الجهاز أندرويد %1$s. يمكن تشغيل PocketNT هنا بعد تحديثه إلى أندرويد 12 أو أحدث.</string>
+    <string name="old_title">يحتاج PocketNT إلى أندرويد 10 أو أحدث</string>
+    <string name="old_about">على هذا الجهاز أندرويد %1$s. يمكن تشغيل PocketNT هنا بعد تحديثه إلى أندرويد 10 أو أحدث.</string>
 
     <!-- New versions, and the report -->
     <string name="help_updates">البحث عن إصدار جديد (هذا %1$s)</string>

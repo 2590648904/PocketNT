@@ -165,8 +165,8 @@
     <string name="gpu_on">Volver a dibujar con la GPU</string>
     <string name="gpu_next_start">A partir del próximo inicio de Windows</string>
 
-    <string name="old_title">PocketNT necesita Android 12 o posterior</string>
-    <string name="old_about">Este dispositivo tiene Android %1$s. Cuando se actualice a Android 12 o posterior, PocketNT podrá funcionar aquí.</string>
+    <string name="old_title">PocketNT necesita Android 10 o posterior</string>
+    <string name="old_about">Este dispositivo tiene Android %1$s. Cuando se actualice a Android 10 o posterior, PocketNT podrá funcionar aquí.</string>
 
     <!-- New versions, and the report -->
     <string name="help_updates">Buscar una versión nueva (esta es la %1$s)</string>

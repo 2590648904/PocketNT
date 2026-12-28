@@ -16,7 +16,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.SpannableString;
@@ -148,7 +147,7 @@ public final class MainActivity extends PanelActivity {
         if (seen) Updates.look(this);
         if (!askedForStorage) return;
         askedForStorage = false;
-        if (Environment.isExternalStorageManager() && panel != null && session.running() && !session.kernel.hasDriveD())
+        if (Older.mayUseFiles(this) && panel != null && session.running() && !session.kernel.hasDriveD())
             new AlertDialog.Builder(this).setMessage(R.string.drive_about)
                     .setPositiveButton(R.string.drive_restart, (d, w) -> restart())
                     .setNegativeButton(R.string.later, null).show();
@@ -169,7 +168,7 @@ public final class MainActivity extends PanelActivity {
         setup = new Setup(this, session.kernel, () -> {
             setup = null;
             showDesktop();
-            if (!Environment.isExternalStorageManager()) askForStorage();
+            if (!Older.mayUseFiles(this)) askForStorage();
         }, !again ? null : () -> {
             setup = null;
             showDesktop();
@@ -214,7 +213,7 @@ public final class MainActivity extends PanelActivity {
             else ProgramActivity.makeShortcut(this, w);
         });
         View storage = barButton(R.string.bar_storage, this::askForStorage);
-        storage.setVisibility(Environment.isExternalStorageManager() ? View.GONE : View.VISIBLE);
+        storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, () -> Services.show(this));
         if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, () -> Programs32.show(this));
         barButton(R.string.bar_again, () -> showSetup(false, true));
@@ -423,6 +422,7 @@ public final class MainActivity extends PanelActivity {
                 .setMessage(R.string.storage_about)
                 .setPositiveButton(R.string.storage_allow, (d, w) -> {
                     askedForStorage = true;
+                    if (Older.askForFiles(this)) return;
                     try {
                         startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                                 Uri.parse("package:" + getPackageName())));
@@ -620,7 +620,7 @@ public final class MainActivity extends PanelActivity {
                             .putBoolean("turns", turnBox.isChecked())
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
-                    getSystemService(UiModeManager.class).setApplicationNightMode(mode);  // onConfigurationChanged() follows
+                    Older.theme(MainActivity.this, mode);
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());

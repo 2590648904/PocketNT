@@ -70,7 +70,7 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need an arm64 phone or tablet with Android 12 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
+You need an arm64 phone or tablet with Android 12 or later (from version 0.2.5 on, Android 10), about 14 GB of free space, and a license for Windows 11. No computer, no root.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.

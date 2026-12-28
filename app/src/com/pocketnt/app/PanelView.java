@@ -101,7 +101,7 @@ final class PanelView extends View {
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
         // From this view's own lower edge, which may not be the screen's.
         int below = getLayoutParams() instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) getLayoutParams()).bottomMargin : 0;
-        keyboardHeight = Math.max(0, insets.getInsets(WindowInsets.Type.ime()).bottom - below);
+        keyboardHeight = Math.max(0, Older.keyboard(insets) - below);
         if (keyboardHeight > 0) keyboardHeight += onKeyboard.applyAsInt(keyboardHeight);
         else onKeyboard.applyAsInt(0);
         if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = byItself = false;  // swiped away

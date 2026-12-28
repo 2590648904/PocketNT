@@ -195,8 +195,8 @@
     <string name="update_is_off">PocketNT 不会自动检查新版本。</string>
     <string name="update_turn_off">关闭自动检查</string>
     <string name="update_turn_on">开启自动检查</string>
-    <string name="old_title">PocketNT 需要 Android 12 或更高版本</string>
-    <string name="old_about">这台设备是 Android %1$s。升级到 Android 12 或更高版本后，就可以使用 PocketNT。</string>
+    <string name="old_title">PocketNT 需要 Android 10 或更高版本</string>
+    <string name="old_about">这台设备是 Android %1$s。升级到 Android 10 或更高版本后，就可以使用 PocketNT。</string>
     <string name="bar_programs">获取程序</string>
     <string name="bar_features">Windows 功能</string>
     <string name="program_browser">浏览网页</string>

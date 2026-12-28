@@ -4,7 +4,7 @@
     android:versionCode="29"
     android:versionName="0.2.3">
 
-    <!-- It needs Android 12 (31). On older ones it can be installed to say so: OldAndroid. -->
+    <!-- It needs Android 10 (29); Older has what differs before 12. On older ones it can be installed to say so: OldAndroid. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- For the phone's storage as drive D:, if the user wants that. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- Windows goes on while the user is elsewhere. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -30,6 +31,7 @@
         android:icon="@drawable/ic_launcher"
         android:localeConfig="@xml/locales_config"
         android:extractNativeLibs="true"
+        android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"
         android:theme="@style/App">
         <activity

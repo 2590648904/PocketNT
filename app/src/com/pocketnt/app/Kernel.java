@@ -2,7 +2,6 @@ package com.pocketnt.app;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.os.Environment;
 import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
@@ -201,7 +200,7 @@ final class Kernel {
         cmd.add(binary().getAbsolutePath());
         cmd.add("--root");
         cmd.add(root().getAbsolutePath());
-        driveD = Environment.isExternalStorageManager();
+        driveD = Older.mayUseFiles(ctx);
         if (driveD) {
             cmd.add("--drive");
             cmd.add("D=" + WindowsFiles.storage() + "=" + ctx.getString(R.string.phone));

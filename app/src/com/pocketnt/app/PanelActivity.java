@@ -3,6 +3,7 @@ package com.pocketnt.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -22,11 +23,9 @@ import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -55,6 +54,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private String theme;
     private TextView handle;
     private KeyRow keys;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Older.themed(base));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -314,12 +318,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         WindowInsets in = panel.getRootWindowInsets();
         int[] size = desktopSize();
         if (in == null || size[0] <= 0) return 0;
-        double r = 0, scale = panel.getWidth() / (double) size[0];
-        for (int at : new int[] {RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT,
-                RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT}) {
-            RoundedCorner c = in.getRoundedCorner(at);
-            if (c != null) r = Math.max(r, c.getRadius() / scale);
-        }
+        double r = Older.corner(in) * (double) size[0] / panel.getWidth();
         // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway, at 96 DPI.
         double unit = desktopDpi() / 96.0, up = Math.max(0, r - 8 * unit);
         return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - 12 * unit));
@@ -335,8 +334,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     protected void keepClear(WindowInsets in) {
-        clear = in == null || !staysClear() ? Insets.NONE : Insets.max(in.getInsets(WindowInsets.Type.displayCutout()),
-                Insets.of(0, 0, 0, in.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom));
+        clear = in == null || !staysClear() ? Insets.NONE : Insets.max(Older.camera(in), Insets.of(0, 0, 0, Older.navigation(in)));
         placePanel(beside);
     }
 
@@ -427,16 +425,16 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
             // The camera can cover the handle even when Windows uses the whole screen.
-            int left = in.getInsets(WindowInsets.Type.displayCutout()).left;
+            int left = Older.camera(in).left;
             handle.setTranslationX(left);
             all.setTranslationX(left);
             if (hint != null) hint.setTranslationX(left);
             keepClear(in);
             return v.onApplyWindowInsets(in);
         });
-        getWindow().setDecorFitsSystemWindows(false);
+        Older.wholeScreen(getWindow());
         setContentView(frame);
-        hideSystemBars();
+        Older.hideBars(getWindow());
         panel.requestFocus();
         matchAwake();
     }
@@ -521,13 +519,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             Toast.makeText(this, session.wantsAwake() ? R.string.awake_on : R.string.awake_off, Toast.LENGTH_LONG).show();
         });
         matchAwake();
-    }
-
-    private void hideSystemBars() {
-        WindowInsetsController c = getWindow().getInsetsController();
-        if (c == null) return;
-        c.hide(WindowInsets.Type.systemBars());
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
     /** The bar's mouse button: touches become a trackpad with a pointer, or the desktop is touched directly. */

@@ -103,7 +103,7 @@ export default function Home() {
           <section id="install" className={styles.two}>
             <div>
               <h2>Install it with nothing but the phone</h2>
-              <p>You need an arm64 phone or tablet with Android 12 or later, about 13 GB of free space, and a license for Windows 11.</p>
+              <p>You need an arm64 phone or tablet with Android 12 or later (from version 0.2.5 on, Android 10), about 13 GB of free space, and a license for Windows 11.</p>
               <ol>
                 <li><Link to={`${github}/releases/latest`}>Download the APK</Link> and open it. Android asks first whether your browser may install apps.</li>
                 <li>Choose English or Simplified Chinese for Windows, and accept Microsoft's terms.</li>

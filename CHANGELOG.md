@@ -7,6 +7,8 @@
   ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)). They have Direct3D on the phone's GPU, sound and the network.
 - **Windows' 32-bit part comes with Windows**, and takes 1.1 GB. A Windows that is installed already gets it after the update: by itself if Windows' image is still on
   the phone, else PocketNT asks first, since it downloads about 3.5 GB.
+- **Android 10 and 11**: PocketNT no longer needs Android 12. We have no phone with these versions, so please tell us how it goes. The GPU's driver is
+  often older there, and what it cannot do is drawn by the processor.
 - **Disc images (.iso)**: opening one puts it into drive E:, as on Windows, and *Eject* takes it out. It needs hardly any space: files are read from the image, and
   only what runs as a program is copied first. With code by [@BaranBey1331](https://github.com/BaranBey1331) ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)). USB drives for CD and DVD are not supported yet.
 - **Unity games no longer freeze after a few frames** ([#202](https://github.com/everettjf/PocketNT/issues/202)), nor other programs that wait until Direct3D takes the next frame. Tried with Daggerfall Unity.

@@ -2,6 +2,7 @@ package com.pocketnt.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -19,8 +20,6 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -58,6 +57,11 @@ public final class AppsActivity extends Activity {
     private boolean reading;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Older.themed(base));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (!Session.get(this).kernel.installed()) {  // the setup is there
@@ -71,7 +75,7 @@ public final class AppsActivity extends Activity {
         line = dark ? 0xFF424242 : 0xFFDADADA;
         ink = dark ? 0xFFF2F2F2 : 0xFF1B1B1B;
         faint = dark ? 0xFFA0A0A0 : 0xFF5F5F5F;
-        getWindow().setDecorFitsSystemWindows(false);
+        Older.wholeScreen(getWindow());
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -174,14 +178,12 @@ public final class AppsActivity extends Activity {
         int width = getResources().getConfiguration().screenWidthDp > WIDEST ? dp(WIDEST) : -1;
         whole.addView(page, new FrameLayout.LayoutParams(width, -1, Gravity.CENTER_HORIZONTAL));
         whole.setOnApplyWindowInsetsListener((v, in) -> {
-            Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            Insets i = Older.covered(in);
             v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
+            return Older.consumed(in);
         });
         setContentView(whole);
-        WindowInsetsController bars = getWindow().getInsetsController();  // there is none before the content
-        int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        if (bars != null) bars.setSystemBarsAppearance(dark ? 0 : light, light);
+        Older.colourBars(getWindow(), dark);
         page.requestFocus();
     }
 

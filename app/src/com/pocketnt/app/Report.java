@@ -3,7 +3,6 @@ package com.pocketnt.app;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
-import android.app.ApplicationExitInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
@@ -177,7 +176,7 @@ final class Report {
     }
 
     private static String chip() {
-        return Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL;
+        return Older.chip();
     }
 
     private static String text(Activity a) {
@@ -201,7 +200,7 @@ final class Report {
                 + (kernel.hasDriveD() ? ", with drive D:" : ""));
         line(b, "Session", kernel.story());
         b.append("\nGraphics\n").append(Gpu.text()).append('\n');
-        String ends = ends(a, am);
+        String ends = ends(a);
         if (!ends.isEmpty()) b.append("\nThe app ended before\n").append(ends);
         String log = log(kernel.log());
         if (!log.isEmpty()) b.append("\nLog\n").append(log);
@@ -217,18 +216,9 @@ final class Report {
     }
 
     /** How the app's own processes ended, but for those the user closed. */
-    private static String ends(Context ctx, ActivityManager am) {
+    private static String ends(Context ctx) {
         StringBuilder b = new StringBuilder();
-        for (ApplicationExitInfo e : am.getHistoricalProcessExitReasons(ctx.getPackageName(), 0, 8)) {
-            switch (e.getReason()) {
-                case ApplicationExitInfo.REASON_USER_REQUESTED: case ApplicationExitInfo.REASON_USER_STOPPED:
-                case ApplicationExitInfo.REASON_EXIT_SELF: case ApplicationExitInfo.REASON_PERMISSION_CHANGE:
-                    continue;
-                default:
-            }
-            b.append(new java.util.Date(e.getTimestamp()).toInstant()).append(" reason ").append(e.getReason())
-                    .append(", status ").append(e.getStatus()).append(", ").append(e.getDescription()).append('\n');
-        }
+        Older.ends(ctx, b);
         try {
             b.append(new String(Files.readAllBytes(crashFile(ctx).toPath()), StandardCharsets.UTF_8));
         } catch (IOException ignored) {

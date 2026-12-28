@@ -1,5 +1,6 @@
 // Font services: enumeration, metrics, character maps, table data, glyph bitmaps.
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -556,7 +557,7 @@ NTSYS(NtGdiRemoveFontResourceW) {
 NTSYS(NtGdiAddFontMemResourceEx) {
     const u64 from = c.arg(0), size = c.arg32(1);
     if (!size || !AddressSpace::get().readable(from, size)) return 0;
-    const int fd = memfd_create("font", MFD_CLOEXEC);
+    const int fd = static_cast<int>(syscall(SYS_memfd_create, "font", MFD_CLOEXEC));
     if (fd < 0) return 0;
     int n = pwrite(fd, gp<void>(from), size, 0) == static_cast<ssize_t>(size) ? add_fonts("/proc/self/fd/" + std::to_string(fd)) : 0;
     if (c.arg(4)) *gp<u32>(c.arg(4)) = static_cast<u32>(n);

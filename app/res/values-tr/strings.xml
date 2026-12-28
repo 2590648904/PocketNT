@@ -176,8 +176,8 @@
     <string name="gpu_on">Yeniden GPU ile çiz</string>
     <string name="gpu_next_start">Windows\'un bir sonraki açılışından itibaren</string>
 
-    <string name="old_title">PocketNT için Android 12 veya üzeri gerekir</string>
-    <string name="old_about">Bu cihazda Android %1$s yüklü. Android 12 veya üzeri bir sürüme güncellendiğinde PocketNT burada çalışabilir.</string>
+    <string name="old_title">PocketNT için Android 10 veya üzeri gerekir</string>
+    <string name="old_about">Bu cihazda Android %1$s yüklü. Android 10 veya üzeri bir sürüme güncellendiğinde PocketNT burada çalışabilir.</string>
 
     <!-- New versions, and the report -->
     <string name="help_updates">Yeni sürümü kontrol et (mevcut: %1$s)</string>
