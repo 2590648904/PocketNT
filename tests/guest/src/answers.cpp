@@ -267,6 +267,9 @@ static void processors() {
     IO_COUNTERS io{};
     SIZE_T least = 0, most = 0;
     BOOL counted = GetProcessIoCounters(GetCurrentProcess(), &io), sizes = GetProcessWorkingSetSize(GetCurrentProcess(), &least, &most);
+    DWORD quota = 0, used = 0;
+    BOOL grows = GetSystemRegistryQuota(&quota, &used);
+    printf("registry: %d, room for more: %d\n", grows, quota - used > 1u << 30);
     printf("reads and writes: %d, some %d, working set: %d, from %zu to %zu KB\n", counted, io.ReadOperationCount && io.WriteTransferCount, sizes, least >> 10, most >> 10);
 }
 

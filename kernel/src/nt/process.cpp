@@ -425,10 +425,10 @@ NTSYS(NtQueryInformationThread) {
         case 0x12: return put_fixed<u32>(buf, len, ret, 0);  // ThreadBreakOnTermination
         case 0x16: return put_fixed<u32>(buf, len, ret, 2);  // ThreadIoPriority: normal
         case 0x18: return put_fixed<u32>(buf, len, ret, 5);  // ThreadPagePriority: normal
-        case 0x1A: {  // ThreadTebInformation {to, offset:32, bytes:32}: a piece of the thread's TEB
+        case 0x1A: {  // ThreadTebInformation {to, offset:32, bytes:32}: a piece of the thread's TEB, or of the 32-bit one behind it
             if (len != 16) return st::INFO_LENGTH_MISMATCH;
             const u64 to = *gp<u64>(buf), at = *gp<u32>(buf + 8), n = *gp<u32>(buf + 12);
-            if (th->remote || at + n > 0x2000) return st::INVALID_PARAMETER;
+            if (th->remote || at + n > (g_wow ? 0x3000 : 0x2000)) return st::INVALID_PARAMETER;
             if (!AddressSpace::get().writable(to, n) || !AddressSpace::get().readable(th->teb + at, n)) return st::ACCESS_VIOLATION;
             std::memcpy(gp<void>(to), gp<void>(th->teb + at), n);
             if (ret) *ret = 16;

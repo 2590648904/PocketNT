@@ -970,7 +970,7 @@ final class PanelView extends View {
 
     private void clampCursor() {
         Bitmap b = shown;
-        if (b == null || cursorX < 0 || cursorY < 0) return;
+        if (b == null || !cursorKnown) return;  // what is below 0 went over the left or upper edge
         cursorX = Math.max(0, Math.min(b.getWidth() - 1, cursorX));
         cursorY = Math.max(0, Math.min(b.getHeight() - 1, cursorY));
         if (cursorClip == null || cursorClip.isEmpty()) return;

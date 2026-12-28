@@ -316,6 +316,13 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             u32 v[4] = {};
             return put_fixed(buf, len, ret, v);
         }
+        case 0x25: {  // SystemRegistryQuotaInformation: installers ask whether the registry can grow
+            struct {
+                u32 allowed, used;  // bytes
+                u64 pool;
+            } v{0xFFF00000, 128u << 20, 0};
+            return put_fixed(buf, len, ret, v);
+        }
         case 0x2C:  // SystemCurrentTimeZoneInformation
         case 0x66: {  // SystemDynamicTimeZoneInformation
             u32 n = cls == 0x2C ? 0xAC : 0x1B0;
