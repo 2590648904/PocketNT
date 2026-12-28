@@ -8,6 +8,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cwctype>
 
 using programs::Program;
 using ui::px;
@@ -56,10 +57,17 @@ static int index_of(const std::wstring &path) {
     return -1;
 }
 
-// Where what was typed is in the name; -1: nowhere.
+// Where what was typed is in the name; -1: nowhere. Android's keyboards put a space after a word that was chosen: it does not count.
 static int found_at(const std::wstring &name) {
-    return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT, FIND_FROMSTART | LINGUISTIC_IGNORECASE, name.c_str(), -1,
-                           g_typed.c_str(), -1, nullptr, nullptr, nullptr, 0);
+    std::wstring what = g_typed;
+    while (!what.empty() && iswspace(what.back())) what.pop_back();
+    if (what.empty()) return 0;
+    for (const wchar_t *locale : {static_cast<const wchar_t *>(LOCALE_NAME_USER_DEFAULT), static_cast<const wchar_t *>(LOCALE_NAME_INVARIANT)}) {  // a region Windows does not know finds nothing
+        SetLastError(0);
+        const int at = FindNLSStringEx(locale, FIND_FROMSTART | LINGUISTIC_IGNORECASE, name.c_str(), -1, what.c_str(), -1, nullptr, nullptr, nullptr, 0);
+        if (at >= 0 || !GetLastError()) return at;
+    }
+    return -1;
 }
 
 static void layout() {
