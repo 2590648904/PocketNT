@@ -27,7 +27,7 @@ this way does not update itself: install it again for a newer one.
 | [Visual Studio Code](https://code.visualstudio.com/) | 1.151.1 | the ARM64 zip. The installer is an x86 program |
 | [Paint.NET](https://www.getpaint.net/) | 5.2.1 | the portable ARM64 zip. Brings its own .NET |
 | [HandBrake](https://handbrake.fr/) | 1.12.0 | the ARM64 zip. Needs [.NET 10](#net) |
-| [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer, with 7-Zip. See [below](#firefox). Windows' H.264 decoder does not run in it |
+| [Firefox](https://www.mozilla.org/firefox/) | 162.0.2 | the ARM64 installer. Before 0.2.5, with *Take out the program*; see [below](#installers). Windows' H.264 decoder does not run in it |
 | [LibreOffice](https://www.libreoffice.org/) | 26.8.4 | the ARM64 MSI. Takes about 15 minutes to install. Its test makes a text, a sheet, slides and a drawing, saves them as OpenDocument, Microsoft Office and PDF files, and reads them again |
 | [Bandizip](https://www.bandisoft.com/bandizip/) | December 2026 | the ARM64 installer is an x86 program: unpack it with 7-Zip and rename `Bandizip.a64.exe` to `Bandizip.exe` |
 | [Everything](https://www.voidtools.com/) | 1.4.1.1032 | the ARM64 zip |
@@ -38,7 +38,7 @@ this way does not update itself: install it again for a newer one.
 | [OpenTTD](https://www.openttd.org/) | 16.0 | the ARM64 zip |
 | [DOSBox-X](https://dosbox-x.com/) | 2026.12.01 | the ARM64 zip. It asks for a folder first |
 | [Godot](https://godotengine.org/) | 4.8 | the ARM64 zip. Its project manager was tried |
-| [Zen](https://zen-browser.app/) | 1.28b | the ARM64 installer, with 7-Zip, as for [Firefox](#firefox) |
+| [Zen](https://zen-browser.app/) | 1.28b | the ARM64 installer, as for Firefox: see [below](#installers) |
 | [PicView](https://picview.org/) | 5.3.1 | the ARM64 zip. Its window opens, **but the picture stays gray** |
 | [Microsoft Edge](https://www.microsoft.com/edge) | 158 | comes with Windows. Its own PDF viewer **stays empty**: use SumatraPDF |
 
