@@ -436,13 +436,14 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             break;
         }
         case SIGILL:
-            if ((g_ec || g_wow) && AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {  // mrs xN, CurrentEL
+            // mrs xN, CurrentEL: Windows answers 0. Its own libraries ask as they start, and would handle the exception, but
+            // a program that hears of every exception first, such as Java, takes it for its end.
+            if (AddressSpace::get().readable(pc, 4) && (*gp<u32>(pc) & ~31u) == 0xD5384240) {
                 if (const u32 r = *gp<u32>(pc) & 31; r != 31) uc->uc_mcontext.regs[r] = 0;
                 uc->uc_mcontext.pc += 4;
                 return;
             }
             rec.ExceptionCode = st::ILLEGAL_INSTRUCTION;
-            // Windows' own libraries try one as they start (CurrentEL), and handle it.
             if (g_verbose >= 2 && AddressSpace::get().readable(pc, 4))
                 logf("[exception] illegal instruction %08x at pc=%llx", *gp<u32>(pc), (unsigned long long)pc);
             break;

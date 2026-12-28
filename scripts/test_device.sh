@@ -92,6 +92,7 @@ if command -v zig >/dev/null; then
     guest opening -lshlwapi -luser32 -ladvapi32
     guest resources
     guest labels -ladvapi32
+    guest firsthand
     guest disc
     guest scrolldc -lgdi32 -luser32
     guest rawinput -luser32
