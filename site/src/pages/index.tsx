@@ -20,7 +20,7 @@ function Picture({name, alt, children}: {name: string; alt: string; children: Re
 
 export default function Home() {
   return (
-    <Layout description="PocketNT is a user-mode NT kernel for Android. It runs unmodified Windows programs as ordinary Android processes, without a virtual machine: ARM64 natively, x64 with the translator that comes with Windows.">
+    <Layout description="PocketNT is a user-mode NT kernel for Android. It runs unmodified Windows programs as ordinary Android processes, without a virtual machine: ARM64 natively, x64 and 32-bit x86 with the translator that comes with Windows.">
       <Head>
         <title>PocketNT: Windows programs on Android, without a virtual machine</title>
       </Head>

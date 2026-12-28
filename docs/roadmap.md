@@ -160,7 +160,8 @@ every open issue, the chats and the answers on X at the end of December 2026.
 **2. Programs that were asked for**, tried one by one. Each either gets onto the [list](https://pocketnt.com/software), or its issue says what is missing.
 
 - MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)), Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), Steam's client ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)).
-- Java: Minecraft's launchers, and Bitwig Studio up to its window ([#235](https://github.com/everettjf/PocketNT/issues/235)).
+- Java: Minecraft's launchers. Java itself starts since 0.2.5, as a user of Bitwig Studio confirmed ([#235](https://github.com/everettjf/PocketNT/issues/235)); Bitwig's window waits for OpenGL in 0.3.0.
+- The installer of the .NET SDK ([#253](https://github.com/everettjf/PocketNT/issues/253)), and LINE, which finds no signature on one of Windows' own files ([#252](https://github.com/everettjf/PocketNT/issues/252)).
 - **Programming on the phone.** All four have programs for Windows on ARM64, and Node.js, Git and PowerShell run already.
 
   | Program | What is tested |
