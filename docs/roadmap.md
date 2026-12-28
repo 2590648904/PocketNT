@@ -151,7 +151,7 @@ every open issue, the chats and the answers on X at the end of December 2026.
 | All windows flicker | [#245](https://github.com/everettjf/PocketNT/issues/245) | Find the phone and its GPU first; it may be the same fault |
 | A window's X does nothing when tapped | [#183](https://github.com/everettjf/PocketNT/issues/183) | Two people. Try small buttons at every scale, with the finger and with the virtual mouse |
 | Older games find no resolution, and do not open | [#250](https://github.com/everettjf/PocketNT/issues/250) | Programs hear of one screen mode only. Offer the usual smaller ones, and scale the picture |
-| The message about 32-bit programs has no *Add* | [#251](https://github.com/everettjf/PocketNT/issues/251) | Say when Windows has to start again, and show the button in every window |
+| The message about 32-bit programs has no *Add* | [#251](https://github.com/everettjf/PocketNT/issues/251) | Programs that run already remember that the part was missing: look again each time, so that no restart is needed. Show *Add* in programs' own windows too, and the progress while it is being added |
 | Windows is very slow on a Dimensity 8400 | [#238](https://github.com/everettjf/PocketNT/issues/238) | The log does not say why. Ask what is slow and when, and compare with the benchmark of part 4 |
 | *Always use it* is forgotten for text files | [#161](https://github.com/everettjf/PocketNT/issues/161) | Can be tried on the Pixel |
 | Android 10 | [#239](https://github.com/everettjf/PocketNT/issues/239), [#240](https://github.com/everettjf/PocketNT/issues/240) | Two reports from one phone, one good and one bad: ask, then look |
