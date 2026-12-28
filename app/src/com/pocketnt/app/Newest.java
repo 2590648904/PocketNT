@@ -19,6 +19,7 @@ final class Newest {
         {"7zip", "Main", "7zip", "https://github.com/ip7z/7zip/releases/download/"},
         {"vlc", "Extras", "vlc", "https://download.videolan.org/"},
         {"notepadpp", "Extras", "notepadplusplus", "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/"},
+        {"everything", "Extras", "everything", "https://www.voidtools.com/"},
     };
 
     /** The second is for networks that do not reach the first. */

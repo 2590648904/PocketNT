@@ -198,6 +198,9 @@
     <string name="program_video">تشغيل الفيديو والموسيقى</string>
     <string name="program_text">كتابة النصوص وتحريرها</string>
     <string name="program_archives">فتح ملفات ZIP المضغوطة وغيرها</string>
+    <string name="programs_basics">الأساسيات</string>
+    <string name="programs_everyday">أدوات يومية</string>
+    <string name="program_find">البحث عن الملفات بأسمائها</string>
     <string name="program_there">مثبّت</string>
     <string name="program_size">%1$d م.ب</string>
     <string name="program_about">سيُنزَّل من %1$s (نحو %2$d م.ب) ثم يُثبَّت في ويندوز. يحتاج التثبيت إلى مساحة خالية تصل إلى %3$d م.ب، ويعود جزء منها بعد الانتهاء.</string>

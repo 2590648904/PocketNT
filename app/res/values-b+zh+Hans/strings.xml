@@ -205,6 +205,9 @@
     <string name="program_video">播放视频和音乐</string>
     <string name="program_text">编辑文本</string>
     <string name="program_archives">打开 ZIP 等压缩文件</string>
+    <string name="programs_basics">基本程序</string>
+    <string name="programs_everyday">日常工具</string>
+    <string name="program_find">按名称查找文件</string>
     <string name="program_there">已安装</string>
     <string name="program_size">%1$d MB</string>
     <string name="program_about">将从 %1$s 下载（约 %2$d MB），然后安装到 Windows。安装时最多需要 %3$d MB 可用空间，完成后会释放一部分。</string>
