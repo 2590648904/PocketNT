@@ -11,7 +11,7 @@ a translator for them, Prism, and PocketNT runs it.
 
 [![Watch the video on YouTube: PocketNT 0.2.0 runs x64 Windows programs on a Pixel 10 Pro](site/static/images/video-x64.jpg)](https://youtu.be/5ws9RY33JBY)
 
-**New in 0.2.6: Windows in 19 languages**, Claude Code, Codex and Visual Studio Code with their own installers, and Windows' files in Android's file manager. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
+**New in 0.2.7: easier to use on a phone**, with a clearer menu, programs that follow a dark Android, and help when Android ends Windows. PocketNT also starts on tablets where it could not. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
 [from the download of Windows to its desktop](https://youtu.be/SWrLO1bKi5s) (1:49):
 
 [<img src="site/static/images/video.jpg" width="320" alt="Watch the first video on YouTube: PocketNT 0.1.0, from the download of Windows to its programs">](https://youtu.be/SWrLO1bKi5s)
@@ -73,7 +73,7 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 You need an arm64 phone or tablet with Android 10 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
 
-1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
+1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone. [If Google Play Protect warns](docs/use.md#when-google-play-protect-warns).
 2. Choose the language of Windows, one of 19, and accept Microsoft's terms.
 3. Tap *Download and install*. The app contains no Windows files; it downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it.
 

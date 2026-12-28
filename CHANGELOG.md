@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.7
+
+- **When Android ends Windows**, PocketNT says why, and *What to do* leads to the settings that help on this phone ([#6](https://github.com/everettjf/PocketNT/issues/6), [#94](https://github.com/everettjf/PocketNT/issues/94), [#99](https://github.com/everettjf/PocketNT/issues/99), [#343](https://github.com/everettjf/PocketNT/issues/343)). It is under *Help and feedback* as well.
+- **Tablets where Windows did not start** with "cannot map the session" ([#259](https://github.com/everettjf/PocketNT/issues/259), [#340](https://github.com/everettjf/PocketNT/issues/340)): PocketNT now looks for a free place in memory. We have no such tablet, so please tell us how it goes.
+- **Google Play Protect** blocked the app for some. It no longer has the permission to install apps: *Update* opens the download in your browser instead. The
+  [documentation](https://pocketnt.com/docs/use#when-google-play-protect-warns) says what to do, and what to check.
+- **A clearer menu**: six tiles for what is needed most, and the rest below. A button for the keyboard can be put on the screen, and *Get programs* installs the newest versions. By [@Alihkhawaher](https://github.com/Alihkhawaher) ([#356](https://github.com/everettjf/PocketNT/pull/356)).
+- **Programs start faster where much is installed.** After LibreOffice and .NET, each program read 86,000 changes to the registry when it started. Now it reads those that it needs.
+- **The phone's processor and GPU by their names** in Task Manager, Device Manager and programs that show the hardware, by [@gradenGnostic](https://github.com/gradenGnostic) ([#335](https://github.com/everettjf/PocketNT/pull/335)).
+- **Programs follow a dark Android** ([#277](https://github.com/everettjf/PocketNT/issues/277)).
+- **Windows fit the screen**: one that is larger than an upright phone when it opens gets a size that fits.
+- **Two fingers scroll without zooming** by accident, and the zoom can be turned off under *Display* ([#358](https://github.com/everettjf/PocketNT/issues/358)). The virtual mouse's wheel turns the right way ([#348](https://github.com/everettjf/PocketNT/issues/348)), by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#360](https://github.com/everettjf/PocketNT/pull/360)).
+- **The row with Esc and Ctrl** is above the keyboard on phones with Android's three buttons, too, when held upright ([#357](https://github.com/everettjf/PocketNT/issues/357)).
+- **Free up space** in the menu ([#320](https://github.com/everettjf/PocketNT/issues/320)).
+- **Setups that bring Visual C++ 2005 or 2008** have the shared assemblies that they need, by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#359](https://github.com/everettjf/PocketNT/pull/359)).
+- **Downloads in *Get programs*** go on where they were when the connection is lost.
+
 ## 0.2.6
 
 - **Windows in 17 more languages** ([#130](https://github.com/everettjf/PocketNT/issues/130), [#204](https://github.com/everettjf/PocketNT/issues/204)): Arabic, Chinese (Traditional), Czech, Dutch, French, German, Italian, Japanese, Korean, Polish, Portuguese (Brazil),
