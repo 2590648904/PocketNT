@@ -10,7 +10,7 @@
   it can be drawn elsewhere, and hidden under *More* by who has a keyboard connected.
 - **The virtual mouse and its buttons are on from the start.** *Mouse* in the menu turns them off, for touching the desktop itself.
   They and the keyboard's button are see-through while the pointer is near, to show what is under them, such as Start's power button. Four seconds after the
-  last touch they are gone, and the next touch brings them back.
+  last touch they are gone, and so is the pointer, for a clean picture in videos. The next touch brings them back.
 - **PocketNT's menu has an icon on the desktop.** It is put there once; who deletes it is not given another.
 
 ## 0.2.5

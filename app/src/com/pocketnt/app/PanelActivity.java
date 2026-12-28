@@ -521,7 +521,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchAwake();
     }
 
-    // ---- The buttons on the desktop: hidden until the screen is touched, see-through while the pointer is near ----
+    // ---- The buttons on the desktop: hidden, as the pointer, until the screen is touched, and see-through while the pointer is near ----
 
     private static final float KEYBOARD_BUTTON = .75f, SEE_THROUGH = .25f;
     private static final int REST_MS = 4000;
@@ -529,6 +529,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private boolean resting, waking;
     private final Runnable rest = () -> {
         resting = true;
+        panel.hidePointer(true);
         matchButtons();
     };
 
@@ -559,6 +560,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             waking = resting && (mouseDock.isShown() && within(mouseDock, e.getX(), e.getY(), 0)
                     || keyboardButton.isShown() && within(keyboardButton, e.getX(), e.getY(), 0));
             resting = false;
+            panel.hidePointer(false);
             panel.removeCallbacks(rest);
             matchButtons();
         } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) restSoon();

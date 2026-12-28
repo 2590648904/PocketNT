@@ -120,7 +120,7 @@ final class PanelView extends View {
             canvas.drawBitmap(b, null, dst, paint);
         }
         if (!composing.isEmpty()) drawComposing(canvas, scale);
-        if (ownPointer()) drawCursor(canvas);
+        if (ownPointer() && (!pointerHidden || hasPointerCapture())) drawCursor(canvas);
         tellPointer();
     }
 
@@ -172,6 +172,15 @@ final class PanelView extends View {
     interface PointerSeen {
         /** Where the pointer is drawn, in this view; far away when none is. */
         void at(float x, float y);
+    }
+
+    private boolean pointerHidden;
+
+    /** The virtual mouse's pointer is not drawn while nobody touches the screen, as over a video. A real mouse's stays. */
+    void hidePointer(boolean on) {
+        if (on == pointerHidden) return;
+        pointerHidden = on;
+        invalidate();
     }
 
     private PointerSeen pointerSeen = (x, y) -> { };
