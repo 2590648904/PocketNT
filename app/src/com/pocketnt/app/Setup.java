@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Uri;
@@ -656,7 +658,13 @@ final class Setup {
 
     /** The empty space around a button: 4 dp on most phones, none on Samsung's, where a button moved by it is cut off. */
     private static int around(Button b) {
-        return b.getBackground().getOpticalInsets().left;
+        Drawable d = b.getBackground();
+        int space = d.getOpticalInsets().left;
+        if (d instanceof LayerDrawable && ((LayerDrawable) d).getNumberOfLayers() > 0) {  // the space is that of the shape in the ripple
+            LayerDrawable all = (LayerDrawable) d;
+            space = Math.max(space, all.getLayerInsetLeft(0) + all.getDrawable(0).getOpticalInsets().left);
+        }
+        return space;
     }
 
     private TextView text(String s, int sp, int colorId) {
