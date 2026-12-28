@@ -111,7 +111,7 @@ public final class ProgramActivity extends PanelActivity {
         barTile(R.string.bar_shortcut, R.drawable.ic_menu_home, 0xFF0F7B4F, this::addShortcut);
         addAwakeButton();
 
-        addKeyboardButtonSwitch();
+        addKeyboardSwitches();
         addDockButton();
         addCaptureButton();
     }
@@ -211,6 +211,7 @@ public final class ProgramActivity extends PanelActivity {
     @Override
     public void onBackPressed() {
         if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
+        else if (backForKeyboard()) return;
         else moveTaskToBack(true);
     }
 

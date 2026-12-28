@@ -1405,7 +1405,7 @@ final class PanelView extends View {
         showKeyboard(!keyboardWanted);
     }
 
-    private void showKeyboard(boolean show) {
+    void showKeyboard(boolean show) {
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
         keyboardWanted = show;
         if (show) {

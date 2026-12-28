@@ -8,6 +8,8 @@
 - **The menu is easier to read**: six large icons for what everyone needs, Get programs first, and the rest under More.
 - **The phone's keyboard no longer opens by itself**, where it covered half of the desktop. A small button at the lower right opens it, and Android's Back closes it;
   it can be drawn elsewhere, and hidden under *More* by who has a keyboard connected.
+- **Android's Back can open the keyboard too**, for a screen without the button: *Android's Back opens the keyboard* under *More*. Android's Home leaves
+  the app then.
 - **The virtual mouse and its buttons are on from the start.** *Mouse* in the menu turns them off, for touching the desktop itself.
   They and the keyboard's button are see-through while the pointer is near, to show what is under them, such as Start's power button. Four seconds after the
   last touch they are gone, and so is the pointer, for a clean picture in videos. The next touch brings them back.

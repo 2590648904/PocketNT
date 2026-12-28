@@ -20,7 +20,10 @@ Three and four fingers work while the picture is not zoomed, and only where Andr
 make a screenshot with three. Their settings can turn that off.
 
 The **keyboard** opens with its button at the lower right or with *Keyboard* in the menu, never by itself, so it does not cover what you look at. Android's Back closes it.
-Draw the button to where you like it; *Keyboard button on the screen* under *More* hides it, for a keyboard of your own. It has a row for Esc, Tab, Ctrl, Alt and other keys above it.
+Draw the button to where you like it; *Keyboard button on the screen* under *More* hides it, for a keyboard of your own.
+With *Android's Back opens the keyboard*, also under *More*, Back opens and closes it, and the screen can do without the button. Android's Home leaves
+PocketNT then. If Back is a swipe on your phone, Android takes the first one to show its bars, and the second opens the keyboard. With a keyboard connected,
+Back leaves PocketNT as before. The phone's keyboard has a row for Esc, Tab, Ctrl, Alt and other keys above it.
 
 ![File Explorer on a Pixel 10 Pro](../site/static/images/explorer.jpg)
 

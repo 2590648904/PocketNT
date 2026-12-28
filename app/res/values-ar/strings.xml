@@ -116,6 +116,8 @@
     <string name="display_restart_about">يسري الحجم الجديد بعد إعادة تشغيل ويندوز.</string>
     <string name="bar_keyboard">لوحة المفاتيح</string>
     <string name="keyboard_button">زر لوحة المفاتيح على الشاشة</string>
+    <string name="keyboard_back">زر الرجوع في Android يفتح لوحة المفاتيح</string>
+    <string name="keyboard_back_on">زر الرجوع يفتح لوحة المفاتيح الآن. للخروج استخدم زر الشاشة الرئيسية.</string>
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_storage">ملفات الهاتف</string>
