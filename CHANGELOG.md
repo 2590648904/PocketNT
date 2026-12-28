@@ -7,6 +7,8 @@
 - **Google Play Protect** blocked the app for some. It no longer has the permission to install apps: *Update* opens the download in your browser instead. The
   [documentation](https://pocketnt.com/docs/use#when-google-play-protect-warns) says what to do, and what to check.
 - **A clearer menu**: six tiles for what is needed most, and the rest below. A button for the keyboard can be put on the screen, and *Get programs* installs the newest versions. By [@Alihkhawaher](https://github.com/Alihkhawaher) ([#356](https://github.com/everettjf/PocketNT/pull/356)).
+- **The phone stays cooler with programs made with .NET**, PowerShell among them: one that only waited kept a processor busy, ten seconds after its start. Found and fixed by
+  [@Alihkhawaher](https://github.com/Alihkhawaher) ([#369](https://github.com/everettjf/PocketNT/pull/369)).
 - **Programs start faster where much is installed.** After LibreOffice and .NET, each program read 86,000 changes to the registry when it started. Now it reads those that it needs.
 - **The phone's processor and GPU by their names** in Task Manager, Device Manager and programs that show the hardware, by [@gradenGnostic](https://github.com/gradenGnostic) ([#335](https://github.com/everettjf/PocketNT/pull/335)).
 - **LINE starts** ([#252](https://github.com/everettjf/PocketNT/issues/252)), up to its sign-in. x64 programs that read and write memory at odd addresses ran many times slower than they should, and those that
