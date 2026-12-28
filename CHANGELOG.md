@@ -19,7 +19,8 @@
 - **PocketNT starts on phones with a Linux before 4.11** ([#287](https://github.com/everettjf/PocketNT/issues/287)), by [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#325](https://github.com/everettjf/PocketNT/pull/325)).
 - **Links in programs open the browser** ([#230](https://github.com/everettjf/PocketNT/issues/230), [#262](https://github.com/everettjf/PocketNT/issues/262)), as many programs need to log in. By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#327](https://github.com/everettjf/PocketNT/pull/327)).
 - **Windows' files in Android's file manager** ([#244](https://github.com/everettjf/PocketNT/issues/244)): the user's folders and drive C:, also while Windows does not run.
-- **Older games** can switch the screen to the usual smaller sizes ([#250](https://github.com/everettjf/PocketNT/issues/250)). **Display** has a lower resolution for slow phones and for games, by
+- **Older games** can switch the screen to the usual smaller sizes, with 16 or 32 bits, by DirectDraw and Direct3D 9 too ([#250](https://github.com/everettjf/PocketNT/issues/250)). By [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#328](https://github.com/everettjf/PocketNT/pull/328)).
+- **Display** has a lower resolution for slow phones and for games, by
   [@delusional-png](https://github.com/delusional-png) ([#255](https://github.com/everettjf/PocketNT/pull/255)).
 - **A window's X closes it** in Visual Studio Code and other programs that draw their own frame ([#183](https://github.com/everettjf/PocketNT/issues/183)). Floating windows have no wide white border any more, by
   [@JamieJiami](https://github.com/JamieJiami) ([#254](https://github.com/everettjf/PocketNT/pull/254)).
