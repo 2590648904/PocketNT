@@ -83,7 +83,7 @@ You need an arm64 phone or tablet with Android 10 or later, about 14 GB of free 
 
 A tap is a click, a long press a right click. One finger scrolls, two zoom. *Mouse* in the bar turns touches into a
 trackpad for a pointer drawn on the desktop, with a dock for its buttons and wheel. The keyboard appears when you tap
-where text goes. The handle at the left edge opens a bar with everything else: a window of its own for a program, the
+where text goes. The button with three lines in the taskbar opens a menu with everything else: a window of its own for a program, the
 phone's storage as a drive, a report to copy when something fails.
 
 [Use](docs/use.md) goes through it, with files, displays, keyboards, and what the app asks of the network.

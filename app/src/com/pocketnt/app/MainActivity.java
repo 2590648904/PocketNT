@@ -100,6 +100,11 @@ public final class MainActivity extends PanelActivity {
         main.postDelayed(this::onSeen, 200);  // it draws itself first
     }
 
+    @Override
+    protected int taskbarButton() {
+        return session == null ? 0 : session.menuButton();
+    }
+
     /** The desktop is there: time for what the user should know. */
     private void onSeen() {
         main.removeCallbacks(tooLong);

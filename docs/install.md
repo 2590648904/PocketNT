@@ -4,7 +4,7 @@ PocketNT needs nothing but the phone: no computer, no adb, no root.
 
 ## What you need
 
-- An **arm64 phone or tablet with Android 12 or later (from version 0.2.5 on, Android 10)**. Android's settings say which version it is, under *About phone*.
+- An **arm64 phone or tablet with Android 10 or later**. Android's settings say which version it is, under *About phone*.
 - About **14 GB of free space**. The download is 6.4 GB of it.
 - A **license for Windows 11**.
 

@@ -105,6 +105,7 @@ final class Session implements Link.Listener {
             // When it ends before there is a connection, nothing else tells.
             if (link != null && link == started && !link.ended()) onLost();
         }, 500));
+        menuButton = 0;
         started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         ++clipVersion;
         picture = null;
@@ -409,6 +410,13 @@ final class Session implements Link.Listener {
         });
     }
 
+    private int menuButton;
+
+    /** Where the taskbar's button for the menu is, in thousandths of the desktop's width; 0 while it cannot be reached. */
+    int menuButton() {
+        return link != null ? menuButton : 0;
+    }
+
     /** Whether the screen stays on while Windows is in front: the user wants it, or a program that plays a video, say. */
     boolean awake() {
         return needed || wantsAwake();
@@ -442,6 +450,15 @@ final class Session implements Link.Listener {
         main.post(() -> {
             if (verb.equals("menu")) {
                 if (front != null) front.menuAsked();
+                return;
+            }
+            if (verb.equals("taskbar")) {
+                try {
+                    menuButton = Integer.parseInt(what.trim());
+                } catch (NumberFormatException e) {
+                    menuButton = 0;
+                }
+                if (desktop != null) desktop.matchHandle();
                 return;
             }
             if (verb.equals("x86")) {

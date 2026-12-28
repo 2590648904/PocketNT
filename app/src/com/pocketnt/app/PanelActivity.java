@@ -123,8 +123,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         float r = dp(8);
         grip.setCornerRadii(new float[] {0, 0, r, r, r, r, 0, 0});
         handle.setTextColor(getColor(R.color.ink));
-        handle.setBackground(new InsetDrawable(grip, -dp(1), 0, dp(8), 0));
-        handle.setPadding(0, 0, dp(8), dp(4));  // after the background, which brings its own
+        handle.setBackground(new InsetDrawable(grip, -dp(1), 0, dp(12), 0));
+        handle.setPadding(0, 0, dp(12), dp(4));  // after the background, which brings its own
     }
 
     /** What the bar has, in the language of now. */
@@ -392,7 +392,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         lp.leftMargin = dp(24);
         frame.addView(all, lp);
         // The bar would cover a part of the desktop: a handle at the edge shows and hides it, by a tap or drawn out.
-        handle = text("\u203A", 20, getColor(R.color.ink));
+        handle = text("\u203A", 16, getColor(R.color.ink));
         handle.setGravity(Gravity.CENTER);
         colorBar();
         handle.setContentDescription(getString(R.string.bar_handle));
@@ -402,7 +402,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
             @Override
             public boolean onTouch(View v, MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) from = e.getRawX();
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    from = e.getRawX();
+                    handle.setAlpha(1);
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) quietHandle();
                 if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
                 float way = e.getRawX() - from;
                 if (Math.abs(way) < dp(12)) v.performClick();
@@ -410,7 +414,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 return true;
             }
         });
-        frame.addView(handle, new FrameLayout.LayoutParams(dp(24), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
+        frame.addView(handle, new FrameLayout.LayoutParams(dp(26), dp(56), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        // Drawing it out is not Android's gesture to go back.
+        handle.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, oldRight, ob) ->
+                v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, 0, right - l, b - t))));
+        quietHandle();
         panel.onTouched(() -> {
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
             showBar(false);
@@ -439,11 +447,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         refreshMouseDock();
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
-            // The camera can cover the handle even when Windows uses the whole screen.
-            int left = Older.camera(in).left;
-            handle.setTranslationX(left);
-            all.setTranslationX(left);
-            if (hint != null) hint.setTranslationX(left);
+            // The camera can cover the bar even when Windows uses the whole screen. The handle stays at the edge, above the camera.
+            all.setTranslationX(Older.camera(in).left);
+            v.post(() -> {  // once the size is known
+                handle.setTranslationY(besideCamera(in, v.getHeight()));
+            });
             keepClear(in);
             return v.onApplyWindowInsets(in);
         });
@@ -454,12 +462,41 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchAwake();
     }
 
+    /** How far the handle goes from the middle of the left edge, so that the camera is not on it. */
+    private float besideCamera(WindowInsets in, int height) {
+        android.view.DisplayCutout cut = in.getDisplayCutout();
+        if (cut == null || height == 0) return 0;
+        android.graphics.Rect hole = cut.getBoundingRectLeft();
+        int half = dp(28), gap = dp(8), middle = height / 2;
+        if (hole.isEmpty() || hole.bottom + gap < middle - half || hole.top - gap > middle + half) return 0;
+        int above = hole.top - gap - half;
+        return (above >= half ? above : hole.bottom + gap + half) - middle;
+    }
+
+    /** On the desktop the taskbar's button opens the bar, and the handle is there only while that cannot be reached. */
+    void matchHandle() {
+        if (handle != null) handle.setVisibility(taskbarButton() > 0 ? View.GONE : View.VISIBLE);
+    }
+
+    /** See Session.menuButton. */
+    protected int taskbarButton() {
+        return 0;
+    }
+
+    /** Hardly to be seen, once the user knows it: the taskbar has a button for the bar too. */
+    private void quietHandle() {
+        handle.setAlpha(getSharedPreferences("app", MODE_PRIVATE).getBoolean("knows the bar", false) ? .4f : 1);
+    }
+
     private long barLeft;  // when a touch beside the bar hid it
     private View hint;
 
     protected void showBar(boolean on) {
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
         matchCapture();
+        if (on) handle.setAlpha(1);
+        else quietHandle();
+        matchHandle();
         if (!on) return;
         if (hint != null) ((ViewGroup) hint.getParent()).removeView(hint);
         hint = null;
@@ -508,9 +545,16 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         bg.setCornerRadius(dp(10));
         t.setBackground(bg);
         t.setOnClickListener(v -> showBar(true));
-        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
-        at.leftMargin = dp(28);
-        t.setTranslationX(handle.getTranslationX());
+        FrameLayout.LayoutParams at;
+        if (taskbarButton() > 0) {  // above the button
+            at = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM);
+            at.leftMargin = Math.max(dp(8), panel.getWidth() * taskbarButton() / 1000 - dp(24));
+            at.bottomMargin = dp(60);
+        } else {
+            at = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            at.leftMargin = dp(28);
+            t.setTranslationY(handle.getTranslationY());
+        }
         ((ViewGroup) panel.getParent()).addView(t, at);
         hint = t;
         main.postDelayed(() -> t.setVisibility(View.GONE), 15000);

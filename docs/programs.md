@@ -99,7 +99,7 @@ version where there is one: it starts faster and needs less memory.
 | [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) 0.85 | the 32-bit `putty.exe` | its window opens |
 | [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x86 zip | its window opens |
 | [Python](https://www.python.org/) 3.15.3 | the win32 zip | a script |
-| Visual C++ libraries | Microsoft's `vc_redist.x86.exe` | installs |
+| [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x86.exe` | installs |
 
 More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.
 

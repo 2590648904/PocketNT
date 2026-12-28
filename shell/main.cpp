@@ -3,6 +3,7 @@
 #include "files.hpp"
 #include "logon.hpp"
 #include "native.hpp"
+#include "startup.hpp"
 #include "packages.hpp"
 #include "programs.hpp"
 #include "taskbar.hpp"
@@ -302,6 +303,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     }
     set_up_folders();
     native::start();
+    startup::start();
     loop(desktop);
     OleUninitialize();
     return 0;

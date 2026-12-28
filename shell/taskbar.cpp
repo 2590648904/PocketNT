@@ -137,6 +137,22 @@ static void refresh() {
     if (away == static_cast<bool>(IsWindowVisible(g_window))) ShowWindow(g_window, away ? SW_HIDE : SW_SHOWNOACTIVATE);
 }
 
+// The app has a handle at the edge for the same menu as our button. It shows it only while the button cannot be reached: under a
+// program with the whole screen, or another taskbar. What is told is where the button is, in thousandths of the screen's width.
+static void tell_reach() {
+    static int told = -1;
+    int at = 0;
+    if (IsWindowVisible(g_window)) {
+        RECT r = rect_of({Part::Menu});
+        MapWindowPoints(g_window, nullptr, reinterpret_cast<POINT *>(&r), 2);
+        const POINT middle{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+        DWORD process = 0;
+        if (HWND there = WindowFromPoint(middle)) GetWindowThreadProcessId(there, &process);
+        if (process == GetCurrentProcessId()) at = std::max(1, static_cast<int>(middle.x * 1000 / std::max(1, GetSystemMetrics(SM_CXSCREEN))));
+    }
+    if (at != told && ui::to_android(L"taskbar", std::to_wstring(at).c_str())) told = at;
+}
+
 HICON icon_of(HWND w) {
     DWORD_PTR icon = 0;
     static const WPARAM kinds[] = {ICON_SMALL2, ICON_SMALL, ICON_BIG};
@@ -487,6 +503,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             tray::tidy();
             look_again();
+            tell_reach();
             files::look_at_drives();
             return 0;
         case WM_DISPLAYCHANGE:

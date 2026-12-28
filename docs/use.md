@@ -64,7 +64,7 @@ itself, and the pointer is the one of the virtual mouse. Choose it again to go b
 
 ## The menu
 
-The button with three lines in the taskbar opens it, or the handle at the left edge: the keyboard, keeping the screen on, the display, the mouse, a window of
+The button with three lines in the taskbar opens it. While the taskbar is covered, by a program with the whole screen, say, a pale handle at the left edge does: the keyboard, keeping the screen on, the display, the mouse, a window of
 its own, a shortcut, the phone's storage, installing Windows again, the log, the app's language, and help and feedback.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
