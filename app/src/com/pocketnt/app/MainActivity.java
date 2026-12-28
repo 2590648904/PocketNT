@@ -232,6 +232,7 @@ public final class MainActivity extends PanelActivity {
             else ProgramActivity.makeShortcut(this, w);
         });
         barButton(R.string.bar_start_home, R.drawable.ic_menu_programs, () -> ProgramActivity.pinApps(this));
+        addStartSwitch();
         View storage = barButton(R.string.bar_storage, R.drawable.ic_menu_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
@@ -242,6 +243,22 @@ public final class MainActivity extends PanelActivity {
         barButton(R.string.bar_log, R.drawable.ic_menu_log, this::showLog);
         barButton(R.string.bar_again, R.drawable.ic_menu_again, () -> showSetup(false, true));
     }
+
+    /** Whether Start has an icon among Android's apps. */
+    private void addStartSwitch() {
+        startSwitch = barButton(R.string.bar_start_listed, R.drawable.ic_menu_programs, () -> {
+            ProgramActivity.listApps(this, !ProgramActivity.appsListed(this));
+            matchStartSwitch();
+        });
+        matchStartSwitch();
+    }
+
+    private void matchStartSwitch() {
+        String text = getString(R.string.bar_start_listed);
+        startSwitch.setText(ProgramActivity.appsListed(this) ? "\u2713 " + text : text);
+    }
+
+    private TextView startSwitch;
 
     @Override
     protected void onLook() {

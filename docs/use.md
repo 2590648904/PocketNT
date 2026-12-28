@@ -106,6 +106,7 @@ Download programs with Edge, or on the phone, and open them as on a PC. Take the
 Hold PocketNT's icon and tap *Start*. It lists the programs of Windows as the desktop's Start does, with those pinned there first. A tap opens one in an Android window of its own,
 or goes back to the window it has; Windows starts for it if it does not run, and the desktop is not shown. A long press puts the
 program on the home screen. *Start on the Home screen*, in the menu below *More*, gives it an icon of its own; until 0.2.7 it had one from the beginning.
+*Start among Android's apps*, below it, shows it in the list of apps as well, as until then.
 The list comes from Start: it is there after the desktop has started once.
 
 ## Files
