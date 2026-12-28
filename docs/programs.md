@@ -105,6 +105,7 @@ version where there is one: it starts faster and needs less memory.
 | [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x86 zip | its window opens |
 | [Python](https://www.python.org/) 3.15.3 | the win32 zip | a script |
 | [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x86.exe` | installs |
+| Visual C++ 2005 and 2008 libraries | the MSIs in Microsoft's `vcredist_x86.exe` | install, and programs find their DLLs; 2005 takes minutes |
 | [ZeroTier One](https://www.zerotier.com/download/) | its MSI | installs, **but its network** needs a driver and cannot work |
 
 ## Reported by users
