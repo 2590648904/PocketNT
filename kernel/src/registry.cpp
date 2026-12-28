@@ -1442,6 +1442,41 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_dword(*edge, u"BackgroundModeEnabled", 0);
     set_dword(*edge, u"StartupBoostEnabled", 0);
     set_sz(ensure(ensure(*edge, u"WebView2", false), u"AdditionalBrowserArguments", false), u"*", u"--disable-features=RendererAppContainer");
+    // The image has WebView2, with which programs show pages, in a folder of its own, with the same files as Edge. We install
+    // Edge's only (setup/main.cpp), and WebView2 does not start from there: it gets a folder of links to them. One link for
+    // the whole folder would have WebView2's updates clear Edge's away. Without either, a program's setup is to bring it.
+    {
+        namespace fs = std::filesystem;
+        const fs::path of = root + "/Program Files (x86)/Microsoft", ours = of / "EdgeWebView/Application";
+        RegNode* updates = &machine;
+        for (const char16_t* k : {u"SOFTWARE", u"WOW6432Node", u"Microsoft", u"EdgeUpdate"}) updates = &ensure(*updates, k, false);
+        const std::u16string view = u"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+        RegNode &states = ensure(*updates, u"ClientState", false), &clients = ensure(*updates, u"Clients", false);
+        const std::string version = narrow(sz_of(ensure(clients, view, false), u"pv"));
+        std::error_code e;
+        if (const fs::path edges = of / "Edge/Application" / version; !version.empty() && !fs::exists(ours, e) && fs::exists(edges / "msedgewebview2.exe", e)) {
+            // Under another name until it is whole: this may be the last thing the process does.
+            const fs::path making = of / ("EdgeWebView." + std::to_string(getpid())), to = making / "Application" / version;
+            fs::create_directories(to, e);
+            for (auto i = fs::recursive_directory_iterator(edges, e); !e && i != fs::recursive_directory_iterator(); i.increment(e)) {
+                const fs::path name = i->path().lexically_relative(edges);
+                if (i->is_directory(e)) fs::create_directory(to / name, e);
+                else fs::create_symlink((of / "Edge/Application" / version / name).lexically_relative((of / "EdgeWebView/Application" / version / name).parent_path()), to / name, e);
+                if (e) break;
+            }
+            if (!e) fs::rename(making, of / "EdgeWebView", e);
+            if (e) fs::remove_all(making, e);
+        }
+        bool there = false;
+        for (auto i = fs::directory_iterator(ours, e); !e && i != fs::directory_iterator(); i.increment(e)) {
+            std::error_code none;
+            there |= fs::exists(i->path() / "msedgewebview2.exe", none);
+        }
+        if (!there) {
+            drop_key(states, view);
+            drop_key(clients, view);
+        }
+    }
     RegNode* chrome = &machine;
     for (const char16_t* k : {u"SOFTWARE", u"Policies", u"Google", u"Chrome"}) chrome = &ensure(*chrome, k, false);
     // It asks to be the default browser, and then for the Settings app. It has the pages as it is (shell/files.cpp).

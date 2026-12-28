@@ -91,6 +91,7 @@ constexpr u64 phkCurrent = 0x30;   // not zero while a hook runs
 constexpr u64 fsHooks = 0x38;      // u32: 1 << (type + 1) for each kind of hook the thread has
 constexpr u64 hookResult = 0x68;   // for WH_CALLWNDPROCRET
 constexpr u64 CallbackWnd = 0x40;  // {HWND, WND*}: the window of the message in flight
+constexpr u64 dpiContext = 0xe8;   // u32: the thread's own; 0: the process's
 }  // namespace ci
 
 // DESKTOPINFO, at the start of the desktop heap.

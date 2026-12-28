@@ -29,6 +29,7 @@
 #include "timezone.hpp"
 #include "nt/token.hpp"
 #include "syscall.hpp"
+#include "win32k/win32k.hpp"
 #include "vm.hpp"
 
 namespace pn {
@@ -243,7 +244,7 @@ namespace teb {
 constexpr u32 ExceptionList = 0x0, StackBase = 0x8, StackLimit = 0x10, Self = 0x30, ClientId = 0x40,
               Peb = 0x60, CurrentLocale = 0x108, ActivationStack = 0x290, ActivationContextStackPointer = 0x2C8,
               GdiTebBatch = 0x2F0, RealClientId = 0x7D8, StaticUnicodeString = 0x1258, StaticUnicodeBuffer = 0x1268,
-              DeallocationStack = 0x1478, SameTebFlags = 0x17EE;
+              DeallocationStack = 0x1478, ClientDpiContext = 0x8E8, SameTebFlags = 0x17EE;
 }
 
 // Of a 32-bit process: the 32-bit ntdll, and what it is started with.
@@ -385,6 +386,7 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     us->MaximumLength = 261 * 2;
     us->Buffer = t + teb::StaticUnicodeBuffer;
     *gp<u64>(t + teb::DeallocationStack) = sb;
+    *gp<u32>(t + teb::ClientDpiContext) = win32k::thread_dpi_context();
     if (g_wow && !wow_thread(th, reserve32)) return st::NO_MEMORY;
     if (g_ec) {  // CHPEV2_CPUAREA_INFO, the x64 context, the doorbell, and the translator's own stack
         const u64 area = alloc_guest(0x43000), stack = area + 0x3000;

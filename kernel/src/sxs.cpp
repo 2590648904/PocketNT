@@ -138,8 +138,8 @@ std::vector<Private> private_dlls(const std::u16string& program, u64 base) {
     return out;
 }
 
-// What the program's manifest says of DPI, by namespace and name. With a DPI above 96 a program that says nothing
-// is said to be aware of it (see NtUserGetProcessDpiAwarenessContext).
+// What the program's manifest says of DPI, by namespace and name. For a program that says nothing see
+// win32k::thread_dpi_context.
 struct Setting {
     std::u16string space, name, value;
 };
@@ -162,8 +162,6 @@ std::vector<Setting> settings(u64 base) {
     const std::string aware = text("dpiAware"), awareness = text("dpiAwareness");
     if (!aware.empty()) out.push_back({u"http://schemas.microsoft.com/SMI/2005/WindowsSettings", u"dpiAware", widen(aware)});
     if (!awareness.empty()) out.push_back({u"http://schemas.microsoft.com/SMI/2016/WindowsSettings", u"dpiAwareness", widen(awareness)});
-    if (out.empty() && g_config.dpi != 96)
-        out.push_back({u"http://schemas.microsoft.com/SMI/2005/WindowsSettings", u"dpiAware", u"true"});
     std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return hash_x65599(a.name) < hash_x65599(b.name); });
     return out;
 }

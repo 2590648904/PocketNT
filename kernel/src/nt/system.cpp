@@ -408,23 +408,18 @@ NTSYS(NtQuerySystemInformationEx) {
     u32 len = c.arg32(4);
     u32* ret = out_ptr<u32>(c.arg(5));
     if (cls == 0xB5 || cls == 0xE6) {  // SystemSupportedProcessorArchitectures(2), for the process whose handle comes in
-        // {Machine:16, KernelMode:1, UserMode:1, Native:1, Process:1, ...}, up to an empty entry: ARM64 only.
-        if (x86_allowed()) {  // WoW64Container is bit 20
-            if (ret) *ret = 12;
-            if (len < 12) return st::BUFFER_TOO_SMALL;
-            bool wow = g_wow;
-            if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
-                if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
-                    wow = runs_x86(static_cast<Process*>(o.get())->image);
-            std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
-            *gp<u32>(buf) = wow ? 0x7AA64 : 0xFAA64;
-            *gp<u32>(buf + 4) = wow ? 0x1A014C : 0x12014C;
-            return st::SUCCESS;
-        }
-        if (ret) *ret = 8;
-        if (len < 8) return st::BUFFER_TOO_SMALL;
+        // {Machine:16, KernelMode:1, UserMode:1, Native:1, Process:1, WoW64Container:1}, up to an empty entry. x64 programs are no
+        // WoW64 processes, but there have to be some: Roblox takes a system that does not know them for a 32-bit one.
+        bool wow = g_wow;
+        if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
+            if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
+                wow = runs_x86(static_cast<Process*>(o.get())->image);
+        u32 all[4] = {wow ? 0x7AA64u : 0xFAA64u, 0x28664}, n = 3;
+        if (x86_allowed()) all[2] = wow ? 0x1A014C : 0x12014C, n = 4;
+        if (ret) *ret = n * 4;
+        if (len < n * 4) return st::BUFFER_TOO_SMALL;
         std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));
-        *gp<u32>(buf) = 0xFAA64;
+        std::memcpy(gp<void>(buf), all, n * 4);
         return st::SUCCESS;
     }
     if (cls == 0xAF) {  // SystemCpuSetInformation: SYSTEM_CPU_SET_INFORMATION, one for each processor; their numbers begin at 256.

@@ -518,7 +518,8 @@ NTSTATUS wait_for_instance(u64 in, u32 in_len) {
 
 constexpr u32 FSCTL_PIPE_DISCONNECT = 0x110004, FSCTL_PIPE_LISTEN = 0x110008,
               FSCTL_PIPE_PEEK = 0x11400C, FSCTL_PIPE_TRANSCEIVE = 0x11C017, FSCTL_PIPE_WAIT = 0x110018,
-              FSCTL_PIPE_IMPERSONATE = 0x11001C, FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE = 0x110030;
+              FSCTL_PIPE_IMPERSONATE = 0x11001C, FSCTL_PIPE_GET_PIPE_ATTRIBUTE = 0x110028,
+              FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE = 0x110030;
 
 NTSTATUS pipe_fsctl(Call& c, const std::shared_ptr<File>& file, u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info,
                     bool& completed) {
@@ -593,14 +594,20 @@ NTSTATUS pipe_fsctl(Call& c, const std::shared_ptr<File>& file, u32 code, u64 in
             c.th->token = t;
             return st::SUCCESS;
         }
-        case FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE: {  // "ClientProcessId" and the like
-            std::string what(gp<char>(in), strnlen(gp<char>(in), in_len));
-            if (what != "ClientProcessId" && what != "ServerProcessId") return st::OBJECT_NAME_NOT_FOUND;
+        case FSCTL_PIPE_GET_PIPE_ATTRIBUTE:          // "ServerProcessId", "ServerSessionId"
+        case FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE: {  // "ClientProcessId", "ClientSessionId"
+            const std::string what(gp<char>(in), strnlen(gp<char>(in), in_len)), whose = code == FSCTL_PIPE_GET_PIPE_ATTRIBUTE ? "Server" : "Client";
+            const bool session = what == whose + "SessionId";
+            if (!session && what != whose + "ProcessId") return st::OBJECT_NAME_NOT_FOUND;
             if (out_len < 4) return st::BUFFER_TOO_SMALL;
-            ucred who{};
-            socklen_t n = sizeof who;
-            getsockopt(f.fd, SOL_SOCKET, SO_PEERCRED, &who, &n);
-            u64 pid = static_cast<u64>(who.pid) * 8;
+            u64 pid = process().pid;
+            if ((whose == "Server") != !!f.pipe) {  // the other end's
+                ucred who{};
+                socklen_t n = sizeof who;
+                getsockopt(f.fd, SOL_SOCKET, SO_PEERCRED, &who, &n);
+                pid = static_cast<u64>(who.pid) * 8;
+            }
+            if (session) pid = 1;  // there is one session
             info = std::min<u32>(out_len, 8);
             std::memcpy(gp<void>(out), &pid, info);
             return st::SUCCESS;

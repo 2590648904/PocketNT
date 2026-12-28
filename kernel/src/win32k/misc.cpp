@@ -831,14 +831,22 @@ static u32 aware_context(u32 v) {
 u32 process_dpi_context() { return aware_context(g_dpi_context ? g_dpi_context : 0x6010); }
 NTSYS(NtUserGetProcessDpiAwarenessContext) { return process_dpi_context(); }
 
+// What a thread starts with (CLIENTINFO). user32 lets a program say once what it is, with its manifest or a call, and has
+// a program that never does for unaware. So those are aware by their threads, and may still say something else.
+u32 thread_dpi_context() { return g_config.dpi != 96 && (g_dpi_context & 0xF) == 0 ? (0x11 | g_config.dpi << 8) : 0; }
+
 // NtUserSetProcessDpiAwarenessContext(context, flags): once per process
 NTSYS(NtUserSetProcessDpiAwarenessContext) {
     if (g_dpi_set) {
         set_last_error(c, 5);
         return 0;
     }
+    const u32 before = thread_dpi_context();
     g_dpi_context = c.arg32(0);
     g_dpi_set = true;
+    if (before && !thread_dpi_context())
+        for (auto& t : live_threads())
+            if (u32* now = gp<u32>(t->teb + ci::Teb + ci::dpiContext); t->teb && *now == before) *now = 0;  // the process's
     return 1;
 }
 
