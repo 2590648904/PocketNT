@@ -107,6 +107,18 @@ int main(int argc, char **) {
     DWORD n;
     ReadFile(h, text, 10, &n, nullptr);
     printf("the file has '%s'\n", text);
+
+    // What is written to a page that has become one to copy stays in this view.
+    char *q = static_cast<char *>(MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0));
+    DWORD was = 0;
+    const BOOL copies = VirtualProtect(q, 1, PAGE_WRITECOPY, &was);
+    q[0] = 'X';
+    printf("a page to copy: %d, was %lx, this view has '%c', the other '%c'", copies, was, q[0], p[0]);
+    UnmapViewOfFile(q);
+    text[0] = 0;
+    SetFilePointer(h, 0, nullptr, FILE_BEGIN);
+    ReadFile(h, text, 1, &n, nullptr);
+    printf(", the file '%c'\n", text[0]);
     UnmapViewOfFile(p);
     CloseHandle(map);
     CloseHandle(h);

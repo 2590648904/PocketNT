@@ -183,6 +183,9 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `gpu` | 41 scenes, drawn with WARP and with the GPU and compared. `gpu.exe SCENE -v` runs one, `gpu.exe -b` measures frame times |
 | `direct3d` | Direct3D 12 (30 frames) and Direct3D 9 in a window, by WARP |
 | `display` | The display through `QueryDisplayConfig` and DXGI and the pace of `WaitForVBlank` |
+| `signed` | Windows' own files are signed: their catalogs, and the database that finds the right one |
+| `modes` | The screen modes that programs are offered and can switch to |
+| `layouts` | What the keys of 15 keyboard layouts type, with Shift, AltGr, Caps Lock and accents |
 | `clock` | The performance counter and the precise times, against each other and across threads. `clock.exe x` also measures what asking costs |
 | `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
 | `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |

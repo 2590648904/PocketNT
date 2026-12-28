@@ -19,6 +19,7 @@ write to a running program: 32
 delete a running program: 5
 flush a view: 1, private memory: 0
 the file has 'abc345678!'
+a page to copy: 1, was 2, this view has 'X', the other 'a', the file 'a'
 delete at last: 0, gone
 flush code in a child: 1
 [exit 0]
