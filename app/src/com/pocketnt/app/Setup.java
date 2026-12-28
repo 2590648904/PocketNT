@@ -86,14 +86,8 @@ final class Setup {
         this.back = back;
         prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE);
         String language = prefs.getString("windows language", null);
-        if (language == null) {
-            Locale l = activity.getResources().getConfiguration().getLocales().get(0);
-            // Traditional characters are another language of Windows.
-            boolean traditional = l.getScript().equals("Hant") || l.getScript().isEmpty()
-                    && Arrays.asList("TW", "HK", "MO").contains(l.getCountry());
-            language = traditional ? "en" : l.getLanguage();
-        }
-        image = WindowsImage.of(language);
+        image = language != null ? WindowsImage.of(language)
+                : WindowsImage.of(activity.getResources().getConfiguration().getLocales().get(0));
     }
 
     boolean working() {
@@ -166,6 +160,7 @@ final class Setup {
         if (unfit != null) card().addView(text(unfit, 15, R.color.warning));  // better to know before the download
         RadioGroup group = new RadioGroup(activity);
         for (int i = 0; i < WindowsImage.ALL.length; i++) {
+            if (i != 0 && WindowsImage.ALL[i] != image) continue;  // the others are one step away
             RadioButton b = new RadioButton(activity);
             b.setId(i + 1);
             b.setText(WindowsImage.ALL[i].name);
@@ -178,6 +173,7 @@ final class Setup {
         }
         group.setOnCheckedChangeListener((g, id) -> image = WindowsImage.ALL[id - 1]);
         col.addView(group);
+        col.addView(button(R.string.get_change, v -> chooseWindows()), new LinearLayout.LayoutParams(-2, -2));
         TextView note = text(string(R.string.language_note), 13, R.color.faint);
         note.setPadding(0, dp(4), 0, dp(16));
         col.addView(note);
@@ -187,6 +183,19 @@ final class Setup {
         });
         if (back == null) row(col, next, button(R.string.help, v -> Help.show(activity)));
         else row(col, next, button(R.string.again_back, v -> back.run()));
+    }
+
+    /** All languages there are images in. */
+    private void chooseWindows() {
+        String[] names = new String[WindowsImage.ALL.length];
+        for (int i = 0; i < names.length; i++) names[i] = WindowsImage.ALL[i].name;
+        new AlertDialog.Builder(activity).setTitle(R.string.get_change)
+                .setSingleChoiceItems(names, Arrays.asList(WindowsImage.ALL).indexOf(image), (d, i) -> {
+                    d.dismiss();
+                    image = WindowsImage.ALL[i];
+                    show(Page.LANGUAGE);
+                })
+                .setNegativeButton(R.string.cancel, null).show();
     }
 
     private void agree() {

@@ -79,7 +79,7 @@
     <string name="error_gone">لم تعد مايكروسوفت تقدم هذا الملف. قد يعرف إصدار أحدث من PocketNT من أين يُنزَّل غيره. وإن كان لديك ملف ESD فيمكنك استخدامه.</string>
     <string name="error_space">المساحة غير كافية: المطلوب %1$s والمتاح %2$s.</string>
     <string name="error_space_button">إعدادات التخزين</string>
-    <string name="error_other_file">لا يستطيع PocketNT استخدام هذا الملف. يحتاج إلى ملف ESD لويندوز 11 %1$s لمعالجات Arm، بالإنجليزية أو الصينية المبسطة؛ وعنوانه في \"نسخ الرابط\".</string>
+    <string name="error_other_file">لا يستطيع PocketNT استخدام هذا الملف. يحتاج إلى ملف ESD لويندوز 11 %1$s لمعالجات Arm بإحدى اللغات المعروضة هنا؛ وعنوانه في \"نسخ الرابط\".</string>
     <string name="error_damaged">الملف تالف. نزّله مرة أخرى.</string>
     <string name="error_open">لا يمكن فتح الملف.</string>
     <string name="error_no_chooser">لا يوجد على هذا الهاتف تطبيق لاختيار الملفات.</string>
@@ -128,7 +128,7 @@
     <string name="not_started">تعذر تشغيل ويندوز</string>
     <string name="lost_title">توقف ويندوز</string>
     <string name="lost_about">انتهت الجلسة فجأة. التفاصيل في التقرير.</string>
-    <string name="lost_killed">أنهى أندرويد ويندوز لتحرير الذاكرة أو لأن عملياته كثيرة. قد يفيد إغلاق التطبيقات الأخرى وفتح برامج أقل في الوقت نفسه. وإذا تكرر ذلك ففعّل «إيقاف قيود العمليات الفرعية» في خيارات المطورين في أندرويد، إن وُجد في هاتفك.</string>
+    <string name="lost_killed">أنهى أندرويد ويندوز لتحرير الذاكرة أو لأن عملياته كثيرة. قد يفيد إغلاق التطبيقات الأخرى وفتح برامج أقل في الوقت نفسه. وإذا تكرر ذلك ففعّل «إيقاف القيود المفروضة على العمليات الثانوية» في خيارات المطورين في أندرويد، إن وُجد في هاتفك.</string>
     <string name="lost_forbidden">يمنع أندرويد على هذا الهاتف شيئاً يحتاجه PocketNT. أبلغ عن ذلك من فضلك ليُصلَح.</string>
     <string name="lost_crashed">تعطل PocketNT (الإشارة %1$d). أبلغ عن ذلك من فضلك ليُصلَح.</string>
     <string name="lost_fatal">لا يستطيع PocketNT المتابعة: %1$s</string>

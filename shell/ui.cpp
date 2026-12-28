@@ -6,6 +6,8 @@
 
 #include <string>
 
+#include "texts.hpp"
+
 namespace ui {
 
 static int g_dpi = 96;
@@ -94,7 +96,7 @@ const wchar_t *word(Word w) {
         HMODULE m = LoadLibraryExW(from.file, nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
         int n = m ? LoadStringW(m, from.id, text, 200) : 0;
         if (n > 0) CharUpperBuffW(text, 1);  // "pinned" in English
-        s = n > 0 ? text : from.fallback;
+        s = n > 0 ? text : *from.file ? from.fallback : text_of(Text::Menu);
         if (m) FreeLibrary(m);
     }
     return s.c_str();

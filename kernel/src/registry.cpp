@@ -21,6 +21,7 @@
 
 #include "boot.hpp"
 #include "log.hpp"
+#include "../../shell/texts.hpp"
 #include "win32k/session.hpp"
 
 namespace pn {
@@ -1293,7 +1294,7 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
                u"\"%SystemRoot%\\System32\\pntshell.exe\" msi \"%1\" %*", reg::REG_EXPAND_SZ);
 
     // Every file can go to Android's programs, from its menu. What no program here opens goes there right away.
-    const bool chinese = g_config.lcid == 0x804;
+    auto text_of = [](Text t) { return text_in(g_config.lcid, t); };
     auto to_android = [&](RegNode& type, const char16_t* key, const char16_t* verb, const char16_t* title) -> RegNode& {
         RegNode& shell = ensure(type, u"shell", false);
         RegNode& v = ensure(shell, key, false);
@@ -1303,8 +1304,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         return shell;
     };
     RegNode& all = ensure(*classes, u"*", false);
-    to_android(all, u"PocketNT.Open", u"open", chinese ? u"用 Android 应用打开" : u"Open in Android");
-    to_android(all, u"PocketNT.Share", u"share", chinese ? u"用 Android 分享" : u"Share with Android");
+    to_android(all, u"PocketNT.Open", u"open", text_of(Text::OpenAndroid));
+    to_android(all, u"PocketNT.Share", u"share", text_of(Text::ShareAndroid));
     const std::u16string ours = u"\"C:\\Windows\\System32\\pntshell.exe\" ";
     auto command = [&](RegNode& verb, const char16_t* does) {
         RegNode& c = ensure(verb, u"command", false);
@@ -1313,12 +1314,12 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     };
     // The account is an administrator, and so is all that it starts. Some programs refuse to run as one.
     RegNode& less = ensure(ensure(ensure(*classes, u"exefile", false), u"shell", false), u"PocketNT.User", false);
-    set_sz(less, u"MUIVerb", chinese ? u"不以管理员身份运行" : u"Run without administrator rights");
+    set_sz(less, u"MUIVerb", text_of(Text::NoAdmin));
     command(less, u"user");
     // What no program of the image opens, our shell finds one for (shell/files.cpp), or Android has it.
     RegNode& unknown = ensure(ensure(*classes, u"Unknown", false), u"shell", false);
     RegNode& open = ensure(unknown, u"PocketNT.File", false);
-    set_sz(open, u"MUIVerb", chinese ? u"打开" : u"Open");
+    set_sz(open, u"MUIVerb", text_of(Text::Open));
     command(open, u"open");
     set_sz(unknown, u"", u"PocketNT.File");
     // "Open with": Windows' own is made of XAML, and ends at once.

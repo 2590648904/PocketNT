@@ -1,6 +1,7 @@
 #include "files.hpp"
 
 #include "programs.hpp"
+#include "texts.hpp"
 
 #include <commctrl.h>
 #include <commdlg.h>
@@ -135,16 +136,9 @@ struct Choice {
     std::wstring name, program, before;  // no program: Android
 };
 
-static int language() {  // of what Windows has no words for
-    const WORD l = PRIMARYLANGID(GetUserDefaultUILanguage());
-    return l == LANG_ARABIC ? 1 : l == LANG_CHINESE ? 2 : 0;
-}
-
 static std::vector<Choice> choices(const wchar_t *file) {
-    static const wchar_t *const kViewer[] = {L"PocketNT pictures", L"عارض الصور في PocketNT", L"PocketNT 图片"},
-                       *const kAndroid[] = {L"An Android app", L"تطبيق أندرويد", L"Android 应用"};
     std::vector<Choice> all;
-    if (picture(file)) all.push_back({kViewer[language()], self(), L"view "});
+    if (picture(file)) all.push_back({text_of(Text::Viewer), self(), L"view "});
     wchar_t windows[MAX_PATH];
     const UINT n = GetWindowsDirectoryW(windows, MAX_PATH);
     std::vector<programs::Program> *found = programs::find();
@@ -168,7 +162,7 @@ static std::vector<Choice> choices(const wchar_t *file) {
         if (std::none_of(all.begin(), all.end(), [&](const Choice &c) { return !lstrcmpiW(c.program.c_str(), target.c_str()); }))
             all.push_back({p.name, target, L""});
     }
-    all.push_back({kAndroid[language()], L"", L""});
+    all.push_back({text_of(Text::AndroidApp), L"", L""});
     return all;
 }
 
@@ -209,9 +203,6 @@ static std::wstring browse(const wchar_t *types, const wchar_t *folder) {
 }
 
 int open_with(const wchar_t *file) {
-    static const wchar_t *const kAsk[] = {L"Which program opens this file?", L"بأي برنامج تريد فتح هذا الملف؟", L"用哪个程序打开此文件？"},
-                       *const kAlways[] = {L"Always use it for %s files", L"استخدمه دائما لملفات %s", L"始终用于 %s 文件"},
-                       *const kOther[] = {L"Another program...", L"برنامج آخر...", L"其他程序..."};
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     SetProcessDPIAware();
     // The task dialog is in the newer common controls only, which shell32's manifest asks for.
@@ -233,17 +224,17 @@ int open_with(const wchar_t *file) {
     std::vector<Choice> all = choices(file);
     std::vector<TASKDIALOG_BUTTON> radio;
     for (size_t i = 0; i < all.size(); i++) radio.push_back({static_cast<int>(100 + i), all[i].name.c_str()});
-    radio.push_back({99, kOther[language()]});
-    wchar_t keep[100];
+    radio.push_back({99, text_of(Text::Other)});
+    wchar_t keep[1100];  // wsprintfW writes 1024 at most
     const wchar_t *ext = PathFindExtensionW(file);
-    wsprintfW(keep, kAlways[language()], ext);
+    wsprintfW(keep, text_of(Text::Always), ext);
     const wchar_t *name = PathFindFileNameW(file);
     TASKDIALOGCONFIG d{};
     d.cbSize = sizeof d;
-    d.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (language() == 1 ? TDF_RTL_LAYOUT : 0);
+    d.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (right_to_left() ? TDF_RTL_LAYOUT : 0);
     d.dwCommonButtons = TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON;
     d.pszWindowTitle = name;
-    d.pszMainInstruction = kAsk[language()];
+    d.pszMainInstruction = text_of(Text::Ask);
     d.pRadioButtons = radio.data();
     d.cRadioButtons = static_cast<UINT>(radio.size());
     d.pszVerificationText = *ext ? keep : nullptr;
@@ -879,29 +870,6 @@ LRESULT CALLBACK picker_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// One of these in the language of Windows: English, Arabic, Chinese.
-struct Text { const wchar_t *in[3]; };
-constexpr Text kNoZip{{L"7-Zip is needed to take programs out of installers. Get programs in PocketNT's menu installs it.",
-                       L"يلزم 7-Zip لاستخراج البرامج من ملفات التثبيت. يمكن تثبيته من قائمة PocketNT.",
-                       L"需要 7-Zip 才能提取安装包里的程序。请在 PocketNT 菜单的“获取程序”中安装。"}};
-constexpr Text kNotRead{{L"This installer cannot be read.", L"تعذرت قراءة ملف التثبيت هذا.", L"无法读取此安装包。"}};
-constexpr Text kNotUnpacked{{L"7-Zip cannot unpack this installer.", L"لا يستطيع 7-Zip فك هذا الملف.", L"7-Zip 无法解开此安装包。"}};
-constexpr Text kNothing{{L"There is no 64-bit program in this installer.", L"لا يوجد برنامج 64 بت في ملف التثبيت هذا.", L"此安装包里没有 64 位程序。"}};
-constexpr Text kInno{{L"This installer was made with Inno Setup, which 7-Zip cannot unpack. It can run once PocketNT has added what 32-bit programs need. Or look for a portable version of the program, a zip file, or for an MSI.",
-                      L"أُنشئ ملف التثبيت هذا ببرنامج Inno Setup، ولا يستطيع 7-Zip فكه. يمكن تشغيله بعد أن يضيف PocketNT ما تحتاجه برامج 32 بت. أو ابحث عن نسخة محمولة من البرنامج بصيغة zip، أو عن ملف MSI.",
-                      L"此安装包由 Inno Setup 制作，7-Zip 无法解开。在 PocketNT 中添加 32 位程序所需的文件后即可运行它，也可以查找该程序的便携版（zip 文件）或 MSI 安装包。"}};
-constexpr Text kNotCopied{{L"Not all files could be copied, so nothing was installed. Is there enough free space?",
-                           L"تعذر نسخ كل الملفات، فلم يثبت شيء. هل المساحة كافية؟", L"部分文件无法复制，因此没有安装。可用空间是否足够？"}};
-constexpr Text kChoose{{L"There is more than one program inside. Which one should start?", L"يوجد أكثر من برنامج. أيها تريد تشغيله؟",
-                        L"里面有多个程序。要启动哪一个？"}};
-constexpr Text kStart{{L"Start", L"تشغيل", L"启动"}};
-constexpr Text kCancel{{L"Cancel", L"إلغاء", L"取消"}};
-
-const wchar_t *in_language(const Text &t) { return t.in[language()]; }
-
-constexpr Text kNoDisc{{L"This is not a disc image that can be read.", L"هذا الملف ليس صورة قرص يمكن قراءتها.", L"无法读取此光盘映像。"}};
-constexpr Text kDiscFull{{L"There is not enough free space for the list of files on this disc.", L"لا توجد مساحة كافية لقائمة ملفات هذا القرص.", L"可用空间不足，无法建立此光盘的文件列表。"}};
-
 int stop(const wchar_t *installer, const wchar_t *why) {
     MessageBoxW(nullptr, why, PathFindFileNameW(installer), MB_OK | MB_ICONINFORMATION);
     return 1;
@@ -925,7 +893,7 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
     AdjustWindowRectExForDpi(&frame, style, FALSE, WS_EX_TOPMOST, GetDpiForSystem());
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     const int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, in_language(kChoose), style,
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, text_of(Text::Choose), style,
                                 std::max(work.left, (work.left + work.right - fw) / 2),
                                 std::max(work.top, (work.top + work.bottom - fh) / 2), fw, fh, nullptr, nullptr, wc.hInstance, &st);
     if (!hwnd) return 0;
@@ -935,7 +903,7 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
         SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(ui::font(12)), FALSE);
         return c;
     };
-    child(L"STATIC", in_language(kChoose), 0, 0, edge, edge, w - 2 * edge, ui::px(36), 0);
+    child(L"STATIC", text_of(Text::Choose), 0, 0, edge, edge, w - 2 * edge, ui::px(36), 0);
     st.list = child(L"LISTBOX", nullptr, WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, edge, edge + ui::px(40),
                     w - 2 * edge, h - 3 * edge - ui::px(40) - tall, 100);
     // Only where the paths differ: the folders of the archives they were in say nothing.
@@ -948,8 +916,8 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
         SendMessageW(st.list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendMessageW(st.list, LB_SETCURSEL, 0, 0);
-    child(L"BUTTON", in_language(kStart), BS_DEFPUSHBUTTON, 0, w - 2 * (edge + button), h - edge - tall, button, tall, IDOK);
-    child(L"BUTTON", in_language(kCancel), 0, 0, w - edge - button, h - edge - tall, button, tall, IDCANCEL);
+    child(L"BUTTON", text_of(Text::Start), BS_DEFPUSHBUTTON, 0, w - 2 * (edge + button), h - edge - tall, button, tall, IDOK);
+    child(L"BUTTON", text_of(Text::Cancel), 0, 0, w - edge - button, h - edge - tall, button, tall, IDCANCEL);
     ShowWindow(hwnd, SW_SHOW);
     MSG msg;
     while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -998,7 +966,7 @@ int unpack(const wchar_t *installer) {
     }
     std::vector<std::wstring> made;  // folders for what was in archives
     if (!unpacked_there) {
-        if (sevenz.empty()) return stop(installer, in_language(kNoZip));
+        if (sevenz.empty()) return stop(installer, text_of(Text::NoZip));
         ULONGLONG budget = kMaxExtractBytes;
         size_t entries_left = kMaxArchiveEntries;
         ULONGLONG used = 0;
@@ -1007,7 +975,7 @@ int unpack(const wchar_t *installer) {
         // Lock the outer installer against concurrent writes/deletes between inspection and extraction (TOCTOU).
         HANDLE lock = lock_archive_read(installer);
         if (lock == INVALID_HANDLE_VALUE) {
-            return stop(installer, in_language(kNotRead));
+            return stop(installer, text_of(Text::NotRead));
         }
         const bool outer_safe = check_archive_safe(sevenz, installer, staging, budget, entries_left, used, used_entries, reason);
         if (!outer_safe) {
@@ -1018,7 +986,7 @@ int unpack(const wchar_t *installer) {
         CloseHandle(lock);
         if (!outer_ok) {
             remove_tree(staging);
-            return stop(installer, in_language(kNotUnpacked));
+            return stop(installer, text_of(Text::NotUnpacked));
         }
         budget -= used;
         entries_left -= used_entries;
@@ -1060,7 +1028,7 @@ int unpack(const wchar_t *installer) {
         find_arm64_exes(staging, low_staging, 0, low_app, found);
         if (found.empty()) {
             remove_tree(staging);
-            return stop(installer, in_language(made_with_inno(installer) ? kInno : kNothing));
+            return stop(installer, text_of(made_with_inno(installer) ? Text::Inno : Text::Nothing));
         }
     }
     std::sort(found.begin(), found.end(), candidate_better);
@@ -1113,7 +1081,7 @@ int unpack(const wchar_t *installer) {
         if (!copy_tree(app_src_dir, install_tmp)) {
             remove_tree(install_tmp);
             remove_tree(staging);
-            return stop(installer, in_language(kNotCopied));
+            return stop(installer, text_of(Text::NotCopied));
         }
         moved = MoveFileExW(install_tmp.c_str(), install_dir.c_str(), 0);
         if (!moved) remove_tree(install_tmp);
@@ -1170,7 +1138,7 @@ void look_at_drives() {
 
 int mount(const wchar_t *image) {
     SetProcessDPIAware();
-    if (!ui::to_android(L"mount", image)) return stop(image, in_language(GetLastError() == ERROR_DISK_FULL ? kDiscFull : kNoDisc));
+    if (!ui::to_android(L"mount", image)) return stop(image, text_of(GetLastError() == ERROR_DISK_FULL ? Text::DiscFull : Text::NoDisc));
     const std::wstring drive = disc_drive();
     if (drive.empty()) return 1;
     SHChangeNotify(SHCNE_DRIVEADD, SHCNF_PATHW | SHCNF_FLUSH, drive.c_str(), nullptr);
