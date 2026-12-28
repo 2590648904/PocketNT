@@ -695,7 +695,7 @@ NTSYS(NtUserCreateWindowEx) {
 
 // What w covered in its parent (or on the screen) shows again.
 static void uncover(Window* w, const Rect& r) {
-    if (w->parent() == desktop()) damage(r);
+    if (w->parent() == desktop()) damage(shadow_bounds(r));
     else if (w->parent() && really_visible(w->parent())) invalidate(w->parent(), &r, true, true);
 }
 

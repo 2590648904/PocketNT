@@ -167,7 +167,7 @@ void set_view(Window* w, i32 cx, i32 cy) {
     if (w->view_w == cx && w->view_h == cy) return;
     if (!w->view_w && cx) ++display().views;
     if (w->view_w && !cx) --display().views;
-    damage(w->rect());
+    damage(shadow_bounds(w->rect()));
     w->view_w = cx;
     w->view_h = cy;
     if (!cx && display().front == w->hwnd) display().front = 0;

@@ -202,6 +202,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         draw_frame(w);
         return 0;
     case 0x86:  // WM_NCACTIVATE
+        if (w->top_level() && w->nc_active != (wp != 0)) damage(w);
         w->nc_active = wp != 0;
         // user32's GetWindowInfo reads it there; ribbons colour their title by it.
         if (wp) w->f<u8>(wnd::state) |= 0x40;
