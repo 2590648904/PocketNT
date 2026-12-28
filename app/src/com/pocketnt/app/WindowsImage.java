@@ -41,6 +41,8 @@ final class WindowsImage {
                     "72a1aa95966f4b077f97a048dcdbdc09166a9bb0b8a43effd384f3976783c77a", "ce3a21e81870f04c3a1513720945b02568165668"),
             new WindowsImage(VERSION, BUILD_26H2, "zh", "简体中文", "Chinese-Simplified", "46ffa33a-ee7f-4ca7-83c8-1505e8816c76", "zh-cn", 6661209114L,
                     "b67c917daca0104ec1c01e35048f569026539d7f4ed082997d9200b7b055a795", "ba78411af7992462e79a5b2fc803c870c1cc4e9e"),
+            new WindowsImage(VERSION, BUILD_26H2, "es", "Español", "Spanish", "c28d1a93-6df8-48e5-b904-a8d0d7d6aa4f", "es-es", 6472373109L,
+                    "ac16534403a3ffd83823090d0eed03b4f7db6ee8ea6d0fe9c90bb344603a97ac", "02c65f012f326a846a98e04ec2572cee52bbc512"),
     };
 
     final String version;   // as Microsoft calls it

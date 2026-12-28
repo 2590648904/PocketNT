@@ -20,6 +20,7 @@ Creation Tool downloads the same files when it makes installation media.
 | --- | --- | --- |
 | English | [6.44 GB](http://dl.delivery.mp.microsoft.com/filestreamingservice/files/a59019b7-e04b-4a43-8182-4b30dbd9e1f2/26300.10251.261209-2346.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_en-us.esd) | `72a1aa95966f4b077f97a048dcdbdc09166a9bb0b8a43effd384f3976783c77a` |
 | Chinese (Simplified) | [6.66 GB](http://dl.delivery.mp.microsoft.com/filestreamingservice/files/46ffa33a-ee7f-4ca7-83c8-1505e8816c76/26300.10251.261209-2346.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_zh-cn.esd) | `b67c917daca0104ec1c01e35048f569026539d7f4ed082997d9200b7b055a795` |
+| Spanish (Spain) | [6.47 GB](http://dl.delivery.mp.microsoft.com/filestreamingservice/files/c28d1a93-6df8-48e5-b904-a8d0d7d6aa4f/26300.10251.261209-2346.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_A64FRE_es-es.esd) | `ac16534403a3ffd83823090d0eed03b4f7db6ee8ea6d0fe9c90bb344603a97ac` |
 
 The app takes these files only, and checks every byte before it installs: the server's connection is not encrypted.
 ISO files are not supported.
