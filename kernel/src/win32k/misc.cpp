@@ -920,7 +920,7 @@ NTSYS(NtUserSetWindowCompositionAttribute) {
     Window* w = window(c.arg(0));
     if (!w || !c.arg(1)) return 0;
     const u32 what = *gp<u32>(c.arg(1));
-    const u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u64>(c.arg(1) + 0x10);
+    const u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u32>(c.arg(1) + 0x10);
     PN_TRACE("[win32k] window %llx: composition attribute %u", static_cast<unsigned long long>(w->hwnd), what);
     if (what == 26 && data && size >= 4 && w->dark != (*gp<u32>(data) != 0)) {
         w->dark = !w->dark;
@@ -929,14 +929,14 @@ NTSYS(NtUserSetWindowCompositionAttribute) {
     }
     return 1;
 }
-// NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u64 size@0x10}): 1 is whether
+// NtUserGetWindowCompositionAttribute(hwnd, {u32 attribute; void* data@8; u32 size@0x10, with anything behind it}): 1 is whether
 // the frame is drawn for the program, which it is; 5 where the caption buttons are, in the window; 8 is
 // where the visible frame is on the screen; the rest are at their defaults.
 NTSYS(NtUserGetWindowCompositionAttribute) {
     Window* w = window(c.arg(0));
     if (!w || !c.arg(1)) return 0;
     u32 what = *gp<u32>(c.arg(1));
-    u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u64>(c.arg(1) + 0x10);
+    u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u32>(c.arg(1) + 0x10);
     if (!data || size < 4 || size > 0x1000) return 0;
     std::memset(gp<void>(data), 0, size);
     if (what == 1) *gp<u32>(data) = 1;
