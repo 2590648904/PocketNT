@@ -140,38 +140,63 @@ There is no 0.2.4: the app's languages are part of this version.
 
 ## 0.2.6: What users reported, and Windows in more languages
 
-One version, in this order:
+One version, made of four parts. The first comes first, since it decides for many people whether PocketNT is of use to them at all. The plan follows a reading of
+every open issue, the chats and the answers on X at the end of December 2026.
 
-1. **Faults that users reported.**
-   - White pages in Edge and Chrome on phones with a Mali GPU ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67)), and windows that flicker.
-   - A window's X that does nothing when tapped ([#183](https://github.com/everettjf/PocketNT/issues/183)).
-   - *Always use it* in *Open with*, which is forgotten for text files ([#161](https://github.com/everettjf/PocketNT/issues/161)).
-   - Android 10: one report says that programs do not start ([#239](https://github.com/everettjf/PocketNT/issues/239)), a second from the same phone that all works
-     ([#240](https://github.com/everettjf/PocketNT/issues/240)).
-   - We have no phone with a Mali GPU or with Android 10, so these need the people who reported them to confirm the fix.
-2. **Programs that were asked for**, tried one by one: MetaTrader 5, Kerbal Space Program, Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), and Java, on which Bitwig Studio
-   ([#235](https://github.com/everettjf/PocketNT/issues/235)) and Minecraft's launchers depend.
-3. **Windows' files in Android's file manager**, without the desktop.
-4. **Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130)), Japanese and German first. Each language gets Microsoft's image in that language, chosen by the
-   phone's and open to change; the others get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
-5. **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
-   next one, *System Events Broker*, refuses its request, and we do not know why yet.
-6. **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
-7. **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
-8. **Signing in to Edge with a Microsoft account** ([#177](https://github.com/everettjf/PocketNT/issues/177)).
-9. **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+**1. Faults that users reported**
+
+| What | Reports | How we go about it |
+| --- | --- | --- |
+| White pages in Edge and Chrome with a Mali GPU | [#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182) | Both logs that say so have picture memory that is *imported*: start there. A build to try goes to those who reported it |
+| All windows flicker | [#245](https://github.com/everettjf/PocketNT/issues/245) | Find the phone and its GPU first; it may be the same fault |
+| A window's X does nothing when tapped | [#183](https://github.com/everettjf/PocketNT/issues/183) | Two people. Try small buttons at every scale, with the finger and with the virtual mouse |
+| Older games find no resolution, and do not open | [#250](https://github.com/everettjf/PocketNT/issues/250) | Programs hear of one screen mode only. Offer the usual smaller ones, and scale the picture |
+| The message about 32-bit programs has no *Add* | [#251](https://github.com/everettjf/PocketNT/issues/251) | Say when Windows has to start again, and show the button in every window |
+| Windows is very slow on a Dimensity 8400 | [#238](https://github.com/everettjf/PocketNT/issues/238) | The log does not say why. Ask what is slow and when, and compare with the benchmark of part 4 |
+| *Always use it* is forgotten for text files | [#161](https://github.com/everettjf/PocketNT/issues/161) | Can be tried on the Pixel |
+| Android 10 | [#239](https://github.com/everettjf/PocketNT/issues/239), [#240](https://github.com/everettjf/PocketNT/issues/240) | Two reports from one phone, one good and one bad: ask, then look |
+| Programs with web technology end on phones with 4 GB of memory | [#165](https://github.com/everettjf/PocketNT/issues/165) | Measure what Visual Studio Code needs, and tell the user when memory runs out |
+
+**2. Programs that were asked for**, tried one by one. Each either gets onto the [list](https://pocketnt.com/software), or its issue says what is missing.
+
+- MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)), Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), Steam's client ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)).
+- Java: Minecraft's launchers, and Bitwig Studio up to its window ([#235](https://github.com/everettjf/PocketNT/issues/235)).
+- Programming on the phone: Claude Code and Codex, for which Node.js, Git and PowerShell are there.
+
+**3. Windows as one expects it**
+
+- **Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130)), Japanese and German first. Each language gets Microsoft's image in that language, chosen by the phone's and open
+  to change; the others get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
+- **Windows' files in Android's file manager** ([#244](https://github.com/everettjf/PocketNT/issues/244)), without the desktop.
+- **Signing in to Edge with a Microsoft account** ([#246](https://github.com/everettjf/PocketNT/issues/246)).
+- **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **A tap beside the pointer** of the virtual mouse opens what is under the finger.
+
+**4. Below the surface**
+
+- **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
+  next one, *System Events Broker*, refuses its request, and we do not know why yet.
+- **Services in a session of their own**, as on Windows, with their own names for shared objects: [#249](https://github.com/everettjf/PocketNT/pull/249), to be merged once all tests pass on the phone.
+- **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
+- **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
+- **A first benchmark**, for ARM64, x64 and x86, on the same phone each time. Several people asked how fast PocketNT is, and we have no number to give.
+
+**Done when** the faults of part 1 are fixed or, where only somebody else's phone shows them, a fix is out and was tried by at least one of those who
+reported them; every program of part 2 was tried; and all tests pass with English, Chinese, Japanese and German. The Task Scheduler, the kept code and Composition depend on
+things we do not understand yet. If one of them holds up the rest, it moves to the next version, and the others do not wait.
 
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
-Linux computers is asked for, too, and will be looked at after 0.3.
+Linux computers ([#247](https://github.com/everettjf/PocketNT/issues/247)) is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games
 
-What people ask for is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). The order:
+Games are what people ask for most. It is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). The order:
 
-1. A list of ten free games with Direct3D 11, for ARM64 and x64, each measured, so that progress can be seen.
-2. Input: raw mouse input, a pointer that stays inside the window, and game controllers.
+1. A list of ten free games with Direct3D 11, for ARM64 and x64, each measured, so that progress can be seen. Unity games are among them, since they run
+   since 0.2.5 ([#202](https://github.com/everettjf/PocketNT/issues/202)).
+2. Input: game controllers first. Raw mouse input and a pointer that stays inside the window are there since 0.2.5.
 3. Full screen, even frame times, and the drivers for graphics and sound as ARM64EC code, so that x64 games do not translate them.
-4. OpenGL 3 and later, which games and emulators ask for; Windows brings only version 1.1. A first step is in
+4. OpenGL 3 and later, which games, emulators and programs such as Bitwig Studio ask for; Windows brings only version 1.1. A first step is in
    [#185](https://github.com/everettjf/PocketNT/pull/185).
 5. Vulkan for Windows programs, of which the first pieces are there, and with it a way to Direct3D 9 and 12 on the GPU.
 
@@ -186,13 +211,15 @@ their own, and go as far as reports from users carry them.
 
 - Reports from other phones come first among the fixes. The app makes them: *Help and feedback* → *Report a problem*.
 - Where a GPU fails its check, the processor draws, so that the desktop and ordinary programs can be used.
-- Also not tried for real yet: a microphone, an external display with mouse and keyboard, and Android's split screen.
+- **Huawei's Maleoon** ([#146](https://github.com/everettjf/PocketNT/issues/146), [#111](https://github.com/everettjf/PocketNT/issues/111), [#237](https://github.com/everettjf/PocketNT/issues/237)): its driver cannot share memory as PocketNT needs it. Android's own buffers may be a way around that.
+- **Adreno with older drivers or an older Linux** ([#108](https://github.com/everettjf/PocketNT/issues/108), [#149](https://github.com/everettjf/PocketNT/issues/149), [#150](https://github.com/everettjf/PocketNT/issues/150)): the processor draws there. Another driver, such as Turnip ([#91](https://github.com/everettjf/PocketNT/issues/91)), is a possible way.
+- Also not tried for real yet: a microphone, an external display with mouse and keyboard, and Android's split screen. Several people asked for the display.
 
 ## 1.0: Everyday use
 
 Goal: enough programs, well enough tested, to rely on.
 
-- The [compatibility list](https://pocketnt.com/software), 40 programs with 0.2.0, has 60 or more.
+- The [compatibility list](https://pocketnt.com/software), 48 programs with 0.2.5, has 60 or more.
 - Benchmarks of these programs, kept from version to version: start time, memory, frame rate.
 - Stronger walls between programs: security descriptors, restricted tokens and integrity levels are enforced.
 - **Done when** all tests of the list pass three times in a row.

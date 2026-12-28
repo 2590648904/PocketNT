@@ -40,6 +40,8 @@ this way does not update itself: install it again for a newer one.
 | [Godot](https://godotengine.org/) | 4.8 | the ARM64 zip. Its project manager was tried |
 | [Zen](https://zen-browser.app/) | 1.28b | the ARM64 installer, as for Firefox: see [below](#installers) |
 | [PicView](https://picview.org/) | 5.3.1 | the ARM64 zip. Its window opens, **but the picture stays gray** |
+| [Google Chrome](https://www.google.com/chrome/) | the newest | *Get programs* in the menu, with one tap |
+| [Helium](https://helium.computer/) | 0.23.4.1 | the ARM64 installer. Before 0.2.5, with *Take out the program*; see [below](#installers) |
 | [Microsoft Edge](https://www.microsoft.com/edge) | 158 | comes with Windows. Its own PDF viewer **stays empty**: use SumatraPDF |
 
 ## For the console
@@ -51,6 +53,7 @@ this way does not update itself: install it again for a newer one.
 | [Python](https://www.python.org/) 3.15.3 | the embeddable ARM64 zip | SQLite, a child process |
 | [PowerShell](https://github.com/PowerShell/PowerShell) 7.7.1 | the ARM64 zip | a parallel loop, JSON. Brings its own .NET |
 | [Neovim](https://neovim.io/) 0.13.0 | the ARM64 MSI | edits a file with a command and with Lua. Needs [`vcruntime140.dll`](#visual-c-libraries) |
+| [OpenJDK](https://openjdk.org/) 25 | the ARM64 zip | starts a program, sees the processor's caches, opens and closes a window |
 | [Edit](https://github.com/microsoft/edit) 2.1.0 | the ARM64 zip | its version |
 | [ImageMagick](https://imagemagick.org/) 7.1.2-39 | the portable ARM64 7z, with 7-Zip | makes and reads a picture. Needs [`vcomp140.dll`](#visual-c-libraries) |
 | [7-Zip](https://www.7-zip.org/) 26.06 | the ARM64 installer | packs and unpacks |
@@ -80,7 +83,9 @@ version where there is one: it starts faster and needs less memory.
 | [RetroArch](https://www.retroarch.com/) 1.22.2 | the x64 7z | its menu opens |
 | [ScummVM](https://www.scummvm.org/) 2026.4.0 | the x64 zip | its window opens |
 | [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window opens. **No sound**: it wants XAudio2 |
-| [Roblox Studio](https://create.roblox.com/) | its installer | installs, starts, and shows the page to log in. We did not log in, so what comes after is **not tried** |
+| [Daggerfall Unity](https://www.dfworkshop.net/) | the x64 zip | reaches its menu, drawn by the GPU |
+| [MoreLogin](https://www.morelogin.com/) 2.77.0 | its installer, with 7-Zip | its window opens. We did not log in, so what comes after is **not tried** |
+| [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x64.exe` | installs |
 | [WinRust](https://github.com/HuhDept/WinRust) 0.9.0 | its installer | a desktop of its own: taskbar, Start and file manager work. Its file search **does not get installed**: it needs the Task Scheduler |
 
 ## For x86 (32-bit)
@@ -100,6 +105,18 @@ version where there is one: it starts faster and needs less memory.
 | [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | the x86 zip | its window opens |
 | [Python](https://www.python.org/) 3.15.3 | the win32 zip | a script |
 | [Visual C++ libraries](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) | Microsoft's `vc_redist.x86.exe` | installs |
+| [ZeroTier One](https://www.zerotier.com/download/) | its MSI | installs, **but its network** needs a driver and cannot work |
+
+## Reported by users
+
+We have not tried these ourselves: people who use PocketNT told us of them, on GitHub or Discord.
+
+| Program | For | What was reported |
+| --- | --- | --- |
+| [PPSSPP](https://www.ppsspp.org/) | ARM64 | plays with Direct3D 11 at several times the speed of the console, on an Adreno 610 ([#91](https://github.com/everettjf/PocketNT/issues/91)). Vulkan and OpenGL **do not work** |
+| [CPU-Z](https://www.cpuid.com/softwares/cpu-z.html) | ARM64 | opens and runs its benchmark, **but opens slowly** ([#49](https://github.com/everettjf/PocketNT/issues/49)) |
+| [Prism Launcher](https://prismlauncher.org/) | ARM64 | its window opens. **Minecraft itself was not reported yet** |
+| [AB Download Manager](https://abdownloadmanager.com/) | not said | downloads files |
 
 More programs and games are next. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of those you tried.
 
