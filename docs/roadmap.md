@@ -138,14 +138,28 @@ There is no 0.2.4: the app's languages are part of this version.
 - Disc images (ISO). USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)) need somebody who has one to test it.
 - The app in 25 languages ([#130](https://github.com/everettjf/PocketNT/issues/130)), and on Android 10 and 11, which we could not try.
 
-## 0.2.6: Windows in more languages
+## 0.2.6: What users reported, and Windows in more languages
 
-- **Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130)), Japanese and German first. Each language gets Microsoft's image in that language, chosen by the
-  phone's and open to change; the others get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
-- **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
-- **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the next
-  one, *System Events Broker*, refuses its request, and we do not know why yet.
-- **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
+One version, in this order:
+
+1. **Faults that users reported.**
+   - White pages in Edge and Chrome on phones with a Mali GPU ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67)), and windows that flicker.
+   - A window's X that does nothing when tapped ([#183](https://github.com/everettjf/PocketNT/issues/183)).
+   - *Always use it* in *Open with*, which is forgotten for text files ([#161](https://github.com/everettjf/PocketNT/issues/161)).
+   - Android 10: one report says that programs do not start ([#239](https://github.com/everettjf/PocketNT/issues/239)), a second from the same phone that all works
+     ([#240](https://github.com/everettjf/PocketNT/issues/240)).
+   - We have no phone with a Mali GPU or with Android 10, so these need the people who reported them to confirm the fix.
+2. **Programs that were asked for**, tried one by one: MetaTrader 5, Kerbal Space Program, Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), and Java, on which Bitwig Studio
+   ([#235](https://github.com/everettjf/PocketNT/issues/235)) and Minecraft's launchers depend.
+3. **Windows' files in Android's file manager**, without the desktop.
+4. **Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130)), Japanese and German first. Each language gets Microsoft's image in that language, chosen by the
+   phone's and open to change; the others get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
+5. **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
+   next one, *System Events Broker*, refuses its request, and we do not know why yet.
+6. **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
+7. **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
+8. **Signing in to Edge with a Microsoft account** ([#177](https://github.com/everettjf/PocketNT/issues/177)).
+9. **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
 
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers is asked for, too, and will be looked at after 0.3.
