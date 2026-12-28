@@ -539,9 +539,9 @@ int make_arena(const ArenaRequest& q) {
         close(fd);
         return -1;
     }
-    // On this Adreno 610 driver, the program's mapping and the GPU can see stale data
-    // in either direction even though Vulkan reports HOST_COHERENT.
-    a.sync_cache = way == Exported && g_props.vendorID == 0x5143 && g_props.deviceID == 0x06010001 && g_props.driverVersion == 0x8026705d;
+    // On an Adreno 610, the program's mapping and the GPU can see stale data in either direction even though Vulkan
+    // reports HOST_COHERENT: seen with the drivers 0x8026705d and 0x80267068 (#382), so no driver of it is trusted.
+    a.sync_cache = way == Exported && g_props.vendorID == 0x5143 && g_props.deviceID >> 16 == 0x0601;
     g_arenas[n + 1] = a;  // number 0 is none
     g_arena_count = n + 1;
     return fd;
