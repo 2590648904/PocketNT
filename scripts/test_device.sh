@@ -38,7 +38,7 @@ fi
 
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
-    adb push -q build/android/pocketnt build/android/pntgpu build/android/pntsound "$PNT_DIR/"
+    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntsound} "$PNT_DIR/"
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs tests/guest/*.cs "$PNT_DIR/rootfs/t/"
