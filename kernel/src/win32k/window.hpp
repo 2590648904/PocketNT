@@ -285,6 +285,7 @@ void update_now(Call& c, Window* w);
 void erase_now(Call& c, Window* w);
 // A part of the screen (screen coordinates) looks different: the host composes it again.
 void damage(const Rect& r);
+Rect shadow_bounds(Rect r);
 void damage(Window* w);  // the whole top-level window
 // Where a window can draw: its rectangle or client area, less what covers it.
 std::vector<Rect> visible_region(Window* w, bool whole, bool clip_children, bool clip_siblings = true);

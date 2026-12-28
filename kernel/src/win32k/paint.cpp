@@ -39,8 +39,13 @@ void damage(const Rect& r0) {
     if (first) s.ev.notify_all();
 }
 
+Rect shadow_bounds(Rect r) {
+    const i32 d = dp(20), y = dp(5);
+    return {r.left - d, r.top - d + y, r.right + d, r.bottom + d + y};
+}
+
 void damage(Window* w) {
-    if (w && w->visible()) damage(w->rect());
+    if (w && w->visible()) damage(w->top_level() ? shadow_bounds(w->rect()) : w->rect());
 }
 
 void invalidate(Window* w, const Rect* r, bool erase, bool children) {
@@ -122,7 +127,7 @@ void erase_now(Call& c, Window* w) {
 }
 
 // The glyphs of the caption buttons, centred in b.
-static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px) {
+static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px, bool optical_center) {
     const i32 n = dp(10), pen = std::max(1, dp(1)), x = (b.left + b.right) / 2 - n / 2, y = (b.top + b.bottom) / 2 - n / 2;
     auto box = [&](i32 l, i32 t, i32 n) {
         p.fill(Rect{l, t, l + n, t + pen}, px);
@@ -145,19 +150,24 @@ static void caption_glyph(Painter& p, const Rect& b, int kind, u32 px) {
         p.fill(Rect{x + n - by, y + n - by - pen, x + n, y + n - by}, px);
         p.fill(Rect{x + by, y, x + by + pen, y + by}, px);
     } else {  // minimize
-        p.fill(Rect{x, y + n / 2, x + n, y + n / 2 + pen}, px);
+        // Centre the actual stroke, not the top row of a multi-pixel pen.
+        const i32 mid = optical_center ? b.top + (b.height() - pen) / 2 : y + n / 2;
+        p.fill(Rect{x, mid, x + n, mid + pen}, px);
     }
 }
 
 // The buttons at the end of the caption, y0 being its top and x1 its right end. Returns where they begin.
-static i32 caption_buttons(Painter& p, Window* w, i32 x1, i32 y0) {
+static i32 caption_buttons(Painter& p, Window* w, i32 x1, i32 y0, i32 height, bool optical_center = false) {
     u32 style = w->style(), ex = w->exstyle(), ink = w->nc_active ? 0x000000 : 0x808080;
     if (!(style & WS_SYSMENU)) return x1;
     i32 bx = x1, bw = (style & WS_MINIMIZE) || (ex & WS_EX_TOOLWINDOW) ? dp(28) : dp(46);
     auto button = [&](u32 hit, int kind, u32 px) {
         bx -= bw;
-        if (w->pressed == hit) p.fill(Rect{bx, y0, bx + bw, y0 + dp(22)}, hit == 20 ? 0xF1707A : 0xCCCCCC);
-        caption_glyph(p, Rect{bx, y0, bx + bw, y0 + dp(22)}, kind, px);
+        if (w->pressed == hit) {
+            p.fill(Rect{bx, y0, bx + bw, y0 + height}, hit == 20 ? 0xC42B1C : 0xE0E0E0);
+            if (hit == 20) px = 0xFFFFFF;
+        }
+        caption_glyph(p, Rect{bx, y0, bx + bw, y0 + height}, kind, px, optical_center);
     };
     button(20, 0, ink);
     if (style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX)) {
@@ -177,7 +187,7 @@ void draw_glass(Painter& p, Window* w) {
     p.fill(Rect{r.left, r.top, r.left + 1, r.bottom}, line);
     p.fill(Rect{r.right - 1, r.top, r.right, r.bottom}, line);
     p.fill(Rect{r.left, r.bottom - 1, r.right, r.bottom}, line);
-    if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - dp(8), r.top + dp(8));
+    if ((w->style() & WS_CAPTION) == WS_CAPTION) caption_buttons(p, w, r.right - dp(8), r.top + dp(8), dp(22));
 }
 
 // The strips of the client area with the frame behind, in screen coordinates; and what frame there is
@@ -241,24 +251,33 @@ void draw_frame(Window* w) {
         if (rest > 0) frame(rest, face);
     }
     if ((style & WS_CAPTION) == WS_CAPTION) {
-        Rect cap{x0, y0, x1, (style & WS_MINIMIZE) ? y1 : y0 + dp(23)};
+        // Include the top sizing margin in the visible title bar. The menu
+        // and client still start at their original positions.
+        const bool floating = top && !(style & (WS_MINIMIZE | WS_MAXIMIZE)) && !w->view_w && !w->layered && !w->has_shape;
+        const i32 cap_top = floating ? r.top + 1 : y0;
+        Rect cap{x0, cap_top, x1, (style & WS_MINIMIZE) ? y1 : y0 + dp(23)};
         bool small = (ex & WS_EX_TOOLWINDOW) != 0;
-        p.fill(cap, 0xFFFFFF);
+        p.fill(cap, floating ? (active ? 0xF3F4F6 : 0xF7F7F7) : 0xFFFFFF);
+        const i32 content_y = y0 - (y0 - cap_top + 1) / 2;
         i32 bx = x1, tx = x0 + dp(8);
         u32 ink = active ? 0x000000 : 0x808080;
         if (style & WS_SYSMENU) {
             if (!small && !(ex & WS_EX_DLGMODALFRAME)) {
                 u64 icon = w->icon_small ? w->icon_small : w->icon ? w->icon : w->cls->icon_small ? w->cls->icon_small : w->cls->icon;
-                Rect ir = offset(Rect{x0 + dp(6), y0 + dp(3), x0 + dp(22), y0 + dp(19)}, -p.d.top_x, -p.d.top_y);
+                const i32 icon_x = x0 + dp(floating ? 8 : 6);
+                Rect ir = offset(Rect{icon_x, content_y + dp(3), icon_x + dp(16), content_y + dp(19)}, -p.d.top_x, -p.d.top_y);
                 if (!draw_icon(p.d, icon, ir.left, ir.top, dp(16), dp(16))) {
-                    p.fill(Rect{x0 + dp(6), y0 + dp(4), x0 + dp(21), y0 + dp(18)}, to_pixel(sys_color(13)));
-                    p.fill(Rect{x0 + dp(7), y0 + dp(7), x0 + dp(20), y0 + dp(17)}, 0xFFFFFF);
+                    p.fill(Rect{icon_x, content_y + dp(4), icon_x + dp(15), content_y + dp(18)}, to_pixel(sys_color(13)));
+                    p.fill(Rect{icon_x + dp(1), content_y + dp(7), icon_x + dp(14), content_y + dp(17)}, 0xFFFFFF);
                 }
-                tx = x0 + dp(28);
+                tx = x0 + dp(floating ? 30 : 28);
             }
-            bx = caption_buttons(p, w, x1, y0);
+            bx = caption_buttons(p, w, x1, cap_top, floating ? cap.height() : dp(22), floating);
         }
-        p.text(Rect{tx, y0, bx - dp(4), y0 + dp(23)}, tx, y0 + dp(4), w->title(), ink);
+        // Segoe UI is drawn from its ascent. Its visible ink sits about one DIP
+        // below centre; shift the text, not the caption or its hit targets.
+        const i32 text_y = content_y + dp(floating ? 3 : 4);
+        p.text(Rect{tx, cap_top, bx - dp(4), cap.bottom}, tx, text_y, w->title(), ink);
         y0 += dp(23);
     }
     if (style & WS_MINIMIZE) return;

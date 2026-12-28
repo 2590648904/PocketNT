@@ -73,6 +73,7 @@ if command -v zig >/dev/null; then
     guest hotkeys -luser32
     guest clip -luser32
     guest maximize -luser32
+    guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32
     guest winhooks -luser32
