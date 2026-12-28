@@ -76,6 +76,7 @@ if command -v zig >/dev/null; then
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32
     guest winhooks -luser32
+    guest focus -luser32
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
     guest profile -luserenv -ladvapi32
     guest answers -lws2_32 -luser32 -lgdi32 -lpdh -lntdll
