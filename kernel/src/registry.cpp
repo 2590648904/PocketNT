@@ -605,6 +605,41 @@ RegNode& ensure(RegNode& parent, const std::u16string& name, bool is_volatile) {
     return ref;
 }
 
+// Which processor this is (MIDR_EL1), from /proc/cpuinfo.
+u64 processor_id(u32 cpu) {
+    u64 id = 0;
+    if (FILE* f = fopen("/proc/cpuinfo", "re")) {
+        char line[256];
+        u32 at = 0, v = 0;
+        // A processor that is off is not in the list: the last one before it stands for it, as its like come together.
+        while (fgets(line, sizeof line, f)) {
+            if (sscanf(line, "processor : %u", &at) == 1 && at > cpu) break;
+            if (sscanf(line, "CPU implementer : %x", &v) == 1) id = u64(v & 0xFF) << 24 | 0xF << 16;  // the architecture: see its features
+            else if (sscanf(line, "CPU variant : %x", &v) == 1) id |= (v & 0xF) << 20;
+            else if (sscanf(line, "CPU part : %x", &v) == 1) id |= (v & 0xFFF) << 4;
+            else if (sscanf(line, "CPU revision : %u", &v) == 1) id |= v & 0xF;
+        }
+        fclose(f);
+    }
+    return id ? id : 0x410FD034;  // a Cortex-A53
+}
+
+// Linux before 4.11 does not let a program read the processor's identification registers: it would end with an illegal
+// instruction. This is what they hold as far as it says otherwise; the rest are features such a processor hardly has.
+u64 id_register(std::string_view reg, u32 cpu) {
+    const unsigned long has = processor_features();
+    auto put = [&](unsigned long feature, u64 bits) { return has & feature ? bits : 0; };
+    if (reg == "S3_0_C0_C0_0") return processor_id(cpu);
+    if (reg == "S3_0_C0_C0_5") return 0x80000000;  // MPIDR_EL1
+    if (reg == "S3_0_C0_C4_0") return 0x11;        // ID_AA64PFR0_EL1: 64-bit programs, floating point and vectors
+    if (reg == "S3_0_C0_C5_0") return 6;           // ID_AA64DFR0_EL1
+    if (reg == "S3_0_C0_C6_0")                     // ID_AA64ISAR0_EL1
+        return (has & HWCAP_PMULL ? 0x20 : put(HWCAP_AES, 0x10)) | put(HWCAP_SHA1, 0x100) | put(HWCAP_SHA2, 0x1000) | put(HWCAP_CRC32, 0x10000) |
+               put(HWCAP_ATOMICS, 0x200000);
+    if (reg == "S3_0_C0_C7_0") return 0xFF000000;  // ID_AA64MMFR0_EL1, as Linux shows it: no page sizes
+    return 0;
+}
+
 void build_hardware(RegNode& machine) {
     RegNode& hw = ensure(machine, u"HARDWARE", true);
     RegNode& desc = ensure(hw, u"DESCRIPTION", true);
@@ -614,6 +649,7 @@ void build_hardware(RegNode& machine) {
     set_sz(bios, u"SystemManufacturer", u"PocketNT");
     set_sz(bios, u"SystemProductName", u"Android device");
     RegNode& cp = ensure(sys, u"CentralProcessor", true);
+    const bool readable = processor_features() & HWCAP_CPUID;
     for (u32 i = 0; i < g_config.cpus; ++i) {
         RegNode& c = ensure(cp, widen(std::to_string(i)), true);
         set_sz(c, u"ProcessorNameString", u"ARMv8 (64-bit) Processor");
@@ -623,21 +659,11 @@ void build_hardware(RegNode& machine) {
         // The processor's identification registers, as "CP" and the register's encoding. Linux answers for them, from 4.11 on.
         // Before that, those of a program (S3_3) can be read, and for the others stands what Linux says that the processor has.
         const unsigned long has = processor_features();
-        const bool readable = has & HWCAP_CPUID;
-        auto known = [&](std::u16string_view name) -> u64 {
-            if (name == u"CP 4000") return 0x410FD034;  // Cortex-A53
-            if (name == u"CP 4005") return 0x80000000 | i;
-            if (name == u"CP 4020") return 0x11;  // 64-bit programs and kernel, floating point, SIMD
-            if (name == u"CP 4038") return 0x1122;
-            if (name != u"CP 4030") return 0;
-            return (has & HWCAP_PMULL ? 0x20 : has & HWCAP_AES ? 0x10 : 0) | (has & HWCAP_SHA1 ? 0x100 : 0) | (has & HWCAP_SHA2 ? 0x1000 : 0) |
-                   (has & HWCAP_CRC32 ? 0x10000 : 0) | (has & HWCAP_ATOMICS ? 0x200000 : 0);
-        };
 #define PN_ID(name, reg)                                                       \
     {                                                                          \
         u64 v = 0;                                                             \
         if (readable || reg[3] == '3') __asm__("mrs %0, " reg : "=r"(v));      \
-        else v = known(name);                                                  \
+        else v = id_register(reg, i);                                          \
         set_qword(c, name, v);                                                 \
     }
         PN_ID(u"CP 4000", "S3_0_C0_C0_0") PN_ID(u"CP 4005", "S3_0_C0_C0_5") PN_ID(u"CP 4006", "S3_0_C0_C0_6")
