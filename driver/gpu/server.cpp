@@ -3153,6 +3153,130 @@ bool draws_right() {
     return true;
 }
 
+static bool has_device_extension(VkPhysicalDevice physical, const char* name) {
+    u32 count = 0;
+    if (vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr) != VK_SUCCESS) return false;
+    std::vector<VkExtensionProperties> list(count);
+    if (vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, list.data()) != VK_SUCCESS) return false;
+    for (const auto& e : list)
+        if (!strcmp(e.extensionName, name)) return true;
+    return false;
+}
+
+static void copy_name(char* to, size_t cap, const char* from) {
+    if (!cap) return;
+    snprintf(to, cap, "%s", from ? from : "");
+}
+
+// What Windows programs ask about the phone's GPU. Only the instance and the physical device
+// are used: this runs before any device is made, and never creates resources on the GPU.
+static DeviceInfo query_device_info() {
+    DeviceInfo out;
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.apiVersion = VK_API_VERSION_1_3;
+    VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    ic.pApplicationInfo = &app;
+    VkInstance instance = VK_NULL_HANDLE;
+    if (vkCreateInstance(&ic, nullptr, &instance) != VK_SUCCESS || !instance) return out;
+
+    u32 count = 0;
+    if (vkEnumeratePhysicalDevices(instance, &count, nullptr) != VK_SUCCESS || !count) {
+        vkDestroyInstance(instance, nullptr);
+        return out;
+    }
+    std::vector<VkPhysicalDevice> devices(count);
+    if (vkEnumeratePhysicalDevices(instance, &count, devices.data()) != VK_SUCCESS || !count) {
+        vkDestroyInstance(instance, nullptr);
+        return out;
+    }
+    VkPhysicalDevice physical = devices[0];
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(physical, &props);
+
+    out.valid = 1;
+    copy_name(out.deviceName, sizeof out.deviceName, props.deviceName);
+    out.vendorId = props.vendorID;
+    out.deviceId = props.deviceID;
+    out.deviceType = props.deviceType;
+    out.apiVersion = props.apiVersion;
+    out.driverVersion = props.driverVersion;
+    out.maxImageDimension2D = props.limits.maxImageDimension2D;
+    out.maxComputeWorkGroupInvocations = props.limits.maxComputeWorkGroupInvocations;
+    out.maxVertexInputBindings = props.limits.maxVertexInputBindings;
+
+    VkPhysicalDeviceFeatures features{};
+    vkGetPhysicalDeviceFeatures(physical, &features);
+    const VkBool32 bits[] = {
+        features.geometryShader, features.tessellationShader, features.sampleRateShading,
+        features.dualSrcBlend, features.logicOp, features.multiDrawIndirect,
+        features.drawIndirectFirstInstance, features.depthClamp, features.depthBiasClamp,
+        features.fillModeNonSolid, features.samplerAnisotropy, features.textureCompressionETC2,
+        features.textureCompressionASTC_LDR, features.textureCompressionBC, features.occlusionQueryPrecise,
+        features.pipelineStatisticsQuery, features.vertexPipelineStoresAndAtomics, features.fragmentStoresAndAtomics,
+        features.shaderTessellationAndGeometryPointSize, features.shaderImageGatherExtended,
+        features.shaderStorageImageExtendedFormats, features.shaderStorageImageMultisample,
+        features.shaderUniformBufferArrayDynamicIndexing, features.shaderSampledImageArrayDynamicIndexing,
+        features.shaderStorageBufferArrayDynamicIndexing, features.shaderStorageImageArrayDynamicIndexing,
+        features.shaderClipDistance, features.shaderCullDistance, features.shaderFloat64,
+        features.shaderInt64, features.shaderInt16, features.shaderResourceResidency,
+    };
+    for (u32 i = 0; i < sizeof bits / sizeof bits[0]; ++i)
+        if (bits[i]) out.featureFlags |= 1u << i;
+
+    if (props.apiVersion >= VK_API_VERSION_1_1) {
+        const bool drivers = props.apiVersion >= VK_API_VERSION_1_2 || has_device_extension(physical, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME);
+        VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceIDProperties ids{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        p2.pNext = &ids;
+        if (drivers) {
+            ids.pNext = &driver;
+            vkGetPhysicalDeviceProperties2(physical, &p2);
+            out.driverId = driver.driverID;
+            copy_name(out.driverName, sizeof out.driverName, driver.driverName);
+            copy_name(out.driverInfo, sizeof out.driverInfo, driver.driverInfo);
+        } else {
+            vkGetPhysicalDeviceProperties2(physical, &p2);
+        }
+        memcpy(out.deviceUuid, ids.deviceUUID, 16);
+        memcpy(out.driverUuid, ids.driverUUID, 16);
+
+        const bool budget = has_device_extension(physical, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT mb{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+        VkPhysicalDeviceMemoryProperties2 mp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+        if (budget) mp.pNext = &mb;
+        vkGetPhysicalDeviceMemoryProperties2(physical, &mp);
+        const VkPhysicalDeviceMemoryProperties& mem = mp.memoryProperties;
+        out.heapCount = std::min<u32>(mem.memoryHeapCount, DeviceInfo::kMaxHeaps);
+        for (u32 i = 0; i < out.heapCount; ++i) {
+            auto& heap = out.heaps[i];
+            heap.size = mem.memoryHeaps[i].size;
+            heap.flags = mem.memoryHeaps[i].flags;
+            for (u32 t = 0; t < mem.memoryTypeCount; ++t)
+                if (mem.memoryTypes[t].heapIndex == i && (mem.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+                    heap.flags |= DeviceInfo::kHeapHostVisible;
+            if (budget) {
+                heap.budget = mb.heapBudget[i];
+                heap.usage = mb.heapUsage[i];
+            }
+        }
+        out.hasMemoryBudget = budget ? 1 : 0;
+    } else {
+        VkPhysicalDeviceMemoryProperties mem{};
+        vkGetPhysicalDeviceMemoryProperties(physical, &mem);
+        out.heapCount = std::min<u32>(mem.memoryHeapCount, DeviceInfo::kMaxHeaps);
+        for (u32 i = 0; i < out.heapCount; ++i) {
+            out.heaps[i].size = mem.memoryHeaps[i].size;
+            out.heaps[i].flags = mem.memoryHeaps[i].flags;
+            for (u32 t = 0; t < mem.memoryTypeCount; ++t)
+                if (mem.memoryTypes[t].heapIndex == i && (mem.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+                    out.heaps[i].flags |= DeviceInfo::kHeapHostVisible;
+        }
+    }
+    vkDestroyInstance(instance, nullptr);
+    return out;
+}
+
 // Fills a picture with a colour and reads it back through memory that another process could share: this takes the
 // device, a queue, rendering, and the export of memory, all of which every program needs. Then draws as programs do.
 [[noreturn]] void probe() {
@@ -3306,6 +3430,18 @@ int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "--probe")) {
         g_probe = true;
         probe();
+    }
+    if (argc > 1 && !strcmp(argv[1], "--info")) {
+        DeviceInfo info = query_device_info();
+        const u8* p = reinterpret_cast<const u8*>(&info);
+        size_t left = sizeof info;
+        while (left) {
+            ssize_t n = write(1, p, left);
+            if (n <= 0) break;
+            p += n;
+            left -= static_cast<size_t>(n);
+        }
+        _exit(0);
     }
     signal(SIGPIPE, SIG_IGN);
     void* m = mmap(nullptr, kHeader + kRingSize, PROT_READ | PROT_WRITE, MAP_SHARED, kRingFd, 0);
