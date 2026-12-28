@@ -161,7 +161,16 @@ every open issue, the chats and the answers on X at the end of December 2026.
 
 - MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)), Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Anki ([#236](https://github.com/everettjf/PocketNT/issues/236)), Steam's client ([#141](https://github.com/everettjf/PocketNT/issues/141), [#86](https://github.com/everettjf/PocketNT/issues/86)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)).
 - Java: Minecraft's launchers, and Bitwig Studio up to its window ([#235](https://github.com/everettjf/PocketNT/issues/235)).
-- Programming on the phone: Claude Code and Codex, for which Node.js, Git and PowerShell are there.
+- **Programming on the phone.** All four have programs for Windows on ARM64, and Node.js, Git and PowerShell run already.
+
+  | Program | What is tested |
+  | --- | --- |
+  | [Claude Code](https://code.claude.com/docs) | Installs with its own installer and with npm; its text interface draws and takes keys in Command Prompt and PowerShell; it changes a file and runs a command |
+  | [Codex](https://developers.openai.com/codex) | The same, for the command line program. Its sandbox builds on restricted tokens and permissions of files, which PocketNT keeps but does not enforce: see whether it starts, and say so to users. The desktop app comes from the Store, which does not work yet |
+  | [Grok Build](https://docs.x.ai/build/overview) | The same, with its PowerShell installer |
+  | [Visual Studio Code](https://code.visualstudio.com/) | Runs from its zip since long. New: its installer, a 32-bit program; the terminal in it; Git; an extension from the marketplace; and the three programs above in its terminal |
+
+  What needs an account is tested up to the sign-in, and beyond it once somebody signs in. All four go onto the list with what was tried.
 
 **3. Windows as one expects it**
 
