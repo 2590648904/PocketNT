@@ -1453,17 +1453,17 @@ final class PanelView extends View {
         if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_ADD && !event.isNumLockOn()) return super.onKeyDown(keyCode, event);
-        int vk = virtualKey(keyCode), plain = usCharacter(keyCode, false);
+        int vk = virtualKey(keyCode);
         boolean command = event.isCtrlPressed() || event.isMetaPressed()
                 || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
         int ch = event.getUnicodeChar();
-        if (ch > 0 && !command && (vk == 0 || plain != 0) && ch != usCharacter(keyCode, event.isShiftPressed())) {
+        if (ch > 0 && !command && (vk == 0 || ch > 0xFFFF)) {
             link.text(new String(Character.toChars(ch)));
             return true;
         }
         if (vk == 0) return super.onKeyDown(keyCode, event);
         held.put(keyCode, vk);
-        link.key(vk, true);
+        link.key(vk, true, ch > 0 && !command && usCharacter(keyCode, false) != 0 ? ch : 0);
         return true;
     }
 
