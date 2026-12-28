@@ -723,7 +723,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
         hout = spec.std_out;
         herr = spec.std_err;
         hcon = spec.console;
-        PN_INFO("[boot] child: console %llx, std %llx %llx %llx, %zu handles", (unsigned long long)hcon,
+        PN_INFO("[boot] child: console %llx flags %x, std %llx %llx %llx, %zu handles", (unsigned long long)hcon, spec.console_flags,
                 (unsigned long long)hin, (unsigned long long)hout, (unsigned long long)herr, spec.handles.size());
         // No console (0) or a new one (-2, or -3 without a window): it gets the one terminal we
         // have; without a terminal the process runs detached (-1) on its std handles.
@@ -785,6 +785,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     *gp<u32>(pp + upp::Flags) = 0x1;  // RTL_USER_PROC_PARAMS_NORMALIZED
     // Without a terminal: CONSOLE_DETACHED_PROCESS, the std handles are files or pipes.
     *gp<u64>(pp + upp::ConsoleHandle) = hcon;
+    *gp<u32>(pp + 0x18) = spec.console_flags;
     *gp<u64>(pp + upp::StandardInput) = hin;
     *gp<u64>(pp + upp::StandardOutput) = hout;
     *gp<u64>(pp + upp::StandardError) = herr;

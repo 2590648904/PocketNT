@@ -592,7 +592,14 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
             h.con = f->con;
             h.directory = f->directory;
             h.nt_path = f->nt_path;
-            h.host_path = f->dev == Device::Afd ? afd_encode(*f) : f->dev == Device::ConDrv ? condrv_encode(*f) : f->dev == Device::Pipe ? pipe_encode(*f) : f->host_path;
+            if (f->dev == Device::Pipe) {
+                int channel;
+                h.host_path = pipe_encode(*f, channel);
+                const bool ok = send_fd(channel >= 0 ? channel : f->fd);
+                if (channel >= 0) ::close(channel);
+                return ok;
+            }
+            h.host_path = f->dev == Device::Afd ? afd_encode(*f) : f->dev == Device::ConDrv ? condrv_encode(*f) : f->host_path;
             return send_fd(f->fd);
         }
         case ObjType::Token: {

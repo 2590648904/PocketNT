@@ -106,7 +106,7 @@ bool file_can_be_replaced(const std::string& host_path);
 // Named pipes (nt/pipe.cpp). `name` is what follows \Device\NamedPipe\.
 NTSTATUS pipe_open(const std::u16string& name, u32 access, u32 options, std::shared_ptr<File>& out);
 bool pipe_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written, NTSTATUS& s);
-std::string pipe_encode(const File& f);  // for a child that inherits it
+std::string pipe_encode(const File& f, int& channel);  // for a child that inherits it; what to send in place of the descriptor, or -1
 void pipe_decode(File& f, const std::string& s);
 
 }  // namespace pn

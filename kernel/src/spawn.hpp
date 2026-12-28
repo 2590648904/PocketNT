@@ -54,6 +54,7 @@ struct BootSpec {
     u16 attr = 7;
     u32 in_cp = 0, out_cp = 0, in_mode = 0, out_mode = 0;
     std::u16string con_title;
+    u32 console_flags = 0;  // of the parameters: how kernelbase is to use the console, that of a pseudoconsole above all
     bool console_windows = false;  // consoles are windows here (g_config.console_windows)
     ConsoleState console_state() const { return {cursor_x, cursor_y, attr, in_cp, out_cp, in_mode, out_mode, con_title}; }
 };

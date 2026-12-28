@@ -379,6 +379,7 @@ NTSYS(NtCreateUserProcess) {
         if (!(std_info & 16)) spec.std_err = *gp<u64>(mine + kStdErr);
     }
     spec.console = *gp<u64>(pp + kConsoleHandle);
+    spec.console_flags = *gp<u32>(pp + 0x18);
     spec.console_windows = g_config.console_windows;
     if (console_enabled()) {
         ConsoleState cs = console_state();

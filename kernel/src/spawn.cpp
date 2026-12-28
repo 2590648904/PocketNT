@@ -149,6 +149,7 @@ std::string encode_spec(const BootSpec& s) {
     w.num(s.attr);
     for (u32 v : {s.in_cp, s.out_cp, s.in_mode, s.out_mode}) w.num(v);
     w.num<u8>(s.console_windows);
+    w.num<u32>(s.console_flags);
     return w.out;
 }
 
@@ -176,6 +177,7 @@ bool decode_spec(const std::string& data, BootSpec& s) {
     s.attr = r.num<u16>();
     for (u32* v : {&s.in_cp, &s.out_cp, &s.in_mode, &s.out_mode}) *v = r.num<u32>();
     s.console_windows = r.num<u8>();
+    s.console_flags = r.num<u32>();
     return r.ok;
 }
 
