@@ -8,6 +8,7 @@
     <string name="later">Più tardi</string>
     <string name="next">Continua</string>
     <string name="back">Indietro</string>
+    <string name="more">Altro</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Italiano</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">Lo schermo resta acceso finché PocketNT è aperto.</string>
     <string name="awake_off">Lo schermo si spegne come impostato in Android, ma non quando serve a un programma, come un lettore video.</string>
     <string name="bar_keyboard">Tastiera</string>
+    <string name="keyboard_button">Pulsante della tastiera sullo schermo</string>
     <string name="bar_display">Schermo</string>
     <string name="display_auto">Automatica</string>
     <string name="display_presets">Valori predefiniti</string>

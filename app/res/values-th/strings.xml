@@ -6,6 +6,7 @@
     <string name="later">ไว้ทีหลัง</string>
     <string name="next">ต่อไป</string>
     <string name="back">กลับ</string>
+    <string name="more">เพิ่มเติม</string>
     <string name="language_name">ไทย</string>
     <string name="language_app">ภาษาของแอป</string>
     <string name="language_phone">ตามโทรศัพท์</string>
@@ -85,6 +86,7 @@
     <string name="awake_on">หน้าจอจะเปิดค้างไว้ขณะที่ PocketNT เปิดอยู่</string>
     <string name="awake_off">หน้าจอจะปิดตามที่ตั้งไว้ใน Android ยกเว้นเมื่อมีโปรแกรมที่ต้องใช้หน้าจอ เช่น โปรแกรมเล่นวิดีโอ</string>
     <string name="bar_keyboard">แป้นพิมพ์</string>
+    <string name="keyboard_button">ปุ่มแป้นพิมพ์บนหน้าจอ</string>
     <string name="bar_display">การแสดงผล</string>
     <string name="display_auto">อัตโนมัติ</string>
     <string name="display_presets">ค่าที่กำหนดไว้</string>

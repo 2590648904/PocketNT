@@ -8,6 +8,7 @@
     <string name="later">পরে</string>
     <string name="next">চালিয়ে যান</string>
     <string name="back">ফিরে যান</string>
+    <string name="more">আরও</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">বাংলা</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">PocketNT খোলা থাকলে স্ক্রিন চালু থাকবে।</string>
     <string name="awake_off">স্ক্রিন Android-এর সেটিংস অনুযায়ী বন্ধ হবে, তবে ভিডিও প্লেয়ারের মতো কোনো প্রোগ্রামের স্ক্রিন দরকার হলে নয়।</string>
     <string name="bar_keyboard">কীবোর্ড</string>
+    <string name="keyboard_button">স্ক্রিনে কীবোর্ড বোতাম</string>
     <string name="bar_display">ডিসপ্লে</string>
     <string name="display_auto">অটো</string>
     <string name="display_presets">আগে থেকে ঠিক করা বিকল্প</string>

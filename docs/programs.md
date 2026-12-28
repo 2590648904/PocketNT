@@ -9,10 +9,11 @@ Last tested with PocketNT 0.2.6 and Windows 11 26H2. The website has [the same l
 
 ## With one tap
 
-**Get programs** in the menu installs Google Chrome, VLC, Notepad++ and 7-Zip. The app downloads each from its maker's own site and
-unpacks it inside Windows ([get.cmd](../app/res/raw/get.cmd)), so a 32-bit installer is no obstacle, and puts it on
-the desktop and in Start. Everything but Chrome, which is always the newest, is checked against a known SHA-256. Chrome installed
-this way does not update itself: install it again for a newer one.
+**Get programs** in the menu installs the basics, Google Chrome, VLC, Notepad++ and 7-Zip, and as an everyday tool Everything, which finds files
+by their name. The app downloads each from its maker's own site and unpacks it inside Windows ([get.cmd](../app/res/raw/get.cmd)), so a 32-bit installer is no obstacle, and puts it on
+the desktop and in Start. It is the newest version: Google has it always at the same address, and for the others the lists of
+[Scoop](https://scoop.sh), a package manager for Windows, have the address of the maker's file for ARM64 and its SHA-256. Without them the app
+takes the version it knows. Nothing installed this way updates itself: install it again for a newer one.
 
 ## With windows
 

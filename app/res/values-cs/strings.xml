@@ -8,6 +8,7 @@
     <string name="later">Později</string>
     <string name="next">Pokračovat</string>
     <string name="back">Zpět</string>
+    <string name="more">Další</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Čeština</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">Dokud je PocketNT otevřený, obrazovka zůstane zapnutá.</string>
     <string name="awake_off">Obrazovka se vypíná podle nastavení Androidu, kromě případů, kdy ji potřebuje program, například přehrávač videa.</string>
     <string name="bar_keyboard">Klávesnice</string>
+    <string name="keyboard_button">Tlačítko klávesnice na obrazovce</string>
     <string name="bar_display">Obrazovka</string>
     <string name="display_auto">Automaticky</string>
     <string name="display_presets">Předvolby</string>

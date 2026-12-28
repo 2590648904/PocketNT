@@ -8,6 +8,7 @@
     <string name="later">Пізніше</string>
     <string name="next">Продовжити</string>
     <string name="back">Назад</string>
+    <string name="more">Більше</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Українська</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">Екран не вимикатиметься, доки відкрито PocketNT.</string>
     <string name="awake_off">Екран вимикається згідно з налаштуваннями Android, окрім випадків, коли він потрібен програмі, наприклад відеоплеєру.</string>
     <string name="bar_keyboard">Клавіатура</string>
+    <string name="keyboard_button">Кнопка клавіатури на екрані</string>
     <string name="bar_display">Екран</string>
     <string name="display_auto">Авто</string>
     <string name="display_presets">Готові варіанти</string>

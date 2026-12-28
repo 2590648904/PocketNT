@@ -8,6 +8,7 @@
     <string name="later">Nanti</string>
     <string name="next">Teruskan</string>
     <string name="back">Kembali</string>
+    <string name="more">Lagi</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Bahasa Melayu</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">Skrin kekal hidup selagi PocketNT dibuka.</string>
     <string name="awake_off">Skrin akan mati mengikut tetapan Android, tetapi tidak semasa program seperti pemain video memerlukannya.</string>
     <string name="bar_keyboard">Papan kekunci</string>
+    <string name="keyboard_button">Butang papan kekunci pada skrin</string>
     <string name="bar_display">Paparan</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Pratetap</string>

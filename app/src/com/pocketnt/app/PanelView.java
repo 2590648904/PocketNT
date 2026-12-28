@@ -168,7 +168,8 @@ final class PanelView extends View {
             canvas.drawBitmap(b, null, dst, paint);
         }
         if (!composing.isEmpty() && typed == null) drawComposing(canvas, scale);
-        if (ownPointer()) drawCursor(canvas);
+        if (ownPointer() && (!pointerHidden || hasPointerCapture())) drawCursor(canvas);
+        tellPointer();
     }
 
     /** Fits the frame into the view, with zoom and pan; the same rectangle maps touches to the desktop. */
@@ -214,6 +215,30 @@ final class PanelView extends View {
         float size = dp(26 + 6 * z);  // as large as Android's own for a mouse
         boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
+    }
+
+    interface PointerSeen {
+        /** Where the pointer is drawn, in this view; far away when none is. */
+        void at(float x, float y);
+    }
+
+    private boolean pointerHidden;
+
+    /** The virtual mouse's pointer is not drawn while nobody touches the screen, as over a video. A real mouse's stays. */
+    void hidePointer(boolean on) {
+        if (on == pointerHidden) return;
+        pointerHidden = on;
+        invalidate();
+    }
+
+    private PointerSeen pointerSeen = (x, y) -> { };
+
+    void onPointerSeen(PointerSeen p) { pointerSeen = p; }
+
+    private void tellPointer() {
+        Bitmap b = shown;
+        if (!ownPointer() || !cursorKnown || b == null || cursorX < 0 || cursorY < 0) pointerSeen.at(-1e6f, -1e6f);
+        else pointerSeen.at(dst.left + cursorX * dst.width() / b.getWidth(), dst.top + cursorY * dst.height() / b.getHeight());
     }
 
     /** What the input method composes, underlined at the caret, as Windows shows it inline. */
@@ -1378,12 +1403,18 @@ final class PanelView extends View {
     private int keyboardHeight;
 
     private boolean byItself;  // it came up for a text field, and goes with it
+    private boolean onlyAsked;
     private final Runnable matchKeyboard = this::matchKeyboard;
     private IntUnaryOperator onKeyboard = h -> 0;
 
     /** Called with the keyboard's height, 0 without one: says how much more is covered above it. */
     void onKeyboard(IntUnaryOperator r) {
         onKeyboard = r;
+    }
+
+    /** With a button for the keyboard on the screen it comes and goes only as the user asks. */
+    void keyboardOnlyAsked(boolean on) {
+        onlyAsked = on;
     }
 
     void toggleKeyboard() {
@@ -1405,6 +1436,7 @@ final class PanelView extends View {
 
     /** The keyboard comes up when the user has touched a text field, and goes when it loses the caret. */
     private void matchKeyboard() {
+        if (onlyAsked) return;
         Configuration c = getResources().getConfiguration();
         if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return;
         if (caret.isEmpty()) {

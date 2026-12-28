@@ -8,6 +8,7 @@
     <string name="later">لاحقاً</string>
     <string name="next">متابعة</string>
     <string name="back">رجوع</string>
+    <string name="more">المزيد</string>
 
     <!-- Setup: the language -->
     <string name="language_title">مرحباً بك في PocketNT</string>
@@ -114,6 +115,7 @@
     <string name="display_apply">تطبيق</string>
     <string name="display_restart_about">يسري الحجم الجديد بعد إعادة تشغيل ويندوز.</string>
     <string name="bar_keyboard">لوحة المفاتيح</string>
+    <string name="keyboard_button">زر لوحة المفاتيح على الشاشة</string>
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_storage">ملفات الهاتف</string>
@@ -198,6 +200,9 @@
     <string name="program_video">تشغيل الفيديو والموسيقى</string>
     <string name="program_text">كتابة النصوص وتحريرها</string>
     <string name="program_archives">فتح ملفات ZIP المضغوطة وغيرها</string>
+    <string name="programs_basics">الأساسيات</string>
+    <string name="programs_everyday">أدوات يومية</string>
+    <string name="program_find">البحث عن الملفات بأسمائها</string>
     <string name="program_there">مثبّت</string>
     <string name="program_size">%1$d م.ب</string>
     <string name="program_about">سيُنزَّل من %1$s (نحو %2$d م.ب) ثم يُثبَّت في ويندوز. يحتاج التثبيت إلى مساحة خالية تصل إلى %3$d م.ب، ويعود جزء منها بعد الانتهاء.</string>

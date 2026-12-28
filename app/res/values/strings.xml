@@ -10,6 +10,7 @@
     <string name="later">Later</string>
     <string name="next">Continue</string>
     <string name="back">Back</string>
+    <string name="more">More</string>
 
     <!-- The language of the app itself -->
     <string name="language_sign" translatable="false">🌐 %1$s</string>
@@ -106,6 +107,7 @@
     <string name="awake_on">The screen stays on while PocketNT is open.</string>
     <string name="awake_off">The screen turns off as set in Android, but not while a program such as a video player needs it.</string>
     <string name="bar_keyboard">Keyboard</string>
+    <string name="keyboard_button">Keyboard button on the screen</string>
     <string name="bar_display">Display</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Presets</string>
@@ -224,6 +226,9 @@
     <string name="program_video">Play videos and music</string>
     <string name="program_text">Write and edit text</string>
     <string name="program_archives">Open ZIP and other archives</string>
+    <string name="programs_basics">Basics</string>
+    <string name="programs_everyday">Everyday tools</string>
+    <string name="program_find">Find files by their name</string>
     <string name="program_there">installed</string>
     <string name="program_size">%1$d MB</string>
     <string name="program_about">It is downloaded from %1$s (about %2$d MB) and then installed in Windows. Installing needs up to %3$d MB of free space; part of it is free again afterwards.</string>

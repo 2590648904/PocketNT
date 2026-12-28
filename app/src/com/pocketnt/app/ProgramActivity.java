@@ -100,18 +100,20 @@ public final class ProgramActivity extends PanelActivity {
 
     private void makePanel() {
         showPanel();
-        fillBar();
+        makeBar();
     }
 
     @Override
     protected void fillBar() {
-        barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
+        barTile(R.string.bar_desktop, R.drawable.ic_menu_display, 0xFFC2410C, this::toDesktop);
+        barTile(R.string.bar_keyboard, R.drawable.ic_menu_keyboard, 0xFF0067C0, () -> panel.toggleKeyboard());
+        barTile(R.string.bar_mouse, R.drawable.ic_menu_mouse, 0xFF7A4FD0, this::toggleMouseMode);
+        barTile(R.string.bar_shortcut, R.drawable.ic_menu_home, 0xFF0F7B4F, this::addShortcut);
         addAwakeButton();
-        barButton(R.string.bar_mouse, this::toggleMouseMode);
+
+        addKeyboardButtonSwitch();
         addDockButton();
         addCaptureButton();
-        barButton(R.string.bar_shortcut, this::addShortcut);
-        barButton(R.string.bar_desktop, this::toDesktop);
     }
 
     /** The window is there. */

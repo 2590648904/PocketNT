@@ -8,6 +8,7 @@
     <string name="later">Później</string>
     <string name="next">Kontynuuj</string>
     <string name="back">Wstecz</string>
+    <string name="more">Więcej</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Polski</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">Ekran pozostanie włączony, dopóki PocketNT jest otwarty.</string>
     <string name="awake_off">Ekran wyłącza się zgodnie z ustawieniami Androida, chyba że potrzebuje go program, na przykład odtwarzacz wideo.</string>
     <string name="bar_keyboard">Klawiatura</string>
+    <string name="keyboard_button">Przycisk klawiatury na ekranie</string>
     <string name="bar_display">Ekran</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Gotowe ustawienia</string>

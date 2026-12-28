@@ -6,6 +6,7 @@
     <string name="later">Mai târziu</string>
     <string name="next">Continuă</string>
     <string name="back">Înapoi</string>
+    <string name="more">Mai multe</string>
     <string name="language_name">Română</string>
     <string name="language_app">Limba aplicației</string>
     <string name="language_phone">Ca pe telefon</string>
@@ -85,6 +86,7 @@
     <string name="awake_on">Ecranul rămâne pornit cât timp PocketNT este deschis.</string>
     <string name="awake_off">Ecranul se stinge conform setărilor Android, dar nu și când un program, de exemplu un player video, are nevoie de el.</string>
     <string name="bar_keyboard">Tastatură</string>
+    <string name="keyboard_button">Butonul tastaturii pe ecran</string>
     <string name="bar_display">Ecran</string>
     <string name="display_auto">Automat</string>
     <string name="display_presets">Presetări</string>

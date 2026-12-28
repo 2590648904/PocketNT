@@ -7,6 +7,7 @@
     <string name="later">以后再说</string>
     <string name="next">继续</string>
     <string name="back">返回</string>
+    <string name="more">更多</string>
 
     <string name="language_name">简体中文</string>
     <string name="language_app">应用语言</string>
@@ -94,6 +95,7 @@
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
     <string name="bar_keyboard">键盘</string>
+    <string name="keyboard_button">屏幕上的键盘按钮</string>
     <string name="bar_display">显示</string>
     <string name="display_auto">自动</string>
     <string name="display_presets">预设</string>
@@ -205,6 +207,9 @@
     <string name="program_video">播放视频和音乐</string>
     <string name="program_text">编辑文本</string>
     <string name="program_archives">打开 ZIP 等压缩文件</string>
+    <string name="programs_basics">基本程序</string>
+    <string name="programs_everyday">日常工具</string>
+    <string name="program_find">按名称查找文件</string>
     <string name="program_there">已安装</string>
     <string name="program_size">%1$d MB</string>
     <string name="program_about">将从 %1$s 下载（约 %2$d MB），然后安装到 Windows。安装时最多需要 %3$d MB 可用空间，完成后会释放一部分。</string>

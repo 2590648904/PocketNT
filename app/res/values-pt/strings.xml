@@ -6,6 +6,7 @@
     <string name="later">Mais tarde</string>
     <string name="next">Continuar</string>
     <string name="back">Voltar</string>
+    <string name="more">Mais</string>
     <string name="language_name">Português (Brasil)</string>
     <string name="language_app">Idioma do app</string>
     <string name="language_phone">O mesmo do celular</string>
@@ -85,6 +86,7 @@
     <string name="awake_on">A tela fica ligada enquanto o PocketNT está aberto.</string>
     <string name="awake_off">A tela desliga conforme as configurações do Android, exceto quando um programa, como um player de vídeo, precisa dela.</string>
     <string name="bar_keyboard">Teclado</string>
+    <string name="keyboard_button">Botão do teclado na tela</string>
     <string name="bar_display">Tela</string>
     <string name="display_auto">Automática</string>
     <string name="display_presets">Predefinições</string>

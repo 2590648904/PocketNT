@@ -8,6 +8,7 @@
     <string name="later">Daha sonra</string>
     <string name="next">Devam</string>
     <string name="back">Geri</string>
+    <string name="more">Daha fazla</string>
 
     <!-- The language of the app itself -->
     <string name="language_name">Türkçe</string>
@@ -103,6 +104,7 @@
     <string name="awake_on">PocketNT açıkken ekran kapanmaz.</string>
     <string name="awake_off">Ekran Android ayarlarına göre kapanır; ancak video oynatıcı gibi bir program açıkken kapanmaz.</string>
     <string name="bar_keyboard">Klavye</string>
+    <string name="keyboard_button">Ekranda klavye düğmesi</string>
     <string name="bar_display">Görüntü</string>
     <string name="display_auto">Otomatik</string>
     <string name="display_presets">Hazır ayarlar</string>
