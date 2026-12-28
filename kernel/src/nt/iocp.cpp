@@ -663,6 +663,19 @@ NTSYS(NtCancelTimer2) {
     return st::SUCCESS;
 }
 
+// Timers that go on in a phone's or tablet's deep sleep: here all do.
+// (TimerHandle, Reserved, DesiredAccess); (TimerHandle, DueTime): none stops it
+NTSYS(NtCreateIRTimer) { return publish(c, c.arg(0), c.arg32(2), 0, std::make_shared<Timer>(true)); }
+NTSYS(NtSetIRTimer) {
+    NTSTATUS s;
+    auto t = ref_as<Timer>(c.arg(0), ObjType::Timer, s);
+    if (!t) return s;
+    if (c.arg(1)) return arm(c, *t, c.arg(1), 0, 0, 0, 0);
+    std::lock_guard lk(wait_mutex());
+    t->armed = false;
+    return st::SUCCESS;
+}
+
 NTSYS(NtQueryTimer) {
     // (TimerHandle, Class 0, TIMER_BASIC_INFORMATION {RemainingTime, TimerState}, Length, ReturnLength)
     NTSTATUS s;
@@ -821,6 +834,26 @@ NTSYS(NtOpenSession) {
     if (path != u"\\KernelObjects\\Session0" && path != u"\\KernelObjects\\Session1") return st::OBJECT_NAME_NOT_FOUND;
     put_word(c.arg(0), handles().insert(std::make_shared<Generic>(ObjType::Other), 0xF0003));
     return st::SUCCESS;
+}
+
+// The memory of the system is one partition: \KernelObjects\MemoryPartition0.
+// (PartitionHandle, DesiredAccess, ObjectAttributes)
+static constexpr char kPartition[] = "memory partition";
+NTSYS(NtOpenPartition) {
+    std::u16string path;
+    NTSTATUS s = object_path(c.arg(2), path);
+    if (!nt_success(s)) return s;
+    if (path != u"\\KernelObjects\\MemoryPartition0") return st::OBJECT_NAME_NOT_FOUND;
+    auto o = std::make_shared<Generic>(ObjType::Other);
+    o->kind = kPartition;
+    put_word(c.arg(0), handles().insert(o, 0x1F0003));
+    return st::SUCCESS;
+}
+
+// (TargetHandle, SourceHandle, Class, Information, Length)
+NTSYS(NtManagePartition) {
+    PN_INFO("[memory] NtManagePartition class %u, %u bytes, not supported", c.arg32(2), c.arg32(4));
+    return st::INVALID_INFO_CLASS;
 }
 
 // Tells drivers and power management who is at the console. There is nobody to tell.

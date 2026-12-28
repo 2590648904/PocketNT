@@ -771,7 +771,7 @@ static void fix_service(RegNode& n) {
     // The kernel does the work of these drivers itself; the service manager cannot see them run.
     static const std::unordered_set<std::u16string> built_in = {u"NSI", u"AFD", u"TDX", u"TCPIP", u"NETBT", u"NETBIOS", u"BFE",
                                                                 u"MUP", u"RDBSS", u"MRXSMB20", u"BOWSER", u"NSIPROXY", u"NPFS", u"KSECDD", u"CNG", u"HTTP",
-                                                                u"SYSTEMEVENTSBROKER"};  // disabled below; the task scheduler does without
+                                                                u"SYSTEMEVENTSBROKER"};  // disabled below
     for (auto& v : n.values) {
         if (upcase(v.name) != u"DEPENDONSERVICE") continue;
         std::u16string all(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2), kept;
@@ -1311,6 +1311,10 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         drop_value(c, u"DelegateExecute");
         set_sz(c, u"", ours + does + u" \"%1\"");
     };
+    // The account is an administrator, and so is all that it starts. Some programs refuse to run as one.
+    RegNode& less = ensure(ensure(ensure(*classes, u"exefile", false), u"shell", false), u"PocketNT.User", false);
+    set_sz(less, u"MUIVerb", chinese ? u"不以管理员身份运行" : u"Run without administrator rights");
+    command(less, u"user");
     // What no program of the image opens, our shell finds one for (shell/files.cpp), or Android has it.
     RegNode& unknown = ensure(ensure(*classes, u"Unknown", false), u"shell", false);
     RegNode& open = ensure(unknown, u"PocketNT.File", false);

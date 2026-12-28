@@ -40,7 +40,7 @@ constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
 constexpr u32 kObjInherit = 0x2;  // OBJ_INHERIT
 
 // PS_ATTRIBUTE numbers (the low 16 bits of the attribute value).
-constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeJobList = 19, PsAttributeMachineType = 28;
+constexpr u32 PsAttributeToken = 2, PsAttributeClientId = 3, PsAttributeTebAddress = 4, PsAttributeImageName = 5, PsAttributeImageInfo = 6, PsAttributePriorityClass = 8, PsAttributeStdHandleInfo = 10, PsAttributeHandleList = 11, PsAttributeProtectionLevel = 17, PsAttributeJobList = 19, PsAttributeMachineType = 28;
 
 // PS_CREATE_INFO
 constexpr u32 PsCreateFailOnFileOpen = 1, PsCreateFailOnSectionCreate = 2, PsCreateFailExeFormat = 3, PsCreateSuccess = 6;
@@ -259,6 +259,7 @@ NTSYS(NtCreateUserProcess) {
     bool listed = false;
     u16 machine = 0;  // the view that is wanted of a program with two
     u32 std_info = 0, std_subsystem = 0;
+    u8 protection = 0;
     std::vector<std::shared_ptr<Object>> jobs;
     u8 priority = priority_class(getpid());
     if (priority == 2) priority = 0;  // only what stays behind passes that on
@@ -285,6 +286,9 @@ NTSYS(NtCreateUserProcess) {
                     break;
                 case PsAttributeMachineType:
                     machine = static_cast<u16>(val);
+                    break;
+                case PsAttributeProtectionLevel:  // a PS_PROTECTION, by value
+                    protection = static_cast<u8>(val);
                     break;
                 case PsAttributePriorityClass:
                     if (size) priority = *gp<u8>(val);
@@ -340,6 +344,7 @@ NTSYS(NtCreateUserProcess) {
     spec.child = true;
     spec.parent_pid = process().pid;
     spec.token = token_state(token ? token.get() : process_token().get());
+    if (pflags & 0x40) spec.protection = protection;  // PROCESS_CREATE_FLAGS_PROTECTED_PROCESS
     spec.image = image_nt.rfind(u"\\??\\", 0) == 0 ? image_nt.substr(4) : image_nt;
     spec.cmdline = ustr(pp, kCmdLine, normalized);
     spec.cwd = ustr(pp, kCurDir, normalized);

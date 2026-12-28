@@ -261,6 +261,9 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
     } else if (starts_with_i(p, u"\\SystemRoot")) {
         drive = u'C';
         drive_rel = u"\\Windows" + p.substr(11);
+    } else if (starts_with_i(p, u"\\OSDataRoot")) {  // the drive with what Windows itself keeps
+        drive = u'C';
+        drive_rel = p.size() == 11 ? u"\\" : p.substr(11);
     } else if (starts_with_i(p, u"\\Device\\HarddiskVolume")) {
         size_t s = p.find(u'\\', 8);
         drive = u'C';

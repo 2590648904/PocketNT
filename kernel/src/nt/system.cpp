@@ -427,6 +427,23 @@ NTSYS(NtQuerySystemInformationEx) {
         *gp<u32>(buf) = 0xFAA64;
         return st::SUCCESS;
     }
+    if (cls == 0xAF) {  // SystemCpuSetInformation: SYSTEM_CPU_SET_INFORMATION, one for each processor; their numbers begin at 256.
+                        // The last cache and the NUMA node are the same for all
+        const u32 n = g_config.cpus, need = 32 * n;
+        if (ret) *ret = need;
+        if (len < need) return st::BUFFER_TOO_SMALL;
+        std::memset(gp<void>(buf), 0, need);
+        const auto classes = cpu_classes(n);
+        for (u32 i = 0; i < n; ++i) {
+            const u64 at = buf + 32 * i;
+            *gp<u32>(at) = 32;
+            *gp<u32>(at + 8) = 0x100 + i;
+            *gp<u8>(at + 14) = static_cast<u8>(i);  // LogicalProcessorIndex, CoreIndex, LastLevelCacheIndex, NumaNodeIndex, EfficiencyClass
+            *gp<u8>(at + 15) = static_cast<u8>(i);
+            *gp<u8>(at + 18) = classes[i];
+        }
+        return st::SUCCESS;
+    }
     if (cls == 0x6B) {  // SystemLogicalProcessorAndGroupInformation
         // SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX entries: a core per CPU, one package, one NUMA
         // node, one group and the caches. Relations: 0 core, 1 NUMA node, 2 cache, 3 package, 4 group, 6 NUMA node (Ex),
@@ -509,6 +526,8 @@ NTSYS(NtQueryPerformanceCounter) {
     if (c.arg(1)) *gp<u64>(c.arg(1)) = performance_frequency();
     return st::SUCCESS;
 }
+
+NTSYS(NtSerializeBoot) { return st::SUCCESS; }  // tells the kernel that the system has started
 
 NTSYS(NtQueryTimerResolution) {
     *gp<u32>(c.arg(0)) = 156250;

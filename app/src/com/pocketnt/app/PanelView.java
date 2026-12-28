@@ -167,7 +167,7 @@ final class PanelView extends View {
         float y = dst.top + cursorY * dst.height() / b.getHeight();
         if (x < -dp(24) || y < -dp(24) || x > getWidth() + dp(24) || y > getHeight() + dp(24)) return;
         float z = Math.min(1f, Math.max(0f, (zoom - 1f) / 2f));
-        float size = dp(24) * (0.42f + 0.58f * z);
+        float size = dp(26 + 6 * z);  // as large as Android's own for a mouse
         boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
     }

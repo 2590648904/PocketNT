@@ -141,7 +141,7 @@ There is no 0.2.4: its languages are part of this version. It is a big one, and 
 
 - Programs can start others without an administrator's rights.
 - A drive can be read as a volume: the list of all its files, which quick searches and disk usage ask for.
-- Tasks of the Task Scheduler can be made and run. The volume, the battery, the scale and the network are told to programs that ask.
+- The volume, the battery, the scale and the network are told to programs that ask.
 
 **Windows' own tools and what users reported**
 
@@ -160,7 +160,8 @@ There is no 0.2.4: its languages are part of this version. It is a big one, and 
 **Done when** all tests pass for ARM64 and x64, those that apply pass for x86, the ten 32-bit programs work, and an installation from nothing and an
 update from 0.2.3 have been tried.
 
-Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
+Without a version yet: the Task Scheduler. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the next one, *System Events
+Broker*, refuses its request, and we do not know why. Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games

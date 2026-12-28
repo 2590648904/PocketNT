@@ -222,6 +222,19 @@ static void processors() {
         }
     free(x);
     printf("caches: levels %x, %s, odd %d\n", levels, lines && lines == ex ? "the same both ways" : "NOT the same", odd);
+    // CPU sets: one for each processor, in order
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    ULONG need = 0;
+    using Sets = BOOL(WINAPI*)(void*, ULONG, ULONG*, HANDLE, ULONG);
+    auto sets = (Sets)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetSystemCpuSetInformation");
+    BOOL ok = sets && !sets(nullptr, 0, &need, GetCurrentProcess(), 0) && GetLastError() == ERROR_INSUFFICIENT_BUFFER;
+    BYTE* c = (BYTE*)calloc(1, need + 1);
+    ok = ok && sets(c, need, &need, GetCurrentProcess(), 0);
+    int good = 0;
+    for (ULONG i = 0; ok && (i + 1) * 32 <= need; ++i) good += *(DWORD*)(c + 32 * i) == 32 && *(DWORD*)(c + 32 * i + 8) == 256 + i && c[32 * i + 14] == i;
+    free(c);
+    printf("cpu sets: %d, one for each processor: %d\n", ok, good == (int)si.dwNumberOfProcessors);
 }
 
 int main() {

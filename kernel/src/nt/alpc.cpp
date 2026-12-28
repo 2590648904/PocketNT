@@ -836,6 +836,18 @@ void stand_in_connect(u64 pid, Port::StandIn as) {
     }
 }
 
+// The power dependency coordinator, a driver that keeps the system awake for who asks. Android decides that here: every
+// request comes back as it was, which its clients take for a yes.
+NTSTATUS pdc_send(Call& c) {
+    u64 send = c.arg(2), recv = c.arg(4);
+    if (!send) return wait_until(c, c.arg(7), false, [] { return false; });
+    PN_TRACE("    power dependency coordinator, %u bytes", *gp<u16>(send + pm::DataLength));
+    if (!recv) return st::SUCCESS;
+    if (recv != send) std::memmove(gp<void>(recv), gp<void>(send), *gp<u16>(send + pm::TotalLength));
+    *gp<u16>(recv + pm::Type) = LPC_REPLY;
+    return st::SUCCESS;
+}
+
 NTSTATUS sessions_send(Call& c) {
     u64 send = c.arg(2), recv = c.arg(4);
     if (!send) return wait_until(c, c.arg(7), false, [] { return false; });
@@ -917,6 +929,12 @@ NTSTATUS connect(Call& c, u64 out, const std::u16string& name, u64 port_attrs, u
     if (upper == u"\\SESSIONS\\1\\WINDOWS\\DWMAPIPORT") {  // dwmapi.dll came with NtConnectPort before 26H2
         auto port = std::make_shared<PortObject>(nullptr);
         port->dwm = true;
+        put_word(out, handles().insert(port, 0x1F0001));
+        return st::SUCCESS;
+    }
+    if (upper == u"\\PDCPORT") {
+        auto port = std::make_shared<PortObject>(nullptr);
+        port->pdc = true;
         put_word(out, handles().insert(port, 0x1F0001));
         return st::SUCCESS;
     }
@@ -1184,7 +1202,7 @@ NTSYS(NtAlpcSendWaitReceivePort) {
     NTSTATUS s;
     auto po = port_of(c.arg(0), s);
     if (!po) return s;
-    if (!po->port) return po->sessions ? sessions_send(c) : po->dwm ? dwm_send(c) : po->monitor ? monitor_send(c) : csr_send(c);
+    if (!po->port) return po->pdc ? pdc_send(c) : po->sessions ? sessions_send(c) : po->dwm ? dwm_send(c) : po->monitor ? monitor_send(c) : csr_send(c);
     Port* p = po->port;
     u32 flags = c.arg32(1);
     u64 recv = c.arg(4), len_ptr = c.arg(5);

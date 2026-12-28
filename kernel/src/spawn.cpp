@@ -140,7 +140,7 @@ std::string encode_spec(const BootSpec& s) {
     w.bytes(s.window);
     w.num(s.process_flags);
     w.num(s.machine);
-    for (u64 v : {s.std_in, s.std_out, s.std_err, s.console, s.parent_pid, s.token}) w.num(v);
+    for (u64 v : {s.std_in, s.std_out, s.std_err, s.console, s.parent_pid, s.token, s.protection}) w.num(v);
     w.num<u32>(s.handles.size());
     for (auto& h : s.handles) w.out += encode_handle(h);
     w.num<u8>(s.child);
@@ -162,7 +162,7 @@ bool decode_spec(const std::string& data, BootSpec& s) {
     s.window = r.bytes();
     s.process_flags = r.num<u32>();
     s.machine = r.num<u16>();
-    for (u64* v : {&s.std_in, &s.std_out, &s.std_err, &s.console, &s.parent_pid, &s.token}) *v = r.num<u64>();
+    for (u64* v : {&s.std_in, &s.std_out, &s.std_err, &s.console, &s.parent_pid, &s.token, &s.protection}) *v = r.num<u64>();
     u32 n = r.num<u32>();
     if (n > 4096) return false;
     for (u32 i = 0; i < n && r.ok; ++i) {

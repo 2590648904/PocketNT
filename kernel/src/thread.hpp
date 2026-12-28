@@ -25,6 +25,7 @@ struct Process : Object {
     Process() : Object(ObjType::Process) {}
     u64 pid = 0;
     u64 peb = 0;
+    u8 protection = 0;  // PS_PROTECTION
     u64 image_base = 0;
     std::u16string image_path;  // NT path of the main image
     std::atomic<u64> exiting{0};  // the thread that ends the process; the others are stopped

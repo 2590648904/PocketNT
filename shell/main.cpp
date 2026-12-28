@@ -91,6 +91,23 @@ static int run(const wchar_t *path) {
     return ok ? 0 : 1;
 }
 
+// user PATH: a program without an administrator's rights, as Windows starts everything until it is asked for more.
+static int as_user(const wchar_t *path) {
+    HANDLE mine = nullptr, less = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mine) ||
+        !CreateRestrictedToken(mine, LUA_TOKEN, 0, nullptr, 0, nullptr, 0, nullptr, &less))
+        return 1;
+    std::wstring line = L"\"" + std::wstring(path) + L"\"", folder(path);
+    folder.resize(std::min(folder.rfind(L'\\') + 1, folder.size()));
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessAsUserW(less, path, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, folder.empty() ? nullptr : folder.c_str(), &si, &pi)) return 1;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0;
+}
+
 // start PATH: a program of the list in Android. The desktop starts it, as it does those chosen in Start: some need more than
 // to be opened (programs::start). When Windows has just been started, the desktop is still to come.
 static int start(const wchar_t *path) {
@@ -238,6 +255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 4 && !wcscmp(args[1], L"android")) return ui::to_android(args[2], args[3]) ? 0 : 1;  // open|share PATH
     if (args && count == 3 && !wcscmp(args[1], L"run")) return run(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"start")) return start(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"user")) return as_user(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"show")) return show(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);

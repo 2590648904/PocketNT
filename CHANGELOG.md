@@ -20,7 +20,9 @@
 - **The desktop can have the shape of a PC's screen**: *Display*, *Shape of the desktop*, 16:9, 16:10 or 4:3 ([#224](https://github.com/everettjf/PocketNT/issues/224)). By
   [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#226](https://github.com/everettjf/PocketNT/pull/226)).
 - **Task Manager shows how busy the processor is**, in all and for each program ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the sizes of its caches.
-- **Programs can start others without an administrator's rights**: who is started like that is told so, and so are the programs it starts.
+- **Run without administrator rights**, in the menu of every program: some refuse to run as an administrator, which the account here is. Programs can
+  start others like that too.
+- **The pointer of the virtual mouse is larger**: it was hard to see on tablets.
 - **A drive can be opened as a whole**: the list of all its files and the journal of what changed, which quick searches and programs that show what fills a disk ask for.
 - Programs that ask Windows for its displays (`QueryDisplayConfig`) get an answer on 26H2 too.
 - **.NET programs for any processor have the network** also after the 32-bit part came: their encrypted connections failed.

@@ -148,7 +148,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
         case 0x12: return put_fixed<u16>(buf, len, ret, u16(priority_class(p.host_pid) << 8));
         case 0x18: return put_fixed<u32>(buf, len, ret, p.session);  // ProcessSessionInformation
         case 0x14: return put_fixed<u32>(buf, len, ret, 32);
-        case 0x3D: return put_fixed<u8>(buf, len, ret, 0);
+        case 0x3D: return put_fixed<u8>(buf, len, ret, p.cell ? p.cell->protection : 0);
         case 0x34: {
             if (len < 8) return st::INFO_LENGTH_MISMATCH;
             *gp<u32>(buf + 4) = 0;
@@ -257,7 +257,7 @@ NTSYS(NtQueryInformationProcess) {
             if (ret) *ret = 8;
             return st::SUCCESS;
         }
-        case 0x3D: return put_fixed<u8>(buf, len, ret, 0);          // ProcessProtectionInformation
+        case 0x3D: return put_fixed<u8>(buf, len, ret, p.protection);  // ProcessProtectionInformation
         case 0x3C: {  // ProcessCommandLineInformation
             u64 pp = *gp<u64>(p.peb + 0x20);
             return put_ustring_info(buf, len, ret, read_ustr(pp + 0x70));
