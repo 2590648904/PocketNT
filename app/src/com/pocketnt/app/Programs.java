@@ -165,12 +165,26 @@ final class Programs {
         shown.setCancelable(false);
         shown.setButton(AlertDialog.BUTTON_NEGATIVE, a.getString(R.string.cancel), (d, w) -> cancelled = true);
         shown.show();
+        cancelled = false;
+        Flow flow = new Flow();
+        android.os.Handler main = new android.os.Handler(a.getMainLooper());
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (a.isDestroyed() || !shown.isShowing()) return;
+                main.postDelayed(this, 1000);
+                flow.look();
+                Integer wrong = flow.problem(a);
+                shown.setMessage(a.getString(wrong != null ? wrong : R.string.program_loading));
+            }
+        }, 1000);
         new Thread(() -> {
             String wrong = null, line = null;
             try {
                 File to = new File(SevenZip.folder(a, root), p.file);
                 String first = p == SEVEN_ZIP ? "" : SevenZip.first(a, root, (done, all) -> !cancelled);
                 Newest.get(a, p.id, p.address, p.sha256, to, (done, all) -> {
+                    flow.at(done);
                     if (all > 0) shown.setMax((int) (all >> 20));
                     shown.setProgress((int) (done >> 20));
                     return !cancelled;
@@ -185,7 +199,9 @@ final class Programs {
                 shown.dismiss();
                 if (cancelled) return;
                 if (why != null) {
-                    fail(p, why);
+                    new AlertDialog.Builder(a).setTitle(a.getString(R.string.program_failed, p.name)).setMessage(why)
+                            .setPositiveButton(R.string.net_retry, (d, w) -> get(p, then))
+                            .setNegativeButton(R.string.close, null).show();
                     return;
                 }
                 if (then != null) then.run();

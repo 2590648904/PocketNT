@@ -64,6 +64,10 @@
     <string name="work_install">Installieren</string>
     <string name="work_amount">%1$s von %2$s</string>
     <string name="work_waiting">Warten auf Verbindung…</string>
+    <string name="net_none">Keine Internetverbindung. Der Download geht von selbst weiter, sobald sie wieder da ist.</string>
+    <string name="net_silent">Der Server antwortet nicht. PocketNT versucht es weiter.</string>
+    <string name="net_weak">Die Verbindung ist schwach, deshalb dauert es lange. Bricht sie ab, bleibt das Heruntergeladene erhalten.</string>
+    <string name="net_retry">Erneut versuchen</string>
     <string name="work_pause">Pause</string>
     <string name="discard_title">Download abbrechen?</string>
     <string name="discard_about">Was schon heruntergeladen ist, wird gelöscht. Mit „Pause“ bleibt es erhalten.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Die Maus wird wieder mit Android geteilt.</string>
     <string name="bar_own_window">Eigenes Fenster</string>
     <string name="bar_shortcut">Zum Startbildschirm hinzufügen</string>
+    <string name="bar_start_home">Start auf dem Startbildschirm</string>
     <string name="bar_storage">Smartphone-Speicher</string>
     <string name="bar_again">Windows neu installieren</string>
     <string name="bar_log">Protokoll</string>

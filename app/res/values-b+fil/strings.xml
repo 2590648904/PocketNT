@@ -64,6 +64,10 @@
     <string name="work_install">Pag-install</string>
     <string name="work_amount">%1$s sa %2$s</string>
     <string name="work_waiting">Naghihintay ng koneksyon…</string>
+    <string name="net_none">Walang internet. Kusang magpapatuloy ang download kapag bumalik ito.</string>
+    <string name="net_silent">Hindi sumasagot ang server. Patuloy na sumusubok ang PocketNT.</string>
+    <string name="net_weak">Mahina ang koneksyon kaya matatagalan ito. Nakatabi ang na-download na kahit maputol.</string>
+    <string name="net_retry">Subukan ulit</string>
     <string name="work_pause">I-pause</string>
     <string name="discard_title">Ihinto ang pag-download?</string>
     <string name="discard_about">Made-delete ang na-download na. Kung pipiliin mo ang “I-pause”, mananatili ito.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Magagamit na ulit ng Android ang mouse.</string>
     <string name="bar_own_window">Buksan sa sariling window</string>
     <string name="bar_shortcut">Idagdag sa Home screen</string>
+    <string name="bar_start_home">Start sa Home screen</string>
     <string name="bar_storage">Storage ng telepono</string>
     <string name="bar_again">I-install ulit ang Windows</string>
     <string name="bar_log">Log</string>

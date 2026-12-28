@@ -255,8 +255,11 @@ final class Setup {
     // The three lines of the page at work, and what is behind them.
     private final TextView[] amounts = new TextView[3];
     private final ProgressBar[] bars = new ProgressBar[3];
-    private Button pause;
+    private TextView net;  // what is wrong with the connection
+    private Button pause, again;
     private boolean downloads;
+    private volatile Flow flow;
+    private String amount = "";  // of the download
 
     private void work() {
         title(R.string.work_title);
@@ -275,11 +278,48 @@ final class Setup {
             card.addView(line);
             card.addView(bars[i], new LinearLayout.LayoutParams(-1, -2));
         }
+        card.addView(net = text("", 15, R.color.warning));
+        net.setPadding(0, dp(8), 0, 0);
+        net.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        net.setVisibility(View.GONE);
+        again = button(R.string.net_retry, v -> {
+            Flow f = flow;
+            if (f == null) return;
+            if (Flow.metered(activity)) f.paid = true;  // the button says so
+            f.now = true;
+        });
+        again.setVisibility(View.GONE);
         pause = button(R.string.work_pause, v -> cancel());
         Button cancel = button(R.string.cancel, v -> stop());
-        if (downloads) row(col, pause, cancel);
+        if (downloads) row(col, pause, cancel, again);  // last: the others stay where they are
         else row(col, cancel);
+        main.removeCallbacks(watch);
+        if (downloads) watch.run();
     }
+
+    /** Nothing calls while nothing comes: this looks by itself. */
+    private final Runnable watch = new Runnable() {
+        @Override
+        public void run() {
+            if (page != Page.WORK || !working) return;
+            main.postDelayed(this, 1000);
+            Flow f = flow;
+            boolean on = downloading && f != null;
+            Integer wrong = null;
+            boolean costs = false;
+            if (on) {
+                f.look();
+                wrong = f.problem(activity);
+                costs = f.stalled() && !f.paid && Flow.metered(activity);
+                if (!amount.isEmpty()) amounts[0].setText(amount + f.speedText());
+            }
+            String say = costs ? string(R.string.metered_about, gb(image.size - image.part(activity))) : wrong == null ? "" : string(wrong);
+            if (!say.contentEquals(net.getText())) net.setText(say);
+            net.setVisibility(say.isEmpty() ? View.GONE : View.VISIBLE);
+            again.setText(string(costs ? R.string.metered_button : R.string.net_retry));
+            again.setVisibility(on && f.stalled() ? View.VISIBLE : View.GONE);
+        }
+    };
 
     private void ready() {
         title(R.string.ready_title);
@@ -310,15 +350,20 @@ final class Setup {
 
     private void askForData() {
         ConnectivityManager net = activity.getSystemService(ConnectivityManager.class);
+        metered = false;
         if (net.getActiveNetwork() == null || !net.isActiveNetworkMetered()) {
             begin(null, true);
             return;
         }
         new AlertDialog.Builder(activity).setTitle(string(R.string.metered_title))
                 .setMessage(string(R.string.metered_about, gb(image.size - image.part(activity))))
-                .setPositiveButton(R.string.metered_button, (d, w) -> begin(null, true))
-                .setNegativeButton(R.string.cancel, null).show();
+                .setPositiveButton(R.string.metered_button, (d, w) -> {
+                    metered = true;
+                    begin(null, true);
+                }).setNegativeButton(R.string.cancel, null).show();
     }
+
+    private boolean metered;  // the user agreed to a connection that may cost money
 
     private void pick() {
         // Image files have no type of their own that every file manager knows.
@@ -409,11 +454,18 @@ final class Setup {
         activity.askForNotifications();
         kept = null;
         WindowsImage from = image;
+        Flow way = new Flow();
+        way.paid = metered;
+        flow = way;
+        amount = "";
         run(file == null, () -> {
             Uri f = file;
             if (f == null) {
                 downloading = true;
-                f = from.download(activity, (at, of, waiting) -> progress(0, at, of, waiting));
+                f = from.download(activity, way, (at, of, waiting) -> {
+                    way.at(at);
+                    return progress(0, at, of, waiting);
+                });
                 downloading = false;
                 main.post(() -> pause.setVisibility(View.GONE));
             }
@@ -456,7 +508,7 @@ final class Setup {
         if (now - shown > 300e6 || at == of) {
             shown = now;
             int percent = (int) (at * 100 / of);
-            String amount = waiting ? string(R.string.work_waiting) : string(R.string.work_amount, gb(at), gb(of));
+            String amount = string(R.string.work_amount, gb(at), gb(of));
             main.post(() -> {
                 if (page != Page.WORK) return;
                 for (int i = 0; i < line; i++) {
@@ -464,9 +516,10 @@ final class Setup {
                     amounts[i].setText("✓");
                 }
                 bars[line].setProgress((int) (at * 1000 / of));
-                amounts[line].setText(amount);
+                if (line == 0) this.amount = amount;
+                amounts[line].setText(line == 0 && flow != null ? amount + flow.speedText() : amount);
             });
-            SessionService.progress(activity, percent, new int[] {R.string.work_download, R.string.work_check, R.string.work_install}[line]);
+            SessionService.progress(activity, percent, waiting ? R.string.work_waiting : new int[] {R.string.work_download, R.string.work_check, R.string.work_install}[line]);
         }
         return !cancelled;
     }

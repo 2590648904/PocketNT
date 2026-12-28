@@ -59,6 +59,10 @@
     <string name="work_install">التثبيت</string>
     <string name="work_amount">%1$s من %2$s</string>
     <string name="work_waiting">في انتظار الاتصال…</string>
+    <string name="net_none">لا يوجد اتصال بالإنترنت. سيستأنف التنزيل تلقائيًا عند عودته.</string>
+    <string name="net_silent">الخادم لا يستجيب. يواصل PocketNT المحاولة.</string>
+    <string name="net_weak">الاتصال ضعيف، لذلك يستغرق الأمر وقتًا طويلًا. ما نُزّل محفوظ إذا انقطع الاتصال.</string>
+    <string name="net_retry">إعادة المحاولة</string>
     <string name="work_pause">إيقاف مؤقت</string>
     <string name="discard_title">إيقاف التنزيل؟</string>
     <string name="discard_about">سيُحذف ما نُزّل حتى الآن. أما الإيقاف المؤقت فيحتفظ به.</string>
@@ -120,6 +124,7 @@
     <string name="keyboard_back_on">زر الرجوع يفتح لوحة المفاتيح الآن. للخروج استخدم زر الشاشة الرئيسية.</string>
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
+    <string name="bar_start_home">قائمة ابدأ على الشاشة الرئيسية</string>
     <string name="bar_storage">ملفات الهاتف</string>
     <string name="bar_again">تثبيت ويندوز من جديد</string>
     <string name="bar_log">السجل</string>

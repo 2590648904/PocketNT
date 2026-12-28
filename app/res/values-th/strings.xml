@@ -52,6 +52,10 @@
     <string name="work_install">ติดตั้ง</string>
     <string name="work_amount">%1$s จาก %2$s</string>
     <string name="work_waiting">กำลังรอการเชื่อมต่อ…</string>
+    <string name="net_none">ไม่มีการเชื่อมต่ออินเทอร์เน็ต การดาวน์โหลดจะทำต่อเองเมื่อกลับมาเชื่อมต่อได้</string>
+    <string name="net_silent">เซิร์ฟเวอร์ไม่ตอบสนอง PocketNT กำลังลองใหม่เรื่อยๆ</string>
+    <string name="net_weak">สัญญาณอ่อน จึงใช้เวลานาน หากหลุด ส่วนที่ดาวน์โหลดแล้วจะยังอยู่</string>
+    <string name="net_retry">ลองอีกครั้ง</string>
     <string name="work_pause">หยุดชั่วคราว</string>
     <string name="discard_title">หยุดดาวน์โหลดไหม</string>
     <string name="discard_about">ส่วนที่ดาวน์โหลดแล้วจะถูกลบ หากเลือก “หยุดชั่วคราว” ส่วนนั้นจะยังอยู่</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">เมาส์กลับมาใช้ร่วมกับ Android แล้ว</string>
     <string name="bar_own_window">เปิดในหน้าต่างแยก</string>
     <string name="bar_shortcut">เพิ่มลงในหน้าจอหลัก</string>
+    <string name="bar_start_home">เริ่ม บนหน้าจอหลัก</string>
     <string name="bar_storage">พื้นที่เก็บข้อมูลโทรศัพท์</string>
     <string name="bar_again">ติดตั้ง Windows ใหม่</string>
     <string name="bar_log">บันทึก</string>

@@ -52,6 +52,10 @@
     <string name="work_install">インストール</string>
     <string name="work_amount">%1$s / %2$s</string>
     <string name="work_waiting">接続を待っています…</string>
+    <string name="net_none">インターネットに接続されていません。接続が戻ると、ダウンロードは自動的に再開します。</string>
+    <string name="net_silent">サーバーが応答しません。PocketNT は再試行を続けています。</string>
+    <string name="net_weak">接続が弱いため、時間がかかります。途中で切れても、ダウンロード済みのデータは残ります。</string>
+    <string name="net_retry">再試行</string>
     <string name="work_pause">一時停止</string>
     <string name="discard_title">ダウンロードを中止しますか？</string>
     <string name="discard_about">ダウンロード済みのデータは削除されます。「一時停止」なら残ります。</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">マウスを再び Android でも使えるようになりました。</string>
     <string name="bar_own_window">別のウィンドウで開く</string>
     <string name="bar_shortcut">ホーム画面に追加</string>
+    <string name="bar_start_home">スタートをホーム画面に追加</string>
     <string name="bar_storage">スマートフォンのストレージ</string>
     <string name="bar_again">Windows を再インストール</string>
     <string name="bar_log">ログ</string>

@@ -64,6 +64,10 @@
     <string name="work_install">Installeren</string>
     <string name="work_amount">%1$s van %2$s</string>
     <string name="work_waiting">Wachten op verbinding…</string>
+    <string name="net_none">Geen internetverbinding. De download gaat vanzelf verder zodra die terug is.</string>
+    <string name="net_silent">De server antwoordt niet. PocketNT blijft het proberen.</string>
+    <string name="net_weak">De verbinding is zwak, dus dit duurt lang. Valt ze weg, dan blijft bewaard wat al is gedownload.</string>
+    <string name="net_retry">Opnieuw proberen</string>
     <string name="work_pause">Pauzeren</string>
     <string name="discard_title">Download stoppen?</string>
     <string name="discard_about">Wat al is gedownload, wordt verwijderd. Met ‘Pauzeren’ blijft het bewaard.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">De muis wordt weer gedeeld met Android.</string>
     <string name="bar_own_window">Eigen venster</string>
     <string name="bar_shortcut">Toevoegen aan startscherm</string>
+    <string name="bar_start_home">Start op het startscherm</string>
     <string name="bar_storage">Telefoonopslag</string>
     <string name="bar_again">Windows opnieuw installeren</string>
     <string name="bar_log">Logboek</string>

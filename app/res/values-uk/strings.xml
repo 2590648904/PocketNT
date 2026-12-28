@@ -64,6 +64,10 @@
     <string name="work_install">Установлення</string>
     <string name="work_amount">%1$s із %2$s</string>
     <string name="work_waiting">Очікування з’єднання…</string>
+    <string name="net_none">Немає з’єднання з інтернетом. Завантаження продовжиться саме, коли воно з’явиться.</string>
+    <string name="net_silent">Сервер не відповідає. PocketNT продовжує спроби.</string>
+    <string name="net_weak">З’єднання слабке, тому це триватиме довго. Якщо воно обірветься, завантажене збережеться.</string>
+    <string name="net_retry">Повторити</string>
     <string name="work_pause">Призупинити</string>
     <string name="discard_title">Зупинити завантаження?</string>
     <string name="discard_about">Уже завантажене буде видалено. Якщо натиснути «Призупинити», воно збережеться.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Миша знову працює і в Android.</string>
     <string name="bar_own_window">В окремому вікні</string>
     <string name="bar_shortcut">Додати на головний екран</string>
+    <string name="bar_start_home">«Пуск» на головному екрані</string>
     <string name="bar_storage">Пам’ять телефона</string>
     <string name="bar_again">Перевстановити Windows</string>
     <string name="bar_log">Журнал</string>

@@ -67,6 +67,10 @@
     <string name="work_install">Install</string>
     <string name="work_amount">%1$s of %2$s</string>
     <string name="work_waiting">Waiting for the connection…</string>
+    <string name="net_none">No internet connection. The download goes on by itself once it is back.</string>
+    <string name="net_silent">The server does not answer. PocketNT keeps trying.</string>
+    <string name="net_weak">The connection is weak, so this takes long. What was downloaded is kept if it breaks off.</string>
+    <string name="net_retry">Try again</string>
     <string name="work_pause">Pause</string>
     <string name="discard_title">Stop the download?</string>
     <string name="discard_about">What is there already will be deleted. With Pause it is kept.</string>
@@ -135,6 +139,7 @@
     <string name="capture_off">The mouse is shared with Android again.</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
+    <string name="bar_start_home">Start on the Home screen</string>
     <string name="bar_storage">Phone storage</string>
     <string name="bar_again">Install Windows again</string>
     <string name="bar_log">Log</string>

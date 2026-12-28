@@ -52,6 +52,10 @@
     <string name="work_install">Instalação</string>
     <string name="work_amount">%1$s de %2$s</string>
     <string name="work_waiting">Aguardando a conexão…</string>
+    <string name="net_none">Sem conexão com a internet. O download continua sozinho quando ela voltar.</string>
+    <string name="net_silent">O servidor não responde. O PocketNT continua tentando.</string>
+    <string name="net_weak">A conexão está fraca, então vai demorar. Se ela cair, o que já foi baixado será mantido.</string>
+    <string name="net_retry">Tentar de novo</string>
     <string name="work_pause">Pausar</string>
     <string name="discard_title">Parar o download?</string>
     <string name="discard_about">O que já foi baixado será excluído. Se você pausar, tudo será mantido.</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">O mouse voltou a ser compartilhado com o Android.</string>
     <string name="bar_own_window">Em janela própria</string>
     <string name="bar_shortcut">Adicionar à tela inicial</string>
+    <string name="bar_start_home">Iniciar na tela inicial</string>
     <string name="bar_storage">Armazenamento do celular</string>
     <string name="bar_again">Reinstalar o Windows</string>
     <string name="bar_log">Registro</string>

@@ -1,6 +1,7 @@
 package com.pocketnt.app;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -21,7 +22,14 @@ final class Download {
 
     private Download() { }
 
-    private static final int TRIES = 10;  // without anything new in between
+    private static final int TRIES = 10, FIRST = 3;  // without anything new in between; for the first piece
+
+    /** The server answered, and not with the file. */
+    private static final class Refused extends IOException {
+        Refused(String why) {
+            super(why);
+        }
+    }
 
     private static final class Cancelled extends IOException {
         Cancelled() {
@@ -37,18 +45,22 @@ final class Download {
             long[] at = {0, 0};  // done, all
             String[] which = {null};
             // Phones lose their connection, or change from Wi-Fi to the mobile network: it goes on from where it was.
+            int offline = 0;
             for (int tries = 0; ; tries++) {
                 long before = at[0];
                 try {
                     more(address, out, sum, at, which, progress);
                     if (at[1] == 0 || at[0] == at[1]) break;
                     throw new IOException(ctx.getString(R.string.program_broken));
-                } catch (Cancelled e) {
+                } catch (Cancelled | Refused e) {
                     throw e;
                 } catch (IOException e) {
-                    if (at[0] > before) tries = 0;
-                    // Without a first piece there may be no connection at all, or no such file: no need to wait for that.
-                    if (at[0] == 0 || which[0] == null || tries == TRIES) throw e;
+                    Log.i(Kernel.TAG, "download: " + e);
+                    if (at[0] > before) tries = offline = 0;
+                    if (!Flow.online(ctx) && offline++ < 200) tries--;  // for ten minutes
+                    // Without a name for this version of the file, its rest cannot be asked for.
+                    if (at[0] > 0 && which[0] == null || tries >= (at[0] == 0 ? FIRST : TRIES))
+                        throw new IOException(ctx.getString(R.string.program_broken), e);
                     for (int i = 0; i < 6; i++) {
                         Thread.sleep(500);
                         if (!progress.at(at[0], at[1])) throw new Cancelled();
@@ -79,8 +91,10 @@ final class Download {
             c.setConnectTimeout(20000);
             c.setReadTimeout(30000);
             int code = c.getResponseCode();
-            if (code != (at[0] > 0 ? HttpURLConnection.HTTP_PARTIAL : HttpURLConnection.HTTP_OK))
-                throw new IOException(new URL(address).getHost() + ": " + code);
+            if (code != (at[0] > 0 ? HttpURLConnection.HTTP_PARTIAL : HttpURLConnection.HTTP_OK)) {
+                String why = new URL(address).getHost() + ": " + code;
+                throw code >= 500 ? new IOException(why) : new Refused(why);  // a server in trouble may recover
+            }
             if (at[0] == 0) {
                 at[1] = Math.max(c.getContentLengthLong(), 0);
                 String tag = c.getHeaderField("ETag");

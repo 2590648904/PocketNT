@@ -64,6 +64,10 @@
     <string name="work_install">Установка</string>
     <string name="work_amount">%1$s из %2$s</string>
     <string name="work_waiting">Ожидание подключения…</string>
+    <string name="net_none">Нет подключения к интернету. Загрузка продолжится сама, когда оно появится.</string>
+    <string name="net_silent">Сервер не отвечает. PocketNT продолжает попытки.</string>
+    <string name="net_weak">Связь слабая, поэтому это займёт много времени. Если она прервётся, скачанное сохранится.</string>
+    <string name="net_retry">Повторить</string>
     <string name="work_pause">Пауза</string>
     <string name="discard_title">Остановить скачивание?</string>
     <string name="discard_about">Уже скачанное будет удалено. Если нажать «Пауза», оно сохранится.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Мышь снова работает и в Android.</string>
     <string name="bar_own_window">В отдельном окне</string>
     <string name="bar_shortcut">Добавить на главный экран</string>
+    <string name="bar_start_home">«Пуск» на главном экране</string>
     <string name="bar_storage">Память телефона</string>
     <string name="bar_again">Переустановить Windows</string>
     <string name="bar_log">Журнал</string>

@@ -52,6 +52,10 @@
     <string name="work_install">Instalare</string>
     <string name="work_amount">%1$s din %2$s</string>
     <string name="work_waiting">Se așteaptă conexiunea…</string>
+    <string name="net_none">Nu există conexiune la internet. Descărcarea continuă singură când revine.</string>
+    <string name="net_silent">Serverul nu răspunde. PocketNT încearcă în continuare.</string>
+    <string name="net_weak">Conexiunea este slabă, așa că durează mult. Dacă se întrerupe, ce s-a descărcat se păstrează.</string>
+    <string name="net_retry">Încearcă din nou</string>
     <string name="work_pause">Întrerupe</string>
     <string name="discard_title">Oprești descărcarea?</string>
     <string name="discard_about">Ce s-a descărcat deja va fi șters. Dacă alegi „Întrerupe”, se păstrează.</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">Mouse-ul este din nou folosit și de Android.</string>
     <string name="bar_own_window">În fereastră proprie</string>
     <string name="bar_shortcut">Adaugă pe ecranul de pornire</string>
+    <string name="bar_start_home">Start pe ecranul de pornire</string>
     <string name="bar_storage">Stocarea telefonului</string>
     <string name="bar_again">Reinstalează Windows</string>
     <string name="bar_log">Jurnal</string>

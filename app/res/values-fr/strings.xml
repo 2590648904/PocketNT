@@ -64,6 +64,10 @@
     <string name="work_install">Installer</string>
     <string name="work_amount">%1$s sur %2$s</string>
     <string name="work_waiting">En attente de connexion…</string>
+    <string name="net_none">Pas de connexion Internet. Le téléchargement reprendra tout seul à son retour.</string>
+    <string name="net_silent">Le serveur ne répond pas. PocketNT continue d\'essayer.</string>
+    <string name="net_weak">La connexion est faible, ce sera donc long. En cas de coupure, ce qui est téléchargé est conservé.</string>
+    <string name="net_retry">Réessayer</string>
     <string name="work_pause">Pause</string>
     <string name="discard_title">Arrêter le téléchargement ?</string>
     <string name="discard_about">Ce qui est déjà téléchargé sera supprimé. Avec « Pause », tout est conservé.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">La souris est de nouveau partagée avec Android.</string>
     <string name="bar_own_window">Fenêtre séparée</string>
     <string name="bar_shortcut">Ajouter à l\'écran d\'accueil</string>
+    <string name="bar_start_home">Démarrer sur l\'écran d\'accueil</string>
     <string name="bar_storage">Stockage du téléphone</string>
     <string name="bar_again">Réinstaller Windows</string>
     <string name="bar_log">Journal</string>

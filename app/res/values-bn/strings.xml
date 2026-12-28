@@ -64,6 +64,10 @@
     <string name="work_install">ইনস্টল</string>
     <string name="work_amount">%2$s-এর মধ্যে %1$s</string>
     <string name="work_waiting">কানেকশনের জন্য অপেক্ষা করা হচ্ছে…</string>
+    <string name="net_none">ইন্টারনেট কানেকশন নেই। ফিরে এলে ডাউনলোড নিজে থেকেই চলবে।</string>
+    <string name="net_silent">সার্ভার সাড়া দিচ্ছে না। PocketNT চেষ্টা চালিয়ে যাচ্ছে।</string>
+    <string name="net_weak">কানেকশন দুর্বল, তাই সময় লাগবে। বিচ্ছিন্ন হলেও যতটা ডাউনলোড হয়েছে তা রাখা থাকবে।</string>
+    <string name="net_retry">আবার চেষ্টা করুন</string>
     <string name="work_pause">থামিয়ে রাখুন</string>
     <string name="discard_title">ডাউনলোড বন্ধ করবেন?</string>
     <string name="discard_about">এ পর্যন্ত যা ডাউনলোড হয়েছে তা মুছে যাবে। “থামিয়ে রাখুন” বেছে নিলে তা থেকে যাবে।</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">মাউস এখন আবার Android-এর সঙ্গেও কাজ করবে।</string>
     <string name="bar_own_window">আলাদা উইন্ডোতে খুলুন</string>
     <string name="bar_shortcut">হোম স্ক্রিনে যোগ করুন</string>
+    <string name="bar_start_home">হোম স্ক্রিনে স্টার্ট</string>
     <string name="bar_storage">ফোনের স্টোরেজ</string>
     <string name="bar_again">Windows আবার ইনস্টল করুন</string>
     <string name="bar_log">লগ</string>

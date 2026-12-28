@@ -64,6 +64,10 @@
     <string name="work_install">Instalar</string>
     <string name="work_amount">%1$s de %2$s</string>
     <string name="work_waiting">Esperando la conexión…</string>
+    <string name="net_none">No hay conexión a Internet. La descarga seguirá sola cuando vuelva.</string>
+    <string name="net_silent">El servidor no responde. PocketNT sigue intentándolo.</string>
+    <string name="net_weak">La conexión es débil y tardará bastante. Si se corta, se conserva lo descargado.</string>
+    <string name="net_retry">Reintentar</string>
     <string name="work_pause">Pausar</string>
     <string name="discard_title">¿Detener la descarga?</string>
     <string name="discard_about">Se eliminará lo que ya se ha descargado. Si la pausas, se conserva.</string>
@@ -121,6 +125,7 @@
     <string name="display_restart_about">La nueva escala de la pantalla se aplicará cuando se reinicie Windows.</string>
     <string name="bar_own_window">En su propia ventana</string>
     <string name="bar_shortcut">Añadir a la pantalla de inicio</string>
+    <string name="bar_start_home">Inicio en la pantalla de inicio</string>
     <string name="bar_storage">Almacenamiento del móvil</string>
     <string name="bar_again">Reinstalar Windows</string>
     <string name="bar_log">Registro</string>

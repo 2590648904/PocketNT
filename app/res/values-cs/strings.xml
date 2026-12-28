@@ -64,6 +64,10 @@
     <string name="work_install">Instalace</string>
     <string name="work_amount">%1$s z %2$s</string>
     <string name="work_waiting">Čeká se na připojení…</string>
+    <string name="net_none">Bez připojení k internetu. Až se obnoví, stahování bude samo pokračovat.</string>
+    <string name="net_silent">Server neodpovídá. PocketNT to zkouší dál.</string>
+    <string name="net_weak">Připojení je slabé, takže to potrvá. Stažená data zůstanou zachována, i když se přeruší.</string>
+    <string name="net_retry">Zkusit znovu</string>
     <string name="work_pause">Pozastavit</string>
     <string name="discard_title">Zastavit stahování?</string>
     <string name="discard_about">Dosud stažená data se smažou. Pokud zvolíte „Pozastavit“, zůstanou zachována.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Myš teď opět funguje i v Androidu.</string>
     <string name="bar_own_window">Ve vlastním okně</string>
     <string name="bar_shortcut">Přidat na plochu telefonu</string>
+    <string name="bar_start_home">Start na ploše telefonu</string>
     <string name="bar_storage">Úložiště telefonu</string>
     <string name="bar_again">Přeinstalovat Windows</string>
     <string name="bar_log">Protokol</string>

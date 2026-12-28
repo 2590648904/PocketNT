@@ -186,16 +186,37 @@ public final class ProgramActivity extends PanelActivity {
         pin(ctx, w.program, label, w.icon, starter(ctx, w.program));
     }
 
-    static void pin(Context ctx, String program, String label, Bitmap picture, Intent i) {
+    /** Start by itself, which the app's own icon offers when it is held, and which can have one of its own. */
+    private static ShortcutInfo apps(Context ctx) {
+        return new ShortcutInfo.Builder(ctx, "start").setShortLabel(ctx.getString(R.string.apps_title))
+                .setLongLabel(ctx.getString(R.string.apps_title)).setIcon(Icon.createWithResource(ctx, R.drawable.ic_start))
+                .setIntent(new Intent(Intent.ACTION_MAIN, null, ctx, AppsActivity.class)).build();
+    }
+
+    static void offerApps(Context ctx) {
         ShortcutManager m = ctx.getSystemService(ShortcutManager.class);
-        if (m == null || !m.isRequestPinShortcutSupported()) {
-            Toast.makeText(ctx, R.string.no_shortcuts, Toast.LENGTH_LONG).show();
-            return;
+        try {
+            if (m != null) m.setDynamicShortcuts(java.util.Collections.singletonList(apps(ctx)));
+        } catch (IllegalStateException e) {  // before the phone is unlocked for the first time
+            android.util.Log.i(Kernel.TAG, "shortcuts: " + e);
         }
+    }
+
+    static void pinApps(Context ctx) {
+        pin(ctx, apps(ctx));
+    }
+
+    private static void pin(Context ctx, ShortcutInfo what) {
+        ShortcutManager m = ctx.getSystemService(ShortcutManager.class);
+        if (m == null || !m.isRequestPinShortcutSupported()) Toast.makeText(ctx, R.string.no_shortcuts, Toast.LENGTH_LONG).show();
+        else m.requestPinShortcut(what, null);
+    }
+
+    static void pin(Context ctx, String program, String label, Bitmap picture, Intent i) {
         Icon icon = picture == null ? Icon.createWithResource(ctx, R.drawable.ic_launcher)
                 : Icon.createWithBitmap(Bitmap.createScaledBitmap(picture, 144, 144, true));
-        m.requestPinShortcut(new ShortcutInfo.Builder(ctx, "program:" + program).setShortLabel(label)
-                .setLongLabel(label).setIcon(icon).setIntent(i).build(), null);
+        pin(ctx, new ShortcutInfo.Builder(ctx, "program:" + program).setShortLabel(label)
+                .setLongLabel(label).setIcon(icon).setIntent(i).build());
     }
 
     @Override

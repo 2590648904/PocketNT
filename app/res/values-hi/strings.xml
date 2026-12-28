@@ -64,6 +64,10 @@
     <string name="work_install">इंस्टॉल</string>
     <string name="work_amount">%2$s में से %1$s</string>
     <string name="work_waiting">कनेक्शन का इंतज़ार है…</string>
+    <string name="net_none">इंटरनेट कनेक्शन नहीं है. वापस आने पर डाउनलोड अपने आप आगे बढ़ेगा.</string>
+    <string name="net_silent">सर्वर जवाब नहीं दे रहा है. PocketNT कोशिश कर रहा है.</string>
+    <string name="net_weak">कनेक्शन कमज़ोर है, इसलिए समय लगेगा. कनेक्शन टूटने पर भी डाउनलोड किया हुआ हिस्सा बना रहेगा.</string>
+    <string name="net_retry">फिर से कोशिश करें</string>
     <string name="work_pause">रोकें</string>
     <string name="discard_title">डाउनलोड बंद करें?</string>
     <string name="discard_about">अब तक डाउनलोड हुआ हिस्सा मिटा दिया जाएगा. “रोकें” चुनने पर वह बना रहेगा.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">माउस अब फिर से Android के साथ भी काम करेगा.</string>
     <string name="bar_own_window">अलग विंडो में खोलें</string>
     <string name="bar_shortcut">होम स्क्रीन पर जोड़ें</string>
+    <string name="bar_start_home">होम स्क्रीन पर स्टार्ट</string>
     <string name="bar_storage">फ़ोन का स्टोरेज</string>
     <string name="bar_again">Windows फिर से इंस्टॉल करें</string>
     <string name="bar_log">लॉग</string>

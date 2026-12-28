@@ -64,6 +64,10 @@
     <string name="work_install">Kur</string>
     <string name="work_amount">%1$s / %2$s</string>
     <string name="work_waiting">Bağlantı bekleniyor…</string>
+    <string name="net_none">İnternet bağlantısı yok. Bağlantı geri gelince indirme kendiliğinden sürer.</string>
+    <string name="net_silent">Sunucu yanıt vermiyor. PocketNT denemeyi sürdürüyor.</string>
+    <string name="net_weak">Bağlantı zayıf, bu yüzden uzun sürecek. Kesilirse indirilen kısım korunur.</string>
+    <string name="net_retry">Yeniden dene</string>
     <string name="work_pause">Duraklat</string>
     <string name="discard_title">İndirme durdurulsun mu?</string>
     <string name="discard_about">İndirilen kısım silinecek. Duraklat seçeneğiyle korunur.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Fare yeniden Android ile paylaşılıyor.</string>
     <string name="bar_own_window">Ayrı pencere</string>
     <string name="bar_shortcut">Ana ekrana ekle</string>
+    <string name="bar_start_home">Başlat ana ekranda</string>
     <string name="bar_storage">Telefon depolaması</string>
     <string name="bar_again">Windows\'u yeniden kur</string>
     <string name="bar_log">Günlük</string>

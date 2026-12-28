@@ -105,6 +105,13 @@ public final class MainActivity extends PanelActivity {
     }
 
     @Override
+    protected boolean starting() {
+        return SystemClock.uptimeMillis() < handleFrom;
+    }
+
+    private long handleFrom;  // when the handle may show that the taskbar did not come
+
+    @Override
     protected int taskbarButton() {
         return session == null ? 0 : session.menuButton();
     }
@@ -201,6 +208,7 @@ public final class MainActivity extends PanelActivity {
     private void showDesktop() {
         showPanel();
         makeBar();
+        ProgramActivity.offerApps(this);
         // Once the view has its size, so the display can match it.
         String first = program(getIntent());
         panel.post(() -> launch(first, () -> receive(getIntent())));
@@ -223,6 +231,7 @@ public final class MainActivity extends PanelActivity {
             if (w == null) Toast.makeText(this, R.string.no_window, Toast.LENGTH_SHORT).show();
             else ProgramActivity.makeShortcut(this, w);
         });
+        barButton(R.string.bar_start_home, R.drawable.ic_menu_programs, () -> ProgramActivity.pinApps(this));
         View storage = barButton(R.string.bar_storage, R.drawable.ic_menu_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
@@ -294,6 +303,9 @@ public final class MainActivity extends PanelActivity {
                 firstFrame = 0;
                 main.removeCallbacks(tooLong);
                 main.postDelayed(tooLong, PATIENCE);
+                handleFrom = SystemClock.uptimeMillis() + 15000;
+                matchHandle();
+                main.postDelayed(this::matchHandle, 15100);
             } else if (!seen && session.kernel.desktopSeen()) {
                 seen();  // by another one of us
             }

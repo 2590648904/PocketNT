@@ -64,6 +64,10 @@
     <string name="work_install">Pasang</string>
     <string name="work_amount">%1$s daripada %2$s</string>
     <string name="work_waiting">Menunggu sambungan…</string>
+    <string name="net_none">Tiada sambungan internet. Muat turun akan bersambung sendiri apabila ia kembali.</string>
+    <string name="net_silent">Pelayan tidak menjawab. PocketNT terus mencuba.</string>
+    <string name="net_weak">Sambungan lemah, jadi ini mengambil masa. Jika terputus, bahagian yang sudah dimuat turun disimpan.</string>
+    <string name="net_retry">Cuba lagi</string>
     <string name="work_pause">Jeda</string>
     <string name="discard_title">Hentikan muat turun?</string>
     <string name="discard_about">Bahagian yang sudah dimuat turun akan dipadamkan. Jika anda memilih “Jeda”, bahagian itu disimpan.</string>
@@ -132,6 +136,7 @@
     <string name="capture_off">Tetikus kembali dikongsi dengan Android.</string>
     <string name="bar_own_window">Buka dalam tetingkap sendiri</string>
     <string name="bar_shortcut">Tambah pada skrin utama</string>
+    <string name="bar_start_home">Mula pada skrin utama</string>
     <string name="bar_storage">Storan telefon</string>
     <string name="bar_again">Pasang semula Windows</string>
     <string name="bar_log">Log</string>

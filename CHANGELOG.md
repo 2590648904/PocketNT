@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.8
+
+- **Downloading Windows on a bad connection.** The page now shows the speed, and says when there is no internet, when the server does not answer and when the connection is weak.
+  It goes on trying for half an hour instead of three minutes, at once when the connection is back, and *Try again* does not wait for that. If the Wi-Fi is lost, it asks before it goes on over a
+  connection that may cost money.
+- **Get programs** says the same, tries again when the first try fails, and offers *Try again*. The part for 32-bit programs waits longer for a lost connection too, and no longer ends
+  with "Stream closed".
+- **One icon among Android's apps.** The second one, *Start*, is not added by itself any more: hold PocketNT's icon for it, or choose *Start on the Home screen* in the menu.
+- **Install Windows again** no longer ends the app after some seconds. 0.2.7 brought that.
+- **The handle at the left edge** is not shown any more while Windows starts, only when the taskbar with the menu's button does not come.
+
 ## 0.2.7
 
 - **When Android ends Windows**, PocketNT says why, and *What to do* leads to the settings that help on this phone ([#6](https://github.com/everettjf/PocketNT/issues/6), [#94](https://github.com/everettjf/PocketNT/issues/94), [#99](https://github.com/everettjf/PocketNT/issues/99), [#343](https://github.com/everettjf/PocketNT/issues/343)). It is under *Help and feedback* as well.

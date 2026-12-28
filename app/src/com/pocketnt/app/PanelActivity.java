@@ -443,6 +443,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         at.setMargins(left, clear.top, right, clear.bottom);
         // Later: this can be within a layout, as when the phone is turned, which would forget it.
         panel.post(() -> {
+            if (panel == null) return;
             panel.setLayoutParams(at);
             panel.post(this::onSize);
         });
@@ -569,6 +570,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private float pointerX = -1e6f, pointerY = -1e6f;
     private boolean resting, waking;
     private final Runnable rest = () -> {
+        if (panel == null) return;  // the setup took its place
         resting = true;
         panel.hidePointer(true);
         matchButtons();
@@ -738,7 +740,12 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** On the desktop the taskbar's button opens the bar, and the handle is there only while that cannot be reached. */
     void matchHandle() {
-        if (handle != null) handle.setVisibility(taskbarButton() > 0 ? View.GONE : View.VISIBLE);
+        if (handle != null) handle.setVisibility(taskbarButton() > 0 || starting() ? View.GONE : View.VISIBLE);
+    }
+
+    /** The taskbar will be there in a moment. */
+    protected boolean starting() {
+        return false;
     }
 
     /** See Session.menuButton. */

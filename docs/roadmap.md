@@ -161,7 +161,11 @@ There is no 0.2.4: the app's languages are part of this version.
 - **The phone's processor and GPU by their names** ([#335](https://github.com/everettjf/PocketNT/pull/335)).
 - **Faster starts** where much is installed, **LINE** up to its sign-in ([#252](https://github.com/everettjf/PocketNT/issues/252)), and the title bars of 32-bit programs.
 
-## 0.2.8: Office and more of Windows
+## 0.2.8: Bad connections (done)
+
+- The download of Windows says what is wrong with the connection, and tries again by itself for longer. One icon among Android's apps instead of two.
+
+## 0.2.9: Office and more of Windows
 
 - Left from 0.2.7: fewer processes, so that Android ends Windows less often; setups that do not finish ([#276](https://github.com/everettjf/PocketNT/issues/276), [#314](https://github.com/everettjf/PocketNT/issues/314), [#331](https://github.com/everettjf/PocketNT/issues/331), [#365](https://github.com/everettjf/PocketNT/issues/365)); Task Manager's page for the GPU; windows that
   flicker ([#245](https://github.com/everettjf/PocketNT/issues/245)) and a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)). The [verification of developers](https://developer.android.com/developer-verification), which Android will ask

@@ -52,6 +52,10 @@
     <string name="work_install">Instal</string>
     <string name="work_amount">%1$s dari %2$s</string>
     <string name="work_waiting">Menunggu koneksi…</string>
+    <string name="net_none">Tidak ada koneksi internet. Download berlanjut sendiri setelah koneksi kembali.</string>
+    <string name="net_silent">Server tidak menjawab. PocketNT terus mencoba.</string>
+    <string name="net_weak">Koneksi lemah, jadi ini akan lama. Jika terputus, bagian yang sudah didownload tetap disimpan.</string>
+    <string name="net_retry">Coba lagi</string>
     <string name="work_pause">Jeda</string>
     <string name="discard_title">Hentikan download?</string>
     <string name="discard_about">Bagian yang sudah didownload akan dihapus. Jika Anda memilih “Jeda”, bagian itu tetap disimpan.</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">Mouse kembali digunakan bersama Android.</string>
     <string name="bar_own_window">Di jendela sendiri</string>
     <string name="bar_shortcut">Tambahkan ke layar utama</string>
+    <string name="bar_start_home">Mulai di layar utama</string>
     <string name="bar_storage">Penyimpanan ponsel</string>
     <string name="bar_again">Instal ulang Windows</string>
     <string name="bar_log">Log</string>

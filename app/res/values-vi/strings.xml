@@ -52,6 +52,10 @@
     <string name="work_install">Cài đặt</string>
     <string name="work_amount">%1$s / %2$s</string>
     <string name="work_waiting">Đang chờ kết nối…</string>
+    <string name="net_none">Không có kết nối Internet. Khi có lại, việc tải xuống sẽ tự tiếp tục.</string>
+    <string name="net_silent">Máy chủ không phản hồi. PocketNT vẫn đang thử lại.</string>
+    <string name="net_weak">Kết nối yếu nên sẽ mất nhiều thời gian. Nếu bị ngắt, phần đã tải vẫn được giữ lại.</string>
+    <string name="net_retry">Thử lại</string>
     <string name="work_pause">Tạm dừng</string>
     <string name="discard_title">Dừng tải xuống?</string>
     <string name="discard_about">Phần đã tải sẽ bị xóa. Nếu chọn “Tạm dừng”, phần này sẽ được giữ lại.</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">Chuột đã được dùng chung với Android trở lại.</string>
     <string name="bar_own_window">Cửa sổ riêng</string>
     <string name="bar_shortcut">Thêm vào màn hình chính</string>
+    <string name="bar_start_home">Bắt đầu trên màn hình chính</string>
     <string name="bar_storage">Bộ nhớ điện thoại</string>
     <string name="bar_again">Cài đặt lại Windows</string>
     <string name="bar_log">Nhật ký</string>

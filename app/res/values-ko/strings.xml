@@ -52,6 +52,10 @@
     <string name="work_install">설치</string>
     <string name="work_amount">%1$s/%2$s</string>
     <string name="work_waiting">연결을 기다리는 중…</string>
+    <string name="net_none">인터넷에 연결되어 있지 않습니다. 연결되면 다운로드가 자동으로 계속됩니다.</string>
+    <string name="net_silent">서버가 응답하지 않습니다. PocketNT가 계속 다시 시도합니다.</string>
+    <string name="net_weak">연결이 약해 시간이 오래 걸립니다. 연결이 끊겨도 받은 데이터는 유지됩니다.</string>
+    <string name="net_retry">다시 시도</string>
     <string name="work_pause">일시중지</string>
     <string name="discard_title">다운로드를 중지할까요?</string>
     <string name="discard_about">지금까지 받은 데이터가 삭제됩니다. ‘일시중지’를 누르면 유지됩니다.</string>
@@ -114,6 +118,7 @@
     <string name="capture_off">마우스를 다시 Android와 함께 사용합니다.</string>
     <string name="bar_own_window">별도 창으로 열기</string>
     <string name="bar_shortcut">홈 화면에 추가</string>
+    <string name="bar_start_home">홈 화면에 시작 추가</string>
     <string name="bar_storage">휴대전화 저장공간</string>
     <string name="bar_again">Windows 다시 설치</string>
     <string name="bar_log">로그</string>
