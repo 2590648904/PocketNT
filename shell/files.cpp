@@ -146,15 +146,43 @@ static bool start_as(const std::wstring &type, const wchar_t *file) {
     return ShellExecuteExW(&info);
 }
 
+// The same for a link: starts the program that has registered for its scheme. ShellExecute with a type would load the page itself first.
+static bool start_link(const wchar_t *link) {
+    const std::wstring scheme(link, wcscspn(link, L":"));
+    wchar_t text[1024] = L"";
+    DWORD n = ARRAYSIZE(text);
+    if (FAILED(AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_COMMAND, scheme.c_str(), L"open", text, &n)) || StrStrIW(text, L"pntshell.exe\" ")) return false;
+    // A quote would end the argument.
+    std::wstring line = text, address;
+    for (const wchar_t *c = link; *c; c++) address += *c == L'"' ? std::wstring(L"%22") : std::wstring(1, *c);
+    size_t at = line.find(L"%1");
+    if (at == std::wstring::npos) at = line.find(L"%L");
+    if (at == std::wstring::npos) at = line.find(L"%l");
+    if (at == std::wstring::npos) return false;  // it is told by DDE or by COM
+    line.replace(at, 2, address);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 int open(const wchar_t *what) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::wstring program, before;
     const bool address = StrStrIW(what, L"http://") == what || StrStrIW(what, L"https://") == what;
-    if (!address)
-        if (const std::wstring type = registered(what); !type.empty() && start_as(type, what)) {
+    const bool link = address || (wcscspn(what, L":\\/") > 1 && what[wcscspn(what, L":\\/")] == L':');
+    if (link) {
+        if (start_link(what)) {
             CoUninitialize();
             return 0;
         }
+    } else if (const std::wstring type = registered(what); !type.empty() && start_as(type, what)) {
+        CoUninitialize();
+        return 0;
+    }
     if (address) program = browser();
     else if (one_of(what, kPictures)) program = self(), before = L"view ";
     else if (one_of(what, kMedia)) {
