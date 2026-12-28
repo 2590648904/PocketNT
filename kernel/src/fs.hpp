@@ -41,6 +41,7 @@ struct ResolvedPath {
     bool exists = false;
     bool parent_exists = false;
     std::u16string device;  // set for devices such as \Device\Null, CONOUT$
+    bool disk = false;      // \\.\PhysicalDrive0: what C: is on
 };
 
 // Resolves an NT path. Returns OBJECT_PATH_SYNTAX_BAD / OBJECT_PATH_NOT_FOUND on failure.

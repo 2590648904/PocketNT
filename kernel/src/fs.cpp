@@ -250,6 +250,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
             out.device = u"NamedPipe\\" + rest.substr(5);
             return st::SUCCESS;
         }
+        if (ieq(rest, u"PhysicalDrive0")) {
+            p = u"\\??\\C:";
+            out.disk = true;
+        }
         // The names the mount manager gives volumes (nt/mount.cpp).
         if (starts_with_i(rest, u"Volume{"))
             for (auto& v : g_volumes)
@@ -270,6 +274,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         for (auto& v : g_volumes)
             if (ieq(p.substr(0, s), v.device())) drive = v.letter;
         drive_rel = s == std::u16string::npos ? u"\\" : p.substr(s);
+    } else if (starts_with_i(p, u"\\Device\\Harddisk0\\DR0")) {
+        drive = u'C';
+        drive_rel.clear();
+        out.disk = true;
     } else if (starts_with_i(p, u"\\Device\\")) {
         out.device = p.substr(8);
         return st::SUCCESS;

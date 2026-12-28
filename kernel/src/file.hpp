@@ -35,6 +35,7 @@ struct File : Object {
     std::u16string nt_path;
     bool directory = false;
     bool whole = false;    // a drive, not its root directory (nt/volume.cpp)
+    bool disk = false;     // ... or rather the disk that it is on
     bool changed = false;  // something was written through it
     u32 access = 0;
     u32 options = 0;

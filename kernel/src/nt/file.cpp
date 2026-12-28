@@ -243,7 +243,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     struct stat sb;
     bool exists = rp.exists && stat(rp.host.c_str(), &sb) == 0;
     u32 info = FILE_OPENED;
-    const bool drive = exists && !path.empty() && (path.back() == u':' || path.back() == u'}') &&
+    const bool drive = exists && !path.empty() && (rp.disk || path.back() == u':' || path.back() == u'}') &&
                        volume_of(rp.host) && volume_of(rp.host)->host == rp.host;  // \\.\C:, a drive as a whole
     // Write or append data, write attributes, delete, generic write, everything; or to make or empty a file.
     if (on_disc(rp.host) && !drive && ((access & 0x50010106) || (exists ? disposition != FILE_OPEN && disposition != FILE_OPEN_IF && disposition != FILE_CREATE
@@ -307,6 +307,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     f->nt_path = path;
     f->directory = dir;
     f->whole = drive;
+    f->disk = rp.disk;
     f->access = access;
     f->options = options;
     f->delete_on_close = options & FILE_DELETE_ON_CLOSE;

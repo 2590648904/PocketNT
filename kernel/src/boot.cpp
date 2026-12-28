@@ -833,6 +833,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     s = setup_thread_memory(th.get(), std::max<u64>(exe->img.stack_reserve, 1 << 20), exe->img.stack_commit);
     if (!nt_success(s)) fatal("cannot allocate the initial thread");
     *gp<u16>(th->teb + teb::SameTebFlags) = 0x400;  // InitialThread: ntdll gives .NET programs their entry point by it
+    if (g_wow) *gp<u16>(th->teb + kWowTeb + 0xFCA) = 0x400;
     handles().insert(th, 0x1FFFFF);  // keeps it alive; Windows code never sees this handle
     register_thread(th);
 

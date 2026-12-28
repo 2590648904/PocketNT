@@ -260,6 +260,7 @@ static NTSTATUS parse_headers(int fd, const u8* hdr, ssize_t n, ImageInfo& out, 
             out.il_only = false;
         else
             out.il_only = true;
+        out.managed = flags & 1;
         if (!out.il_only && out.machine != IMAGE_FILE_MACHINE_I386) return st::INVALID_IMAGE_FORMAT;
     }
     if (!out.size_of_image || out.size_of_headers > out.size_of_image) return st::INVALID_IMAGE_FORMAT;
@@ -725,7 +726,7 @@ SectionImageInformation image_information(const ImageInfo& img) {
     i.DllCharacteristics = img.dll_characteristics;
     i.Machine = img.machine;
     i.ImageContainsCode = img.contains_code;
-    i.ImageFlags = img.il_only ? 2 : 0;  // ComPlusILOnly
+    i.ImageFlags = img.il_only || img.managed ? 2 : 0;  // ComPlusILOnly
     i.LoaderFlags = img.loader_flags;
     i.ImageFileSize = img.file_size;
     i.CheckSum = img.checksum;

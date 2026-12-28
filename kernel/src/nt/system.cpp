@@ -869,7 +869,8 @@ void write_trace_metrics(u32* w, const TraceSession& s) {
 // named sessions (including "NT Kernel Logger" and "EVENTLOG-*") and expect their handles and
 // metadata to persist for the lifetime of the session.
 NTSYS(NtTraceControl) {
-    switch (c.arg32(0)) {
+    const u32 code = c.arg32(0) & 0x7FFFFFFF;  // the highest bit: for a 32-bit program
+    switch (code) {
         case 0x0F: {  // register a provider: its handle, and that it is not enabled
             u64 out = c.arg(3);
             if (!out || c.arg32(4) < 0xA0) return st::BUFFER_TOO_SMALL;
@@ -879,7 +880,6 @@ NTSYS(NtTraceControl) {
         }
         // Trace sessions: WMI_LOGGER_INFORMATION, with the session handle at Wnode.HistoricalContext (+0x08).
         case 1: case 2: case 3: case 4: case 5: {  // start, stop, query, update, flush
-            const u32 code = c.arg32(0);
             const u64 in = c.arg(1), out = c.arg(3);
             const u32 in_len = c.arg32(2), out_len = c.arg32(4);
             if (!in || !out || in_len < 0xB0 || out_len < 0xB0) return st::BUFFER_TOO_SMALL;
@@ -957,7 +957,9 @@ NTSYS(NtTraceControl) {
             return st::SUCCESS;
         }
         case 0x18:  // lsass: the security log's provider
-        case 0x1B:  // the event to signal when a trace wants something from this process
+        // The event to signal when a trace wants something from this process. .NET takes it as a fault if
+        // that fails.
+        case 0x1B:
         case 0x1E:  // provider traits
             return st::SUCCESS;
     }
