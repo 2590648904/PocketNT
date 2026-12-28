@@ -141,6 +141,7 @@
     <string name="bar_own_window">अलग विंडो में खोलें</string>
     <string name="bar_shortcut">होम स्क्रीन पर जोड़ें</string>
     <string name="bar_start_home">होम स्क्रीन पर स्टार्ट</string>
+    <string name="bar_start_listed">Android के ऐप्स में स्टार्ट</string>
     <string name="bar_storage">फ़ोन का स्टोरेज</string>
     <string name="bar_again">Windows फिर से इंस्टॉल करें</string>
     <string name="bar_log">लॉग</string>

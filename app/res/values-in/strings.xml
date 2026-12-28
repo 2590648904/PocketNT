@@ -123,6 +123,7 @@
     <string name="bar_own_window">Di jendela sendiri</string>
     <string name="bar_shortcut">Tambahkan ke layar utama</string>
     <string name="bar_start_home">Mulai di layar utama</string>
+    <string name="bar_start_listed">Mulai di antara aplikasi Android</string>
     <string name="bar_storage">Penyimpanan ponsel</string>
     <string name="bar_again">Instal ulang Windows</string>
     <string name="bar_log">Log</string>

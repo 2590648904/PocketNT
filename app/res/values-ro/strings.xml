@@ -123,6 +123,7 @@
     <string name="bar_own_window">În fereastră proprie</string>
     <string name="bar_shortcut">Adaugă pe ecranul de pornire</string>
     <string name="bar_start_home">Start pe ecranul de pornire</string>
+    <string name="bar_start_listed">Start printre aplicațiile Android</string>
     <string name="bar_storage">Stocarea telefonului</string>
     <string name="bar_again">Reinstalează Windows</string>
     <string name="bar_log">Jurnal</string>

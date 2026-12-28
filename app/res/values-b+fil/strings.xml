@@ -141,6 +141,7 @@
     <string name="bar_own_window">Buksan sa sariling window</string>
     <string name="bar_shortcut">Idagdag sa Home screen</string>
     <string name="bar_start_home">Start sa Home screen</string>
+    <string name="bar_start_listed">Start sa mga app ng Android</string>
     <string name="bar_storage">Storage ng telepono</string>
     <string name="bar_again">I-install ulit ang Windows</string>
     <string name="bar_log">Log</string>

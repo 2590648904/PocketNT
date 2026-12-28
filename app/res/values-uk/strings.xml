@@ -141,6 +141,7 @@
     <string name="bar_own_window">В окремому вікні</string>
     <string name="bar_shortcut">Додати на головний екран</string>
     <string name="bar_start_home">«Пуск» на головному екрані</string>
+    <string name="bar_start_listed">«Пуск» серед програм Android</string>
     <string name="bar_storage">Пам’ять телефона</string>
     <string name="bar_again">Перевстановити Windows</string>
     <string name="bar_log">Журнал</string>

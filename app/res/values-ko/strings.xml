@@ -123,6 +123,7 @@
     <string name="bar_own_window">별도 창으로 열기</string>
     <string name="bar_shortcut">홈 화면에 추가</string>
     <string name="bar_start_home">홈 화면에 시작 추가</string>
+    <string name="bar_start_listed">Android 앱 목록에 시작 표시</string>
     <string name="bar_storage">휴대전화 저장공간</string>
     <string name="bar_again">Windows 다시 설치</string>
     <string name="bar_log">로그</string>

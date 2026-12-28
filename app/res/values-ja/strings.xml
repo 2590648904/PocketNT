@@ -123,6 +123,7 @@
     <string name="bar_own_window">別のウィンドウで開く</string>
     <string name="bar_shortcut">ホーム画面に追加</string>
     <string name="bar_start_home">スタートをホーム画面に追加</string>
+    <string name="bar_start_listed">Android のアプリ一覧に「スタート」を表示</string>
     <string name="bar_storage">スマートフォンのストレージ</string>
     <string name="bar_again">Windows を再インストール</string>
     <string name="bar_log">ログ</string>

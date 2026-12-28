@@ -141,6 +141,7 @@
     <string name="bar_own_window">Ve vlastním okně</string>
     <string name="bar_shortcut">Přidat na plochu telefonu</string>
     <string name="bar_start_home">Start na ploše telefonu</string>
+    <string name="bar_start_listed">Start mezi aplikacemi Androidu</string>
     <string name="bar_storage">Úložiště telefonu</string>
     <string name="bar_again">Přeinstalovat Windows</string>
     <string name="bar_log">Protokol</string>

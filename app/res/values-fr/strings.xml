@@ -141,6 +141,7 @@
     <string name="bar_own_window">Fenêtre séparée</string>
     <string name="bar_shortcut">Ajouter à l\'écran d\'accueil</string>
     <string name="bar_start_home">Démarrer sur l\'écran d\'accueil</string>
+    <string name="bar_start_listed">Démarrer parmi les applis d’Android</string>
     <string name="bar_storage">Stockage du téléphone</string>
     <string name="bar_again">Réinstaller Windows</string>
     <string name="bar_log">Journal</string>

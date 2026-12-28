@@ -123,6 +123,7 @@
     <string name="bar_own_window">獨立視窗</string>
     <string name="bar_shortcut">加到主畫面</string>
     <string name="bar_start_home">將「開始」加到主畫面</string>
+    <string name="bar_start_listed">在 Android 應用程式清單中顯示「開始」</string>
     <string name="bar_storage">手機儲存空間</string>
     <string name="bar_again">重新安裝 Windows</string>
     <string name="bar_log">記錄</string>

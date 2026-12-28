@@ -123,6 +123,7 @@
     <string name="bar_own_window">เปิดในหน้าต่างแยก</string>
     <string name="bar_shortcut">เพิ่มลงในหน้าจอหลัก</string>
     <string name="bar_start_home">เริ่ม บนหน้าจอหลัก</string>
+    <string name="bar_start_listed">แสดงเริ่มในรายการแอปของ Android</string>
     <string name="bar_storage">พื้นที่เก็บข้อมูลโทรศัพท์</string>
     <string name="bar_again">ติดตั้ง Windows ใหม่</string>
     <string name="bar_log">บันทึก</string>

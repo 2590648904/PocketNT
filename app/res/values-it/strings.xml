@@ -141,6 +141,7 @@
     <string name="bar_own_window">Finestra separata</string>
     <string name="bar_shortcut">Aggiungi a schermata Home</string>
     <string name="bar_start_home">Start nella schermata Home</string>
+    <string name="bar_start_listed">Start tra le app di Android</string>
     <string name="bar_storage">Memoria del telefono</string>
     <string name="bar_again">Reinstalla Windows</string>
     <string name="bar_log">Log</string>

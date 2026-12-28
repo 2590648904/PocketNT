@@ -123,6 +123,7 @@
     <string name="bar_own_window">Cửa sổ riêng</string>
     <string name="bar_shortcut">Thêm vào màn hình chính</string>
     <string name="bar_start_home">Bắt đầu trên màn hình chính</string>
+    <string name="bar_start_listed">Bắt đầu trong danh sách ứng dụng Android</string>
     <string name="bar_storage">Bộ nhớ điện thoại</string>
     <string name="bar_again">Cài đặt lại Windows</string>
     <string name="bar_log">Nhật ký</string>

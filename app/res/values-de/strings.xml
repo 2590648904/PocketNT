@@ -141,6 +141,7 @@
     <string name="bar_own_window">Eigenes Fenster</string>
     <string name="bar_shortcut">Zum Startbildschirm hinzufügen</string>
     <string name="bar_start_home">Start auf dem Startbildschirm</string>
+    <string name="bar_start_listed">Start unter Androids Apps</string>
     <string name="bar_storage">Smartphone-Speicher</string>
     <string name="bar_again">Windows neu installieren</string>
     <string name="bar_log">Protokoll</string>

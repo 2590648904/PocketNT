@@ -123,6 +123,7 @@
     <string name="bar_own_window">Em janela própria</string>
     <string name="bar_shortcut">Adicionar à tela inicial</string>
     <string name="bar_start_home">Iniciar na tela inicial</string>
+    <string name="bar_start_listed">Iniciar entre os apps do Android</string>
     <string name="bar_storage">Armazenamento do celular</string>
     <string name="bar_again">Reinstalar o Windows</string>
     <string name="bar_log">Registro</string>

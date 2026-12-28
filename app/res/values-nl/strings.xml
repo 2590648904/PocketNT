@@ -141,6 +141,7 @@
     <string name="bar_own_window">Eigen venster</string>
     <string name="bar_shortcut">Toevoegen aan startscherm</string>
     <string name="bar_start_home">Start op het startscherm</string>
+    <string name="bar_start_listed">Start tussen de apps van Android</string>
     <string name="bar_storage">Telefoonopslag</string>
     <string name="bar_again">Windows opnieuw installeren</string>
     <string name="bar_log">Logboek</string>

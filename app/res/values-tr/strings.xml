@@ -141,6 +141,7 @@
     <string name="bar_own_window">Ayrı pencere</string>
     <string name="bar_shortcut">Ana ekrana ekle</string>
     <string name="bar_start_home">Başlat ana ekranda</string>
+    <string name="bar_start_listed">Başlat, Android uygulamaları arasında</string>
     <string name="bar_storage">Telefon depolaması</string>
     <string name="bar_again">Windows\'u yeniden kur</string>
     <string name="bar_log">Günlük</string>

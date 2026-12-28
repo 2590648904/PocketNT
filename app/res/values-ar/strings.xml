@@ -129,6 +129,7 @@
     <string name="bar_own_window">نافذة مستقلة</string>
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_start_home">قائمة ابدأ على الشاشة الرئيسية</string>
+    <string name="bar_start_listed">قائمة ابدأ بين تطبيقات Android</string>
     <string name="bar_storage">ملفات الهاتف</string>
     <string name="bar_again">تثبيت ويندوز من جديد</string>
     <string name="bar_log">السجل</string>

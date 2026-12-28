@@ -141,6 +141,7 @@
     <string name="bar_own_window">W osobnym oknie</string>
     <string name="bar_shortcut">Dodaj do ekranu głównego</string>
     <string name="bar_start_home">Start na ekranie głównym</string>
+    <string name="bar_start_listed">Start wśród aplikacji Androida</string>
     <string name="bar_storage">Pamięć telefonu</string>
     <string name="bar_again">Zainstaluj ponownie Windows</string>
     <string name="bar_log">Dziennik</string>
