@@ -302,6 +302,13 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
         i = j;
     }
 
+    // Windows' sxs.dll installs assemblies with a service that is not here: who loads it gets ours (driver/sxs), which
+    // passes the rest on to it, by the name pntsxs1.dll.
+    const bool system = drive == u'C' && comps.size() == 3 && (ieq(comps[1], u"System32") || ieq(comps[1], u"SysWOW64"));
+    const bool windows_own = system && ieq(comps[2], u"pntsxs1.dll");
+    if (windows_own) comps[2] = u"sxs.dll";
+    const bool sxs = system && ieq(comps[2], u"sxs.dll");
+
     std::string cur = volume->host;
     out.parent_exists = true;
     for (size_t k = 0; k < comps.size(); ++k) {
@@ -338,6 +345,10 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out) {
             std::string ours = cur.substr(0, cur.rfind('/') + 1) + (audio ? "pntaudio" : "pntd3d") + (g_ec ? "64.dll" : ".dll");
             if (stat(ours.c_str(), &sb) == 0) cur = ours;
         }
+    }
+    if (sxs && !windows_own) {
+        const std::string ours = cur.substr(0, cur.rfind('/') + 1) + (g_ec && ieq(comps[1], u"System32") ? "pntsxs64.dll" : "pntsxs.dll");
+        if (stat(ours.c_str(), &sb) == 0) cur = ours;
     }
     out.host = cur;
     out.exists = stat(cur.c_str(), &sb) == 0;
