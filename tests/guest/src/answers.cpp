@@ -237,6 +237,26 @@ static void processors() {
     printf("cpu sets: %d, one for each processor: %d\n", ok, good == (int)si.dwNumberOfProcessors);
 }
 
+// Who is at the two ends of a pipe, and which processors' programs run.
+void ends() {
+    HANDLE s = CreateNamedPipeW(L"\\\\.\\pipe\\answers", PIPE_ACCESS_DUPLEX, 0, 1, 4096, 4096, 0, nullptr);
+    HANDLE c = CreateFileW(L"\\\\.\\pipe\\answers", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    for (HANDLE h : {s, c}) {
+        ULONG server = 0, client = 0, there = 0, here = 0;
+        GetNamedPipeServerProcessId(h, &server), GetNamedPipeClientProcessId(h, &client);
+        GetNamedPipeServerSessionId(h, &there), GetNamedPipeClientSessionId(h, &here);
+        printf("ends of a pipe: %d %d, sessions %lu %lu\n", server == GetCurrentProcessId(), client == GetCurrentProcessId(), there, here);
+    }
+    CloseHandle(c), CloseHandle(s);
+    using Attributes = HRESULT(WINAPI*)(USHORT, int*);
+    auto of = (Attributes)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetMachineTypeAttributes");
+    for (USHORT m : {0x14c, 0x8664, 0xaa64}) {
+        int what = 0;
+        if (of) of(m, &what);
+        printf("programs for %x: %s\n", m, what & 1 ? "run" : "do not run");
+    }
+}
+
 int main() {
     setvbuf(stdout, 0, _IONBF, 0);
     sockets();
@@ -247,5 +267,6 @@ int main() {
     numbers();
     trace();
     processors();
+    ends();
     return 0;
 }

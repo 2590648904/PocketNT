@@ -5,7 +5,7 @@ a Pixel 10 Pro ([scripts/test_apps.sh](../scripts/test_apps.sh)): one with windo
 fault, one for the console has to do some work of its kind and print the right thing. That is a beginning, and no promise that
 everything in a program works. [Tell us](https://github.com/everettjf/PocketNT/issues/new/choose) of what you tried, whether it works or not.
 
-Last tested with PocketNT 0.2.3 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
+Last tested with PocketNT 0.2.5 and Windows 11 26H2. The website has [the same list to search](https://pocketnt.com/software), made from the tables below.
 
 ## With one tap
 
@@ -80,6 +80,8 @@ version where there is one: it starts faster and needs less memory.
 | [RetroArch](https://www.retroarch.com/) 1.22.2 | the x64 7z | its menu opens |
 | [ScummVM](https://www.scummvm.org/) 2026.4.0 | the x64 zip | its window opens |
 | [Snes9x](https://www.snes9x.com/) 1.63 | the x64 zip | its window opens. **No sound**: it wants XAudio2 |
+| [Roblox Studio](https://create.roblox.com/) | its installer | installs, starts, and shows the page to log in. We did not log in, so what comes after is **not tried** |
+| [WinRust](https://github.com/HuhDept/WinRust) 0.9.0 | its installer | a desktop of its own: taskbar, Start and file manager work. Its file search **does not get installed**: it needs the Task Scheduler |
 
 ## For x86 (32-bit)
 
@@ -137,6 +139,7 @@ these libraries has it in `C:\Windows\System32`.
 
 | Program | Why |
 | --- | --- |
+| [Smooth](https://github.com/fursonek/smooth) 0.6.0 | starts, but draws wrongly: it is made with parts of Windows.UI.Composition that come [later](roadmap.md) |
 | Games and emulators that need OpenGL 3 or later, such as mGBA and Teeworlds | Windows itself brings OpenGL 1.1, the rest comes with a GPU's Windows driver |
 | Settings, the Store and other packaged apps | need Windows' package platform and XAML, which come [later](roadmap.md#later) |
 | Remote Desktop Connection | it asks for the password in a window made with XAML |

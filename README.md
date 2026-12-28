@@ -42,13 +42,14 @@ in English and in Simplified Chinese. We have no other phones to try it on, so t
 
 | Area | Works today |
 | --- | --- |
-| Phone | Setup on the phone alone, with the download of Windows; the app in English, Simplified Chinese and Spanish, touch, programs as Android windows, the phone's files as a drive |
+| Phone | Setup on the phone alone, with the download of Windows; the app in 25 languages, touch, programs as Android windows, the phone's files as a drive |
 | Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
 | Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
 | Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
 | Programs | Microsoft Edge, Firefox, Visual Studio Code, LibreOffice, Paint.NET, VLC, 7-Zip, Notepad++, Git, Node.js, Python and [more](docs/programs.md); Windows' own Notepad, Registry Editor and Task Manager |
 | x64 programs | Through Prism, with Direct3D 11 on the GPU and sound: LibreOffice, Audacity, Obsidian, qBittorrent, RetroArch, ScummVM, Chocolate Doom, MPC-HC, Notepad++, Node.js, Python and [more](docs/programs.md#for-x64) |
-| Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; management consoles such as Services and Event Viewer |
+| 32-bit programs (x86) | Through Prism too, with the 32-bit part of Windows: Firefox, 7-Zip, Notepad++, WinMerge, VLC, SumatraPDF and [more](docs/programs.md#for-x86-32-bit), and the many installers that are 32-bit programs |
+| Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; web pages in programs (WebView2); management consoles such as Services and Event Viewer |
 | Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
 | System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
@@ -70,7 +71,7 @@ Windows. Do not use PocketNT to open what you do not trust.
 
 ## Install
 
-You need an arm64 phone or tablet with Android 12 or later (from version 0.2.5 on, Android 10), about 14 GB of free space, and a license for Windows 11. No computer, no root.
+You need an arm64 phone or tablet with Android 10 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
 
 1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone.
 2. Choose the language of Windows, English or Simplified Chinese, and accept Microsoft's terms.

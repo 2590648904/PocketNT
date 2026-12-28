@@ -20,6 +20,10 @@
 - **The desktop can have the shape of a PC's screen**: *Display*, *Shape of the desktop*, 16:9, 16:10 or 4:3 ([#224](https://github.com/everettjf/PocketNT/issues/224)). By
   [@voersumohaymon-rgb](https://github.com/voersumohaymon-rgb) ([#226](https://github.com/everettjf/PocketNT/pull/226)).
 - **Task Manager shows how busy the processor is**, in all and for each program ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the sizes of its caches.
+- **Programs with web pages in them (WebView2) work**: such as those that log in with one. **Roblox Studio** installs, starts and shows its login; what
+  comes after needs an account, and we have not tried it. Programs that ask whether x64 runs here hear that it does.
+- **WinRust, a desktop of its own, installs and runs**: taskbar, Start and file manager. Its file search needs the Task Scheduler, which PocketNT does not have yet.
+- **Programs choose how they follow the screen's scale** while they run, as many do. It was refused above 100 %.
 - **Run without administrator rights**, in the menu of every program: some refuse to run as an administrator, which the account here is. Programs can
   start others like that too.
 - **The pointer of the virtual mouse is larger**: it was hard to see on tablets.

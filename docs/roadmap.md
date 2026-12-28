@@ -7,7 +7,7 @@ Two decisions stand:
 - **No translator of our own.** ARM64 programs run natively. x64 programs run with Prism, the translator that Windows 11 for Arm
   brings, since so many asked for them, and from 0.2.5 on 32-bit programs (x86) too.
 - **English first.** PocketNT, its documentation and its tests are to work with an English Windows before any other.
-  Chinese stays supported, and other languages follow.
+  Chinese stays supported, and other languages of Windows follow. The app itself speaks 25.
 
 ## 0.1.0 (done)
 
@@ -127,41 +127,27 @@ Adreno 619 ([#108](https://github.com/everettjf/PocketNT/issues/108)), Huawei's 
 
 ## 0.2.5: 32-bit programs, and more of everything
 
-There is no 0.2.4: its languages are part of this version. It is a big one, and comes out when it is finished, not on a date.
+There is no 0.2.4: the app's languages are part of this version.
 
-**32-bit programs** ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)) with Windows' own translator:
+- **32-bit programs** ([#151](https://github.com/everettjf/PocketNT/issues/151), [#177](https://github.com/everettjf/PocketNT/issues/177)) with Windows' own translator, and their
+  installers. Windows' 32-bit part is installed with Windows; a Windows that is there already gets it after the update. Direct3D and sound have drivers for x86.
+- Programs that look after Windows: they start others without an administrator's rights, read a drive as a volume, and are told of the volume, the battery, the scale
+  and the network. A first replacement of the taskbar, WinRust, runs.
+- Programs with web pages in them (WebView2), such as Roblox Studio's login.
+- Task Manager shows the use of the processor ([#13](https://github.com/everettjf/PocketNT/issues/13)). Its page for the GPU is still to do.
+- Disc images (ISO). USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)) need somebody who has one to test it.
+- The app in 25 languages ([#130](https://github.com/everettjf/PocketNT/issues/130)), and on Android 10 and 11, which we could not try.
 
-- Windows' 32-bit part, 1.1 GB, is installed with Windows. A Windows that is there already gets it after the update: from the image if it is still on the
-  phone, else from Microsoft's server, after asking.
-- Installers run as they are, instead of being unpacked. Where the 32-bit part is missing, unpacking stays.
-- Direct3D and sound with PocketNT's drivers built for x86.
-- Ten 32-bit programs and installers tried, each with a smoke test.
+## 0.2.6: Windows in more languages
 
-**Programs that look after Windows**: file managers, search, disk usage, replacements of the taskbar.
+- **Windows in the language of the phone** ([#130](https://github.com/everettjf/PocketNT/issues/130)), Japanese and German first. Each language gets Microsoft's image in that language, chosen by the
+  phone's and open to change; the others get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
+- **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
+- **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the next
+  one, *System Events Broker*, refuses its request, and we do not know why yet.
+- **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
 
-- Programs can start others without an administrator's rights.
-- A drive can be read as a volume: the list of all its files, which quick searches and disk usage ask for.
-- The volume, the battery, the scale and the network are told to programs that ask.
-
-**Windows' own tools and what users reported**
-
-- Task Manager: the use of the processor, which it shows as 0 % ([#13](https://github.com/everettjf/PocketNT/issues/13)), and the GPU.
-- Windows whose close button does nothing ([#183](https://github.com/everettjf/PocketNT/issues/183)); Steam's connection ([#141](https://github.com/everettjf/PocketNT/issues/141)).
-- USB drives for CD and DVD ([#124](https://github.com/everettjf/PocketNT/issues/124), [#125](https://github.com/everettjf/PocketNT/pull/125)): needs somebody who has one to test it. Disc images (ISO) work.
-- A first step to newer OpenGL ([#185](https://github.com/everettjf/PocketNT/pull/185)).
-
-**Languages** ([#130](https://github.com/everettjf/PocketNT/issues/130))
-
-- The app: Japanese and German first, Russian, which a user offered, then Portuguese, Traditional Chinese, Korean, French, Turkish and others.
-- Windows in the language of the app: each language gets Microsoft's image in that language, chosen by the phone's and open to change; those
-  without an image get the English one. Each comes after a pass of all tests: fonts, keyboards and the names of folders differ.
-
-**Done when** all tests pass for ARM64 and x64, those that apply pass for x86, the ten 32-bit programs work, and an installation from nothing and an
-update from 0.2.3 have been tried.
-
-Without a version yet: the Task Scheduler. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the next one, *System Events
-Broker*, refuses its request, and we do not know why. Translated code kept between runs (`XtaCache`), so that x64 and 32-bit programs start faster:
-the service runs and answers, but has kept nothing yet. Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
+Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
 Linux computers is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games
