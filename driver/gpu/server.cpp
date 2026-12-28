@@ -349,6 +349,7 @@ struct Arena {
     u8* map;
     u64 size;
     bool cached;
+    bool sync_cache;  // exported memory that needs explicit CPU cache maintenance
 };
 std::mutex g_arena_mu;
 Arena g_arenas[1024];
@@ -533,6 +534,9 @@ int make_arena(const ArenaRequest& q) {
         close(fd);
         return -1;
     }
+    // On this Adreno 610 driver, the program's mapping and the GPU can see stale data
+    // in either direction even though Vulkan reports HOST_COHERENT.
+    a.sync_cache = way == Exported && g_props.vendorID == 0x5143 && g_props.deviceID == 0x06010001 && g_props.driverVersion == 0x8026705d;
     g_arenas[n + 1] = a;  // number 0 is none
     g_arena_count = n + 1;
     return fd;
@@ -759,7 +763,42 @@ struct Finished {  // a query whose results are due with a submission
     Place to;
     Slots slots;
 };
+
+// A whole arena can be 64 MB and still in use by other submissions. Clean and
+// invalidate only the ranges this submission touches, once per cache line.
+struct CacheRanges {
+    struct Span { uintptr_t first, end; };
+    std::vector<Span> spans;
+
+    void add(Place p, u64 bytes) {
+        if (p.arena >= std::size(g_arenas)) return;
+        const auto& a = g_arenas[p.arena];
+        if (!a.sync_cache || !bytes || p.offset >= a.size) return;
+        const uintptr_t start = reinterpret_cast<uintptr_t>(a.map) + p.offset;
+        const uintptr_t end = start + std::min(bytes, a.size - p.offset);
+        if (!spans.empty() && spans.back().first <= start && start <= spans.back().end)
+            spans.back().end = std::max(spans.back().end, end);
+        else spans.push_back({start, end});
+    }
+
+    void sync() {
+        if (spans.empty()) return;
+        std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.first < b.first; });
+        uintptr_t ctr;
+        asm volatile("mrs %0, ctr_el0" : "=r"(ctr));
+        const uintptr_t line = 4u << ((ctr >> 16) & 15);  // DminLine, in words
+        uintptr_t next = 0;
+        for (auto s : spans) {
+            next = std::max(next, s.first & ~(line - 1));
+            for (; next < s.end; next += line) asm volatile("dc civac, %0" :: "r"(next) : "memory");
+        }
+        asm volatile("dsb sy" ::: "memory");
+        spans.clear();
+    }
+};
+
 struct Submission {
+    CacheRanges before, after;
     VkCommandPool pool = {};
     VkCommandBuffer cmd = {};
     VkFence fence = {};
@@ -808,6 +847,7 @@ void completion_thread() {
         }
         VkResult r = vkWaitForFences(g_dev, 1, &s->fence, VK_TRUE, ~0ull);
         if (r != VK_SUCCESS) die("the GPU has stopped", r);
+        s->after.sync();
         for (size_t i = 0; i < s->read_at.size(); ++i) sync_range(s->read_at[i], s->read_size[i], false);
         for (auto& q : s->queries) finish_query(q);
         std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -823,6 +863,19 @@ void completion_thread() {
 
 Submission* g_now;
 VkCommandBuffer g_cmd;
+
+// Clean even a destination before submitting: a dirty CPU line must not evict
+// over the GPU's result. Only GPU writes need a second pass after the fence.
+void track(Place p, u64 size, bool written = false) {
+    g_now->before.add(p, size);
+    if (written) g_now->after.add(p, size);
+}
+
+Buffer* use_buffer(u32 id, bool written = false) {
+    Buffer* b = g_buffers.get(id);
+    if (b) track(b->at, b->size, written);
+    return b;
+}
 
 void start_submission() {
     Submission* s = nullptr;
@@ -1586,7 +1639,7 @@ void create_view(const ViewCmd& c) {
 }
 
 VkBufferView texel_view(View& v) {
-    Buffer* b = g_buffers.get(v.is.resource);
+    Buffer* b = use_buffer(v.is.resource, v.is.kind == ViewKind::Uav);
     if (!b || !v.format) return {};
     if (v.texels && v.texels_at.arena == b->at.arena && v.texels_at.offset == b->at.offset) return v.texels;
     if (v.texels) later([x = v.texels] { vkDestroyBufferView(g_dev, x, nullptr); });
@@ -1670,7 +1723,7 @@ void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipeli
     VkBuffer buffers[16];
     bool same = !s.dirty && s.set_for == v;
     for (auto& c : v->constants) {
-        Buffer* b = g_buffers.get(s.constants[c.slot]);
+        Buffer* b = use_buffer(s.constants[c.slot]);
         buffers[n] = b ? g_arenas[b->at.arena].buffer : VkBuffer{};
         offsets[n] = b ? b->at.offset + s.constants_at[c.slot] : 0;
         if (same && buffers[n] != s.set_buffers[n]) same = false;
@@ -1689,6 +1742,7 @@ void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipeli
             for (auto& x : v->info.slots) {
                 VkWriteDescriptorSet d{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, s.set, x.binding, 0, 1, descriptor_type(x.kind)};
                 auto buffer = [&](Place at, u64 offset, u64 size) {
+                    track({at.arena, u32(at.offset + offset)}, size, x.kind != dxbc::Kind::RawBuffer);
                     bi.push_back({g_arenas[at.arena].buffer, at.offset + offset, size});
                     if (!at.arena) bi.back() = {g_nothing[x.kind != dxbc::Kind::RawBuffer].buffer, 0, VK_WHOLE_SIZE};
                     d.pBufferInfo = &bi.back();
@@ -1965,7 +2019,7 @@ void set_vertices() {
     if (auto* l = g_layouts.get(x.layout))
         for (u32 slot : l->slots) {
             auto& v = x.vertex[slot & 31];
-            Buffer* q = g_buffers.get(v.buffer);
+            Buffer* q = use_buffer(v.buffer);
             if (g_stepped[n].buffer) {
                 b[n] = g_stepped[n].buffer, o[n] = 0, stride[n] = v.stride, ++n;
                 continue;
@@ -1977,7 +2031,7 @@ void set_vertices() {
     if (n < g_props.limits.maxVertexInputBindings) b[n] = g_zeros, o[n] = stride[n] = 0, ++n;  // what a shader reads that the layout does not have
     if (g_old) vkCmdBindVertexBuffers(g_cmd, 0, n, b, o);
     else vkCmdBindVertexBuffers2(g_cmd, 0, n, b, o, nullptr, stride);
-    if (Buffer* q = g_buffers.get(x.index))
+    if (Buffer* q = use_buffer(x.index))
         vkCmdBindIndexBuffer(g_cmd, g_arenas[q->at.arena].buffer, q->at.offset + x.index_offset, x.index_format == 42 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
     g_rec.vertices = false;
 }
@@ -2026,7 +2080,8 @@ bool before_draw() {
         VkDeviceSize o[4], z[4], co[4];
         u32 n = 0;
         for (u32 i = 0; i < 4; ++i)
-            if (Buffer* q = g_buffers.get(x.streams.buffer[i])) {
+            if (Buffer* q = use_buffer(x.streams.buffer[i], true)) {
+                track(x.streams.counter[i], 4, true);
                 if (n != i) break;
                 b[n] = g_arenas[q->at.arena].buffer;
                 o[n] = q->at.offset;
@@ -2160,6 +2215,7 @@ void flush(u32 serial) {
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     si.commandBufferCount = 1;
     si.pCommandBuffers = &g_cmd;
+    g_now->before.sync();
     if (VkResult r = vkQueueSubmit(g_queue, 1, &si, g_now->fence)) die("vkQueueSubmit", r);
     {
         std::lock_guard lk(g_mu);
@@ -2346,6 +2402,7 @@ void present(const PresentCmd& c) {
     r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, msaa ? 0 : c.layer, 1};
     r.imageExtent = {c.width, c.height, 1};
     u64 bytes = u64(c.pitch) * c.height;
+    track(c.to, u64(c.pitch) * (c.height - 1) + u64(c.width) * im->format.bytes, true);
     sync_range(c.to, bytes, true);
     vkCmdCopyImageToBuffer(g_cmd, from, VK_IMAGE_LAYOUT_GENERAL, g_arenas[c.to.arena].buffer, 1, &r);
     if (msaa) barrier();  // ensure copy completes before the next present reuses g_resolve_image
@@ -2370,7 +2427,7 @@ void clear_uav(const ClearCmd& c) {
         vkCmdClearColorImage(g_cmd, v->image->image, VK_IMAGE_LAYOUT_GENERAL, &x, 1, &r);
         return;
     }
-    Buffer* b = g_buffers.get(v->is.resource);
+    Buffer* b = use_buffer(v->is.resource, true);
     if (!b) return;
     bool raw = (v->is.flags & 1) || !f.color;
     u32 unit = raw ? ((v->is.flags & 1) || !b->stride ? 4 : b->stride) : f.bytes;
@@ -2569,6 +2626,15 @@ void run(const Command* c) {
             break;
         }
         auto r = region(k, *im);
+        if (g_arenas[k.at.arena].sync_cache && k.w && k.h && k.d) {
+            // A subrectangle may start part way into a row. Stop at the last block copied.
+            const u32 block = im->format.block;
+            const u64 rows = (u64(k.h) + block - 1) / block;
+            const u64 row = (u64(k.w) + block - 1) / block * im->format.bytes;
+            const u64 pitch = k.row_pitch ? k.row_pitch : row;
+            const u64 slice = k.slice_pitch ? k.slice_pitch : pitch * rows;
+            track(k.at, slice * (k.d - 1) + pitch * (rows - 1) + row, !up);
+        }
         u64 bytes = u64(k.slice_pitch ? k.slice_pitch : k.row_pitch) * k.d;
         sync_range(k.at, bytes, true);
         VkBuffer b = g_arenas[k.at.arena].buffer;
@@ -2590,6 +2656,8 @@ void run(const Command* c) {
         if (!to || !k.bytes) break;
         outside();
         Place src = from ? Place{from->at.arena, from->at.offset + k.from_offset} : k.place, dst{to->at.arena, to->at.offset + k.to_offset};
+        track(src, k.bytes);
+        track(dst, k.bytes, true);
         sync_range(src, k.bytes, true);
         sync_range(dst, k.bytes, true);
         VkBufferCopy r{src.offset, dst.offset, k.bytes};
@@ -2685,6 +2753,7 @@ void run(const Command* c) {
         x.targets = k;
         for (u32 i = 0; i < k.uav_count; ++i)
             if (View* v = g_views.get(k.uav[i]); v && v->is.counter.arena && k.counts[i] != ~0u) {
+                track(v->is.counter, 4, true);
                 outside();
                 vkCmdUpdateBuffer(g_cmd, g_arenas[v->is.counter.arena].buffer, v->is.counter.offset, 4, &k.counts[i]);
                 g_dirty = true;
@@ -2698,6 +2767,7 @@ void run(const Command* c) {
         x.stage[5].dirty = true;
         for (u32 i = 0; i < k.count; ++i)
             if (View* v = g_views.get(k.uav[i]); v && v->is.counter.arena && k.counts[i] != ~0u) {
+                track(v->is.counter, 4, true);
                 outside();
                 vkCmdUpdateBuffer(g_cmd, g_arenas[v->is.counter.arena].buffer, v->is.counter.offset, 4, &k.counts[i]);
                 g_dirty = true;
@@ -2721,6 +2791,7 @@ void run(const Command* c) {
         for (u32 i = 0; i < 4; ++i)
             if (k.buffer[i] && k.offset[i] != ~0u) {
                 outside();
+                track(k.counter[i], 4, true);
                 vkCmdUpdateBuffer(g_cmd, g_arenas[k.counter[i].arena].buffer, k.counter[i].offset, 4, &k.offset[i]);
                 g_dirty = true;
             }
@@ -2788,7 +2859,7 @@ void run(const Command* c) {
     }
     case Op::DrawIndirect: {
         auto& k = as<IndirectCmd>(c);
-        Buffer* b = g_buffers.get(k.buffer);
+        Buffer* b = use_buffer(k.buffer);
         if (g_dirty) end_rendering();
         if (!b) break;
         VkBuffer q = g_arenas[b->at.arena].buffer;
@@ -2807,6 +2878,7 @@ void run(const Command* c) {
             said = true;
             break;
         }
+        track(k.counter, 4);
         draw([&] { p_draw_xfb(g_cmd, 1, 0, g_arenas[k.counter.arena].buffer, k.counter.offset, k.to, std::max(1u, k.offset)); });
         break;
     }
@@ -2817,7 +2889,7 @@ void run(const Command* c) {
     }
     case Op::DispatchIndirect: {
         auto& k = as<IndirectCmd>(c);
-        Buffer* b = g_buffers.get(k.buffer);
+        Buffer* b = use_buffer(k.buffer);
         if (b && before_dispatch()) vkCmdDispatchIndirect(g_cmd, g_arenas[b->at.arena].buffer, b->at.offset + k.offset), g_dirty = true;
         break;
     }
@@ -2826,6 +2898,8 @@ void run(const Command* c) {
         Buffer* b = g_buffers.get(k.to);
         if (!b || !k.counter.arena) break;
         outside();
+        track(k.counter, 4);
+        track({b->at.arena, b->at.offset + k.offset}, 4, true);
         VkBufferCopy r{k.counter.offset, b->at.offset + k.offset, 4};
         vkCmdCopyBuffer(g_cmd, g_arenas[k.counter.arena].buffer, g_arenas[b->at.arena].buffer, 1, &r);
         g_dirty = true;
@@ -2993,8 +3067,17 @@ void run(const Command* c) {
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     si.commandBufferCount = 1;
     si.pCommandBuffers = &cb;
-    VK(vkQueueSubmit(g_queue, 1, &si, fence));
-    VK(vkWaitForFences(g_dev, 1, &fence, VK_TRUE, 5000000000ull));
+    auto submit_probe = [&](bool upload) {
+        CacheRanges ranges;
+        ranges.add({1, 0}, kBytes);
+        if (upload) ranges.add({2, 0}, kBytes);
+        ranges.sync();
+        VK(vkQueueSubmit(g_queue, 1, &si, fence));
+        VK(vkWaitForFences(g_dev, 1, &fence, VK_TRUE, 5000000000ull));
+        ranges.add({1, 0}, kBytes);
+        ranges.sync();
+    };
+    submit_probe(false);
     auto seen = [&](auto&& what, const char* wrong) {
         if (g_arenas[1].cached) {
             VkMappedMemoryRange all{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, g_arenas[1].memory, 0, VK_WHOLE_SIZE};
@@ -3018,8 +3101,7 @@ void run(const Command* c) {
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &read, 0, nullptr, 0, nullptr);
         VK(vkEndCommandBuffer(cb));
         VK(vkResetFences(g_dev, 1, &fence));
-        VK(vkQueueSubmit(g_queue, 1, &si, fence));
-        VK(vkWaitForFences(g_dev, 1, &fence, VK_TRUE, 5000000000ull));
+        submit_probe(true);
         seen(value, "shared memory is not the same on both sides");
     }
     printf("ok\n");
