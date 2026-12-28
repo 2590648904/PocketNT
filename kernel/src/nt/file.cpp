@@ -216,7 +216,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         u64 opened = FILE_OPENED;
         if (d == u"NULL" || d == u"NUL") f = make_fd_file(::open("/dev/null", O_RDWR | O_CLOEXEC), true, Device::Null);
         // The Plug and Play manager, which cfgmgr32 connects to when it loads: there are no
-        // devices to report, and every request fails.
+        // devices to report.
         else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::Null);
         // Where it asks to hear of devices that come and go.
         else if (d == u"DEVICEAPI\\CMNOTIFY") attach_endpoint(*(f = make_fd_file(-1, false, Device::CmNotify)), -1);
@@ -1201,6 +1201,14 @@ NTSYS(NtDeviceIoControlFile) {
     if (f->dev == Device::Afd)
         return afd_ioctl(c, f, c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9));
     if (f->dev == Device::Nsi) {
+        // A wait for a table to change (NotifyAddrChange, NotifyRouteChange). To refuse it makes programs ask again and again (Steam).
+        if (c.arg32(5) == 0x12003F) return submit_io(c, f, 0, [](NTSTATUS& rs, u64&, NTSTATUS end) { return end && (rs = end, true); });
+        if (c.arg32(5) == 0x120040 && c.arg32(7) >= (g_wow ? 4 : 8)) {  // no longer: {the waiting request's status block}
+            u64 which = g_wow ? *gp<u32>(c.arg(6)) : *gp<u64>(c.arg(6));
+            s = which && afd_cancel(f, which, nullptr) ? st::SUCCESS : st::NOT_FOUND;
+            if (!s) complete_io(c, c.arg(1), c.arg(4), s, 0);
+            return s;
+        }
         u64 info = 0;
         s = nsi_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
         complete_io(c, c.arg(1), c.arg(4), s, info);
@@ -1277,6 +1285,19 @@ NTSYS(NtDeviceIoControlFile) {
     if (const Volume* v = whole_volume(*f)) {
         s = volume_ioctl(c, f, *v);
         if (s != st::INVALID_DEVICE_REQUEST) return s;
+    }
+    // The Plug and Play manager. The request succeeds; how it went is in the answer: {ULONG; NTSTATUS; ULONG size in bytes; ...}.
+    // There are no devices: the lists of their names (0x470803) and interfaces (0x470807) are empty, that is one zero character.
+    // The classes of devices (0x47080b, by number) are over at once: programs count on until they are, whatever else goes wrong.
+    if (u32 code = c.arg32(5); f->dev == Device::Null && (code == 0x470803 || code == 0x470807 || code == 0x47080B)) {
+        const u32 room = c.arg32(9);
+        if (room < 20 || !c.arg(8)) return st::INVALID_PARAMETER;
+        std::memset(gp<void>(c.arg(8)), 0, room);
+        u32* head = gp<u32>(c.arg(8));
+        if (code == 0x47080B) head[1] = static_cast<u32>(st::NO_MORE_ENTRIES);
+        else head[1] = static_cast<u32>(room < 22 ? st::BUFFER_TOO_SMALL : st::SUCCESS), head[2] = 2;
+        complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, room);
+        return st::SUCCESS;
     }
     PN_INFO("[file] NtDeviceIoControlFile code 0x%x not supported", c.arg32(5));
     return st::INVALID_DEVICE_REQUEST;

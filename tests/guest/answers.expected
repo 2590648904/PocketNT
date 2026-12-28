@@ -30,6 +30,8 @@ groups: 0 error 122, then 1: 1, the first 0
 caches: levels e, the same both ways, odd 0
 cpu sets: 1, one for each processor: 1
 highest NUMA node: 1, 0
+registry: 1, room for more: 1
+reads and writes: 1, some 1, working set: 1, from 200 to 1380 KB
 ends of a pipe: 1 1, sessions 1 1
 ends of a pipe: 1 1, sessions 1 1
 programs for 14c: run
