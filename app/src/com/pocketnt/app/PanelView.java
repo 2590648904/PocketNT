@@ -58,7 +58,7 @@ final class PanelView extends View {
         super(ctx);
         fling = new OverScroller(ctx);
         slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
-        mouseMode = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mouse mode", false);
+        mouseMode = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mouse mode", true);
         setFocusable(true);
         setFocusableInTouchMode(true);
         setBackgroundColor(Color.BLACK);

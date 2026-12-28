@@ -8,6 +8,7 @@
 - **The menu is easier to read**: six large icons for what everyone needs, Get programs first, and the rest under More.
 - **The phone's keyboard no longer opens by itself**, where it covered half of the desktop. A small button at the lower right opens it, and Android's Back closes it;
   it can be drawn elsewhere, and hidden under *More* by who has a keyboard connected.
+- **The virtual mouse and its buttons are on from the start.** *Mouse* in the menu turns them off, for touching the desktop itself.
 - **PocketNT's menu has an icon on the desktop.** It is put there once; who deletes it is not given another.
 
 ## 0.2.5
