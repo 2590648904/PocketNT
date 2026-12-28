@@ -489,9 +489,10 @@ struct DisplayRequest {
 
 struct Display {
     i32 w = 0, h = 0;  // the screen
-    i32 own_w = 0, own_h = 0;  // its size while a program has it in another mode, otherwise 0
-    u32 mode_pid = 0;          // that program
     u32 dpi = 96;      // of the whole session: every program is told that it draws at it
+    u32 mode_pid = 0;  // the program that wanted a screen of another size, which w and h are then
+    u32 mode_bits = 32;         // what it hears of the colors: they stay as they are
+    i32 own_w = 0, own_h = 0;   // the size without it
     Rect dirty;
     ShmEvent ev;
     u64 background = 0, background_size = 0;  // the desktop's own pixels
@@ -544,11 +545,14 @@ i32 screen_h();
 u32 system_dpi();
 i32 dp(i32 v);  // a length at 96 DPI, at the DPI of the session
 void resize_screen(i32 w, i32 h);
-// The screen's own size, whatever mode a program has it in.
-Rect own_screen();
-void own_screen(i32 w, i32 h);        // it has this one now
-bool set_mode(u32 pid, i32 w, i32 h);  // 0, 0: its own again. False: there is no such mode
-std::vector<std::pair<i32, i32>> screen_modes();
+struct ScreenMode {
+    i32 w, h;
+    u32 bits;
+};
+std::vector<ScreenMode> screen_modes();       // those a program can choose from, the screen's own last
+bool set_screen_mode(const ScreenMode* mode);  // for this process, until it ends; null: the screen's own
+void mode_gone(u32 pid);
+void own_screen(i32 w, i32 h);  // the screen's own size is this now
 void fill_screen_metrics(u64 psi);  // sysparams.cpp
 void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list

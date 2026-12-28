@@ -1,14 +1,32 @@
-modes: 640x480 800x600 1024x768 1152x864 1280x720 1280x800 1280x960 1280x1024 1366x768 1440x900
-dxgi: 0, 640x480 800x600 1024x768 1152x864 1280x720 1280x800 1280x960 1280x1024 1366x768 1440x900
-first: 1280 x 800, metrics 1280 x 800
-test: 0, not there: -2
-still: 1280 x 800, metrics 1280 x 800
-change: 0
-then: 640 x 480, metrics 640 x 480
-told: 640 x 480, 32 bits
-back: 0
-last: 1280 x 800, metrics 1280 x 800
-told: 1280 x 800, 32 bits
-another program: 0
-after it: 1280 x 800, metrics 1280 x 800
+the usual sizes, with 16 and 32 bits: 1
+only a try: 1
+a size that there is not: 1
+640x480: 1
+  told: 1
+  the current one: 1
+  the usual one: 1
+  back: 1
+  told: 1
+DirectDraw lists 640x480: 1
+DirectDraw, 32 bits: 1
+  the screen: 1
+  the picture: 1
+DirectDraw, 16 bits: 1
+  the screen: 1
+  the picture: 1
+  back: 1
+Direct3D 9 lists modes: 1
+Direct3D 9, 32 bits: 1
+  the screen: 1
+  the picture: 1
+Direct3D 9, 16 bits: 1
+  the screen: 1
+  the picture: 1
+  back: 1
+DXGI lists modes, RGBA: 1
+DXGI lists modes, BGRA: 1
+  the screen: 1
+  the picture: 1
+  back: 1
+back after a program that ended: 1
 [exit 0]

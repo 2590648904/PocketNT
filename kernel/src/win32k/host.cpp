@@ -611,9 +611,12 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         } else if (Window* w = window(c->view)) {
             // One that cannot be sized may need more.
             const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
-            const bool mode = display().mode_pid && display().mode_pid == w->pid;
-            const i32 vw = mode ? display().w : std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
-            const i32 vh = mode ? display().h : std::min(kScreenMost, std::max(c->h, fixed ? w->rect().height() : 0));
+            i32 vw = std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
+            i32 vh = std::min(kScreenMost, std::max(c->h, fixed ? w->rect().height() : 0));
+            const i32 room_w = vw, room_h = vh;  // what it needs of the screen
+            // Or it wanted a screen of another size, and draws for that.
+            if (const Queue* q = display().mode_pid ? find_queue(w->tid) : nullptr; q && q->pid == display().mode_pid && c->w > 0)
+                vw = screen_w(), vh = screen_h();
             if (vw <= 0 || vh <= 0) continue;
             if (vw != c->frame_w || vh != c->frame_h || !c->frame) {
                 if (c->frame) munmap(c->frame, kFrameHeader + size_t(c->frame_w) * c->frame_h * 4);
@@ -635,8 +638,8 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             // All share one screen, which has room for what is seen. A program that is upright behind the desktop would
             // make that as high as it is wide.
             if (c->hidden) continue;
-            sw = std::max(sw, mode ? c->w : vw);
-            sh = std::max(sh, mode ? c->h : vh);
+            sw = std::max(sw, room_w);
+            sh = std::max(sh, room_h);
             continue;
         } else {
             continue;

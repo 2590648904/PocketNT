@@ -1,2 +1,2 @@
 @echo off
-c:\t\modes.exe
+C:\t\modes.exe

@@ -71,17 +71,44 @@ void resize_screen(i32 w, i32 h) {
     for (Window* k = desktop()->first_child(); k; k = k->next()) {
         if (k->server_proc) continue;
         fit_later(k);
-        post_message(k, 0x7E /*WM_DISPLAYCHANGE*/, 32, u64(u32(w & 0xFFFF) | u32(h) << 16));
+        post_message(k, 0x7E /*WM_DISPLAYCHANGE*/, d.mode_bits, u64(u32(w & 0xFFFF) | u32(h) << 16));
     }
 }
 
-// ---- modes --------------------------------------------------------------------------------
-//
-// Games switch the screen to 640 x 480 and the like. Then it has that size, and the display makes its picture fit.
-
-Rect own_screen() {
+// Programs may ask for a smaller screen, as older games do, which know a few sizes and draw nothing else. The screen then has
+// that size, and who shows it (the app) enlarges the picture as it does any that is smaller than its view.
+std::vector<ScreenMode> screen_modes() {
     const Display& d = display();
-    return d.mode_pid ? Rect{0, 0, d.own_w, d.own_h} : Rect{0, 0, d.w, d.h};
+    const i32 w = d.mode_pid ? d.own_w : d.w, h = d.mode_pid ? d.own_h : d.h;
+    std::vector<ScreenMode> out;
+    for (auto [mw, mh] : {std::pair{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768}, {1600, 900}, {1920, 1080}}) {
+        // The first three always: there are programs that go no lower, and the picture can also be made smaller.
+        if ((mw > 1024 && (mw > w || mh > h)) || (mw == w && mh == h)) continue;
+        for (u32 bits : {16u, 32u}) out.push_back({mw, mh, bits});
+    }
+    for (u32 bits : {16u, 32u}) out.push_back({w, h, bits});
+    return out;
+}
+
+static void leave_mode() {
+    Display& d = display();
+    if (!d.mode_pid) return;
+    d.mode_pid = 0;
+    d.mode_bits = 32;
+    resize_screen(d.own_w, d.own_h);
+}
+
+bool set_screen_mode(const ScreenMode* mode) {
+    Display& d = display();
+    if (!mode) return leave_mode(), true;
+    const auto all = screen_modes();
+    if (std::none_of(all.begin(), all.end(), [&](auto& m) { return m.w == mode->w && m.h == mode->h && m.bits == mode->bits; })) return false;
+    if (!d.mode_pid) d.own_w = d.w, d.own_h = d.h;
+    d.mode_pid = current_pid();
+    d.mode_bits = mode->bits;
+    resize_screen(mode->w, mode->h);
+    d.ev.notify_all();
+    return true;
 }
 
 void own_screen(i32 w, i32 h) {
@@ -91,35 +118,8 @@ void own_screen(i32 w, i32 h) {
     d.own_h = h;
 }
 
-// The usual ones that are not larger than the screen, or than what any PC of old could show; and the screen's own.
-std::vector<std::pair<i32, i32>> screen_modes() {
-    const Rect own = own_screen();
-    const i64 most = std::max<i64>(i64(own.right) * own.bottom, 1280 * 1024);
-    std::vector<std::pair<i32, i32>> all;
-    for (auto [w, h] : {std::pair{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 720}, {1280, 800}, {1280, 960}, {1280, 1024}, {1366, 768},
-                        {1440, 900}, {1600, 900}, {1600, 1200}, {1680, 1050}, {1920, 1080}, {2560, 1440}})
-        if (i64(w) * h <= most && (w != own.right || h != own.bottom)) all.emplace_back(w, h);
-    all.emplace_back(own.right, own.bottom);
-    std::sort(all.begin(), all.end());
-    return all;
-}
-
-bool set_mode(u32 pid, i32 w, i32 h) {
-    Display& d = display();
-    const Rect own = own_screen();
-    if (!w || (w == own.right && h == own.bottom)) {
-        d.mode_pid = 0;
-        resize_screen(own.right, own.bottom);
-    } else {
-        const auto all = screen_modes();
-        if (std::find(all.begin(), all.end(), std::pair{w, h}) == all.end()) return false;
-        d.own_w = own.right;
-        d.own_h = own.bottom;
-        d.mode_pid = pid;
-        resize_screen(w, h);
-    }
-    d.ev.notify_all();
-    return true;
+void mode_gone(u32 pid) {
+    if (display().mode_pid == pid) leave_mode();
 }
 
 // ---- windows in views ---------------------------------------------------------------------
