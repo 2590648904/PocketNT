@@ -2,6 +2,7 @@
 // There is always the software adapter Windows calls the Microsoft Basic Render Driver: its
 // user-mode half, d3d10warp.dll, draws with the CPU, so what is left for the kernel is
 // bookkeeping of memory and synchronization. The phone's GPU is a second one (gpu.cpp).
+#include <algorithm>
 #include <unistd.h>
 
 #include <array>
@@ -115,6 +116,25 @@ bool drop(u32 h) {
     std::lock_guard lk(g_mu);
     return g_objects.erase(h) != 0;
 }
+static std::unordered_map<u32, std::weak_ptr<Object>> g_global, g_shared;
+bool shared_known(u32 h) {
+    std::lock_guard lk(g_mu);
+    auto it = g_shared.find(h);
+    return it != g_shared.end() && !it->second.expired();
+}
+u32 add_global(const std::shared_ptr<Object>& o) {
+    std::lock_guard lk(g_mu);
+    std::erase_if(g_global, [](auto& g) { return g.second.expired(); });
+    static u32 next = 0x40000002;
+    g_global[next += 0x40] = o;
+    return next;
+}
+std::shared_ptr<Object> find_global(u32 h, Object::Type type) {
+    std::lock_guard lk(g_mu);
+    auto it = g_global.find(h);
+    auto o = it != g_global.end() ? it->second.lock() : nullptr;
+    return o && o->type == type ? o : nullptr;
+}
 
 }  // namespace dxgk
 using namespace dxgk;
@@ -201,7 +221,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         put(data, adapter_name(gpu));
         return st::SUCCESS;
     case 11: case 55: return number(0);     // CHECKDRIVERUPDATESTATUS: no driver is being replaced
-    case 13: return number(gpu ? 1105 : 2000);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 2.0 with WARP's
+    case 13: return number(gpu ? (getenv("PNTW") ? atoi(getenv("PNTW")) : 1105) : 2000);  // DRIVERVERSION: WDDM 1.1 goes with Direct3D 11.0's driver interface, 2.0 with WARP's
     case 56: return number(2000);           // the same of what draws: Task Manager lists a GPU from 2.0 on
     case 15: case 57: return number(gpu ? 0x3 : 0x5);   // ADAPTERTYPE: renders, and shows or is software
     case 17:  // WDDM_1_2_CAPS {preemption of graphics and of compute, flags: 0x20 software bitmaps}
@@ -382,6 +402,8 @@ NTSYS(NtGdiDdDDICreateContext) {
 }
 NTSYS(NtGdiDdDDIDestroyContext) { return c.arg(0) && drop(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
 
+static std::vector<u8> bytes_at(u64 at, u32 n) { return at && n ? std::vector<u8>(gp<u8>(at), gp<u8>(at) + n) : std::vector<u8>(); }
+
 // D3DKMT_CREATEALLOCATION {hDevice, hResource, hGlobalShare, runtime data*@0x10, size, driver data*@0x20,
 // size@0x28, count@0x2C, infos*@0x30, flags@0x38}; info {hAllocation, memory*@8, data*@0x10, size@0x18, ...}
 NTSYS(NtGdiDdDDICreateAllocation) {
@@ -394,6 +416,8 @@ NTSYS(NtGdiDdDDICreateAllocation) {
     if (flags & 1) {  // CreateResource
         resource = std::make_shared<Object>();
         resource->type = Object::Resource;
+        resource->runtime = bytes_at(*gp<u64>(p + 0x10), *gp<u32>(p + 0x18));
+        resource->driver = bytes_at(*gp<u64>(p + 0x20), *gp<u32>(p + 0x28));
     } else if (u32 r = gp<u32>(p)[1]) {
         resource = find(r, Object::Resource);
         if (!resource) return st::INVALID_PARAMETER;
@@ -404,6 +428,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         auto o = std::make_shared<Object>();
         o->type = Object::Allocation;
         if (data && *gp<u32>(a + 0x18) >= sizeof o->what) std::memcpy(&o->what, gp<void>(data), sizeof o->what);
+        o->driver = bytes_at(data, *gp<u32>(a + 0x18));
         o->size = o->what.size;
         o->memory = *gp<u64>(a + 8);
         PN_TRACE("    allocation kind %u %ux%u format %u pitch %u: %u bytes", o->what.kind, o->what.width, o->what.height, o->what.format,
@@ -417,9 +442,16 @@ NTSYS(NtGdiDdDDICreateAllocation) {
             }
         }
         made.push_back(*gp<u32>(a) = add(o));
+        if (resource) resource->whole.push_back(o);
+        if (flags & 2) {
+            std::lock_guard lk(g_mu);
+            std::erase_if(g_shared, [](auto& s) { return s.second.expired(); });
+            g_shared[made.back()] = o;
+        }
     }
     if (resource) resource->parts.insert(resource->parts.end(), made.begin(), made.end());
     if (flags & 1) gp<u32>(p)[1] = add(resource);
+    if ((flags & 3) == 3) gp<u32>(p)[2] = flags & 0x40 ? 0 : add_global(resource);  // CreateShared; with NtSecuritySharing by handles
     return st::SUCCESS;
 }
 
@@ -433,7 +465,15 @@ NTSTATUS destroy_allocations(u64 p) {
         drop(r);
         return st::SUCCESS;
     }
-    for (u32 i = 0; i < n; ++i) drop(gp<u32>(*gp<u64>(p + 8))[i]);
+    for (u32 i = 0; i < n; ++i) {
+        u32 h = gp<u32>(*gp<u64>(p + 8))[i];
+        drop(h);
+        std::lock_guard lk(g_mu);  // a resource goes with the last of its allocations
+        auto of = std::find_if(g_objects.begin(), g_objects.end(), [&](auto& o) {
+            return o.second->type == Object::Resource && std::erase(o.second->parts, h) && o.second->parts.empty();
+        });
+        if (of != g_objects.end()) g_objects.erase(of);
+    }
     return st::SUCCESS;
 }
 }  // namespace
@@ -499,6 +539,13 @@ NTSYS(NtGdiDdDDIShareObjects) {
     put_word(c.arg(4), handles().insert(o, c.arg32(3)));
     return st::SUCCESS;
 }
+
+namespace dxgk {
+std::vector<Entry> shared_objects(u64 handle, NTSTATUS& s) {
+    auto o = ref_as<Shared>(handle, pn::ObjType::Graphics, s);
+    return o ? o->objects : std::vector<Entry>();
+}
+}  // namespace dxgk
 
 // NtUserHwndQueryRedirectionInfo(hwnd, type, out, size): DXGI, about to show a frame, asks what DWM
 // keeps of the window, and then whether there is a DWM at all.
@@ -803,6 +850,8 @@ NTSYS(NtGdiDdDDIEscape) {
         g_work_done.notify_all();
         return st::SUCCESS;
     }
+    // WARP, about to use an allocation {what, hAllocation} that it has opened and not made.
+    if ((code == 0 || code == 0xD) && size == 8) return find(gp<u32>(data)[1], Object::Allocation) ? st::SUCCESS : st::INVALID_PARAMETER;
     if (code == 4) return st::SUCCESS;
     if (*gp<u32>(p) == kGpu && have_gpu() && code == ::gpu::Escape::kMagic && size >= sizeof(::gpu::Escape))
         return gpu_escape(*gp<::gpu::Escape>(data));

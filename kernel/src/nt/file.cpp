@@ -232,6 +232,8 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             s = condrv_open(d == u"CONIN$" ? u"\\CurrentIn" : d == u"CON" ? u"\\Console" : u"\\CurrentOut", 0, access, options, 0, 0, f);
             if (!nt_success(s)) return s;
         }
+        // A program with windows and no console: Anki, for one, tries whether there is one to write to.
+        else if (g_config.console_windows && (d == u"CONIN$" || d == u"CONOUT$" || d == u"CONERR$" || d == u"CON")) return st::INVALID_HANDLE;
         else if (d == u"CONOUT$" || d == u"CONERR$") f = make_fd_file(d == u"CONOUT$" ? 1 : 2, false, Device::Pipe);
         else if (d == u"CONIN$") f = make_fd_file(0, false, Device::Pipe);
         else if (d == u"NAMEDPIPE" || d.compare(0, 10, u"NAMEDPIPE\\") == 0) {

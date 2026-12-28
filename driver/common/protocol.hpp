@@ -37,9 +37,10 @@ enum Features : u8 { Sampled = 1, Target = 2, Blendable = 4, Depth = 8, Vertex =
 // D3DKMTEscape on the GPU adapter: driver-private data for the kernel.
 struct Escape {
     static constexpr u32 kMagic = 0x47544E50;  // "PNTG"
-    enum : u32 { Connect = 1, AddArena, Wake, Wait };
+    enum : u32 { Connect = 1, AddArena, Wake, Wait, Known };
     u32 magic, op;
-    u32 a, b;   // AddArena: kind, and out its number. Wait: the submission, milliseconds
+    u32 a, b;   // AddArena: kind, and out its number. Wait: the submission, milliseconds. Known: a shared allocation, and out
+                // whether a device or a handle still holds it
     u64 p;      // Connect: out the ring's address. AddArena: size, and out its address
 };
 

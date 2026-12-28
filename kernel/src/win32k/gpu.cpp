@@ -19,6 +19,7 @@
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../vm.hpp"
+#include "dxgk.hpp"
 
 namespace pn::win32k {
 
@@ -99,6 +100,7 @@ NTSTATUS gpu_escape(Escape& e) {
     if (!g_header) return st::INVALID_PARAMETER;
     switch (e.op) {
     case Escape::AddArena: return add_arena(e);
+    case Escape::Known: e.b = dxgk::shared_known(e.a); return st::SUCCESS;
     case Escape::Wake:
         syscall(SYS_futex, &g_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
         return st::SUCCESS;

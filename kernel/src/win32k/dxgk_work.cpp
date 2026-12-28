@@ -107,12 +107,13 @@ void change(auto&& f) {
 }
 
 // Fences and the values that go with them, from two arrays.
+// A monitored fence's value is in an array; the older kind's stands in the call itself.
 bool read_fences(u32 n, u64 handles, u64 values, Work& w) {
     for (u32 i = 0; i < n; ++i) {
         auto f = find(gp<u32>(handles)[i], Object::Fence);
         if (!f) return false;
         w.fences.push_back(f);
-        w.values.push_back(values ? gp<u64>(values)[i] : 0);
+        w.values.push_back(!f->monitored ? values : values ? gp<u64>(values)[i] : 0);
     }
     return true;
 }
@@ -177,7 +178,7 @@ NTSYS(NtGdiDdDDICreatePagingQueue) {
     if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
     auto q = std::make_shared<Object>(), f = std::make_shared<Object>();
     q->type = Object::PagingQueue;
-    f->type = Object::Fence;
+    f->type = Object::Fence; f->monitored = true;
     f->memory = new_value(0);  // nothing is ever paged, so nobody waits for it
     if (!f->memory) return st::NO_MEMORY;
     *gp<u32>(p + 0xC) = add(f);
@@ -231,10 +232,20 @@ NTSYS(NtGdiDdDDICreateSynchronizationObject) {
     PN_TRACE("    synchronization object type %u flags %x", type, *gp<u32>(p + 0xC));
     auto o = std::make_shared<Object>();
     o->type = Object::Fence;
+    o->monitored = type == 5;
     o->memory = new_value(type == 3 || type == 5 ? *gp<u64>(p + 0x10) : 0);
     if (!o->memory) return st::NO_MEMORY;
     if (type == 5) gp<u64>(p + 0x18)[0] = gp<u64>(p + 0x18)[1] = o->memory;
     *gp<u32>(p + 0x58) = add(o);
+    if ((*gp<u32>(p + 0xC) & 3) == 1) *gp<u32>(p + 0x50) = add_global(o);  // Shared, and not NtSecuritySharing
+    return st::SUCCESS;
+}
+// D3DKMT_OPENSYNCHRONIZATIONOBJECT {hSharedHandle, hSyncObject@4 out}
+NTSYS(NtGdiDdDDIOpenSynchronizationObject) {
+    u64 p = c.arg(0);
+    auto o = p ? find_global(*gp<u32>(p), Object::Fence) : nullptr;
+    if (!o) return st::INVALID_PARAMETER;
+    gp<u32>(p)[1] = add(o);
     return st::SUCCESS;
 }
 // D3DKMT_DESTROYSYNCHRONIZATIONOBJECT {hSyncObject}
