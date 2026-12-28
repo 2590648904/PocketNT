@@ -35,6 +35,8 @@ static DWORD WINAPI sleeper(void*) {
     return 0;
 }
 
+static void CALLBACK called(ULONG_PTR) {}
+
 int main(int argc, char**) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
@@ -60,7 +62,7 @@ int main(int argc, char**) {
     HANDLE z = CreateThread(nullptr, 0, sleeper, nullptr, 0, nullptr);
     Sleep(300);
     printf("a sleep without end %s", g_woke ? "ended" : "lasts");
-    QueueUserAPC([](ULONG_PTR) {}, z, 0);
+    QueueUserAPC(called, z, 0);
     printf(", and %s\n", WaitForSingleObject(z, 5000) == WAIT_OBJECT_0 ? "is woken by a call" : "cannot be woken");
     if (argc > 1) {
         c0 = counter();
