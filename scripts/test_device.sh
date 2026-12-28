@@ -89,6 +89,7 @@ if command -v zig >/dev/null; then
     guest display -ldxgi -luser32
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid
     guest textscale -luser32 -lgdi32
+    guest disk
     guest placement -luser32
     guest awake -lpowrprof
     guest opening -lshlwapi -luser32 -ladvapi32
@@ -96,7 +97,6 @@ if command -v zig >/dev/null; then
     guest labels -ladvapi32
     guest firsthand
     guest volume
-    guest disk
     guest limited -ladvapi32
     guest disc
     guest scrolldc -lgdi32 -luser32
