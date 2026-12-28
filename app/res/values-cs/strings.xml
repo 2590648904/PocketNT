@@ -111,6 +111,10 @@
     <string name="keyboard_button">Tlačítko klávesnice na obrazovce</string>
     <string name="keyboard_back">Zpět v Androidu otevře klávesnici</string>
     <string name="keyboard_back_on">Zpět teď otevírá klávesnici. PocketNT opustíte tlačítkem Domů.</string>
+    <string name="screen_keys">Klávesy na obrazovce</string>
+    <string name="screen_keys_place">Rozmístit</string>
+    <string name="screen_keys_hide">Skrýt</string>
+    <string name="screen_keys_done">Přetáhněte každou klávesu na požadované místo. Klepnutím změníte její velikost. Až budete hotovi, klepněte sem.</string>
     <string name="bar_display">Obrazovka</string>
     <string name="display_auto">Automaticky</string>
     <string name="display_presets">Předvolby</string>

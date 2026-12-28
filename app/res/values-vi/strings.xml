@@ -93,6 +93,10 @@
     <string name="keyboard_button">Nút bàn phím trên màn hình</string>
     <string name="keyboard_back">Nút Quay lại của Android mở bàn phím</string>
     <string name="keyboard_back_on">Giờ Quay lại sẽ mở bàn phím. Để rời PocketNT, dùng nút Màn hình chính của Android.</string>
+    <string name="screen_keys">Phím trên màn hình</string>
+    <string name="screen_keys_place">Sắp đặt</string>
+    <string name="screen_keys_hide">Ẩn</string>
+    <string name="screen_keys_done">Kéo từng phím đến nơi bạn muốn. Chạm để đổi kích thước. Chạm vào đây khi xong.</string>
     <string name="bar_display">Màn hình</string>
     <string name="display_auto">Tự động</string>
     <string name="display_presets">Thiết lập sẵn</string>

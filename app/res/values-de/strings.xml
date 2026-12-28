@@ -111,6 +111,10 @@
     <string name="keyboard_button">Tastaturtaste auf dem Bildschirm</string>
     <string name="keyboard_back">Androids Zurück öffnet die Tastatur</string>
     <string name="keyboard_back_on">Zurück öffnet jetzt die Tastatur. Mit Androids Startbildschirm-Taste verlassen Sie PocketNT.</string>
+    <string name="screen_keys">Tasten auf dem Bildschirm</string>
+    <string name="screen_keys_place">Anordnen</string>
+    <string name="screen_keys_hide">Ausblenden</string>
+    <string name="screen_keys_done">Ziehen Sie jede Taste an die gewünschte Stelle. Tippen ändert ihre Größe. Tippen Sie hier, wenn Sie fertig sind.</string>
     <string name="bar_display">Anzeige</string>
     <string name="display_auto">Automatisch</string>
     <string name="display_presets">Voreinstellungen</string>

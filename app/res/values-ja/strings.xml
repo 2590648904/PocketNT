@@ -93,6 +93,10 @@
     <string name="keyboard_button">画面上のキーボードボタン</string>
     <string name="keyboard_back">Android の「戻る」でキーボードを開く</string>
     <string name="keyboard_back_on">「戻る」でキーボードが開くようになりました。PocketNT を離れるには Android の「ホーム」を使います。</string>
+    <string name="screen_keys">画面上のキー</string>
+    <string name="screen_keys_place">配置する</string>
+    <string name="screen_keys_hide">隠す</string>
+    <string name="screen_keys_done">各キーを好きな場所にドラッグします。タップすると大きさが変わります。終わったらここをタップします。</string>
     <string name="bar_display">ディスプレイ</string>
     <string name="display_auto">自動</string>
     <string name="display_presets">プリセット</string>

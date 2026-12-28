@@ -111,6 +111,10 @@
     <string name="keyboard_button">স্ক্রিনে কীবোর্ড বোতাম</string>
     <string name="keyboard_back">Android-এর Back কিবোর্ড খোলে</string>
     <string name="keyboard_back_on">এখন Back কিবোর্ড খোলে। PocketNT ছাড়তে Android-এর Home ব্যবহার করুন।</string>
+    <string name="screen_keys">স্ক্রিনে কী</string>
+    <string name="screen_keys_place">জায়গায় বসান</string>
+    <string name="screen_keys_hide">লুকান</string>
+    <string name="screen_keys_done">প্রতিটি কী আপনার পছন্দের জায়গায় টেনে নিন। ট্যাপ করলে আকার বদলায়। শেষ হলে এখানে ট্যাপ করুন।</string>
     <string name="bar_display">ডিসপ্লে</string>
     <string name="display_auto">অটো</string>
     <string name="display_presets">আগে থেকে ঠিক করা বিকল্প</string>

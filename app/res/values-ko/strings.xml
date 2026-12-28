@@ -93,6 +93,10 @@
     <string name="keyboard_button">화면의 키보드 버튼</string>
     <string name="keyboard_back">Android의 뒤로 버튼으로 키보드 열기</string>
     <string name="keyboard_back_on">이제 뒤로 버튼이 키보드를 엽니다. PocketNT에서 나가려면 Android의 홈 버튼을 누르세요.</string>
+    <string name="screen_keys">화면 위의 키</string>
+    <string name="screen_keys_place">배치하기</string>
+    <string name="screen_keys_hide">숨기기</string>
+    <string name="screen_keys_done">각 키를 원하는 위치로 끌어다 놓으세요. 탭하면 크기가 바뀝니다. 끝나면 여기를 탭하세요.</string>
     <string name="bar_display">디스플레이</string>
     <string name="display_auto">자동</string>
     <string name="display_presets">사전 설정</string>

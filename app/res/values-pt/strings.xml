@@ -93,6 +93,10 @@
     <string name="keyboard_button">Botão do teclado na tela</string>
     <string name="keyboard_back">Voltar do Android abre o teclado</string>
     <string name="keyboard_back_on">Agora Voltar abre o teclado. Para sair do PocketNT, use o Início do Android.</string>
+    <string name="screen_keys">Teclas na tela</string>
+    <string name="screen_keys_place">Posicionar</string>
+    <string name="screen_keys_hide">Ocultar</string>
+    <string name="screen_keys_done">Arraste cada tecla para onde quiser. Um toque muda o tamanho. Toque aqui ao terminar.</string>
     <string name="bar_display">Tela</string>
     <string name="display_auto">Automática</string>
     <string name="display_presets">Predefinições</string>

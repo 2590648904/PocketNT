@@ -111,6 +111,10 @@
     <string name="keyboard_button">Bouton du clavier à l\'écran</string>
     <string name="keyboard_back">Retour d\'Android ouvre le clavier</string>
     <string name="keyboard_back_on">Retour ouvre maintenant le clavier. Accueil d\'Android permet de quitter PocketNT.</string>
+    <string name="screen_keys">Touches à l’écran</string>
+    <string name="screen_keys_place">Placer</string>
+    <string name="screen_keys_hide">Masquer</string>
+    <string name="screen_keys_done">Faites glisser chaque touche où vous voulez. Un appui change sa taille. Appuyez ici quand vous avez terminé.</string>
     <string name="bar_display">Affichage</string>
     <string name="display_auto">Auto</string>
     <string name="display_presets">Préréglages</string>

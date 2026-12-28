@@ -111,6 +111,10 @@
     <string name="keyboard_button">स्क्रीन पर कीबोर्ड बटन</string>
     <string name="keyboard_back">Android का Back कीबोर्ड खोलता है</string>
     <string name="keyboard_back_on">अब Back कीबोर्ड खोलता है। PocketNT से बाहर जाने के लिए Android का Home दबाएँ।</string>
+    <string name="screen_keys">स्क्रीन पर कुंजियाँ</string>
+    <string name="screen_keys_place">जगह तय करें</string>
+    <string name="screen_keys_hide">छिपाएँ</string>
+    <string name="screen_keys_done">हर कुंजी को मनचाही जगह पर खींचें। टैप करने से उसका आकार बदलता है। पूरा होने पर यहाँ टैप करें।</string>
     <string name="bar_display">डिसप्ले</string>
     <string name="display_auto">अपने-आप</string>
     <string name="display_presets">पहले से तय विकल्प</string>

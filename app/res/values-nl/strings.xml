@@ -111,6 +111,10 @@
     <string name="keyboard_button">Toetsenbordknop op het scherm</string>
     <string name="keyboard_back">Terug van Android opent het toetsenbord</string>
     <string name="keyboard_back_on">Terug opent nu het toetsenbord. Met Home van Android verlaat u PocketNT.</string>
+    <string name="screen_keys">Toetsen op het scherm</string>
+    <string name="screen_keys_place">Plaatsen</string>
+    <string name="screen_keys_hide">Verbergen</string>
+    <string name="screen_keys_done">Sleep elke toets naar de gewenste plek. Tikken verandert de grootte. Tik hier als u klaar bent.</string>
     <string name="bar_display">Beeldscherm</string>
     <string name="display_auto">Automatisch</string>
     <string name="display_presets">Voorinstellingen</string>
