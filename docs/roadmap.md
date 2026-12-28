@@ -150,33 +150,47 @@ There is no 0.2.4: the app's languages are part of this version.
 - Steam's client up to its sign-in, Anki on the GPU, Prism Launcher, Telegram and MetaTrader 5.
 - Windows' files in Android's file manager, and a [first benchmark](development.md#how-fast-it-is).
 
-## 0.2.7: What 0.2.6 left
+## 0.2.7: More phones, and easier to use
 
-- **Programs drawn on phones we do not have.** Users of a Mali GPU tell us whether pages are white still ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182)). Windows that flicker
-  ([#245](https://github.com/everettjf/PocketNT/issues/245)), a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)), Android 10 ([#239](https://github.com/everettjf/PocketNT/issues/239), [#240](https://github.com/everettjf/PocketNT/issues/240)) and phones with 4 GB of memory ([#165](https://github.com/everettjf/PocketNT/issues/165)) need their users' help.
-- **LINE** ([#252](https://github.com/everettjf/PocketNT/issues/252)) installs, and stays at *It's taking a while to open LINE*.
-- **The phone's processor and GPU by their names** in Windows, from [#335](https://github.com/everettjf/PocketNT/pull/335), and **Task Manager's page for the GPU** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
-- Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)), Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)), and Minecraft in its launchers ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)).
-- **32-bit programs that draw into their own title bar**, such as SumatraPDF: the bar is black.
+- **Android ends Windows** ([#6](https://github.com/everettjf/PocketNT/issues/6), [#94](https://github.com/everettjf/PocketNT/issues/94), [#99](https://github.com/everettjf/PocketNT/issues/99), [#343](https://github.com/everettjf/PocketNT/issues/343) and about ten more): the app says why it happened, leads step by step to the setting that
+  helps on this phone, and PocketNT gets by with fewer processes.
+- **Windows does not start or install.** First the tablets where something of the system is at an address that PocketNT needs
+  ([#259](https://github.com/everettjf/PocketNT/issues/259), [#340](https://github.com/everettjf/PocketNT/issues/340)), then Windows' 32-bit part whose download stops, and setups that do not finish ([#276](https://github.com/everettjf/PocketNT/issues/276), [#314](https://github.com/everettjf/PocketNT/issues/314), [#331](https://github.com/everettjf/PocketNT/issues/331)).
+- **Google Play Protect** has blocked the app as harmful for a user. We ask Google to look at it again, and the [verification of
+  developers](https://developer.android.com/developer-verification), which Android will ask for everywhere in 2027, is prepared.
+- **The GPU.** White pages with a Mali go on with what users tell us about 0.2.6 ([#148](https://github.com/everettjf/PocketNT/issues/148), [#67](https://github.com/everettjf/PocketNT/issues/67), [#182](https://github.com/everettjf/PocketNT/issues/182)), and so do windows that flicker ([#245](https://github.com/everettjf/PocketNT/issues/245))
+  and a slow Dimensity 8400 ([#238](https://github.com/everettjf/PocketNT/issues/238)). **The phone's processor and GPU by their names**, from [#335](https://github.com/everettjf/PocketNT/pull/335), and Task Manager's page for the GPU.
+- **On a phone's screen**: a clearer menu and the newest versions in *Get programs*, from [#356](https://github.com/everettjf/PocketNT/pull/356); the row with Esc and Ctrl above the keyboard in
+  portrait ([#357](https://github.com/everettjf/PocketNT/issues/357)), the direction of the virtual mouse's wheel ([#348](https://github.com/everettjf/PocketNT/issues/348)), windows that stay on the screen with a scale of 125 % and more,
+  a dark theme that programs see ([#277](https://github.com/everettjf/PocketNT/issues/277)), and a way to clean up ([#320](https://github.com/everettjf/PocketNT/issues/320)).
+- **LINE** ([#252](https://github.com/everettjf/PocketNT/issues/252)), which stays at *It's taking a while to open LINE*, and **32-bit programs that draw into their own title bar**, such as
+  SumatraPDF: the bar is black.
+
+## 0.2.8: Office and more of Windows
+
+- **Microsoft Office** ([#302](https://github.com/everettjf/PocketNT/issues/302), [#280](https://github.com/everettjf/PocketNT/issues/280), [#315](https://github.com/everettjf/PocketNT/issues/315)): first the editions with an MSI, then a look at Click-to-Run, which needs services that PocketNT does not
+  have. We do not know yet how far it gets.
 - **Remote Desktop** ([#289](https://github.com/everettjf/PocketNT/issues/289)) to a real computer.
+- **Recording the screen and what programs play**, as OBS does ([#352](https://github.com/everettjf/PocketNT/issues/352)).
 - **The Task Scheduler**, which installers and WinRust's file search ask for. The service it needs, *Background Tasks Infrastructure*, runs since 0.2.5, but the
   next one, *System Events Broker*, refuses its request, and we do not know why yet.
 - **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
 - **More of Windows.UI.Composition**: gradients, shapes, masks and animations, with which newer programs and desktops, such as Smooth, draw their windows.
+- Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)).
 
-Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. PocketNT on
+Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. USB devices, a camera ([#282](https://github.com/everettjf/PocketNT/issues/282)) and the phone's SD card are asked for as well. PocketNT on
 Linux computers ([#247](https://github.com/everettjf/PocketNT/issues/247)) is asked for, too, and will be looked at after 0.3.
 
 ## 0.3.0: Games
 
 Games are what people ask for most. It is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). The order:
 
-1. A list of ten free games with Direct3D 11, for ARM64 and x64, each measured, so that progress can be seen. Unity games are among them, since they run
-   since 0.2.5 ([#202](https://github.com/everettjf/PocketNT/issues/202)).
+1. **OpenGL 3 and later**, for which Minecraft ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)), emulators ([#332](https://github.com/everettjf/PocketNT/issues/332)), OrcaSlicer ([#303](https://github.com/everettjf/PocketNT/issues/303)) and Bitwig Studio wait; Windows brings
+   only version 1.1. First steps are in [#185](https://github.com/everettjf/PocketNT/pull/185) and [#333](https://github.com/everettjf/PocketNT/pull/333), and [#349](https://github.com/everettjf/PocketNT/pull/349) and [#351](https://github.com/everettjf/PocketNT/pull/351) are in the works.
 2. Input: game controllers first. Raw mouse input and a pointer that stays inside the window are there since 0.2.5.
-3. Full screen, even frame times, and the drivers for graphics and sound as ARM64EC code, so that x64 games do not translate them.
-4. OpenGL 3 and later, which games, emulators and programs such as Bitwig Studio ask for; Windows brings only version 1.1. A first step is in
-   [#185](https://github.com/everettjf/PocketNT/pull/185).
+3. A list of ten free games, for ARM64 and x64, each measured, so that progress can be seen. Unity games are among them, since they run
+   since 0.2.5 ([#202](https://github.com/everettjf/PocketNT/issues/202)), and Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)) is looked at with them.
+4. Full screen, even frame times, and the drivers for graphics and sound as ARM64EC code, so that x64 games do not translate them.
 5. Vulkan for Windows programs, of which the first pieces are there, and with it a way to Direct3D 9 and 12 on the GPU.
 
 **Done when** the ten games can be played on the Pixel, and users have confirmed some of them on Adreno and on Mali.
