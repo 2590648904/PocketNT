@@ -20,6 +20,8 @@
 #include <unordered_map>
 
 #include "boot.hpp"
+#include "hardware.hpp"
+#include "hostinfo.hpp"
 #include "log.hpp"
 #include "../../shell/texts.hpp"
 #include "win32k/session.hpp"
@@ -604,64 +606,43 @@ RegNode& ensure(RegNode& parent, const std::u16string& name, bool is_volatile) {
 }
 
 void build_hardware(RegNode& machine) {
+    const HostCpuInfo& cpu = host_cpu();
+    const HostSystemInfo& sys = host_system();
     RegNode& hw = ensure(machine, u"HARDWARE", true);
     RegNode& desc = ensure(hw, u"DESCRIPTION", true);
-    RegNode& sys = ensure(desc, u"System", true);
-    set_sz(sys, u"Identifier", u"ARM64 Family 8 Model 0 Revision 0");
-    RegNode& bios = ensure(sys, u"BIOS", true);
-    set_sz(bios, u"SystemManufacturer", u"PocketNT");
-    set_sz(bios, u"SystemProductName", u"Android device");
-    RegNode& cp = ensure(sys, u"CentralProcessor", true);
+    RegNode& system = ensure(desc, u"System", true);
+    char system_ident[96];
+    std::snprintf(system_ident, sizeof system_ident, "ARM64 Family 8 Model %03X Revision %u", cpu.part & 0xFFF, cpu.revision & 0xF);
+    set_sz(system, u"Identifier", widen(system_ident));
+    RegNode& bios = ensure(system, u"BIOS", true);
+    set_sz(bios, u"SystemManufacturer", widen(sys.manufacturer));
+    set_sz(bios, u"SystemProductName", widen(sys.model));
+    if (!sys.version.empty()) set_sz(bios, u"SystemVersion", widen(sys.version));
+    if (!sys.family.empty()) set_sz(bios, u"SystemFamily", widen(sys.family));
+    if (!sys.sku.empty()) set_sz(bios, u"SystemSKU", widen(sys.sku));
+    set_sz(bios, u"BIOSVendor", widen(sys.bios_vendor));
+    set_sz(bios, u"BIOSVersion", widen(sys.bios_version));
+    if (!sys.bios_date.empty()) set_sz(bios, u"BIOSReleaseDate", widen(sys.bios_date));
+    set_sz(bios, u"BaseBoardManufacturer", widen(sys.board_manufacturer));
+    set_sz(bios, u"BaseBoardProduct", widen(sys.board_product));
+    if (!sys.board_version.empty()) set_sz(bios, u"BaseBoardVersion", widen(sys.board_version));
+
+    RegNode& cp = ensure(system, u"CentralProcessor", true);
     for (u32 i = 0; i < g_config.cpus; ++i) {
         RegNode& c = ensure(cp, widen(std::to_string(i)), true);
-        set_sz(c, u"ProcessorNameString", u"ARMv8 (64-bit) Processor");
-        set_sz(c, u"Identifier", u"ARMv8 (64-bit) Family 8 Model D4B Revision 0");
-        set_sz(c, u"VendorIdentifier", u"ARM Limited");
-        set_dword(c, u"~MHz", 2000);
-        // The processor's identification registers, as "CP" and the register's encoding. Linux answers for them.
-#define PN_ID(name, reg)                                                       \
-    {                                                                          \
-        u64 v = 0;                                                             \
-        __asm__("mrs %0, " reg : "=r"(v));                                     \
-        set_qword(c, name, v);                                                 \
+        set_sz(c, u"ProcessorNameString", widen(cpu.name));
+        set_sz(c, u"Identifier", widen(cpu.identifier));
+        set_sz(c, u"VendorIdentifier", widen(cpu.vendor));
+        if (i < cpu.max_mhz.size() && cpu.max_mhz[i]) set_dword(c, u"~MHz", cpu.max_mhz[i]);
+        // The processor's identification registers, as "CP" and the register's encoding, which
+        // Windows keeps on ARM64 and Windows programs read to learn the ISA's features.
+        for (const auto& [id, value] : cpu_id_registers(i)) {
+            char name[16];
+            std::snprintf(name, sizeof name, "CP %04X", id);
+            set_qword(c, widen(name), value);
+        }
     }
-        PN_ID(u"CP 4000", "S3_0_C0_C0_0") PN_ID(u"CP 4005", "S3_0_C0_C0_5") PN_ID(u"CP 4006", "S3_0_C0_C0_6")
-        PN_ID(u"CP 5801", "S3_3_C0_C0_1") PN_ID(u"CP 5807", "S3_3_C0_C0_7")
-        PN_ID(u"CP 4020", "S3_0_C0_C4_0")
-        PN_ID(u"CP 4021", "S3_0_C0_C4_1")
-        PN_ID(u"CP 4022", "S3_0_C0_C4_2")
-        PN_ID(u"CP 4023", "S3_0_C0_C4_3")
-        PN_ID(u"CP 4024", "S3_0_C0_C4_4")
-        PN_ID(u"CP 4025", "S3_0_C0_C4_5")
-        PN_ID(u"CP 4026", "S3_0_C0_C4_6")
-        PN_ID(u"CP 4027", "S3_0_C0_C4_7")
-        PN_ID(u"CP 4028", "S3_0_C0_C5_0")
-        PN_ID(u"CP 4029", "S3_0_C0_C5_1")
-        PN_ID(u"CP 402A", "S3_0_C0_C5_2")
-        PN_ID(u"CP 402B", "S3_0_C0_C5_3")
-        PN_ID(u"CP 402C", "S3_0_C0_C5_4")
-        PN_ID(u"CP 402D", "S3_0_C0_C5_5")
-        PN_ID(u"CP 402E", "S3_0_C0_C5_6")
-        PN_ID(u"CP 402F", "S3_0_C0_C5_7")
-        PN_ID(u"CP 4030", "S3_0_C0_C6_0")
-        PN_ID(u"CP 4031", "S3_0_C0_C6_1")
-        PN_ID(u"CP 4032", "S3_0_C0_C6_2")
-        PN_ID(u"CP 4033", "S3_0_C0_C6_3")
-        PN_ID(u"CP 4034", "S3_0_C0_C6_4")
-        PN_ID(u"CP 4035", "S3_0_C0_C6_5")
-        PN_ID(u"CP 4036", "S3_0_C0_C6_6")
-        PN_ID(u"CP 4037", "S3_0_C0_C6_7")
-        PN_ID(u"CP 4038", "S3_0_C0_C7_0")
-        PN_ID(u"CP 4039", "S3_0_C0_C7_1")
-        PN_ID(u"CP 403A", "S3_0_C0_C7_2")
-        PN_ID(u"CP 403B", "S3_0_C0_C7_3")
-        PN_ID(u"CP 403C", "S3_0_C0_C7_4")
-        PN_ID(u"CP 403D", "S3_0_C0_C7_5")
-        PN_ID(u"CP 403E", "S3_0_C0_C7_6")
-        PN_ID(u"CP 403F", "S3_0_C0_C7_7")
-#undef PN_ID
-    }
-    ensure(sys, u"FloatingPointProcessor", true);
+    ensure(system, u"FloatingPointProcessor", true);
     ensure(hw, u"DEVICEMAP", true);
     ensure(hw, u"RESOURCEMAP", true);
 }
@@ -1490,6 +1471,28 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         vars = &ensure(*vars, k, false);
     set_sz(*vars, u"PROCESSOR_ARCHITECTURE", u"ARM64");
     set_sz(*vars, u"NUMBER_OF_PROCESSORS", widen(std::to_string(g_config.cpus)));
+    {
+        const HostCpuInfo& cpu = host_cpu();
+        set_sz(*vars, u"PROCESSOR_IDENTIFIER", widen(cpu.identifier + (cpu.vendor.empty() ? "" : ", " + cpu.vendor)));
+    }
+
+    // What msinfo32 and other programs read when WMI is not running: the phone's identity.
+    {
+        const HostSystemInfo& sys = host_system();
+        RegNode* info = &ensure(*system, widen(set), false);
+        for (const char16_t* k : {u"Control", u"SystemInformation"}) info = &ensure(*info, k, false);
+        set_sz(*info, u"SystemManufacturer", widen(sys.manufacturer));
+        set_sz(*info, u"SystemProductName", widen(sys.model));
+        if (!sys.version.empty()) set_sz(*info, u"SystemVersion", widen(sys.version));
+        if (!sys.family.empty()) set_sz(*info, u"SystemFamily", widen(sys.family));
+        if (!sys.sku.empty()) set_sz(*info, u"SystemSKU", widen(sys.sku));
+        set_sz(*info, u"BIOSVendor", widen(sys.bios_vendor));
+        set_sz(*info, u"BIOSVersion", widen(sys.bios_version));
+        if (!sys.bios_date.empty()) set_sz(*info, u"BIOSReleaseDate", widen(sys.bios_date));
+        set_sz(*info, u"BaseBoardManufacturer", widen(sys.board_manufacturer));
+        set_sz(*info, u"BaseBoardProduct", widen(sys.board_product));
+        if (!sys.board_version.empty()) set_sz(*info, u"BaseBoardVersion", widen(sys.board_version));
+    }
 
     // The name server that answers with Android's resolver (nt/dns.cpp).
     RegNode* tcp = system.get();

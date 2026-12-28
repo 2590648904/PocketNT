@@ -116,6 +116,49 @@ static CpuTimes used_here() {
     return sum;
 }
 
+u32 sysfs_mhz(const char* path) {
+    return static_cast<u32>(strtoul(slurp(path).c_str(), nullptr, 10) / 1000);
+}
+
+u32 host_cpu_cur_mhz(u32 i) {
+    u32 mhz = sysfs_mhz(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/scaling_cur_freq", i).c_str());
+    if (!mhz) mhz = sysfs_mhz(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_cur_freq", i).c_str());
+    if (mhz) return mhz;
+    // x86 Linux often keeps the clock only in /proc/cpuinfo.
+    std::string info = slurp("/proc/cpuinfo");
+    u32 seen = 0;
+    for (size_t at = 0; at < info.size();) {
+        size_t end = info.find('\n', at);
+        if (end == std::string::npos) end = info.size();
+        std::string line = info.substr(at, end - at);
+        at = end + 1;
+        if (line.rfind("processor", 0) == 0) ++seen;
+        auto p = line.find("cpu MHz");
+        if (p == std::string::npos) continue;
+        auto colon = line.find(':', p);
+        if (colon == std::string::npos) continue;
+        const double value = std::strtod(line.c_str() + colon + 1, nullptr);
+        if (seen - 1 == i && value > 0) return static_cast<u32>(value + 0.5);
+    }
+    return 0;
+}
+
+u32 host_cpu_max_mhz(u32 i) {
+    u32 mhz = sysfs_mhz(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_max_freq", i).c_str());
+    if (!mhz) mhz = sysfs_mhz(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/scaling_max_freq", i).c_str());
+    if (mhz) return mhz;
+    // The highest frequency in the driver's state table is the maximum it offers.
+    std::string states = slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/stats/time_in_state", i);
+    for (size_t at = 0; at < states.size();) {
+        size_t end = states.find('\n', at);
+        if (end == std::string::npos) end = states.size();
+        u32 khz = static_cast<u32>(strtoul(states.c_str() + at, nullptr, 10));
+        if (khz / 1000 > mhz) mhz = khz / 1000;
+        at = end + 1;
+    }
+    return mhz;
+}
+
 std::vector<CpuTimes> cpu_times() {
     std::vector<CpuTimes> out(g_config.cpus);
     std::string stat = slurp("/proc/stat");
@@ -151,10 +194,8 @@ std::vector<CpuTimes> cpu_times() {
                 t.idle = up - t.user - t.kernel;
             }
         }
-        t.mhz = static_cast<u32>(strtoul(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/scaling_cur_freq", i).c_str(), nullptr, 10) / 1000);
-        t.max_mhz = static_cast<u32>(strtoul(slurpf("/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_max_freq", i).c_str(), nullptr, 10) / 1000);
-        if (!t.max_mhz) t.max_mhz = 2000;
-        if (!t.mhz) t.mhz = t.max_mhz;
+        t.mhz = host_cpu_cur_mhz(i);
+        t.max_mhz = host_cpu_max_mhz(i);
     }
     return out;
 }
@@ -243,23 +284,6 @@ std::vector<int> host_thread_ids(int host_pid) {
         closedir(d);
     }
     return out;
-}
-
-// Linux CPU capacity ranks unlike cores independently of their current clock.
-std::vector<u8> cpu_classes(u32 n) {
-    std::vector<u32> capacities(n);
-    std::vector<u8> result(n);
-    for (u32 i = 0; i < n; ++i) {
-        auto value = slurpf("/sys/devices/system/cpu/cpu%u/cpu_capacity", i);
-        capacities[i] = static_cast<u32>(std::strtoul(value.c_str(), nullptr, 10));
-        if (!capacities[i]) return result;  // Do not rank cores using incomplete data.
-    }
-    auto ranks = capacities;
-    std::sort(ranks.begin(), ranks.end());
-    ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
-    for (u32 i = 0; i < n; ++i)
-        result[i] = static_cast<u8>(std::lower_bound(ranks.begin(), ranks.end(), capacities[i]) - ranks.begin());
-    return result;
 }
 
 static u64 pages_bytes(int key) {
