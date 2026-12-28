@@ -164,12 +164,12 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused) session.nowAt(this);  // also during the setup: the focus does not come again when the desktop takes its place
         if (panel == null) return;
         if (!focused) {
             panel.releaseKeys();
             return;
         }
-        session.nowAt(this);
         session.sendClipboard();
         if (link() != null) link().focus();
         matchCapture();
