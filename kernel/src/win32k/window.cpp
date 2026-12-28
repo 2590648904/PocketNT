@@ -140,6 +140,7 @@ Window* new_root(const char16_t* name, u16 atom, u32 fnid) {
     k->cls = heap_alloc(0x60);
     *gp<u16>(k->cls) = k->atom;
     *gp<u16>(k->cls + 2) = k->atom;
+    *gp<u64>(k->cls + kClassNameA) = ansi_name(name);
     Window* w = new_window(k, 0);
     w->server_proc = true;
     w->style() = WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
@@ -553,6 +554,7 @@ NTSYS(NtUserCreateWindowEx) {
     } else if (!owner && parent == desktop() && (g_default_layout & 1)) {
         exstyle |= 0x400000 /*WS_EX_LAYOUTRTL*/;
     }
+    w->has_sysmenu = style & WS_SYSMENU;
     w->exstyle() = exstyle;
     w->f<u64>(wnd::hModule) = hinst;
     set_link(w, wnd::spwndOwner, owner);

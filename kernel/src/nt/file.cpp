@@ -190,8 +190,14 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     if (!nt_success(s)) return s;
     if (is_console_path(upcase(path))) {
         std::shared_ptr<File> f;
-        s = console_enabled() || !g_config.console_windows ? console_open(path, access, options, f)
-                                                           : condrv_open(path, attrs, access, options, ea, ea_len, f);
+        // A console that a program makes for itself, a pseudoconsole, has its host also where the others are the terminal's.
+        bool hosted = g_config.console_windows && !console_enabled();
+        if (!hosted) {
+            const std::u16string up = upcase(path);
+            auto root = handles().get(gp<ObjectAttributes>(attrs)->RootDirectory);
+            hosted = root && root->type == ObjType::File ? static_cast<File&>(*root).dev == Device::ConDrv : up.ends_with(u"\\SERVER");
+        }
+        s = hosted ? condrv_open(path, attrs, access, options, ea, ea_len, f) : console_open(path, access, options, f);
         if (!nt_success(s)) return s;
         put_word(handle_out, handles().insert(f, access, handle_attributes(attrs)));
         put_iosb(iosb, st::SUCCESS, FILE_OPENED);

@@ -354,7 +354,7 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
     case 0x104:  // WM_SYSKEYDOWN
         if (wp == 0x73 && (key_modifiers(queue_of(w->tid).keys) & 4)) {  // Alt+F4
             Window* t = w->top();
-            if (t->style() & WS_SYSMENU) post_message(t, 0x112, 0xF060, 0);
+            if (!(t->cls->style & 0x200 /*CS_NOCLOSE*/)) post_message(t, 0x112, 0xF060, 0);
         }
         return 0;
     case 0x105:  // WM_SYSKEYUP: Alt alone, or F10, goes to the menu

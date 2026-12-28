@@ -381,6 +381,11 @@ NTSYS(NtCreateUserProcess) {
     spec.console = *gp<u64>(pp + kConsoleHandle);
     spec.console_flags = *gp<u32>(pp + 0x18);
     spec.console_windows = g_config.console_windows;
+    if (!spec.console_windows) {  // the host of a pseudoconsole, or a program in one
+        auto hosted = [](const std::shared_ptr<Object>& o) { return o && o->type == ObjType::File && static_cast<File&>(*o).dev == Device::ConDrv; };
+        spec.console_windows = hosted(handles().get(spec.console));
+        for (u64 h : list) spec.console_windows |= hosted(handles().get(h));
+    }
     if (console_enabled()) {
         ConsoleState cs = console_state();
         spec.cursor_x = cs.cx;

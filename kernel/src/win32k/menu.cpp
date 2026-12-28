@@ -404,7 +404,7 @@ NTSYS(NtUserGetSystemMenu) {
         w->sysmenu = 0;
         return 0;
     }
-    return (w->style() & WS_SYSMENU) ? system_menu(c, w) : 0;
+    return w->has_sysmenu || (w->style() & WS_SYSMENU) ? system_menu(c, w) : 0;
 }
 
 // NtUserSetSystemMenu(hwnd, hmenu)

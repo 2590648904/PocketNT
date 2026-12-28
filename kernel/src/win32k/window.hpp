@@ -84,6 +84,7 @@ struct Window {
     Rect glass_margins;
     u64 menu = 0;              // HMENU of a top-level window
     u64 sysmenu = 0;           // its copy of the system menu, once asked for
+    bool has_sysmenu = false;  // it was made with WS_SYSMENU: the menu stays when the style goes, and says whether it can be closed
     smap<u16, u64> props;
     u64 owndc = 0;             // the DC of a CS_OWNDC window
     u64 icon = 0, icon_small = 0;  // WM_SETICON

@@ -696,6 +696,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     *gp<u64>(p + peb::OemCodePageData) = oem_data;
     *gp<u64>(p + peb::UnicodeCaseTableData) = case_data;
 
+    if (spec.child && spec.console_windows) console_off();
     // A console program without a terminal still has a console, and so do the programs it starts.
     if (!console_enabled() && !spec.console_windows && (spec.child || exe->img.subsystem == 3)) {
         ConsoleState cs = spec.child ? spec.console_state() : ConsoleState{};
