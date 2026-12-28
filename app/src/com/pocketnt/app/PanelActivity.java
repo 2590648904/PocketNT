@@ -530,6 +530,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             return height > 0 ? dp(40) : 0;
         });
         panel.onMouseMode(this::refreshMouseDock);
+        panel.onPointerSeen((x, y) -> {
+            if (x + panel.getX() == pointerX && y + panel.getY() == pointerY) return;
+            pointerX = x + panel.getX();
+            pointerY = y + panel.getY();
+            matchButtons();
+        });
+        restSoon();
         refreshMouseDock();
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
@@ -548,6 +555,52 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchAwake();
     }
 
+    // ---- The buttons on the desktop: hidden, as the pointer, until the screen is touched, and see-through while the pointer is near ----
+
+    private static final float KEYBOARD_BUTTON = .75f, SEE_THROUGH = .25f;
+    private static final int REST_MS = 4000;
+    private float pointerX = -1e6f, pointerY = -1e6f;
+    private boolean resting, waking;
+    private final Runnable rest = () -> {
+        resting = true;
+        panel.hidePointer(true);
+        matchButtons();
+    };
+
+    private void restSoon() {
+        panel.removeCallbacks(rest);
+        panel.postDelayed(rest, REST_MS);
+    }
+
+    private void matchButtons() {
+        mouseDock.setAlpha(resting ? 0 : nearPointer(mouseDock) ? SEE_THROUGH : 1);
+        if (!keyboardButton.isPressed()) keyboardButton.setAlpha(resting ? 0 : nearPointer(keyboardButton) ? SEE_THROUGH : KEYBOARD_BUTTON);
+    }
+
+    private boolean nearPointer(View v) {
+        return within(v, pointerX, pointerY, dp(24));
+    }
+
+    private static boolean within(View v, float x, float y, float around) {
+        return x > v.getX() - around && x < v.getX() + v.getWidth() + around && y > v.getY() - around && y < v.getY() + v.getHeight() + around;
+    }
+
+    /** A touch shows the buttons. One on a button that was hidden does no more than that. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (panel == null || mouseDock == null) return super.dispatchTouchEvent(e);
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN) {
+            waking = resting && (mouseDock.isShown() && within(mouseDock, e.getX(), e.getY(), 0)
+                    || keyboardButton.isShown() && within(keyboardButton, e.getX(), e.getY(), 0));
+            resting = false;
+            panel.hidePointer(false);
+            panel.removeCallbacks(rest);
+            matchButtons();
+        } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) restSoon();
+        return waking || super.dispatchTouchEvent(e);
+    }
+
     // ---- The button for the keyboard ----
 
     private android.widget.ImageView keyboardButton;
@@ -562,7 +615,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         android.widget.ImageView b = new android.widget.ImageView(this);
         keyboardButton = b;
         b.setPadding(dp(10), dp(10), dp(10), dp(10));
-        b.setAlpha(.75f);
+        b.setAlpha(KEYBOARD_BUTTON);
         b.setOnClickListener(v -> panel.toggleKeyboard());
         int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         b.setOnTouchListener(new View.OnTouchListener() {
@@ -578,6 +631,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                         x = v.getX();
                         y = v.getY();
                         drawn = false;
+                        v.setPressed(true);
                         v.setAlpha(1);
                         break;
                     case MotionEvent.ACTION_MOVE:
@@ -590,7 +644,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        v.setAlpha(.75f);
+                        v.setPressed(false);
+                        matchButtons();
                         if (drawn) getSharedPreferences("app", MODE_PRIVATE).edit()
                                 .putFloat("keyboard button x", v.getX() / Math.max(1, frame.getWidth() - v.getWidth()))
                                 .putFloat("keyboard button y", v.getY() / Math.max(1, frame.getHeight() - v.getHeight())).apply();
