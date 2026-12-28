@@ -640,6 +640,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected void showBar(boolean on) {
         if (on) showMore(false);
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        refreshMouseDock();  // it would lie on the bar
         matchCapture();
         if (on) handle.setAlpha(1);
         else quietHandle();
@@ -736,7 +737,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     private void refreshMouseDock() {
         if (mouseDock == null || panel == null) return;
-        mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown ? View.VISIBLE : View.GONE);
+        mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
         if (dockButton == null) return;
         dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
         dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
