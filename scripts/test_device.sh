@@ -66,6 +66,7 @@ if command -v zig >/dev/null; then
     guest hardware -ldxgi -ladvapi32 -lntdll
     [ -n "${X86:-}" ] || guest atomics
     guest changes
+    guest keyrights -ladvapi32 -lntdll
     guest starting
     guest keys -luser32
     guest layouts -luser32
