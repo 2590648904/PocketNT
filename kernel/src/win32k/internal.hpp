@@ -124,6 +124,7 @@ constexpr u64 rcClient = 0x68;
 constexpr u64 lpfnWndProc = 0x78;
 constexpr u64 pcls = 0x80;
 constexpr u64 hrgnUpdate = 0x88;
+constexpr u64 pSBInfo = 0x90;     // scroll.cpp
 constexpr u64 spmenu = 0x98;
 constexpr u64 cbwndExtra = 0xc8;
 constexpr u64 dwUserData = 0xd8;

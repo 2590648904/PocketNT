@@ -229,6 +229,7 @@ void bury(Window* w) {
         heap_free(o->f<u64>(wnd::pExtraBytes));
         heap_free(o->pwnd);
         if (o->text_buf) heap_free(o->text_buf);
+        if (const u64 bars = o->f<u64>(wnd::pSBInfo)) heap_free(bars);
         shm_delete(o);
     }
 }
@@ -335,6 +336,9 @@ Rect default_client_rect(Window* w, const Rect& r) {
     c.left += b; c.right -= b; c.bottom -= b; c.top += b;
     if ((s & WS_CAPTION) == WS_CAPTION) c.top += dp(23);
     if (!w->child() && w->f<u64>(wnd::spmenu)) c.top += menu_bar_height(w);
+    // Bits 2 and 4 of the state, a scroll bar down and one across, stay unset: with them uxtheme draws the bars, and does not
+    // learn of a new position. All are drawn here (paint_frame).
+    if (s & (WS_VSCROLL | WS_HSCROLL)) scroll_share(w, false);
     if (s & WS_VSCROLL) {  // on the left where WS_EX_LEFTSCROLLBAR or the layout says so, if not both; r may be mirrored already
         const bool turned = w->child() && w->parent() && w->parent() != state().desktop && mirrored(w->parent());
         if (bar_on_left(w) != turned) c.left += dp(17);

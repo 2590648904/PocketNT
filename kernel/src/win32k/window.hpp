@@ -77,6 +77,7 @@ struct Window {
     bool tell_size = false;  // WM_SIZE and WM_MOVE are due when it is first shown
     bool thin = false;         // of a program older than Windows Vista: fixed frames have no padding
     bool server_proc = false;  // messages are handled by the kernel (menus)
+    bool frame_ours = true;    // WM_NCPAINT came to us; otherwise uxtheme draws the frame, but for the scroll bars
     bool nc_active = false;    // the caption shows the window as active
     bool dark = false;         // the program wants a dark caption
     u8 pressed = 0;            // the caption button that is held down, as a hit test code
@@ -310,7 +311,8 @@ void find_narrow_procedures();  // those of a 32-bit program, once
 void repaint_children(Window* w, const Rect& area);  // before w is drawn
 void invalidate(Window* w, const Rect* r, bool erase, bool children);
 // A window of the thread that needs painting, or null.
-Window* window_to_paint(u32 tid);
+Window* window_to_paint(Call& c, u32 tid);
+void paint_frame(Call& c, Window* w);  // by who draws it
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
 Rect& work_area();  // of the screen: what the taskbar leaves
@@ -377,9 +379,12 @@ struct ScrollState {
     i32 min = 0, max = 0, page = 0, pos = 0, track = 0;
     bool tracking = false;
     bool disabled = false;
+    bool stale = false;  // changed, and not drawn yet
 };
 ScrollState& scroll_state(u64 hwnd, u32 bar);  // SB_HORZ 0, SB_VERT 1, SB_CTL 2
+void scroll_share(Window* w, bool changed);
 void scroll_forget(u64 hwnd);
+void draw_scroll_bars(Window* w);
 void draw_scroll_bar(Painter& p, Window* w, u32 bar, const Rect& r);
 Rect scroll_bar_rect(Window* w, u32 bar);
 // The mouse went down on a scroll bar: follows it until it is let go.

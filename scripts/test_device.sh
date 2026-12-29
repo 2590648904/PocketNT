@@ -131,6 +131,7 @@ if command -v zig >/dev/null; then
     guest owners -ladvapi32
     guest contexts -luser32
     guest packet -luser32
+    guest scrolling -luser32
     guest repaint -luser32
     guest counters -lpdh -luser32
     guest scaling -ld3d11 -ldxgi -ldxguid -luser32 -lgdi32

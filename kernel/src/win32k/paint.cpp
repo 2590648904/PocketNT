@@ -76,7 +76,16 @@ void repaint_children(Window* w, const Rect& area) {
         if (k->visible() && !intersect(area, k->rect()).empty()) invalidate(k, &area, true, true);
 }
 
-Window* window_to_paint(u32 tid) {
+void paint_frame(Call& c, Window* w) {
+    w->ncpaint = false;
+    w->frame_ours = false;
+    // Like DWM's, the frame does not depend on the program: themes leave it out where there is composition.
+    if (!w->child()) draw_frame(w);
+    send_message(c, w, 0x85 /*WM_NCPAINT*/, 1, 0);
+    if (!w->dead && !w->frame_ours) draw_scroll_bars(w);
+}
+
+Window* window_to_paint(Call& c, u32 tid) {
     for (;;) {
         Window* found = nullptr;
         each_descendant(desktop(), [&](Window* w) {
@@ -85,8 +94,7 @@ Window* window_to_paint(u32 tid) {
         });
         // A window whose only damage is its frame gets the frame drawn here, without WM_PAINT.
         if (!found || !found->update.empty() || found->internal_paint) return found;
-        found->ncpaint = false;
-        draw_frame(found);
+        paint_frame(c, found);
     }
 }
 
@@ -98,8 +106,7 @@ void update_now(Call& c, Window* w) {
             send_message(c, w, 0x0F /*WM_PAINT*/, 0, 0);
         }
         else if (w->ncpaint) {
-            w->ncpaint = false;
-            draw_frame(w);
+            paint_frame(c, w);
         }
         if (w->dead) return;
     }

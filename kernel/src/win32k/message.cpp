@@ -799,7 +799,7 @@ bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg&
     if (take_input(c, q, hwnd, lo, hi, remove, m)) return true;
     receive_sent(c, q);
     if (q.paint_pending && in_range(lo, hi, WM_PAINT, WM_PAINT)) {
-        if (Window* w = window_to_paint(q.tid)) {
+        if (Window* w = window_to_paint(c, q.tid)) {
             Msg pm{w->hwnd, WM_PAINT, 0, 0, static_cast<u32>(now_ms())};
             if (filter_ok(pm, hwnd, lo, hi)) {
                 if (remove) w->internal_paint = false;  // told once
