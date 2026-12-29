@@ -153,6 +153,7 @@ if command -v zig >/dev/null; then
     guest masks
     guest scrolldc -lgdi32 -luser32
     guest rawinput -luser32
+    guest gamepad -lsetupapi -lcfgmgr32 -lhid -ldinput8 -ldxguid -lxinput1_4 -luser32
     guest waitable -ld3d11 -ldxgi -ldxguid -luser32
     guest textures -ld3d11 -ldxgi -ldxguid
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
@@ -178,6 +179,7 @@ for n in "${names[@]}"; do
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
+        [ "$n" = gamepad ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/pad.in" && adb shell ": > $PNT_DIR/rootfs/t/pad.in" </dev/null
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.

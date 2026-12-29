@@ -469,6 +469,8 @@ u64 mouse_keys();  // MK_* of the buttons and modifiers
 bool raw_move(i32 dx, i32 dy);
 bool raw_button(u32 flags, u32 data);  // RI_MOUSE_*
 bool raw_key(u8 vk, u32 scan, bool down);
+void raw_pad(int i, u32 seq);  // a game controller has another state (nt/pad.cpp)
+void raw_pad_came(int i, bool there);
 void raw_gone(u32 tid);
 // One line of input from outside (host.cpp): see the format there.
 void input_line(const std::string& line);
