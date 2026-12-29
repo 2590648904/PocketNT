@@ -600,7 +600,7 @@ NTSYS(NtContinue) {
     std::memcpy(&ctx, gp<void>(c.arg(0)), sizeof(ctx));
     bool test_alert = c.arg(1) & 1;
     load_context(c, ctx);
-    if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
+    if (test_alert) deliver_apc(c.uc, ctx.X[0]);
     return st::SUCCESS;
 }
 
@@ -611,7 +611,7 @@ NTSYS(NtContinueEx) {
     // A small value is a BOOLEAN TestAlert; otherwise a KCONTINUE_ARGUMENT {Type, Flags}.
     bool test_alert = arg < 0x10000 ? (arg & 1) : (*gp<u32>(arg + 4) & 1);
     load_context(c, ctx);
-    if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
+    if (test_alert) deliver_apc(c.uc, ctx.X[0]);
     return st::SUCCESS;
 }
 

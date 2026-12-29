@@ -217,7 +217,7 @@ static void to_emulator(ucontext_t* uc) {
     uc->uc_mcontext.pc = g_ntdll.KiUserEmulationDispatcher;
 }
 
-bool deliver_apc(ucontext_t* uc, u32 status_for_x0) {
+bool deliver_apc(ucontext_t* uc, u64 x0) {
     Thread* th = t_self;
     if (!th) return false;
     Apc apc;
@@ -229,7 +229,7 @@ bool deliver_apc(ucontext_t* uc, u32 status_for_x0) {
     }
     Context ctx;
     context_from_uc(uc, ctx);
-    ctx.X[0] = status_for_x0;
+    ctx.X[0] = x0;
     u64 sp = align_down(ctx.Sp - (0x30 + sizeof(Context)), 16);
     std::memset(gp<void>(sp), 0, 0x30);
     *gp<u64>(sp + 0x00) = apc.routine;
