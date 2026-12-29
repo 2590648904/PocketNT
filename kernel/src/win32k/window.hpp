@@ -206,6 +206,7 @@ struct Msg {
     u32 time = 0;
     i32 x = 0, y = 0;
     bool raw = false;  // a mouse event whose window part (hit test) is still to be asked
+    bool still = false;  // the mouse has not moved, the windows have (look_under_mouse)
 };
 
 struct Timer {
@@ -247,6 +248,7 @@ struct Queue {
     sdeque<LlKey> ll_keys;  // low-level keyboard hook events (WH_KEYBOARD_LL) for this thread
     svector<Sent*> handling;  // taken off sent, being answered
     svector<Timer> timers;
+    svector<u64> idle;  // windows that want to hear when nothing else is left here
     bool quit = false;
     char16_t accent = 0;  // a dead key that waits for its letter
     char16_t packet = 0;  // what the last VK_PACKET stands for
@@ -423,6 +425,7 @@ struct Input {
     i32 click_x = 0, click_y = 0;
     u64 cursor = 0;
     u64 over = 0;        // the window the pointer was last on
+    u64 under = 0, layout = 0;  // the topmost one there, and layout_generation, when look_under_mouse last looked
     bool alt_alone = false;  // Alt went down and nothing else since
     bool win_alone = false;  // the same for the Windows key
     u8 eaten = 0;            // a hot key that is still down
@@ -458,6 +461,8 @@ bool raw_key(u8 vk, u32 scan, bool down);
 void raw_gone(u32 tid);
 // One line of input from outside (host.cpp): see the format there.
 void input_line(const std::string& line);
+void check_leave(i32 x, i32 y, Window* now);  // the pointer is on `now`: tells the window it was on, if that asked
+void look_under_mouse();
 
 // ---- window events (events.cpp) -----------------------------------------------------------
 

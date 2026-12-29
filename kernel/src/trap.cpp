@@ -482,20 +482,20 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
     u64 pc = uc->uc_mcontext.pc;
+    const u64 at = reinterpret_cast<u64>(si->si_addr);
+    const bool write = fault_esr(uc) >> 6 & 1;
     // Whether there is memory we know ourselves. si_code may be wrong: Android's Linux 5.10 says SEGV_MAPERR for every fault of a process
     // with several threads.
-    const StackGrowth grown = sig == SIGSEGV ? grow_stack(reinterpret_cast<u64>(si->si_addr)) : StackGrowth::None;
+    const StackGrowth grown = sig == SIGSEGV ? grow_stack(at) : StackGrowth::None;
     if (grown == StackGrowth::Done || (grown == StackGrowth::Overflow && host_pc(pc))) return;
-    const u64 at = reinterpret_cast<u64>(si->si_addr);
-    const bool write_stopped = (g_ec || g_wow) && sig == SIGSEGV && fault_esr(uc) >> 6 & 1;
-    if (const auto why = write_stopped ? AddressSpace::get().stopped(at) : AddressSpace::Stopped::Other; why != AddressSpace::Stopped::Other) {
-        if (why == AddressSpace::Stopped::Before) return;
+    if (sig == SIGSEGV && write && AddressSpace::get().clean(at)) {
         if (host_pc(pc)) return about_to_write(at, 1);
         if (t_self && t_self->writes_code) return AddressSpace::get().mark(at, 1, false);
         leave_piece(uc);
         leave_detour(uc, true);
         return raise_code_written(uc, at);
     }
+    if (sig == SIGSEGV && grown == StackGrowth::None && AddressSpace::get().allowed_since(at, write ? PROT_WRITE : at == pc ? PROT_EXEC : PROT_READ)) return;
     if (Stand* s = t_stand; s && (sig == SIGSEGV || sig == SIGBUS)) {
         s->sig = sig, s->code = si->si_code, s->addr = reinterpret_cast<u64>(si->si_addr);
         siglongjmp(s->back, 1);
@@ -537,8 +537,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
             } else {
                 rec.ExceptionCode = st::ACCESS_VIOLATION;
             }
-            u64 esr = fault_esr(uc);
-            u64 kind = addr == pc ? 8 : ((esr >> 6) & 1);  // execute, write, read
+            u64 kind = addr == pc ? 8 : write;  // execute, write, read
             if (stood) kind = !atomic_only_reads(*gp<u32>(pc));
             rec.NumberParameters = 2;
             rec.ExceptionInformation[0] = kind;
