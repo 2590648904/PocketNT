@@ -444,6 +444,8 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onSize() {
         if (panel == null) return;
+        if (session.running() && panel.getWidth() > 0 && panel.getHeight() > 0)
+            session.displayDpi(configuredDpi());
         if (session.external().isActive()) {
             session.external().syncSize();
             return;
@@ -1028,17 +1030,6 @@ public final class MainActivity extends PanelActivity {
                         session.external().checkAutoConnect();
                     }
                     onSize();  // the shape or external resolution
-                    boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
-                    if (session.running() && scaleChanged) {
-                        new AlertDialog.Builder(this)
-                                .setMessage(R.string.display_restart_about)
-                                .setPositiveButton(R.string.drive_restart, (d2, w2) -> {
-                                    session.stop();
-                                    launch(null);
-                                })
-                                .setNegativeButton(R.string.later, null)
-                                .show();
-                    }
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();

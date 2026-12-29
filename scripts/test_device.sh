@@ -94,6 +94,7 @@ if command -v zig >/dev/null; then
     guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32
+    guest live_dpi -lgdi32 -luser32
     guest winhooks -luser32
     guest focus -luser32
     guest ownclass -luser32
@@ -172,6 +173,10 @@ for n in "${names[@]}"; do
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
+        if [ "$n" = live_dpi ]; then
+            adb shell "cd $PNT_DIR && : >rootfs/t/live_dpi.in"
+            env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800 POCKETNT_INPUT=$PNT_DIR/rootfs/t/live_dpi.in"
+        fi
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.

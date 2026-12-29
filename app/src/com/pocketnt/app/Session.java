@@ -92,9 +92,17 @@ final class Session implements Link.Listener {
         return link != null && kernel.running();
     }
 
-    /** The DPI of Windows, which stays the same while it runs. */
+    /** The DPI shared by the desktop and program windows. */
     int dpi() {
         return running() ? dpi : 0;
+    }
+
+    // The next size message carries this DPI even when the pixel dimensions are unchanged.
+    void displayDpi(int next) {
+        if (next == dpi) return;
+        dpi = next;
+        if (desktop != null && desktop.panel != null) desktop.panel.displayDpi(dpi);
+        for (ProgramActivity a : programs) if (a.panel != null) a.panel.displayDpi(dpi);
     }
 
     /** Starts Windows if it does not run, with a display of this size and DPI, and its shell. */
@@ -236,7 +244,7 @@ final class Session implements Link.Listener {
         shownHeight = height;
         if (width > 0) this.edge = edge;
         if (link == null) return;
-        link.size(width, height);
+        link.size(width, height, dpi);
         tellLook();
     }
 

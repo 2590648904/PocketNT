@@ -16,6 +16,7 @@
 //                     s <verb> <path or address>             Android is to open or share a file
 //                     x <restart>                            the session has ended
 //   from it:          input lines (input.cpp), and
+//                     z <width> <height> [dpi]             desktop pixels and optional live scale
 //                     r<TAB>program<TAB>argument...          starts a program
 //
 // Without one, input comes from the file or FIFO POCKETNT_INPUT, and the frame is also
@@ -128,6 +129,7 @@ struct Client {
     bool known = false, gone = false, fresh = false;
     u64 view = 0;
     i32 w = 0, h = 0;  // what it asks for
+    std::atomic<u32> new_dpi{0};
     bool hidden = false;
     std::string pending;     // an icon asked for
     // Only the composing thread uses these.
@@ -640,7 +642,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         for (auto& c : all)  // nothing has drawn yet
             if (c->known && !c->view && c->fresh) {
                 c->fresh = false;
-                if (c->w > 0) own_screen(c->w, c->h);
+                if (c->w > 0) own_screen(c->w, c->h, c->new_dpi.exchange(0));
                 g_w = screen_w(), g_h = screen_h();
                 send_frame(*c, kFrameFd, g_w, g_h);
             }
@@ -653,10 +655,12 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
                 set_view(w, 0, 0);
     before = all;
     i32 sw = 0, sh = 0;
+    u32 dpi = 0;
     for (auto& c : all) {
         if (!c->known) continue;
         if (!c->view) {
             if (c->hidden || c->w <= 0) continue;
+            if (u32 next = c->new_dpi.exchange(0)) dpi = next;
         } else if (Window* w = window(c->view)) {
             // One that cannot be sized may need more.
             const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
@@ -696,7 +700,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         sw = std::max(sw, c->w);
         sh = std::max(sh, c->h);
     }
-    if (sw > 0 && sh > 0) own_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
+    if (sw > 0 && sh > 0) own_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost), dpi);
     const bool other = g_w != screen_w() || g_h != screen_h();
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
@@ -1026,22 +1030,26 @@ void take_line(const std::string& line, Client* from = nullptr) {
         return;
     }
     if (line[0] == 'z' || line[0] == 'v') {
+        unsigned long long hwnd = 0;
+        i32 w = 0, h = 0;
+        unsigned dpi = 0;
+        if (line[0] == 'z') {
+            if (std::sscanf(line.c_str(), "z %d %d %u", &w, &h, &dpi) < 2) return;
+            if (dpi < 96 || dpi > 480) dpi = 0;
+        } else if (!from || std::sscanf(line.c_str(), "v %llu %d %d", &hwnd, &w, &h) != 3) return;
         if (!from) {  // for tests
-            i32 w = 0, h = 0;
             UserGuard g;
-            if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) own_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
+            if (w >= 200 && h >= 200) own_screen(std::min(w, kScreenMost), std::min(h, kScreenMost), dpi);
             g_w = screen_w(), g_h = screen_h();
             return;
         }
-        unsigned long long hwnd = 0;
-        i32 w = 0, h = 0;
-        if (line[0] == 'z' ? std::sscanf(line.c_str(), "z %d %d", &w, &h) != 2 : std::sscanf(line.c_str(), "v %llu %d %d", &hwnd, &w, &h) != 3) return;
         {
             std::lock_guard lk(g_clients_mu);
             from->hidden = w <= 0 || h <= 0;
             if (!from->hidden) {
                 from->w = std::clamp(w, 200, kScreenMost);
                 from->h = std::clamp(h, 200, kScreenMost);
+                if (dpi) from->new_dpi = dpi;
             }
             from->view = hwnd;
             if (!from->known) from->known = from->fresh = true;

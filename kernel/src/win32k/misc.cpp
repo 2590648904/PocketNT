@@ -880,7 +880,7 @@ NTSYS(NtUserChangeWindowMessageFilterEx) { return 1; }  // every process has the
 NTSYS(NtUserTraceLoggingSendMixedModeTelemetry) { return 0; }
 
 
-// Every window is at the DPI of the session and nothing changes that.
+// Every window is at the current DPI of the session.
 NTSYS(NtUserIsWindowBroadcastingDpiToChildren) { return 0; }
 NTSYS(NtUserIsChildWindowDpiMessageEnabled) { return 0; }
 // What the process says about DPI: 0 unaware, 1 of the system, 2 per monitor, 3 the same, version 2; 0x10; and from
@@ -899,7 +899,10 @@ NTSYS(NtUserGetProcessDpiAwarenessContext) { return process_dpi_context(); }
 
 // What a thread starts with (CLIENTINFO). user32 lets a program say once what it is, with its manifest or a call, and has
 // a program that never does for unaware. So those are aware by their threads, and may still say something else.
-u32 thread_dpi_context() { return g_config.dpi != 96 && (g_dpi_context & 0xF) == 0 ? (0x11 | g_config.dpi << 8) : 0; }
+u32 thread_dpi_context() {
+    const u32 dpi = system_dpi();
+    return dpi != 96 && (g_dpi_context & 0xF) == 0 ? (0x11 | dpi << 8) : 0;
+}
 
 // NtUserSetProcessDpiAwarenessContext(context, flags): once per process
 NTSYS(NtUserSetProcessDpiAwarenessContext) {
