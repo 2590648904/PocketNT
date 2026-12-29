@@ -476,10 +476,10 @@ bool same_origin(const Origin& a, const Origin& b) {
            a.changed_s == b.changed_s && a.changed_ns == b.changed_ns && a.path_len == b.path_len;
 }
 
-std::string shared_name(const std::string& path) {
+std::string shared_name(const std::string& path, bool ec = g_ec) {
     u64 h = 0xCBF29CE484222325;
     for (unsigned char c : path) h = (h ^ c) * 0x100000001B3;
-    if (g_ec) h = ~h;  // the view for x64 programs is a file of its own
+    if (ec) h = ~h;  // the view for x64 programs is a file of its own
     char name[24];
     std::snprintf(name, sizeof name, "/%016llx", static_cast<unsigned long long>(h));
     return g_images + name;
@@ -658,7 +658,8 @@ void tidy_shared_images() {
         good = good && was.path_len <= kPage - sizeof was;
         const std::string from(tail + sizeof was, good ? was.path_len : 0);
         int src = good ? ::open(from.c_str(), O_RDONLY | O_CLOEXEC) : -1;
-        good = src >= 0 && shared_name(from) == path && origin_of(src, from, is) && same_origin(was, is);
+        good = src >= 0 && (shared_name(from, false) == path || shared_name(from, true) == path) &&
+               origin_of(src, from, is) && same_origin(was, is);
         if (src >= 0) ::close(src);
         if (!good) unlink(path.c_str());
         else {
