@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.11 (not released yet)
+
+- **x64 and 32-bit programs that ended at random** with an access violation (0xC0000005): when several threads wrote at the same moment to memory that also holds translated code, as programs that make their own code while they run do, one of the writes was refused
+  ([#416](https://github.com/everettjf/PocketNT/issues/416)).
+
 ## 0.2.10
 
 - **About PocketNT**, at the end of the menu's *More* and in *Help and feedback*: which version this is, the website, the source code and the license.
