@@ -79,6 +79,7 @@ if command -v zig >/dev/null; then
     guest assemblies
     guest hotkeys -luser32
     guest clip -luser32
+    guest icons -luser32 -lgdi32
     guest maximize -luser32
     guest mirrored -luser32 -lgdi32
     guest links -luser32
