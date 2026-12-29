@@ -85,10 +85,8 @@ public final class MainActivity extends PanelActivity {
         long now = SystemClock.uptimeMillis();
         if (firstFrame == 0) firstFrame = now;
         boolean seen = now - firstFrame > 3000;
-        synchronized (frame) {
-            for (int i = 1; i < 8 && !seen; i++)
-                seen = (frame.getPixel(frame.getWidth() * i / 8, frame.getHeight() / 2) & 0xFFFFFF) != 0;
-        }
+        for (int i = 1; i < 8 && !seen; i++)
+            seen = (frame.getPixel(frame.getWidth() * i / 8, frame.getHeight() / 2) & 0xFFFFFF) != 0;
         if (seen) seen();
     }
 

@@ -347,6 +347,7 @@ private files, or makes one on the phone (below). `libpntsound.so` is `pntsound`
 `Session` starts the kernel (`--session`) and lives as long as the app, kept alive by a foreground service.
 `MainActivity` shows the desktop, `ProgramActivity` one program's window. Each connects to the host's socket on its
 own, gets a frame buffer as shared memory with the rectangles that changed, and sends input (`Link`, `PanelView`).
+The host draws the next picture into that memory only when `Link` has said that it copied the last one.
 The desktop's connection also carries clipboard text, the list of windows, and requests to start programs.
 
 **Setup.** `setup/` is `pntsetup`, an Android program that reads Windows images: UDF in ISO files, and WIM with
