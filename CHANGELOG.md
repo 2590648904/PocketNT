@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.13
+
+- **Task Manager shows how busy the processor is**, in all and for each program. The column often said 0 %, depending on which programs ran ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **Less memory** ([#517](https://github.com/everettjf/PocketNT/issues/517)): each process kept a list of everything in the registry, and read all changes since Windows was installed when it started. With much installed, a small process now takes 8 MB of its own instead of 35, and starts in half the time.
+- **Direct3D 11 on Mali**: what a program draws from vertices that the GPU wrote before (stream output) is no longer missing.
+- **TongdaXin (通达信)** draws its sign-in window ([#518](https://github.com/everettjf/PocketNT/issues/518)). Its parts are in the wrong places as long as Windows is enlarged: set *Scale* to 100 % in the display settings for it.
+
 ## 0.2.12
 
 - **Word, Excel and PowerPoint open documents**, to read and print them: Microsoft 365 Apps for enterprise, in Microsoft's viewer mode, which needs no license. Editing is not possible, since Windows' license service does not run in PocketNT.
