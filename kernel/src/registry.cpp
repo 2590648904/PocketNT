@@ -917,12 +917,12 @@ static void fix_groups(RegNode& n) {
         }
 }
 
-// The kernel does the work of these drivers itself; the service manager cannot see them run.
 static bool is_service_node(const RegNode& n) {
     return n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
            upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0;
 }
 
+// The kernel does the work of these drivers itself; the service manager cannot see them run.
 static void strip_builtin_dependencies(std::vector<u8>& data) {
     static const std::unordered_set<std::u16string> built_in = {
         u"NSI", u"AFD", u"TDX", u"TCPIP", u"NDIS", u"NETBT", u"NETBIOS", u"BFE",
@@ -938,6 +938,34 @@ static void strip_builtin_dependencies(std::vector<u8>& data) {
     kept += u'\0';
     auto* p = reinterpret_cast<const u8*>(kept.data());
     data.assign(p, p + kept.size() * 2);
+}
+
+static const std::unordered_set<std::u16string>& automatic_services() {
+    static const std::unordered_set<std::u16string> automatic = {u"RPCSS", u"RPCEPTMAPPER", u"DCOMLAUNCH", u"POWER",
+                                                                 u"DNSCACHE", u"NSI", u"LSM"};
+    return automatic;
+}
+
+static const std::unordered_set<std::u16string>& disabled_services() {
+    // services.exe starts the first ones by itself, whatever the registry says about when. They look
+    // after packaged apps, devices and network adapters. The search index needs the first one.
+    // Delivery Optimization and Windows Update Medic cannot run here and stall delayed-autostart services.
+    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
+                                                                u"WSEARCH", u"DOSVC", u"WAASMEDICSVC"};
+    return disabled;
+}
+
+static u32 clamped_service_start(const RegNode& n, u32 value) {
+    if (!n.hive) return value;  // third-party service created at runtime
+    std::u16string name = upcase(n.name);
+    if (auto it = chosen_services().find(name); it != chosen_services().end() && !automatic_services().count(name))
+        return it->second;
+    if (disabled_services().count(name)) return 4;  // SERVICE_DISABLED
+    // Programs' keys (CNG) are with this one. Windows starts it when somebody looks for its interface, which nobody tells the service
+    // manager here, and no program starts it by name. It runs in lsass.exe, so it costs no process.
+    if (name == u"KEYISO") return 2;  // SERVICE_AUTO_START
+    if (value <= 2 && !automatic_services().count(name)) return 3;  // SERVICE_DEMAND_START
+    return value;
 }
 
 static void fix_service(RegNode& n) {
@@ -958,8 +986,6 @@ static void fix_service(RegNode& n) {
         set_dword(n, u"DelayedAutostart", 1);
         std::erase_if(n.values, [](auto& v) { return upcase(v.name) == u"GROUP"; });  // one in a group cannot be delayed
     }
-    static const std::unordered_set<std::u16string> automatic = {u"RPCSS", u"RPCEPTMAPPER", u"DCOMLAUNCH", u"POWER",
-                                                                 u"DNSCACHE", u"NSI", u"LSM"};
     RegValue *start = nullptr, *account = nullptr;
     u32 type = 0;
     for (auto& v : n.values) {
@@ -977,23 +1003,8 @@ static void fix_service(RegNode& n) {
     std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });
     u32 value;
     std::memcpy(&value, start->data.data(), 4);
-    // services.exe starts the first ones by itself, whatever the registry says about when. They look
-    // after packaged apps, devices and network adapters. The search index needs the first one.
-    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
-                                                                u"WSEARCH"};
-    std::u16string name = upcase(n.name);
-    if (disabled.count(name) || (value <= 2 && !automatic.count(name))) {
-        value = disabled.count(name) ? 4 : 3;  // SERVICE_DISABLED, SERVICE_DEMAND_START
-        std::memcpy(start->data.data(), &value, 4);
-    }
-    // Programs' keys (CNG) are with this one. Windows starts it when somebody looks for its interface, which nobody tells the service
-    // manager here, and no program starts it by name. It runs in lsass.exe, so it costs no process.
-    if (name == u"KEYISO") {
-        value = 2;  // SERVICE_AUTO_START
-        std::memcpy(start->data.data(), &value, 4);
-    }
-    if (auto it = chosen_services().find(name); it != chosen_services().end() && !automatic.count(name))
-        std::memcpy(start->data.data(), &it->second, 4);
+    value = clamped_service_start(n, value);
+    std::memcpy(start->data.data(), &value, 4);
     if (account && (type & 0x30)) {
         const std::u16string system = u"LocalSystem";
         auto* p = reinterpret_cast<const u8*>(system.c_str());
@@ -1296,6 +1307,12 @@ NTSTATUS reg_set_value(RegNode& n, const std::u16string& name, u32 type, const u
     v->data.assign(data, data + size);
     if (is_service_node(n) && type == reg::REG_MULTI_SZ && upcase(name) == u"DEPENDONSERVICE")
         strip_builtin_dependencies(v->data);
+    if (is_service_node(n) && type == reg::REG_DWORD && upcase(name) == u"START" && v->data.size() == 4) {
+        u32 value;
+        std::memcpy(&value, v->data.data(), 4);
+        value = clamped_service_start(n, value);
+        std::memcpy(v->data.data(), &value, 4);
+    }
     n.last_write = system_time_100ns();
     if (!n.link.empty() && upcase(name) == u"SYMBOLICLINKVALUE" && type == reg::REG_LINK) {
         n.link.assign(reinterpret_cast<const char16_t*>(data), size / 2);
