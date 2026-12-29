@@ -347,6 +347,9 @@ static std::shared_ptr<Bitmap> shrink(Bitmap& from, const Rect& part, i32 cx, i3
         if (s.first == s.last) return s.head + s.tail - 256;
         return i == s.first ? s.head : i == s.last ? s.tail : 256;
     };
+    std::vector<u64> wide(cx, 0);
+    for (i32 x = 0; x < cx; ++x)
+        for (i32 i = columns[x].first; i <= columns[x].last; ++i) wide[x] += weight(columns[x], i);
     auto out = std::make_shared<Bitmap>();
     out->width = cx;
     out->height = cy;
@@ -371,9 +374,7 @@ static std::shared_ptr<Bitmap> shrink(Bitmap& from, const Rect& part, i32 cx, i3
                 }
         }
         for (i32 x = 0; x < cx; ++x) {
-            u64 wide = 0;
-            for (i32 i = columns[x].first; i <= columns[x].last; ++i) wide += weight(columns[x], i);
-            const u64 all = wide * tall;
+            const u64 all = wide[x] * tall;
             const u64* s = &sum[size_t(x) * 4];
             out->pixels[size_t(y) * cx + x] = static_cast<u32>((s[0] + all / 2) / all | (s[1] + all / 2) / all << 8 |
                                                              (s[2] + all / 2) / all << 16 | (s[3] + all / 2) / all << 24);
@@ -511,8 +512,7 @@ void put_frame(Dc& dst, const Rect& to, Bitmap& frame, const Rect& from, bool rg
                 if (!rgba && opaque)
                     for (i32 i = 0; i < n; ++i) out[i] = in[i] | opaque;
                 else if (!rgba) std::memcpy(out, in, size_t(n) * 4);
-                else
-                    for (i32 i = 0; i < n; ++i) out[i] = (in[i] & 0xFF00FF00) | (in[i] >> 16 & 0xFF) | (in[i] & 0xFF) << 16 | opaque;
+                else swap_rb_row(out, in, n, opaque);
                 continue;
             }
             const i32* col = column.data() + (r.left - at.left);

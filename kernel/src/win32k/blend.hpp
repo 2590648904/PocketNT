@@ -123,4 +123,22 @@ inline void transparent_blit_row(u32* d, const u32* s, i32 n, u32 key) {
     }
 }
 
+// Swaps red and blue channels in place/out, optionally forcing opaque alpha (0xFF000000).
+inline void swap_rb_row(u32* __restrict out, const u32* __restrict in, i32 n, u32 opaque) {
+    i32 i = 0;
+#if defined(__ARM_NEON)
+    const uint8x8_t v_op = vdup_n_u8(uint8_t(opaque >> 24));
+    for (; i + 8 <= n; i += 8) {
+        uint8x8x4_t v = vld4_u8(reinterpret_cast<const uint8_t*>(in + i));
+        uint8x8_t t = v.val[0];
+        v.val[0] = v.val[2];
+        v.val[2] = t;
+        if (opaque) v.val[3] = v_op;
+        vst4_u8(reinterpret_cast<uint8_t*>(out + i), v);
+    }
+#endif
+    for (; i < n; ++i)
+        out[i] = (in[i] & 0xFF00FF00) | (in[i] >> 16 & 0xFF) | (in[i] & 0xFF) << 16 | opaque;
+}
+
 }  // namespace pn::win32k
