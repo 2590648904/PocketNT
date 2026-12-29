@@ -71,6 +71,7 @@ struct Window {
     u64 text_buf = 0;  // the window text in the desktop heap, for user32
     Rect update;               // what is to be painted (screen coordinates); see set_update
     bool erase = false, ncpaint = false;
+    bool internal_paint = false;  // a program wants WM_PAINT though nothing is to be painted (RDW_INTERNALPAINT)
     bool destroying = false, dead = false;
     bool telling = false;  // WM_DESTROY is with its procedure, which may destroy the window itself
     bool tell_size = false;  // WM_SIZE and WM_MOVE are due when it is first shown
@@ -246,6 +247,7 @@ struct Queue {
     svector<Timer> timers;
     bool quit = false;
     char16_t accent = 0;  // a dead key that waits for its letter
+    char16_t packet = 0;  // what the last VK_PACKET stands for
     i32 exit_code = 0;
     u32 wake = 0;  // QS_* bits not yet looked at
     u64 timers_seen = 0;  // when the program last looked; timers that ran out before are not news

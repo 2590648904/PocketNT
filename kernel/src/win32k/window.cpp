@@ -1037,9 +1037,12 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
     return !w->dead;
 }
 
-// Where a minimized window goes: title bars side by side at the bottom left.
+// Where a minimized window goes: out of sight where a taskbar has a button for it, else title bars side by side at the bottom left.
 static Rect minimized_place(Window* w) {
     const i32 kw = dp(160), kh = dp(28);
+    if (w->top_level())
+        for (Window* k = desktop()->first_child(); k; k = k->next())
+            if (k->cls && !k->destroying && str(k->cls->name) == u"Shell_TrayWnd") return Rect{-32000, -32000, -32000 + kw, -32000 + kh};
     i32 per_row = std::max(1, screen_w() / kw);
     for (i32 i = 0;; ++i) {
         i32 x = (i % per_row) * kw, y = screen_h() - kh * (i / per_row + 1);
@@ -1052,11 +1055,18 @@ static Rect minimized_place(Window* w) {
 }
 
 // Programs open their windows as large as suits a monitor. On a phone, above all upright and with everything drawn large, the
-// buttons of such a window are off the screen, and its edges, too: one that can be sized gets a size and a place that fit. True if they
-// are others.
+// buttons of such a window are off the screen, and its edges, too: one that can be sized gets a size and a place that fit, another one a
+// place, unless it is out of sight on purpose. True if they are others.
 bool fit_screen(Window* w, Rect& r) {
-    if (!w->top_level() || !(w->style() & WS_THICKFRAME) || (w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & WS_EX_TOOLWINDOW) || w->view_w) return false;
+    if (!w->top_level() || (w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & WS_EX_TOOLWINDOW) || w->view_w) return false;
     const Rect work = work_area();
+    if (!(w->style() & WS_THICKFRAME)) {
+        if (intersect(r, work).empty()) return false;
+        const i32 x = std::max(work.left, std::min(r.left, work.right - r.width())), y = std::max(work.top, std::min(r.top, work.bottom - r.height()));
+        if (x == r.left && y == r.top) return false;
+        r = offset(r, x - r.left, y - r.top);
+        return true;
+    }
     const i32 edge = 2 * frame_width(w);  // most of the frame cannot be seen
     if (r.left >= work.left - edge && r.top >= work.top - edge && r.right <= work.right + edge && r.bottom <= work.bottom + edge) return false;
     const i32 cx = std::min(r.width(), work.width()), cy = std::min(r.height(), work.height());
