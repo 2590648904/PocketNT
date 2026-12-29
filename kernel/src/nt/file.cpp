@@ -95,7 +95,8 @@ std::u16string file_device_path(Object* o) {
 // ---- time and attributes --------------------------------------------------------------------
 
 constexpr u32 FILE_ATTRIBUTE_READONLY = 0x1, FILE_ATTRIBUTE_HIDDEN = 0x2, FILE_ATTRIBUTE_SYSTEM = 0x4, FILE_ATTRIBUTE_DIRECTORY = 0x10,
-              FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
+              FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_ATTRIBUTE_SPARSE_FILE = 0x200,
+              FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
 
 static std::string base_name(const std::string& p) {
     auto s = p.find_last_of('/');
@@ -131,6 +132,8 @@ static u32 tag_of(const struct stat& sb, const std::string& path) {
 
 static bool set_attributes(const std::string& path, u32 a) {
     a &= kKeptAttributes;
+    // Only FSCTL_SET_SPARSE changes this one.
+    if (u32 was = 0; getxattr(path.c_str(), kAttributes, &was, sizeof was) == sizeof was) a |= was & FILE_ATTRIBUTE_SPARSE_FILE;
     return setxattr(path.c_str(), kAttributes, &a, sizeof a, 0) == 0;
 }
 
@@ -1465,6 +1468,36 @@ static NTSTATUS delete_link(Call& c, File& f) {
     return st::SUCCESS;
 }
 
+// A folder of the host's that cannot do it answers as a FAT volume does.
+static NTSTATUS not_sparse_status() { return errno == EOPNOTSUPP ? st::INVALID_DEVICE_REQUEST : errno_status(errno); }
+
+// FSCTL_SET_SPARSE. The host's files have holes in any case: what is never written takes no room and reads as zeros. So only the mark is left.
+static NTSTATUS set_sparse(Call& c, const File& f) {
+    struct stat sb;
+    if (::stat(f.host_path.c_str(), &sb) != 0) return errno_status(errno);
+    if (S_ISDIR(sb.st_mode)) return st::INVALID_PARAMETER;
+    if (!(file_rights(f.access) & 0x102)) return st::ACCESS_DENIED;  // FILE_WRITE_DATA, FILE_WRITE_ATTRIBUTES
+    const bool sparse = !c.arg(6) || !c.arg32(7) || *gp<u8>(c.arg(6));
+    const u32 a = (attributes_of(sb, f.host_path) & kKeptAttributes) | (sparse ? FILE_ATTRIBUTE_SPARSE_FILE : 0);
+    if (setxattr(f.host_path.c_str(), kAttributes, &a, sizeof a, 0) != 0) return not_sparse_status();
+    complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
+    return st::SUCCESS;
+}
+
+// FSCTL_SET_ZERO_DATA {FileOffset, BeyondFinalZero}: zeros in a part of the file, which gives its room back. The file gets no longer by it.
+static NTSTATUS set_zeros(Call& c, const File& f) {
+    if (!c.arg(6) || c.arg32(7) < 16) return st::INVALID_PARAMETER;
+    const i64 from = *gp<i64>(c.arg(6)), to = *gp<i64>(c.arg(6) + 8);
+    if (from < 0 || to < from) return st::INVALID_PARAMETER;
+    if (!(file_rights(f.access) & 0x2)) return st::ACCESS_DENIED;  // FILE_WRITE_DATA
+    struct stat sb;
+    if (::fstat(f.fd, &sb) != 0) return errno_status(errno);
+    const i64 end = std::min<i64>(to, sb.st_size);
+    if (from < end && ::fallocate(f.fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, from, end - from) != 0) return not_sparse_status();
+    complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
+    return st::SUCCESS;
+}
+
 NTSYS(NtFsControlFile) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
@@ -1512,6 +1545,8 @@ NTSYS(NtFsControlFile) {
             complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 16);
             return st::SUCCESS;
         }
+        case 0x900C4: return set_sparse(c, *f);
+        case 0x980C8: return set_zeros(c, *f);
         case 0x900A4: return set_link(c, *f);
         case 0x900A8: return get_link(c, *f);
         case 0x900AC: return delete_link(c, *f);
