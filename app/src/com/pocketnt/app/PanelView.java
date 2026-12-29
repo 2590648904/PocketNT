@@ -1608,7 +1608,14 @@ final class PanelView extends View {
         onlyAsked = on;
     }
 
+    private java.util.function.BooleanSupplier builtIn = () -> false;
+
+    void onBuiltInKeyboard(java.util.function.BooleanSupplier action) {
+        builtIn = action;
+    }
+
     void toggleKeyboard() {
+        if (!keyboardWanted && builtIn.getAsBoolean()) return;
         byItself = false;
         showKeyboard(!keyboardWanted);
     }
@@ -1768,6 +1775,10 @@ final class PanelView extends View {
 
     int latched() {
         return latched;
+    }
+
+    void softText(String text) {
+        if (link != null) link.text(text);
     }
 
     void latch(int which) {

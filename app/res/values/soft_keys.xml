@@ -1,0 +1,5 @@
+<resources>
+    <string name="soft_title">PC keyboard</string>
+    <string name="soft_win">Tap Win once to latch it. Tap Win again for Start or tap a letter for a shortcut. Hold Win for a shortcut grid. Slide a little towards a key to choose it, or drag farther to cancel. Tap En for full pinyin. Space accepts the first candidate. Hold Symbols for numbers. Tap ▼ for the system keyboard.</string>
+    <string name="soft_credit">Keyboard ported from Oh My Term. Pinyin data from AOSP PinyinIME (Apache 2.0) and Wanxiang Pinyin (amzxyz, CC BY 4.0).</string>
+</resources>
