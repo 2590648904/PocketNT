@@ -418,6 +418,7 @@ MinMaxInfo min_max_info(Call& c, Window* w);
 // Follows the menu bar of w from a click at a screen point, or from the keyboard (key 0 or a
 // letter).
 void track_menu_bar(Call& c, Window* w, bool mouse, i32 x, i32 y, u32 key);
+void cancel_menu(Call& c, Window* owner);  // ends the menu that this window has open
 u64 track_popup(Call& c, u64 hmenu, u32 flags, i32 x, i32 y, Window* owner, const Rect* exclude);
 u64 system_menu(Call& c, Window* w);
 
