@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Schaal: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Vloeiend beeld bij zoomen</string>
     <string name="display_smooth_zoom_about">Op ware grootte (1:1) is het beeld altijd scherp. Zet dit uit om ook ingezoomd scherpe pixels te zien, zonder vervaging.</string>
-    <string name="display_turn">Bureaublad meedraaien met de telefoon</string>
+    <string name="display_lies">Stand van het bureaublad</string>
+    <string name="display_landscape">Liggend</string>
+    <string name="display_upright">Staand</string>
+    <string name="display_turn">Zoals de telefoon wordt gehouden</string>
     <string name="display_clear">Camera en navigatiebalk vrijhouden</string>
     <string name="display_gpu">Direct3D 11 wordt getekend door de GPU van de telefoon: %1$s</string>
     <string name="display_no_gpu">Direct3D wordt getekend door de processor, zonder de GPU van de telefoon</string>

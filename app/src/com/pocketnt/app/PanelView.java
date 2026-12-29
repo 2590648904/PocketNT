@@ -729,8 +729,10 @@ final class PanelView extends View {
             if (mouseMode) invalidate();
         }
         if (action == MotionEvent.ACTION_SCROLL) {
-            wheelUp += e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120;  // some turn by less than one of these at a time
-            wheelRight += e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120;
+            // Some turn by less than one of these at a time. More than one is Android's doing, which speeds a wheel up for its own
+            // lists: Windows' programs go three lines for each, and would go by whole screens.
+            wheelUp += Math.max(-1, Math.min(1, e.getAxisValue(MotionEvent.AXIS_VSCROLL))) * 120;
+            wheelRight += Math.max(-1, Math.min(1, e.getAxisValue(MotionEvent.AXIS_HSCROLL))) * 120;
             int up = (int) wheelUp, right = (int) wheelRight;
             wheelUp -= up;
             wheelRight -= right;

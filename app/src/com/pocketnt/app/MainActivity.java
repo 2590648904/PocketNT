@@ -498,12 +498,16 @@ public final class MainActivity extends PanelActivity {
     }
 
     /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
-    private boolean turns() {
-        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("turns", false);
+    /** How the desktop lies: 0 on its side, 1 upright, 2 as the phone is held. */
+    private int lies() {
+        SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
+        return p.getInt("lies", p.getBoolean("turns", false) ? 2 : 0);  // "turns": until 0.2.8
     }
 
     private void turn() {
-        setRequestedOrientation(turns() ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        int how = lies();
+        setRequestedOrientation(how == 2 ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : how == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
     private TextView caption(Context ctx, int label) {
@@ -620,6 +624,18 @@ public final class MainActivity extends PanelActivity {
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(16);
+        root.addView(caption(dlgCtx, R.string.display_lies), blp);
+        RadioGroup ways = new RadioGroup(dlgCtx);
+        int[] wayNames = {R.string.display_landscape, R.string.display_upright, R.string.display_turn};
+        for (int i = 0; i < wayNames.length; i++) {
+            RadioButton b = new RadioButton(dlgCtx);
+            b.setId(i + 1);
+            b.setText(wayNames[i]);
+            ways.addView(b);
+        }
+        ways.check(lies() + 1);
+        root.addView(ways);
+
         root.addView(caption(dlgCtx, R.string.display_shape), blp);
         RadioGroup shapes = new RadioGroup(dlgCtx);
         for (int i = 0; i < SHAPES.length; i++) {
@@ -771,14 +787,10 @@ public final class MainActivity extends PanelActivity {
         zoomBox.setText(R.string.display_zoom);
         zoomBox.setChecked(savedZoom());
 
-        CheckBox turnBox = new CheckBox(dlgCtx);
-        turnBox.setText(R.string.display_turn);
-        turnBox.setChecked(turns());
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = dp(12);
         root.addView(zoomBox, tlp);
-        root.addView(turnBox, tlp);
 
         CheckBox clearBox = new CheckBox(dlgCtx);
         clearBox.setText(R.string.display_clear);
@@ -810,7 +822,7 @@ public final class MainActivity extends PanelActivity {
                             .putInt(PREF_THEME, mode)
                             .putInt(PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
                             .putBoolean(PREF_ZOOM, zoomBox.isChecked())
-                            .putBoolean("turns", turnBox.isChecked())
+                            .putInt("lies", ways.getCheckedRadioButtonId() - 1)
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
                     Older.theme(MainActivity.this, mode);

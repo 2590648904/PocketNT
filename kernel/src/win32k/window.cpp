@@ -476,6 +476,14 @@ void raise_window(Window* w) {
     }
 }
 
+Rect beside_maximized(Window* w, int side) {
+    if ((w->style() & (WS_CAPTION | WS_MAXIMIZE | WS_MINIMIZE)) != (WS_CAPTION | WS_MAXIMIZE) || w->view_w || w->has_shape || w->server_proc) return {};
+    const Rect work = work_area(), r = w->rect();
+    if (r.left > work.left || r.right < work.right || r.left < 0 || r.right > screen_w()) return {};
+    return side ? Rect{work.right, std::max(r.top, 0), screen_w(), std::min(r.bottom, work.bottom)}
+                : Rect{0, std::max(r.top, 0), work.left, std::min(r.bottom, work.bottom)};
+}
+
 Window* window_from_point(i32 x, i32 y, bool all) {
     auto inside = [&](const Rect& r) { return x >= r.left && y >= r.top && x < r.right && y < r.bottom; };
     Window* found = nullptr;
@@ -483,7 +491,8 @@ Window* window_from_point(i32 x, i32 y, bool all) {
     for (;;) {
         Window* hit = nullptr;
         for (Window* k = level->first_child(); k; k = k->next()) {
-            if (!k->visible() || k->destroying || !inside(k->rect())) continue;
+            if (!k->visible() || k->destroying) continue;
+            if (!inside(k->rect()) && !(level == desktop() && (inside(beside_maximized(k, 0)) || inside(beside_maximized(k, 1))))) continue;
             if (level == desktop() && !in_front_view(k)) continue;
             if (!all && level != desktop() && (k->style() & WS_DISABLED)) continue;
             if ((k->exstyle() & 0x80020) == 0x80020) continue;  // layered and transparent: mouse goes through

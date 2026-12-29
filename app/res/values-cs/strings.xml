@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Měřítko: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Vyhlazovat při přiblížení</string>
     <string name="display_smooth_zoom_about">Zobrazení 1:1 je vždy ostré. Vypněte, pokud chcete mít ostré pixely bez vyhlazení i při přiblížení.</string>
-    <string name="display_turn">Otáčet plochu s telefonem</string>
+    <string name="display_lies">Orientace plochy</string>
+    <string name="display_landscape">Na šířku</string>
+    <string name="display_upright">Na výšku</string>
+    <string name="display_turn">Podle natočení telefonu</string>
     <string name="display_clear">Vynechat místo u fotoaparátu a lišty gest</string>
     <string name="display_gpu">Direct3D 11 vykresluje GPU telefonu: %1$s</string>
     <string name="display_no_gpu">Direct3D vykresluje procesor, bez GPU telefonu</string>

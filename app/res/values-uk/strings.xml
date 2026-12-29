@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Масштаб: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Згладжування під час збільшення</string>
     <string name="display_smooth_zoom_about">У масштабі 1:1 зображення завжди чітке. Вимкніть, щоб і під час збільшення пікселі залишалися різкими, без згладжування.</string>
-    <string name="display_turn">Повертати робочий стіл разом із телефоном</string>
+    <string name="display_lies">Орієнтація робочого стола</string>
+    <string name="display_landscape">Альбомна</string>
+    <string name="display_upright">Книжкова</string>
+    <string name="display_turn">За положенням телефону</string>
     <string name="display_clear">Не займати ділянку камери та панелі жестів</string>
     <string name="display_gpu">Direct3D 11 обробляє GPU телефона: %1$s</string>
     <string name="display_no_gpu">Direct3D обробляє процесор, без GPU телефона</string>

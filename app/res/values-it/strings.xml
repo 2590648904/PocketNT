@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Scala: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Immagine uniforme con lo zoom</string>
     <string name="display_smooth_zoom_about">A dimensioni reali (1:1) l\'immagine è sempre nitida. Disattiva questa opzione per vedere pixel nitidi, senza sfocatura, anche quando ingrandisci.</string>
-    <string name="display_turn">Ruota il desktop con il telefono</string>
+    <string name="display_lies">Orientamento del desktop</string>
+    <string name="display_landscape">Orizzontale</string>
+    <string name="display_upright">Verticale</string>
+    <string name="display_turn">Come si tiene il telefono</string>
     <string name="display_clear">Lascia libere la fotocamera e la barra dei gesti</string>
     <string name="display_gpu">Direct3D 11 è disegnato dalla GPU del telefono: %1$s</string>
     <string name="display_no_gpu">Direct3D è disegnato dal processore, senza la GPU del telefono</string>

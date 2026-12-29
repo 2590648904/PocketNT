@@ -104,7 +104,10 @@
     <string name="display_scale_custom_value">Skala: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Haluskan gambar saat di-zoom</string>
     <string name="display_smooth_zoom_about">Tampilan 1:1 selalu tajam. Nonaktifkan agar piksel tetap tajam tanpa dihaluskan, bahkan saat diperbesar.</string>
-    <string name="display_turn">Putar desktop mengikuti ponsel</string>
+    <string name="display_lies">Orientasi desktop</string>
+    <string name="display_landscape">Lanskap</string>
+    <string name="display_upright">Potret</string>
+    <string name="display_turn">Mengikuti posisi ponsel</string>
     <string name="display_clear">Jangan tutupi kamera dan bilah gestur</string>
     <string name="display_gpu">Direct3D 11 digambar oleh GPU ponsel: %1$s</string>
     <string name="display_no_gpu">Direct3D digambar oleh prosesor, tanpa GPU ponsel</string>

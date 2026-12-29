@@ -65,7 +65,7 @@ finger can still tap outside of it.
 
 *Display* in the menu has the size of texts and windows, and:
 
-- *Turn the desktop with the phone*, for an upright desktop;
+- *How the desktop lies*: in landscape, in portrait, or as the phone is held;
 - *Shape of the desktop*: as the screen, or 16:9, 16:10 or 4:3 as on a PC, with black bars beside it;
 - the resolution Windows draws in: a lower one makes slow phones and games faster, and is stretched to the screen;
 - *Theme*, for the app, Start, the taskbar and the programs that ask Windows for it: as Android is, light or dark;
@@ -85,8 +85,8 @@ tiles: programs to install, the keyboard, the mouse, the display, keeping the sc
   much that is before it does so. Your files, programs and logins stay. Windows starts again for it.
 
 - **Keep the screen on** does so while PocketNT is in front. While a program plays a video the screen stays on by itself.
-- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *Turn the desktop with the phone* gives an upright desktop
-  when the phone is held upright.
+- **Display** sets how large Windows draws, from 100 to 350 %, once Windows has started again. *How the desktop lies* keeps it in
+  landscape or in portrait, or turns it with the phone.
 - **Window of its own** turns a program's window into an Android window, with its own card among the recent apps.
 - **Add to Home screen** makes an icon that starts the program that way.
 - **App language** is for PocketNT's own menus and messages, from Android 13 on. Windows keeps the language it was installed in.

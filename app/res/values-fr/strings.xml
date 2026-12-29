@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Échelle : %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Lisser l\'image lors du zoom</string>
     <string name="display_smooth_zoom_about">En taille réelle (1:1), l\'image est toujours nette. Désactivez cette option pour voir des pixels nets, sans lissage, même en zoomant.</string>
-    <string name="display_turn">Faire pivoter le Bureau avec le téléphone</string>
+    <string name="display_lies">Orientation du Bureau</string>
+    <string name="display_landscape">Paysage</string>
+    <string name="display_upright">Portrait</string>
+    <string name="display_turn">Selon la position du téléphone</string>
     <string name="display_clear">Laisser libres la caméra et la barre de gestes</string>
     <string name="display_gpu">Direct3D 11 est dessiné par le GPU du téléphone : %1$s</string>
     <string name="display_no_gpu">Direct3D est dessiné par le processeur, sans le GPU du téléphone</string>

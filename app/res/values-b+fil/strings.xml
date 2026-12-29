@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Scale: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Smooth na scaling kapag naka-zoom</string>
     <string name="display_smooth_zoom_about">Laging malinaw ang 1:1 na view. I-off ito kung gusto mo ng matatalas na pixel kahit naka-zoom in.</string>
-    <string name="display_turn">I-rotate ang desktop kasabay ng telepono</string>
+    <string name="display_lies">Posisyon ng desktop</string>
+    <string name="display_landscape">Pahalang</string>
+    <string name="display_upright">Patayo</string>
+    <string name="display_turn">Ayon sa hawak sa telepono</string>
     <string name="display_clear">Iwasan ang camera at ang gesture bar</string>
     <string name="display_gpu">GPU ng telepono ang gumuguhit ng Direct3D 11: %1$s</string>
     <string name="display_no_gpu">Processor ang gumuguhit ng Direct3D, nang wala ang GPU ng telepono</string>

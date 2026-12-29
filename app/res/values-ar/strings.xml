@@ -106,7 +106,10 @@
     <string name="display_scale_custom_value">الحجم: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">تنعيم الصورة عند التكبير</string>
     <string name="display_smooth_zoom_about">العرض بالحجم الأصلي (1:1) واضح دائماً. أوقف هذا الخيار لتبقى حواف النقاط حادة حتى عند التكبير.</string>
-    <string name="display_turn">تدوير سطح المكتب مع الهاتف</string>
+    <string name="display_lies">اتجاه سطح المكتب</string>
+    <string name="display_landscape">أفقي</string>
+    <string name="display_upright">عمودي</string>
+    <string name="display_turn">حسب وضعية الهاتف</string>
     <string name="display_clear">ترك مكان الكاميرا وشريط الإيماءات فارغًا</string>
     <string name="display_gpu">يرسم معالج رسومات الهاتف Direct3D 11:‏ %1$s</string>
     <string name="display_no_gpu">يرسم المعالج المركزي Direct3D من دون معالج رسومات الهاتف</string>

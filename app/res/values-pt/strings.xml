@@ -104,7 +104,10 @@
     <string name="display_scale_custom_value">Escala: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Suavizar a imagem com zoom</string>
     <string name="display_smooth_zoom_about">Em tamanho real (1:1), a imagem é sempre nítida. Desative para ver os pixels nítidos, sem suavização, mesmo com zoom.</string>
-    <string name="display_turn">Girar a área de trabalho com o celular</string>
+    <string name="display_lies">Orientação da área de trabalho</string>
+    <string name="display_landscape">Paisagem</string>
+    <string name="display_upright">Retrato</string>
+    <string name="display_turn">Conforme a posição do celular</string>
     <string name="display_clear">Não cobrir a câmera e a barra de gestos</string>
     <string name="display_gpu">O Direct3D 11 é desenhado pela GPU do celular: %1$s</string>
     <string name="display_no_gpu">O Direct3D é desenhado pelo processador, sem a GPU do celular</string>

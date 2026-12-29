@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">স্কেল: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">জুম করলে মসৃণ স্কেলিং</string>
     <string name="display_smooth_zoom_about">1:1 ভিউ সব সময় স্পষ্ট থাকে। জুম করলেও পিক্সেলের ধার তীক্ষ্ণ রাখতে চাইলে এটি বন্ধ করুন।</string>
-    <string name="display_turn">ফোনের সঙ্গে ডেস্কটপ ঘোরান</string>
+    <string name="display_lies">ডেস্কটপের দিক</string>
+    <string name="display_landscape">আড়াআড়ি</string>
+    <string name="display_upright">লম্বালম্বি</string>
+    <string name="display_turn">ফোন যেভাবে ধরা হয়</string>
     <string name="display_clear">ক্যামেরা ও জেসচার বারের জায়গা ফাঁকা রাখুন</string>
     <string name="display_gpu">Direct3D 11 আঁকছে ফোনের GPU: %1$s</string>
     <string name="display_no_gpu">Direct3D আঁকছে প্রসেসর, ফোনের GPU ছাড়া</string>

@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">Skalierung: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Beim Zoomen glätten</string>
     <string name="display_smooth_zoom_about">In der 1:1-Ansicht ist das Bild immer scharf. Schalten Sie dies aus, um auch vergrößert scharfe, ungeglättete Pixel zu sehen.</string>
-    <string name="display_turn">Desktop mit dem Smartphone drehen</string>
+    <string name="display_lies">Ausrichtung des Desktops</string>
+    <string name="display_landscape">Querformat</string>
+    <string name="display_upright">Hochformat</string>
+    <string name="display_turn">Wie das Smartphone gehalten wird</string>
     <string name="display_clear">Kamera und Gestenleiste frei lassen</string>
     <string name="display_gpu">Direct3D 11 wird von der GPU des Smartphones gezeichnet: %1$s</string>
     <string name="display_no_gpu">Direct3D wird vom Prozessor gezeichnet, ohne die GPU des Smartphones</string>

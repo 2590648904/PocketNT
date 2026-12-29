@@ -104,7 +104,10 @@
     <string name="display_scale_custom_value">Tỷ lệ: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Làm mịn khi phóng to</string>
     <string name="display_smooth_zoom_about">Chế độ xem 1:1 luôn sắc nét. Tắt để thấy rõ từng điểm ảnh, không bị nhòe, cả khi phóng to.</string>
-    <string name="display_turn">Xoay màn hình nền theo điện thoại</string>
+    <string name="display_lies">Hướng màn hình nền</string>
+    <string name="display_landscape">Ngang</string>
+    <string name="display_upright">Dọc</string>
+    <string name="display_turn">Theo hướng cầm điện thoại</string>
     <string name="display_clear">Tránh vùng camera và thanh cử chỉ</string>
     <string name="display_gpu">Direct3D 11 được vẽ bằng GPU của điện thoại: %1$s</string>
     <string name="display_no_gpu">Direct3D được vẽ bằng bộ xử lý, không dùng GPU của điện thoại</string>

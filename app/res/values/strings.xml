@@ -125,7 +125,10 @@
     <string name="display_scale_custom_value">Scale: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">Smooth scaling when zoomed</string>
     <string name="display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>
-    <string name="display_turn">Turn the desktop with the phone</string>
+    <string name="display_lies">How the desktop lies</string>
+    <string name="display_landscape">Landscape</string>
+    <string name="display_upright">Portrait</string>
+    <string name="display_turn">As the phone is held</string>
     <string name="display_clear">Keep clear of the camera and the gesture bar</string>
     <string name="display_gpu">Direct3D 11 is drawn by the phone\'s GPU: %1$s</string>
     <string name="display_no_gpu">Direct3D is drawn by the processor, without the phone\'s GPU</string>

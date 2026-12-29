@@ -122,7 +122,10 @@
     <string name="display_scale_custom_value">स्केल: %1$d%% (%2$d DPI)</string>
     <string name="display_smooth_zoom">ज़ूम करने पर स्मूद स्केलिंग</string>
     <string name="display_smooth_zoom_about">1:1 व्यू हमेशा साफ़ दिखता है. ज़ूम करने पर भी पिक्सल के किनारे तीखे रखने हों, तो इसे बंद करें.</string>
-    <string name="display_turn">फ़ोन के साथ डेस्कटॉप घुमाएं</string>
+    <string name="display_lies">डेस्कटॉप की दिशा</string>
+    <string name="display_landscape">लैंडस्केप</string>
+    <string name="display_upright">पोर्ट्रेट</string>
+    <string name="display_turn">फ़ोन की स्थिति के अनुसार</string>
     <string name="display_clear">कैमरे और जेस्चर बार वाली जगह खाली छोड़ें</string>
     <string name="display_gpu">Direct3D 11 को फ़ोन का GPU दिखाता है: %1$s</string>
     <string name="display_no_gpu">Direct3D को प्रोसेसर दिखाता है, फ़ोन के GPU के बिना</string>
