@@ -266,6 +266,10 @@ void blend_window(Window* w, const Rect& r0) {
             }
         }
 #endif
+        if (!colorkey && !premul) {
+            mix_row(to + x, from + x, r.right - x, static_cast<u8>(alpha));
+            continue;
+        }
         for (; x < r.right; ++x) {
             u32 s = from[x];
             if (colorkey && (s & 0xFFFFFF) == w->colorkey) continue;
