@@ -189,7 +189,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `clock` | The performance counter and the precise times, against each other and across threads. `clock.exe x` also measures what asking costs |
 | `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
 | `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |
-| `msi` | A package made on the device, with a part for 32-bit programs, is installed and removed |
+| `msi` | A package made on the device, with a part for 32-bit programs, is installed and removed, also as a program opens it |
 | `changes` | Directory change notifications, file attributes and times |
 | `sharing` | Share modes, and files that are mapped, run or deleted while open |
 | `profile` | `LoadUserProfile` keeps the person's own profile |

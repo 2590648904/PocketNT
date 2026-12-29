@@ -87,6 +87,7 @@ if command -v zig >/dev/null; then
     guest mirrored -luser32 -lgdi32
     guest links -luser32
     guest terminal -Wl,--subsystem,windows
+    guest openmsi -lshell32
     guest closing -luser32
     guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32
