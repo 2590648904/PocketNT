@@ -896,7 +896,7 @@ static const std::map<std::u16string, std::u16string>& regrouped() {
         {u"EVENTSYSTEM", u"LocalService"}, {u"EVENTLOG", u"LocalService"}, {u"DHCP", u"LocalService"},
         {u"LANMANWORKSTATION", u"LocalService"},
         {u"SSDPSRV", u"LocalService"}, {u"NETPROFM", u"LocalService"}, {u"WINHTTPAUTOPROXYSVC", u"LocalService"},
-        {u"CRYPTSVC", u"LocalService"}, {u"ZTHELPER", u"LocalService"},
+        {u"CRYPTSVC", u"LocalService"}, {u"ZTHELPER", u"LocalService"}, {u"TIMEBROKERSVC", u"LocalService"},
         {u"PROFSVC", u"netsvcs"}, {u"CAMSVC", u"netsvcs"},
         {u"STATEREPOSITORY", u"netsvcs"}, {u"APPXSVC", u"netsvcs"}, {u"CLIPSVC", u"netsvcs"}};
     return groups;
@@ -927,7 +927,7 @@ static void strip_builtin_dependencies(std::vector<u8>& data) {
     static const std::unordered_set<std::u16string> built_in = {
         u"NSI", u"AFD", u"TDX", u"TCPIP", u"NDIS", u"NETBT", u"NETBIOS", u"BFE",
         u"MUP", u"RDBSS", u"MRXSMB", u"MRXSMB20", u"BOWSER", u"NSIPROXY", u"NPFS",
-        u"KSECDD", u"CNG", u"HTTP", u"SYSTEMEVENTSBROKER"};  // disabled below
+        u"KSECDD", u"CNG", u"HTTP"};
     std::u16string all(reinterpret_cast<const char16_t*>(data.data()), data.size() / 2), kept;
     for (size_t i = 0; i < all.size() && all[i];) {
         size_t e = std::min(all.find(u'\0', i), all.size());
@@ -950,7 +950,7 @@ static const std::unordered_set<std::u16string>& disabled_services() {
     // services.exe starts the first ones by itself, whatever the registry says about when. They look
     // after packaged apps, devices and network adapters. The search index needs the first one.
     // Delivery Optimization and Windows Update Medic cannot run here and stall delayed-autostart services.
-    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
+    static const std::unordered_set<std::u16string> disabled = {u"DEVICEINSTALL", u"NETSETUPSVC",
                                                                 u"WSEARCH", u"DOSVC", u"WAASMEDICSVC"};
     return disabled;
 }
@@ -998,12 +998,14 @@ static void fix_service(RegNode& n) {
     for (auto& v : n.values) {
         if (upcase(v.name) != u"DEPENDONSERVICE") continue;
         strip_builtin_dependencies(v.data);
-        // BITS ends without the resource policies that this one gives out. It always runs on Windows, and only on demand here.
-        if (upcase(n.name) == u"BITS") {
-            const std::u16string_view more(u"BrokerInfrastructure\0", 21);
-            auto* p = reinterpret_cast<const u8*>(more.data());
-            v.data.insert(v.data.begin(), p, p + more.size() * 2);
-        }
+        // These end without the resource policies and the events that others give out, which always run on Windows or start when
+        // somebody looks for their interface. Here they run only when they are needed.
+        const std::u16string who = upcase(n.name);
+        const std::u16string_view more = who == u"BITS"       ? std::u16string_view(u"BrokerInfrastructure\0", 21)
+                                         : who == u"SCHEDULE" ? std::u16string_view(u"BrokerInfrastructure\0SystemEventsBroker\0TimeBrokerSvc\0", 54)
+                                                              : std::u16string_view();
+        auto* p = reinterpret_cast<const u8*>(more.data());
+        v.data.insert(v.data.begin(), p, p + more.size() * 2);
     }
     // Without its triggers a service no longer starts because of a device, a network, a policy...
     std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });

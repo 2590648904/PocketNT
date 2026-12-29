@@ -433,7 +433,7 @@ void ensure_surface(Window* t) {
     for (i32 y = 0; y < cy; ++y) {
         i32 keep = t->surf && y < t->surf_h ? std::min(cx, t->surf_w) : 0;
         if (keep) std::memcpy(n + size_t(y) * cx, t->surf + size_t(y) * t->surf_w, size_t(keep) * 4);
-        for (i32 x = keep; x < cx; ++x) n[size_t(y) * cx + x] = 0x00FFFFFF;
+        for (i32 x = keep; x < cx; ++x) n[size_t(y) * cx + x] = t->blank_until == 1 ? 0x00FFFFFF : kUndrawn;
     }
     if (t->surf) shm_free(reinterpret_cast<u64>(t->surf));
     t->surf = n;
