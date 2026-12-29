@@ -79,6 +79,7 @@ if command -v zig >/dev/null; then
     guest assemblies
     guest regfree -lole32 -loleaut32 -luuid tests/guest/src/regfree.rc
     guest hotkeys -luser32
+    guest idle -luser32
     guest clip -luser32
     guest icons -luser32 -lgdi32
     guest maximize -luser32
