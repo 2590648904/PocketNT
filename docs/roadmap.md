@@ -203,6 +203,7 @@ A larger version of fixes from reports, before the work on games; the [changelog
 Left over from 0.2.9 to 0.2.11:
 
 - **What users find in them**, above all on phones that we do not have: those with an older Linux ([#330](https://github.com/everettjf/PocketNT/issues/330), [#393](https://github.com/everettjf/PocketNT/issues/393), [#398](https://github.com/everettjf/PocketNT/issues/398)), and with a GPU by Huawei, Mali or Adreno.
+- **A fixed list of ten well-known programs, run before every release**, by hand and on the phone, Task Manager among them. The automatic tests do not see what a program shows: 0.2.11 was announced with a processor column that still said 0 %.
 - **Installers that fail**, and programs with .NET that end at their start ([#392](https://github.com/everettjf/PocketNT/issues/392)), where 0.2.10 did not help.
 - **Programs that could not be tried for 0.2.11**, and wait for a log, a tester or time: Java 6 ([#427](https://github.com/everettjf/PocketNT/issues/427)), WorksLink ([#401](https://github.com/everettjf/PocketNT/issues/401)), Douyin ([#448](https://github.com/everettjf/PocketNT/issues/448)), the messages about helpers
   of Steam ([#449](https://github.com/everettjf/PocketNT/issues/449)), GP Bikes and the STOVE client. KaraFun ([#433](https://github.com/everettjf/PocketNT/issues/433)) checks itself and refuses to run; nothing is to be done about that here. Visual Studio's C3859 did not come back.
@@ -212,6 +213,7 @@ Left over from 0.2.9 to 0.2.11:
   let apps read how busy it is ([#238](https://github.com/everettjf/PocketNT/issues/238)).
 - **Microsoft Office.** Click-to-Run setups ([#280](https://github.com/everettjf/PocketNT/issues/280), [#414](https://github.com/everettjf/PocketNT/issues/414)) load and unpack everything and stop at the licenses: the *Software Protection* service starts, checks itself, and ends with "access denied". It is made to
   refuse where it does not trust its surroundings, and we do not work around that. With an MSI there are 2007, 2010 and 2016 ([#302](https://github.com/everettjf/PocketNT/issues/302), [#280](https://github.com/everettjf/PocketNT/issues/280), [#373](https://github.com/everettjf/PocketNT/issues/373)); we have none to try with, so this needs logs.
+- **Wishes**: the Windows key of a hardware keyboard, which Android keeps for itself, and the page for default apps in Windows' settings ([#482](https://github.com/everettjf/PocketNT/issues/482)).
 - **Remote Desktop to a real computer** ([#289](https://github.com/everettjf/PocketNT/issues/289)), MoreLogin's login ([#307](https://github.com/everettjf/PocketNT/issues/307)), and the Unity game that stays black ([#202](https://github.com/everettjf/PocketNT/issues/202)).
 
 Larger pieces, which would hold up the fixes:
