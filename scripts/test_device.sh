@@ -75,6 +75,7 @@ if command -v zig >/dev/null; then
     guest resting -luser32
     guest guards
     guest layered -lgdi32 -luser32
+    guest memorydc -lgdiplus -lgdi32 -luser32
     guest messages -luser32
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc
