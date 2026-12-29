@@ -225,6 +225,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `guards` | Several threads come to one guard page at once: one gets the exception, the others go on |
 | `resting` | The mouse rests, and the window under it changes: it hears of the mouse, as when that moves |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
+| `dpi` | What programs are told on a screen with 192 DPI, also those that free user32 and load it again |
 | `look` | What windows and controls look like; pictures stretched and scrolled; regions of polygons |
 
 ```bash
