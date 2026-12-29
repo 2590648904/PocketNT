@@ -1,4 +1,6 @@
 #include "startup.hpp"
+#include <initguid.h>
+#include <netlistmgr.h>
 #include <psapi.h>
 #include <shlwapi.h>
 #include <string>
@@ -57,9 +59,23 @@ static void run_list(HKEY root, REGSAM view, const wchar_t *approved) {
     RegCloseKey(key);
 }
 
+// For its first second the network list service says "not connected", and programs that ask only once believe it. On Windows
+// the network's icon in the taskbar has asked long before.
+static void wake_network_list() {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+    INetworkListManager *list;
+    if (SUCCEEDED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_INetworkListManager, reinterpret_cast<void **>(&list)))) {
+        NLM_CONNECTIVITY how;
+        list->GetConnectivity(&how);
+        list->Release();
+    }
+    CoUninitialize();
+}
+
 void start() {
     HANDLE t = CreateThread(nullptr, 0, [](void *) -> DWORD {
         Sleep(2000);  // the desktop first
+        wake_network_list();
         run_list(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, L"Run");
         run_list(HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, L"Run32");
         run_list(HKEY_CURRENT_USER, 0, L"Run");
