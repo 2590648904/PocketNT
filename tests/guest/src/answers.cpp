@@ -146,6 +146,15 @@ static void classes() {
     SetLastError(0);
     SetClassLongW(h, 8, 1);
     printf("past the end: %lu\n", GetLastError());
+    SetLastError(0);
+    LONG r_wnd = SetWindowLongW(h, GWLP_USERDATA, 0x12345678);
+    DWORD e_wnd = GetLastError();
+    SetLastError(0);
+    DWORD r_cls = SetClassLongW(h, GCLP_MENUNAME, 0x12345678);
+    DWORD e_cls = GetLastError();
+    SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)0x123456789ABCDEF0ll);
+    printf("64-bit longs: wnd %ld/%lu, cls %lu/%lu, ptr %llx\n", r_wnd, e_wnd, r_cls, e_cls,
+           (unsigned long long)GetWindowLongPtrW(h, GWLP_USERDATA));
     HDC dc = CreateCompatibleDC(0);
     printf("graphics mode: %d, then %d\n", SetGraphicsMode(dc, GM_ADVANCED), GetGraphicsMode(dc));
     DestroyWindow(h);
