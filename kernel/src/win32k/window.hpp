@@ -225,6 +225,13 @@ struct Sent {
     bool done = false, orphan = false, replied = false;
 };
 
+struct LlKey {
+    u32 msg = 0, vk = 0, scan = 0, flags = 0, time = 0;
+    u64 extra = 0;
+    u64 target = 0, legacy_vk = 0, legacy_lp = 0;
+    bool quiet = false;
+};
+
 struct Queue {
     u32 tid = 0, pid = 0;
     ShmEvent ev;  // anything new
@@ -232,6 +239,7 @@ struct Queue {
     sdeque<Msg> posted;
     sdeque<Msg> input;
     sdeque<Sent*> sent;
+    sdeque<LlKey> ll_keys;  // low-level keyboard hook events (WH_KEYBOARD_LL) for this thread
     svector<Sent*> handling;  // taken off sent, being answered
     svector<Timer> timers;
     bool quit = false;
@@ -480,6 +488,11 @@ u64 call_hooks(Call& c, i32 type, u32 code, u64 wp, u64 lp);
 void call_message_hooks(Call& c, i32 type, Window* w, u32 msg, u64 wp, u64 lp, u64 result = 0);
 u64 next_message_hook(Call& c, i32 type, Window* w, u32 msg, u64 wp, u64 lp);
 bool call_message_filter(Call& c, u32 code, u64 msg);  // msg: a MSG as programs know it
+bool has_ll_key_hook();
+u32 ll_key_hook_owner();
+u64 call_ll_key_hooks(Call& c, const LlKey& k);
+void deliver_ll_keys(Call& c, Queue& q);
+void deliver_legacy_key(const LlKey& k);
 void window_hooks_gone(u32 tid);
 void write_msg(u64 p, const Msg& m);
 

@@ -169,7 +169,9 @@ NTSYS(NtUserGetKeyState) {
 }
 
 NTSYS(NtUserGetAsyncKeyState) {
-    return (input_state().keys[c.arg32(0) & 0xFF] & 0x80) ? 0x8000 : 0;
+    u32 vk = c.arg32(0) & 0xFF;
+    const u8* keys = w32(c).ll_key_depth ? queue_of(w32(c).tid).keys : input_state().keys;
+    return (keys[vk] & 0x80) ? 0x8000 : 0;
 }
 
 // NtUserGetKeyboardState(u8[256])
@@ -292,7 +294,8 @@ void post_input(Window* w, u32 msg, u64 wp, u64 lp) {
     q.notify(0x1 /*QS_KEY*/);
 }
 
-void key(u8 vk, bool down, bool extended = false, char16_t types = 0) {
+void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injected = false, u64 extra = 0,
+         Call* call = nullptr, u32 override_scan = 0) {
     Input& in = input_state();
     if (down) in.types[vk] = types;
     const bool was_down = in.keys[vk] & 0x80;
@@ -302,35 +305,81 @@ void key(u8 vk, bool down, bool extended = false, char16_t types = 0) {
     bool is_win = vk == 0x5B || vk == 0x5C;
     if (is_win && down) in.win_alone = !(mods & 7);
     else if (!is_win) in.win_alone = false;
+    const u32 ll_owner = ll_key_hook_owner();
     // A hot key goes to the program that asked for it, the others to the window in front.
-    if (down && hot_key(vk, mods)) {
-        in.eaten = vk;
-        in.alt_alone = false;
-        return;
-    }
-    if (!down && vk == in.eaten) {
-        in.eaten = 0;
-        return;
-    }
-    if ((is_win && !down && in.win_alone) || (vk == 0x1B && down && (mods & 15) == 2)) shell_task_list();
-    if (vk == 0x1B && down && (mods & 15) == 2) {
-        in.eaten = vk;
-        return;
+    if (!ll_owner) {
+        if (down && hot_key(vk, mods)) {
+            in.eaten = vk;
+            in.alt_alone = false;
+            return;
+        }
+        if (!down && vk == in.eaten) {
+            in.eaten = 0;
+            return;
+        }
+        if ((is_win && !down && in.win_alone) || (vk == 0x1B && down && (mods & 15) == 2)) shell_task_list();
+        if (vk == 0x1B && down && (mods & 15) == 2) {
+            in.eaten = vk;
+            return;
+        }
     }
     if (is_alt && down) in.alt_alone = !ctrl;
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
-    const u32 scan = vk == 0x13 ? 0x45 : scan_of_vk(vk);  // Pause has the number of Num Lock, which is an extended key
+    const u32 scan = override_scan ? override_scan : (vk == 0x13 ? 0x45 : scan_of_vk(vk));  // Pause has the number of Num Lock, which is an extended key
+    const bool is_ext = (scan >> 8) != 0 || extended || vk == 0x90;
     const bool quiet = raw_key(vk, scan | (extended ? 0xE000 : 0), down);
     u64 lp = 1 | (u64(scan & 0xFF) << 16) | (alt ? 1ull << 29 : 0) | (was_down || !down ? 1ull << 30 : 0) | (down ? 0 : 1ull << 31);
-    if (scan >> 8 || extended || vk == 0x90) lp |= 1ull << 24;
+    if (is_ext) lp |= 1ull << 24;
+    // Low-level hooks see side-specific Shift/Ctrl/Alt virtual-key codes.
+    u32 ll_vk = vk;
+    if (ll_vk == 0x10) ll_vk = 0xA0;
+    else if (ll_vk == 0x11) ll_vk = 0xA2;
+    else if (ll_vk == 0x12) ll_vk = 0xA4;
     // Messages name Shift, Ctrl and Alt without the side, of which the extended bit and the scan code tell.
-    if (vk >= 0xA0 && vk <= 0xA5) vk = static_cast<u8>(0x10 + (vk - 0xA0) / 2);
+    u8 legacy_vk = (vk >= 0xA0 && vk <= 0xA5) ? static_cast<u8>(0x10 + (vk - 0xA0) / 2) : vk;
+    if (ll_owner) {
+        Window* tgt = keyboard_target();
+        LlKey lk;
+        lk.msg = msg;
+        lk.vk = ll_vk;
+        lk.scan = scan & 0xFF;
+        lk.flags = (is_ext ? 0x01u : 0u) | (injected ? 0x10u : 0u) | (alt ? 0x20u : 0u) | (down ? 0u : 0x80u);
+        lk.time = static_cast<u32>(now_ms());
+        lk.extra = extra;
+        lk.target = tgt ? tgt->hwnd : 0;
+        lk.legacy_vk = legacy_vk;
+        lk.legacy_lp = lp;
+        lk.quiet = quiet;
+        if (call && call->th && static_cast<u32>(call->th->tid) == ll_owner) {
+            if (!call_ll_key_hooks(*call, lk) && !lk.quiet) deliver_legacy_key(lk);
+            return;
+        }
+        if (Queue* oq = find_queue(ll_owner)) {
+            oq->ll_keys.push_back(lk);
+            oq->notify(0x40 /*QS_SENDMESSAGE*/);
+            return;
+        }
+    }
     if (quiet) return;
-    post_input(keyboard_target(), msg, vk, lp);
+    post_input(keyboard_target(), msg, legacy_vk, lp);
 }
 
 void character(u32 ch) {
+    // When a low-level keyboard hook is active, synthesize real keystrokes for characters that map
+    // to a key in the active layout so on-screen keyboards and Android IME commitText reach the hook.
+    if (ch <= 0xFFFF && has_ll_key_hook()) {
+        const u32 mapped = key_for(static_cast<char16_t>(ch));
+        if (mapped != ~0u && !(mapped & 0x600)) {
+            const u8 vk = static_cast<u8>(mapped & 0xFF);
+            const bool need_shift = (mapped & 0x100) != 0 && !(input_state().keys[0x10] & 0x80);
+            if (need_shift) key(0xA0, true);
+            key(vk, true, false, static_cast<char16_t>(ch));
+            key(vk, false);
+            if (need_shift) key(0xA0, false);
+            return;
+        }
+    }
     Window* w = keyboard_target();
     if (ch > 0xFFFF) {
         ch -= 0x10000;
@@ -436,6 +485,12 @@ void input_came() { *gp<u32>(server_info() + srv::dwLastInput) = tick_count(); }
 
 }  // namespace
 
+void deliver_legacy_key(const LlKey& k) {
+    Window* w = k.target ? window(k.target) : nullptr;
+    if (!w) w = keyboard_target();
+    post_input(w, k.msg, k.legacy_vk, k.legacy_lp);
+}
+
 void input_line(const std::string& line) {
     if (line.size() < 2) return;
     const char* a = line.c_str() + 2;
@@ -532,13 +587,15 @@ NTSYS(NtUserSendInput) {
         if (type == 1) {  // the keyboard
             u16 vk = *gp<u16>(in), scan = *gp<u16>(in + 2);
             u32 flags = *gp<u32>(in + 4);
+            u64 extra = *gp<u64>(in + 16);
             bool up = flags & 2 /*KEYEVENTF_KEYUP*/;
             if (flags & 4 /*KEYEVENTF_UNICODE*/) {
                 if (!up) post_input(keyboard_target(), 0x102, scan, 1);
             } else {
                 const bool extended = flags & 1;
                 if (flags & 8 /*KEYEVENTF_SCANCODE*/) vk = static_cast<u16>(vk_of_scan(scan | (extended ? 0xE000 : 0)));
-                if (vk) key(static_cast<u8>(vk), !up, extended && vk == 0x0D);
+                if (vk) key(static_cast<u8>(vk), !up, extended && vk == 0x0D, 0, true, extra, &c,
+                            (flags & 8) ? (scan | (extended ? 0xE000u : 0u)) : 0);
             }
         } else if (type == 0) {  // the mouse
             i32 dx = *gp<i32>(in), dy = *gp<i32>(in + 4), data = *gp<i32>(in + 8);
