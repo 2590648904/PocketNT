@@ -404,14 +404,15 @@ bool awaits_picture(Window* w) {
     constexpr u64 kDrawn = 1, kLongest = 1000;
     if (w->blank_until == kDrawn || w->layered || w->overlays || w->own_picture || (w->style() & WS_CAPTION) == WS_CAPTION) return false;
     const u64 now = now_ms();
-    if (!w->blank_until) w->blank_until = now + kLongest;
+    // One without a surface of its own (WS_EX_NOREDIRECTIONBITMAP) has nothing to show before that, however long it takes.
+    if (!w->blank_until) w->blank_until = w->exstyle() & 0x00200000 ? ~0ull : now + kLongest;
     bool blank = now < w->blank_until;
     for (i32 y = 0; blank && y < w->surf_h; y += 8) {
         const u32* row = w->surf + size_t(y) * w->surf_w;
         blank = std::all_of(row, row + w->surf_w, [](u32 c) { return c == kUndrawn; });
     }
-    if (blank) g_waits = g_waits ? std::min(g_waits, w->blank_until) : w->blank_until;
-    else w->blank_until = kDrawn;
+    if (!blank) w->blank_until = kDrawn;
+    else if (w->blank_until != ~0ull) g_waits = g_waits ? std::min(g_waits, w->blank_until) : w->blank_until;
     return blank;
 }
 
