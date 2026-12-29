@@ -199,6 +199,8 @@ To do, each tried with the program itself:
 
 1. **Programs that fail**: the result of Geekbench 7 ([#411](https://github.com/everettjf/PocketNT/issues/411)), green video in PotPlayer ([#429](https://github.com/everettjf/PocketNT/issues/429)), the white screen of ShareX's capture ([#367](https://github.com/everettjf/PocketNT/issues/367)), scrolling in MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)),
    Java 6 ([#427](https://github.com/everettjf/PocketNT/issues/427)), KaraFun ([#433](https://github.com/everettjf/PocketNT/issues/433)), ArtCraft ([#436](https://github.com/everettjf/PocketNT/issues/436)), Argus ([#435](https://github.com/everettjf/PocketNT/issues/435)).
+   Also asked for in the chats: GP Bikes and the STOVE client, which end at their start.
+   **Visual Studio** once failed to build with C3859, "Failed to create virtual memory for PCH", and built the same project the next time.
 2. **Administrator**: scripts that ask whether they are run as one are told so ([#442](https://github.com/everettjf/PocketNT/issues/442)), and PowerShell and Command Prompt can be started without it ([#412](https://github.com/everettjf/PocketNT/issues/412)).
 3. **Installers of Office** ([#280](https://github.com/everettjf/PocketNT/issues/280), [#414](https://github.com/everettjf/PocketNT/issues/414)), as far as they get without an account.
 4. **The app and the desktop**: Shut down on phones that freeze then ([#409](https://github.com/everettjf/PocketNT/issues/409)), a quicker report ([#430](https://github.com/everettjf/PocketNT/issues/430)), the flickering chart of the copy window ([#417](https://github.com/everettjf/PocketNT/issues/417)), windows that turn

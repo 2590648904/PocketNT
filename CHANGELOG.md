@@ -13,6 +13,7 @@
 - **Programs that listen to all keys** (`WH_KEYBOARD_LL`) get those that go to their own windows, also from Android's keyboard; remote desktops and shortcuts need it. By ringnow, [#423](https://github.com/everettjf/PocketNT/pull/423).
 - **Less work while nothing happens**: a signal wakes only the threads that wait for it. By ringnow, [#425](https://github.com/everettjf/PocketNT/pull/425).
 - **Services of programs that depend on Windows' own drivers** can start, and a wrong way to set a window's pointers is refused as on Windows. By ringnow, [#422](https://github.com/everettjf/PocketNT/pull/422) and [#421](https://github.com/everettjf/PocketNT/pull/421).
+- **Start opens what it finds.** After a program was installed, Enter in the search could say that Windows cannot find it, although it was in the list.
 - **Better Thai.** By Thakonkert, [#426](https://github.com/everettjf/PocketNT/pull/426).
 
 ## 0.2.10

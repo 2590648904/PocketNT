@@ -442,6 +442,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             delete all;
             g_looking = false;
             layout();
+            // What was typed may be found only now: Enter opens it, as if it had been there before.
+            if (g_selected < 0 && !g_typed.empty() && !g_items.empty()) g_selected = 0;
             draw();
             return 0;
         }
