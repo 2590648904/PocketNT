@@ -138,6 +138,19 @@ natively on a phone, on a kernel made for them, and gave us the idea for PocketN
 under the same license, with its source. The license covers PocketNT only. Windows and the programs you run have
 their own.
 
+### Name and icon
+
+Forks are welcome. The license covers the code; it gives no right to the name PocketNT or to its icon as the name and icon of
+another app. If you publish a changed version, please:
+
+- give it a name of its own, not "PocketNT" with something added, and an icon of its own. "Based on PocketNT" in the description is fine, and welcome;
+- change the package name `com.pocketnt.app`: Android cannot install two apps with the same one, nor update one with the other;
+- let *Update* and *Report a problem* lead to your own repository (`Updates.java` and `Report.java`);
+- say that it is a changed version, and what you changed, as the GPL asks.
+
+Building PocketNT for yourself or for a pull request needs none of this. If your change would be useful to everybody, such as a
+translation, we would be glad to have it here.
+
 PocketNT is an independent project, not affiliated with or endorsed by Microsoft or Google. Windows is a trademark of
 Microsoft, Android of Google.
 
