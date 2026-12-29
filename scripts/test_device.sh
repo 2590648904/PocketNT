@@ -149,6 +149,7 @@ if command -v zig >/dev/null; then
     guest textures -ld3d11 -ldxgi -ldxguid
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     cpu=x86_64 dir=build/guest/x64 guest x64 -luser32 -fexceptions  # always for x64
+    cpu=x86_64 dir=build/guest/x64 guest splitlock  # always for x64
     for v in a:1:0x300000 b:2:64; do  # its two libraries
         IFS=: read -r l value room <<<"$v"
         zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room -o build/guest/x64/x64$l.dll tests/guest/src/x64dll.c
