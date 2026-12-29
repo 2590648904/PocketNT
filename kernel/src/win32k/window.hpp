@@ -80,6 +80,7 @@ struct Window {
     bool frame_ours = true;    // WM_NCPAINT came to us; otherwise uxtheme draws the frame, but for the scroll bars
     bool nc_active = false;    // the caption shows the window as active
     bool dark = false;         // the program wants a dark caption
+    bool dark_bars = false;    // scroll bars, see match_scroll_bars
     u8 pressed = 0;            // the caption button that is held down, as a hit test code
     // DwmExtendFrameIntoClientArea: how far the frame shows through the client area where the program
     // left it transparent. Negative: everywhere.
@@ -385,6 +386,7 @@ ScrollState& scroll_state(u64 hwnd, u32 bar);  // SB_HORZ 0, SB_VERT 1, SB_CTL 2
 void scroll_share(Window* w, bool changed);
 void scroll_forget(u64 hwnd);
 void draw_scroll_bars(Window* w);
+void match_scroll_bars(Window* w);  // light or dark, once it is painted
 void draw_scroll_bar(Painter& p, Window* w, u32 bar, const Rect& r);
 Rect scroll_bar_rect(Window* w, u32 bar);
 // The mouse went down on a scroll bar: follows it until it is let go.

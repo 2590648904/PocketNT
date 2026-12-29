@@ -998,6 +998,12 @@ static void fix_service(RegNode& n) {
     for (auto& v : n.values) {
         if (upcase(v.name) != u"DEPENDONSERVICE") continue;
         strip_builtin_dependencies(v.data);
+        // BITS ends without the resource policies that this one gives out. It always runs on Windows, and only on demand here.
+        if (upcase(n.name) == u"BITS") {
+            const std::u16string_view more(u"BrokerInfrastructure\0", 21);
+            auto* p = reinterpret_cast<const u8*>(more.data());
+            v.data.insert(v.data.begin(), p, p + more.size() * 2);
+        }
     }
     // Without its triggers a service no longer starts because of a device, a network, a policy...
     std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });

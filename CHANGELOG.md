@@ -39,6 +39,13 @@
   that they are not when they were started without those rights ([#442](https://github.com/everettjf/PocketNT/issues/442)).
 - **Run without administrator rights in Start**: hold a program, or click it with the right button
   ([#412](https://github.com/everettjf/PocketNT/issues/412)).
+- **Icons in all their colours**: of a program that brings the same icon with 16, 256 and all colours, the one with 16 was shown, with jagged edges, as with
+  Everything and Huorong ([#440](https://github.com/everettjf/PocketNT/issues/440)).
+- **The pointer can be smaller or larger**: with the mouse on, the menu's *More* has *Pointer size*, from 50 to 150 % ([#308](https://github.com/everettjf/PocketNT/issues/308)).
+- **A report is ready much sooner**: a long log is gone through about twenty times as fast ([#430](https://github.com/everettjf/PocketNT/issues/430)).
+- **Installers that load with Windows' own service for it** (BITS) get their answer at once instead of after two minutes, and go on by themselves. Adding a download
+  to the service does not work yet. Click-to-Run setups of Office use it: they load and unpack all of Office now, but cannot finish, since the service for
+  licenses does not stay up ([#280](https://github.com/everettjf/PocketNT/issues/280), [#414](https://github.com/everettjf/PocketNT/issues/414)).
 - **Better Thai.** By Thakonkert, [#426](https://github.com/everettjf/PocketNT/pull/426).
 
 ## 0.2.10

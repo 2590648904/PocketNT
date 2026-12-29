@@ -101,21 +101,13 @@ Rect scroll_bar_rect(Window* w, u32 bar) {
     return bar == 1 ? Rect{cl.right, cl.top, cl.right + dp(17), cl.bottom} : Rect{cl.left, cl.bottom, cl.right, cl.bottom + dp(17)};
 }
 
-// SetWindowTheme(hwnd, L"DarkMode_...", 0): uxtheme keeps the name, an atom, as the window's property 0xA911.
-static bool dark_controls(Window* w) {
-    if (w->props.empty()) return false;
-    const auto it = w->props.find(0xA911);
-    std::u16string name;
-    return it != w->props.end() && atom_name(global_atoms(), static_cast<u16>(it->second), name) && name.compare(0, 8, u"DarkMode") == 0;
-}
-
 void draw_scroll_bar(Painter& p, Window* w, u32 bar, const Rect& at) {
     if (at.empty()) return;
     const Rect r = in_frame(w, at);  // the painter turns it back
     const ScrollState& s = scroll_state(w->hwnd, bar);
     bool v = bar == 1 || (bar == 2 && (w->style() & 1 /*SBS_VERT*/));
     Geometry g = geometry(s, v ? r.height() : r.width());
-    const bool dark = dark_controls(w);
+    const bool dark = bar < 2 && w->dark_bars;
     p.fill(r, dark ? 0x2B2B2B : 0xF0F0F0);
     const u32 ink = dark ? (g.thumb ? 0xA0A0A0 : 0x5A5A5A) : g.thumb ? 0x606060 : 0xBFBFBF;
     const u32 thumb = dark ? (s.tracking ? 0xA0A0A0 : 0x6B6B6B) : s.tracking ? 0x606060 : 0xCDCDCD;
@@ -151,6 +143,26 @@ void draw_scroll_bars(Window* w) {
         const Rect r = scroll_bar_rect(w, bar);
         if (r.left >= all.left && r.top >= all.top && r.right <= all.right && r.bottom <= all.bottom) redraw(w, bar);
     }
+}
+
+void match_scroll_bars(Window* w) {
+    // Controls that uxtheme draws may be dark. The name of the theme (SetWindowTheme) stays with uxtheme, so what is painted
+    // beside the bars decides.
+    if (!(w->style() & (WS_VSCROLL | WS_HSCROLL)) || w->frame_ours || !really_visible(w)) return;
+    Painter p(w, false);
+    const Rect in = offset(w->client(), -p.d.top_x, -p.d.top_y);
+    if (!p.d.surface || !p.d.surface->external || in.empty()) return;
+    int dark = 0, seen = 0;
+    for (int i = 1; i < 6; ++i)
+        for (int k = 1; k < 6; ++k) {
+            const i32 x = in.left + in.width() * i / 6, y = in.top + in.height() * k / 6;
+            if (x < 0 || y < 0 || x >= p.d.surface->width || y >= p.d.surface->height) continue;
+            const u32 c = p.d.surface->row(y)[x];
+            ++seen, dark += (c >> 16 & 0xFF) * 3 + (c >> 8 & 0xFF) * 6 + (c & 0xFF) < 800;
+        }
+    if (!seen || w->dark_bars == (dark * 2 > seen)) return;
+    w->dark_bars = !w->dark_bars;
+    draw_scroll_bars(w);
 }
 
 void track_scroll_bar(Call& c, Window* w, u32 bar, i32 x, i32 y) {

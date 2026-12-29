@@ -468,6 +468,7 @@ NTSYS(NtUserBeginPaint) {
 NTSYS(NtUserEndPaint) {
     u64 ps = c.arg(1);
     if (ps) release_dc(*gp<u64>(ps));
+    if (Window* w = window(c.arg(0))) match_scroll_bars(w);
     return 1;
 }
 

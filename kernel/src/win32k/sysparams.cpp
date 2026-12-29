@@ -93,6 +93,7 @@ void fill_server_metrics(u64 psi) {
     for (int i = 0; i < 31; ++i) *gp<u32>(psi + srv::argbSystem + 4u * i) = kColors[i];
     *gp<u16>(psi + srv::dpiSystem) = static_cast<u16>(system_dpi());
     *gp<u16>(psi + srv::dpiSystem2) = static_cast<u16>(system_dpi());
+    *gp<u16>(psi + srv::bitsPixel) = 32;
     for (u32 k = 0; k < srv::dpiSteps; ++k) {
         const u64 e = psi + srv::dpiInfo + k * srv::dpiInfoSize;
         const u32 dpi = step_dpi(k);
