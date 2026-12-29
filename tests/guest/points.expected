@@ -17,3 +17,4 @@ in memory
   window moved: 1, 15,23 215,123; 1, 0,0 200,100
   both the same: 1, 0,0 200,100; 1, 0,0 200,100
   moved back: 1, 0,0 200,100; 1, 0,0 200,100
+[exit 0]
