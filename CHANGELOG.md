@@ -18,6 +18,16 @@
   ([#429](https://github.com/everettjf/PocketNT/issues/429)). A picture that a program wants shown as it is, not stretched to its window, is shown like that.
 - **Device Manager and Computer Management open** instead of ending with the error 0xC015000F, and so do other programs that use a style of their own
   for some of their windows. The list of devices is still empty ([#450](https://github.com/everettjf/PocketNT/issues/450)).
+- **Task Manager shows how busy the processor is**, in all and for each program, every time. Since Windows 11 26H2 it was 0 % most of the time
+  ([#13](https://github.com/everettjf/PocketNT/issues/13), [#89](https://github.com/everettjf/PocketNT/issues/89), [#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **WordCraft and other programs that draw frame by frame no longer freeze** after their first picture
+  ([#447](https://github.com/everettjf/PocketNT/issues/447)), and take what is typed with Android's keyboard.
+- **ShareX captures a region** of the screen, and windows without a picture of their own have a title bar that is not transparent
+  ([#367](https://github.com/everettjf/PocketNT/issues/367)).
+- **Another taskbar can take the place of PocketNT's**, without the two flickering ([#408](https://github.com/everettjf/PocketNT/issues/408),
+  [#452](https://github.com/everettjf/PocketNT/issues/452)). Ours comes back when the program with the other one ends.
+- **Minimized windows leave no small title bars** at the bottom of the screen ([#396](https://github.com/everettjf/PocketNT/issues/396)), and dialogs open within the
+  screen, also when it is upright.
 - **Scripts see that they are run by an administrator**, whichever of the usual ways they ask (`fltmc`, `fsutil dirty query`, `reg query HKU\S-1-5-19`), and
   that they are not when they were started without those rights ([#442](https://github.com/everettjf/PocketNT/issues/442)).
 - **Run without administrator rights in Start**: hold a program, or click it with the right button
