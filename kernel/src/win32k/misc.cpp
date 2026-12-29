@@ -912,8 +912,10 @@ NTSYS(NtUserSetProcessDpiAwarenessContext) {
     g_dpi_context = c.arg32(0);
     g_dpi_set = true;
     if (before && !thread_dpi_context())
-        for (auto& t : live_threads())
+        for (auto& t : live_threads()) {
+            std::lock_guard lk(wait_mutex());  // for the TEB
             if (u32* now = gp<u32>(t->teb + ci::Teb + ci::dpiContext); t->teb && *now == before) *now = 0;  // the process's
+        }
     return 1;
 }
 

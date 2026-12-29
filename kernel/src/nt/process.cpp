@@ -373,6 +373,7 @@ static NTSTATUS replace_tls(u64 buf, u32 len) {
     u32 used = 0;
     for (auto& th : live_threads()) {
         if (used == count) break;
+        std::lock_guard lk(wait_mutex());  // for the TEB
         // ThreadLocalStoragePointer. With 32-bit programs it is their loader that asks: ARM64 code has no DLLs with TLS there.
         const u64 at = th->teb ? th->teb + (g_wow ? kWowTeb + 0x2C : 0x58) : 0, word = g_wow ? 4 : 8;
         u64 vec = !at ? 0 : g_wow ? *gp<u32>(at) : *gp<u64>(at);
@@ -446,8 +447,10 @@ NTSYS(NtQueryInformationThread) {
         }
         case 0x1D: {  // ThreadWow64Context: wow64.dll keeps what the 32-bit code had when it last called, behind a machine word
             constexpr u32 kSize = 0x2CC;  // WOW64_CONTEXT
-            if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+            if (!g_wow || th->remote) return st::NOT_SUPPORTED;
             if (len != kSize) return st::INFO_LENGTH_MISMATCH;
+            std::lock_guard lk(wait_mutex());
+            if (!th->teb) return st::THREAD_IS_TERMINATING;
             const u64 cpu = *gp<u64>(th->teb + 0x1488);  // TlsSlots[WOW64_TLS_CPURESERVED]
             if (!cpu || !AddressSpace::get().readable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
             const u32 flags = *gp<u32>(buf);
@@ -482,6 +485,7 @@ NTSYS(NtQueryInformationThread) {
             if (len != 16) return st::INFO_LENGTH_MISMATCH;
             const u64 to = *gp<u64>(buf), at = *gp<u32>(buf + 8), n = *gp<u32>(buf + 12);
             if (th->remote || at + n > (g_wow ? 0x3000 : 0x2000)) return st::INVALID_PARAMETER;
+            std::lock_guard lk(wait_mutex());
             if (!AddressSpace::get().writable(to, n) || !AddressSpace::get().readable(th->teb + at, n)) return st::ACCESS_VIOLATION;
             std::memcpy(gp<void>(to), gp<void>(th->teb + at), n);
             if (ret) *ret = 16;
@@ -525,7 +529,7 @@ NTSYS(NtQueryInformationThread) {
 
 void impersonate_as(Thread& th, std::shared_ptr<Object> token) {
     // Some look at TEB.IsImpersonating instead of asking for the token.
-    if (th.teb && AddressSpace::get().readable(th.teb, 0x17A0)) {
+    if (std::lock_guard lk(wait_mutex()); th.teb && AddressSpace::get().readable(th.teb, 0x17A0)) {
         *gp<u32>(th.teb + 0x179C) = token != nullptr;
         if (g_wow) *gp<u32>(th.teb + kWowTeb + 0xF9C) = token != nullptr;
     }
@@ -546,6 +550,7 @@ NTSYS(NtSetInformationThread) {
     if (c.arg32(1) == 10) {  // ThreadZeroTlsCell: a slot is given to somebody new, who expects 0 in every thread
         u32 i = *gp<u32>(c.arg(2));
         for (auto& t : live_threads()) {
+            std::lock_guard lk(wait_mutex());
             if (!t->teb || !AddressSpace::get().readable(t->teb, 0x1788)) continue;
             if (g_wow) {
                 const u64 w = t->teb + kWowTeb;
@@ -560,8 +565,10 @@ NTSYS(NtSetInformationThread) {
     }
     if (c.arg32(1) == 0x1D) {  // ThreadWow64Context: the registers its 32-bit code goes on with
         constexpr u32 kSize = 0x2CC;
-        if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+        if (!g_wow || th->remote) return st::NOT_SUPPORTED;
         if (c.arg32(3) != kSize) return st::INFO_LENGTH_MISMATCH;
+        std::lock_guard lk(wait_mutex());
+        if (!th->teb) return st::THREAD_IS_TERMINATING;
         const u64 cpu = *gp<u64>(th->teb + 0x1488), from = c.arg(2);
         if (!cpu || !AddressSpace::get().writable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
         static constexpr struct { u32 flag, at, end; } kParts[] = {
@@ -766,7 +773,7 @@ NTSYS(NtCreateThreadEx) {
                 *gp<u64>(val) = process().pid;
                 *gp<u64>(val + 8) = th->tid;
             } else if ((attr & 0xFFFF) == 4 && size >= 8) {  // PsAttributeTebAddress
-                *gp<u64>(val) = th->teb;
+                *gp<u64>(val) = th->first.X[18];  // it may have ended already
             }
         }
     }

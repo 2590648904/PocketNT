@@ -383,6 +383,7 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     if (g_wow) low.zero_bits = 0x7FFFFFFF;
     NTSTATUS s = as.allocate(t, ts, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, low);
     if (!nt_success(s)) return s;
+    th->teb = t;
     if (!reserve) reserve = process().image.MaximumStackSize;
     if (!reserve) reserve = 1 << 20;
     if (commit > reserve) {
@@ -395,7 +396,6 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     u64 sb = 0, ss = reserve;
     s = as.allocate(sb, ss, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!nt_success(s)) return s;
-    th->teb = t;
     th->stack_alloc = sb;
     th->stack_base = sb + ss;
 
@@ -435,6 +435,22 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
         *gp<u64>(t + kTebChpeV2CpuAreaInfo) = area;
     }
     return st::SUCCESS;
+}
+
+void free_thread_memory(Thread* th) {
+    u64 t;
+    {
+        std::lock_guard lk(wait_mutex());
+        t = std::exchange(th->teb, 0);
+    }
+    if (!t) return;
+    // The stacks that the TEB names now: a program may have gone to another one and freed the first, whose place can be somebody else's since.
+    const u64 stack = *gp<u64>(t + teb::DeallocationStack), stack32 = g_wow ? *gp<u32>(t + kWowTeb + 0xE0C) : 0;
+    const u64 area = g_ec ? *gp<u64>(t + kTebChpeV2CpuAreaInfo) : 0;  // what the translator had for it, its stack too
+    for (u64 at : {stack, stack32, area, t}) {
+        u64 all = 0;
+        if (at) AddressSpace::get().free(at, all, MEM_RELEASE);
+    }
 }
 
 // ---- the process --------------------------------------------------------------------------

@@ -54,7 +54,7 @@ struct Apc {
 struct Thread : Object {
     Thread() : Object(ObjType::Thread) {}
     u64 tid = 0;
-    u64 teb = 0;
+    u64 teb = 0;          // 0 once it has ended: others read it, and what it points to, with wait_mutex() held
     u64 stack_base = 0;   // high end
     u64 stack_alloc = 0;  // allocation base
     u64 start = 0, param = 0;
@@ -134,8 +134,8 @@ void trap_report_init();  // SIGUSR2 makes a thread log where it is
 // Per-thread setup: alternate signal stack and host x18 area.
 void trap_thread_init(Thread* th);
 
-// Starts a Windows thread at ntdll!LdrInitializeThunk; never returns.
-[[noreturn]] void run_initial_thread(Thread* th, const Context& ctx);
+// Runs a Windows thread from ntdll!LdrInitializeThunk to its end. Does not return for the first one of the process.
+void run_initial_thread(Thread* th, const Context& ctx);
 // Creates a host thread for a Windows thread.
 NTSTATUS create_thread(u64 start, u64 param, bool suspended, u64 stack_reserve, u64 stack_commit,
                        std::shared_ptr<Thread>& out);
@@ -183,6 +183,7 @@ extern NtdllEntry g_ntdll;
 
 // Allocates a TEB and stack for a new thread.
 NTSTATUS setup_thread_memory(Thread* th, u64 stack_reserve, u64 stack_commit);
+void free_thread_memory(Thread* th);  // when it runs no more, or never did
 u64 next_client_id();
 
 // Live threads of this process, by thread id.
