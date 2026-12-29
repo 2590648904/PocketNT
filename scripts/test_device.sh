@@ -117,6 +117,7 @@ if command -v zig >/dev/null; then
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid
     guest textscale -luser32 -lgdi32
     guest placement -luser32
+    guest taskbar -luser32
     guest awake -lpowrprof
     guest fibers
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
@@ -128,6 +129,7 @@ if command -v zig >/dev/null; then
     guest volume
     guest usage
     guest limited -ladvapi32
+    guest poweroff -lntdll  # ends the tests that start the desktop
     guest owners -ladvapi32
     guest contexts -luser32
     guest packet -luser32

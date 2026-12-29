@@ -130,7 +130,10 @@ static bool hidden_by_others() {
         since = 0;
         for (HANDLE h : g_hiders) CloseHandle(h);
         g_hiders.clear();
-        return false;
+        const RECT work = ui::work_area();
+        if (work.top || work.bottom < GetSystemMetrics(SM_CYSCREEN)) return false;
+        place();  // who hid it has given back the whole screen
+        return true;
     }
     if (g_hiders.empty()) {
         std::vector<DWORD> ids;
