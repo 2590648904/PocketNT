@@ -51,7 +51,8 @@ static void run_list(HKEY root, REGSAM view, const wchar_t *approved) {
         STARTUPINFOW si{};
         si.cb = sizeof si;
         PROCESS_INFORMATION pi;
-        if (!CreateProcessW(nullptr, line, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) continue;
+        // The desktop itself is silent about errors such as a missing DLL, and what it starts would be, too.
+        if (!CreateProcessW(nullptr, line, nullptr, nullptr, FALSE, CREATE_DEFAULT_ERROR_MODE, nullptr, nullptr, &si, &pi)) continue;
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
         Sleep(500);

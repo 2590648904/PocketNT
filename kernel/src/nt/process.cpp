@@ -280,7 +280,7 @@ NTSYS(NtQueryInformationProcess) {
             }
             return put_fixed(buf, len, ret, dm);
         }
-        case 0x0C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessDefaultHardErrorMode
+        case 0x0C: return put_fixed<u32>(buf, len, ret, process().error_mode);  // ProcessDefaultHardErrorMode
         case 0x14: return put_fixed<u32>(buf, len, ret, static_cast<u32>(handles().count()));  // ProcessHandleCount
         case 0x33: {  // ProcessHandleInformation
             auto all = handles().snapshot();
@@ -409,9 +409,13 @@ NTSYS(NtSetInformationProcess) {
         set_priority_class(rp ? rp->host_pid : getpid(), gp<u8>(c.arg(2))[ex ? 2 : 1]);
         return st::SUCCESS;
     }
+    if (c.arg32(1) == 0x0C) {  // ProcessDefaultHardErrorMode
+        if (c.arg32(3) < 4) return st::INFO_LENGTH_MISMATCH;
+        if (is_self_process(c.arg(0))) process().error_mode = *gp<u32>(c.arg(2));
+        return st::SUCCESS;
+    }
     // Routine classes accepted without log spam so .NET/Electron startups do not flood POCKETNT_LOG_LIMIT.
     switch (c.arg32(1)) {
-        case 0x0C:  // ProcessDefaultHardErrorMode
         case 0x31:  // ProcessConsoleHostProcess
         case 0x70:  // ProcessPowerThrottlingState / ActivityThrottleState
             PN_TRACE("[process] NtSetInformationProcess class 0x%x accepted", c.arg32(1));
