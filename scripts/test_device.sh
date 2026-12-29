@@ -67,6 +67,7 @@ if command -v zig >/dev/null; then
     [ -n "${X86:-}" ] || guest atomics
     guest changes
     guest starting
+    guest suspend -luser32
     guest keys -luser32
     guest layouts -luser32
     guest pictures -luser32 -lgdi32
