@@ -162,7 +162,7 @@ Environment variables for debugging:
 | `POCKETNT_SERVICES=Themes=4,WerSvc=3` | when services start: 2 with Windows, 3 when a program wants them, 4 never |
 | `POCKETNT_GPU_MEMORY=imported` | this way of sharing memory with the GPU and no other: `exported`, `plain`, `dmabuf` or `imported` |
 | `POCKETNT_GPU_CACHE=FILE` | where the pipelines that the GPU's driver has made are kept; without it `rootfs.pipelines`, beside the root |
-| `POCKETNT_GPU_LACKS=null,d24` | the GPU is one without these: `null` descriptors, instance `divisor`, `demote`, 24 bits of depth (`d24`), the block formats 1 to 3 (`bc`), 4 and 5 (`rgtc`), 6 and 7 (`bptc`), typed buffers that begin at any 16 bytes (`align`: only at 64), images it can compress (`compression`), vertex buffers that keep their strides (`strides`: older drivers of Mali mix them up), typed buffers of more than 65536 texels in one view (`texels`: PowerVR has no more). `zero`: new images are magenta, which shows who counts on zeros |
+| `POCKETNT_GPU_LACKS=null,d24` | the GPU is one without these: `null` descriptors, instance `divisor`, `demote`, 24 bits of depth (`d24`), the block formats 1 to 3 (`bc`), 4 and 5 (`rgtc`), 6 and 7 (`bptc`), typed buffers that begin at any 16 bytes (`align`: only at 64), images it can compress (`compression`), vertex buffers that keep their strides (`strides`: older drivers of Mali mix them up), typed buffers of more than 65536 texels in one view (`texels`: PowerVR has no more), draws of as many vertices as were streamed out (`streamed`: Mali). `zero`: new images are magenta, which shows who counts on zeros |
 
 `--system` runs a program as the system account, as services run.
 
@@ -218,6 +218,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `winhooks` | Window hooks, and the hook of the message loop |
 | `focus` | The focus and the keys go to a child window of another thread, as WebView2's page is |
 | `hotkeys` | Hot keys and the shell hook |
+| `hung` | Programs that no longer answer do not stop the taskbar, nor who asks for their windows without waiting |
 | `tray` | An icon and a message in the notification area, and what the taskbar tells of its place |
 | `idle` | How long the user has been away: every kind of input counts |
 | `clip` | A program keeps the mouse in a part of the screen, until it lets go or another one comes to the front |

@@ -335,7 +335,7 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         if (kind == kDevice && index < 2) a = text(index ? u"ROOT" : u"HTREE");  // what devices are named after
         if (kind == kClass && nt_success(reg_open(std::u16string(kControlSet) + u"Control\\Class", false, n))) {
             reg_load(*n);
-            if (index < n->kids.size()) a = text(n->kids[index]->name);
+            if (index < n->kids.size()) a = text(reg_kid(*n, index)->name);
         }
     } else {  // of one object: options, kind, name, and what is asked
         const u32 kind = f.word();

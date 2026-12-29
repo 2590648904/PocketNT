@@ -87,6 +87,7 @@ if command -v zig >/dev/null; then
     guest icons -luser32 -lgdi32
     guest maximize -luser32
     guest mirrored -luser32 -lgdi32
+    guest points -luser32 -lgdi32
     guest links -luser32
     guest terminal -Wl,--subsystem,windows
     guest openmsi -lshell32
@@ -108,6 +109,7 @@ if command -v zig >/dev/null; then
     guest profile -luserenv -ladvapi32
     guest answers -lws2_32 -luser32 -lgdi32 -lpdh -lntdll
     guest servicedeps -ladvapi32 -lntdll
+    guest servicelife -ladvapi32 -municode
     guest serviceclamp -ladvapi32
     guest clients -lole32 -luser32 -luuid
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
@@ -123,6 +125,7 @@ if command -v zig >/dev/null; then
     guest textscale -luser32 -lgdi32
     guest placement -luser32
     guest taskbar -luser32
+    guest hung -luser32 -lshell32
     guest awake -lpowrprof
     guest fibers
     guest addresses
