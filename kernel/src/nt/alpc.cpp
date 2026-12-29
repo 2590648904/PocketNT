@@ -52,7 +52,7 @@ struct Port {
     sdeque<AlpcMessage*> queue;
     u32 arrivals = 0;  // that went into the queue
     u32 answers = 0;   // that a thread was waiting for
-    u32 taken = 0;     // of a client port: what the server took from its queue that came from here
+    u32 taken[2] = {};  // of a client port: how many were taken from a queue, [0] of those to here, [1] of those from here
     u64 pid = 0, tid = 0;  // who connected
     u64 token = 0;         // and as whom
     bool dynamic = false;  // no: as whom each message is sent
@@ -1263,10 +1263,11 @@ NTSYS(NtAlpcSendWaitReceivePort) {
             m->waited[side] = false;
         } else {
             p->queue.pop_front();
-            // A server's threads work on messages at the same time. By this number the one that learns that the client is
-            // gone knows how many others it has to wait for, before it frees what it has of the client. The request to connect
-            // is none of them: with it counted, the wait never ends.
-            if (m->to_server && m->type != LPC_CONNECTION_REQUEST) in.sequence = ++m->client->taken;
+            // The threads of a program work on messages at the same time. By this number the one that learns that the other side is
+            // gone knows how many others it has to wait for, before it frees what it has of the connection. A client counts the
+            // answers that threads waited for, too, as NtAlpcQueryInformation does. A server does not count the request to
+            // connect: with it, the wait never ends.
+            if (m->type != LPC_CONNECTION_REQUEST) in.sequence = ++m->client->taken[m->to_server] + (m->to_server ? 0 : p->answers);
         }
         trace("receives from", p, m->id, m->type, m->data.size());
         take(m, in);
