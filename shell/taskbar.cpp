@@ -407,7 +407,7 @@ static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
     enum { kExplorer = 1, kTasks, kRun, kDesktop, kOff, kRestart };
-    HMENU m = CreatePopupMenu();
+    HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
     AppendMenuW(m, MF_STRING, kRun, ui::word(ui::Word::Run));

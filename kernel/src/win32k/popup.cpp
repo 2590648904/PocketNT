@@ -16,7 +16,33 @@ constexpr u32 TPM_CENTERALIGN = 0x4, TPM_RIGHTALIGN = 0x8, TPM_VCENTERALIGN = 0x
               TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_LAYOUTRTL = 0x8000;
 // At 96 DPI.
 constexpr i32 kRow = 22, kGap = 7, kLeft = 30, kRight = 20, kArrow = 14;
-constexpr u32 kHot = 0x90C8F6, kFace = 0xF2F2F2, kEdge = 0xCCCCCC, kLine = 0xD7D7D7;
+
+// The colours of Windows' own style for menus (the classes Menu and DarkMode::Menu). A dark menu brings its ground: see brush_of.
+constexpr u32 kFace = 0xF9F9F9;
+struct Look {
+    u32 edge, line, hot, hot_gray, ink, gray;
+};
+constexpr Look kLight{0xE5E5E5, 0xD7D7D7, 0x90C8F6, 0xECECEC, 0x000000, 0x9F9F9F},
+               kDark{0x808080, 0x3E3E3E, 0x414141, 0x2B2B2B, 0xFFFFFF, 0x6D6D6D};
+
+// The brush that a program gave the menu (MENUINFO.hbrBack), if it can be painted with.
+std::shared_ptr<Brush> brush_of(const Menu& m) {
+    auto b = m.brush && m.brush != stock_object(18 /*DC_BRUSH*/) ? gdi_get_as<Brush>(m.brush, GDI_BRUSH) : nullptr;
+    return b && b->style != 1 /*BS_NULL*/ ? b : nullptr;
+}
+
+// What the kernel draws itself has to be seen on that brush.
+const Look& look_of(const Menu& m) {
+    auto b = brush_of(m);
+    if (!b || b->style || b->pattern) return kLight;
+    const u32 c = b->color;
+    return (c & 0xFF) * 3 + (c >> 8 & 0xFF) * 6 + (c >> 16 & 0xFF) < 1280 ? kDark : kLight;
+}
+
+void paint_back(Painter& p, const Menu& m, const Rect& r) {
+    if (brush_of(m)) fill_brush(p.d, offset(p.place(r), -p.d.top_x, -p.d.top_y), m.brush);
+    else p.fill(r, kFace);
+}
 
 i32 width_of(const std::u16string& s, bool bold) {
     auto f = font_instance(u"Segoe UI", dp(-12), bold ? 700 : 400, false, false, false, 1);
@@ -110,7 +136,8 @@ struct Tracker {
         cx = dp(kLeft) + text + keys + dp(kRight) + 6;
         i32 y = 0;
         for (MenuItem& x : m->items) {
-            i32 h = x.separator() ? dp(kGap) : (x.owner_drawn() && x.measured) ? std::max(x.cy, (x.type & MFT_OWNERDRAW) ? 1 : dp(kRow)) : dp(kRow);
+            i32 h = x.separator() ? dp(kGap) : dp(kRow);
+            if (x.measured && x.owner_drawn()) h = (x.type & MFT_OWNERDRAW) ? std::max(x.cy, 1) : std::max(x.cy, h);
             x.rc = Rect{3, y, cx - 3, y + h};
             y += h;
         }
@@ -137,9 +164,11 @@ struct Tracker {
         Rect r = item_rect(l, x), view = view_rect(l);
         if (intersect(r, view).empty()) return;
         bool hot = l.sel == i, gray = (x.state & MFS_GRAYED) != 0;
-        p.fill(r, hot && !x.separator() ? (gray ? 0xE6E6E6 : kHot) : kFace, view);
-        if (x.separator()) {
-            p.fill(Rect{r.left + dp(kLeft) - 2, (r.top + r.bottom) / 2, r.right - 2, (r.top + r.bottom) / 2 + 1}, kLine, view);
+        const Look& look = look_of(*m);
+        if (hot && !x.separator() && !(x.type & MFT_OWNERDRAW)) p.fill(r, gray ? look.hot_gray : look.hot, view);
+        else paint_back(p, *m, intersect(r, view));
+        if (x.separator() && !(x.type & MFT_OWNERDRAW)) {
+            p.fill(Rect{r.left + dp(kLeft) - 2, (r.top + r.bottom) / 2, r.right - 2, (r.top + r.bottom) / 2 + 1}, look.line, view);
             return;
         }
         if ((x.type & MFT_OWNERDRAW) || x.bmp == ~0ull) {
@@ -170,7 +199,7 @@ struct Tracker {
         }
         const MenuItem& y = m->items[static_cast<size_t>(i)];
         if (y.type & MFT_OWNERDRAW) return;
-        u32 ink = gray ? 0x6D6D6D : 0;
+        u32 ink = gray ? look.gray : look.ink;
         if (y.state & MFS_CHECKED) {
             i32 cx = r.left + dp(13), cy = (r.top + r.bottom) / 2;
             if (y.type & MFT_RADIOCHECK) {
@@ -227,13 +256,14 @@ struct Tracker {
         {
             Painter p(w);
             Rect r = w->rect();
-            p.fill(r, kEdge);
-            p.fill(Rect{r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, kFace);
+            const Look& look = look_of(*m);
+            p.fill(r, look.edge);
+            paint_back(p, *m, Rect{r.left + 1, r.top + 1, r.right - 1, r.bottom - 1});
             if (l.arrows) {
                 i32 cx = (r.left + r.right) / 2;
                 for (i32 k = 0; k < dp(4); ++k) {
-                    p.fill(Rect{cx - k, r.top + dp(6) + k, cx + k + 1, r.top + dp(6) + 1 + k}, l.scroll > 0 ? 0 : 0xBFBFBF);
-                    p.fill(Rect{cx - k, r.bottom - dp(6) - 1 - k, cx + k + 1, r.bottom - dp(6) - k}, l.scroll < l.content - l.view ? 0 : 0xBFBFBF);
+                    p.fill(Rect{cx - k, r.top + dp(6) + k, cx + k + 1, r.top + dp(6) + 1 + k}, l.scroll > 0 ? look.ink : look.gray);
+                    p.fill(Rect{cx - k, r.bottom - dp(6) - 1 - k, cx + k + 1, r.bottom - dp(6) - k}, l.scroll < l.content - l.view ? look.ink : look.gray);
                 }
             }
         }

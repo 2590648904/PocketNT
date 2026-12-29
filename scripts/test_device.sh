@@ -88,6 +88,7 @@ if command -v zig >/dev/null; then
     guest maximize -luser32
     guest mirrored -luser32 -lgdi32
     guest points -luser32 -lgdi32
+    guest menulook -luser32 -lgdi32
     guest links -luser32
     guest terminal -Wl,--subsystem,windows
     guest openmsi -lshell32
