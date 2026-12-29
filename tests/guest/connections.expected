@@ -10,4 +10,5 @@ adapters: 0, zones 1
 list of devices: 0, 1
 devices for input: 1, first: 0, 259
 classes of devices end with 25
+online: any 1, connected 1, alike 1, used 1
 [exit 0]
