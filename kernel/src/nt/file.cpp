@@ -213,8 +213,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         std::shared_ptr<File> f;
         u64 opened = FILE_OPENED;
         if (d == u"NULL" || d == u"NUL") f = make_fd_file(::open("/dev/null", O_RDWR | O_CLOEXEC), true, Device::Null);
-        // The Plug and Play manager, which cfgmgr32 connects to when it loads: there are no
-        // devices to report.
+        // The Plug and Play manager, which cfgmgr32 connects to when it loads.
         else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::CmApi);
         // Where it asks to hear of devices that come and go.
         else if (d == u"DEVICEAPI\\CMNOTIFY") attach_endpoint(*(f = make_fd_file(-1, false, Device::CmNotify)), -1);

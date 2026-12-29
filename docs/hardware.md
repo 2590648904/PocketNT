@@ -54,6 +54,9 @@ Device Manager, SetupAPI and `cfgmgr32.dll` get a small tree (`kernel/src/nt/dev
 display adapter, the disk, the network interfaces and the sound. The same is in `HKLM\SYSTEM\CurrentControlSet\Enum\ROOT` and
 `Control\Class\{...}\0000`. None has a driver file or an interface to open.
 
+Uninstall takes a device out of the list for all programs until somebody scans for hardware changes, or Windows starts again; the device goes on
+working. None can be disabled. A network card that comes later is listed when a program asks for the list again, or scans.
+
 ## Limits
 
 - Android does not give apps access to the GPU driver's privileged registers, sensors (temperature, power,

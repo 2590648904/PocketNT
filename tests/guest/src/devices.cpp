@@ -31,6 +31,14 @@ static bool named(const GUID& cls, PCWSTR class_name) {
     return ok && *name && !wcscmp(name, there) && !lstrcmpiW(its_class, class_name);
 }
 
+// Whether a window was told since the last time that devices came or went.
+static bool told(HWND w) {
+    MSG m;
+    bool any = false;
+    while (PeekMessageW(&m, w, WM_DEVICECHANGE, WM_DEVICECHANGE, PM_REMOVE)) any |= m.wParam == 7;  // DBT_DEVNODES_CHANGED
+    return any;
+}
+
 int main() {
     DEVINST root = 0, one = 0, up = 0;
     WCHAR top[] = L"HTREE\\ROOT\\0", none[] = L"ROOT\\NOSUCH\\0000", id[MAX_DEVICE_ID_LEN];
@@ -76,4 +84,23 @@ int main() {
     size = sizeof text;
     LSTATUS l = RegGetValueW(key, nullptr, L"Class", RRF_RT_REG_SZ, nullptr, text, &size);
     printf("key of a class: %lx, %ld, %ls\n", e, l, text);
+
+    // What is uninstalled is gone, for all programs, until someone looks for new hardware. Nothing can be disabled.
+    GUID media = computer;
+    media.Data1 = 0x4d36e96c;
+    SP_DEVINFO_DATA d = {sizeof d};
+    HDEVINFO set = SetupDiGetClassDevsW(&media, nullptr, nullptr, DIGCF_PRESENT);
+    SetupDiEnumDeviceInfo(set, 0, &d);
+    PNP_VETO_TYPE why = PNP_VetoTypeUnknown;
+    HWND w = CreateWindowW(L"Static", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, nullptr, nullptr);
+    e = CM_Query_And_Remove_SubTreeW(root, &why, id, MAX_DEVICE_ID_LEN, 0);
+    printf("the root stays: %d, %d\n", e == CR_REMOVE_VETOED, why == PNP_VetoNonDisableable);
+    e = CM_Disable_DevNode(d.DevInst, 0);
+    printf("disabled: %d, still there %d, told %d\n", !e, devices(&media, DIGCF_PRESENT), told(w));
+    BOOL removed = SetupDiCallClassInstaller(DIF_REMOVE, set, &d);
+    if (sizeof(void*) == 4)  // Windows keeps 32-bit programs from that, but not from this
+        removed = !removed && GetLastError() == ERROR_IN_WOW64 && !CM_Query_And_Remove_SubTreeW(d.DevInst, &why, id, MAX_DEVICE_ID_LEN, 0);
+    printf("uninstalled: %d, left %d, told %d\n", removed, devices(&media, DIGCF_PRESENT), told(w));
+    e = CM_Reenumerate_DevNode(root, 0);
+    printf("looked again: %lx, there %d, told %d\n", e, devices(&media, DIGCF_PRESENT), told(w));
 }

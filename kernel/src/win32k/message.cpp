@@ -1082,12 +1082,21 @@ static bool points(Window* w, u32 msg, u64 lp) {
     return lp && !in_session(lp) && w->pid != current_pid() && (msg == 0x0C || msg == 0x0D || msg == 0x1A || msg == 0x4A);
 }
 
+static void post_to_all(u32 msg, u64 wp, u64 lp) {
+    for (Window* w = desktop()->first_child(); w; w = w->next())
+        if (!points(w, msg, lp)) post_message(w, msg, wp, lp);
+}
+void tell_of_devices() {
+    if (!session_has(SLOT_WINDOWS)) return;
+    UserGuard g;
+    post_to_all(0x219 /*WM_DEVICECHANGE*/, 7 /*DBT_DEVNODES_CHANGED*/, 0);
+}
+
 // NtUserPostMessage(hwnd, msg, wParam, lParam)
 NTSYS(NtUserPostMessage) {
     u64 h = c.arg(0);
     if (h == 0xFFFF) {  // HWND_BROADCAST
-        for (Window* w = desktop()->first_child(); w; w = w->next())
-            if (!points(w, c.arg32(1), c.arg(3))) post_message(w, c.arg32(1), c.arg(2), c.arg(3));
+        post_to_all(c.arg32(1), c.arg(2), c.arg(3));
         return 1;
     }
     if (!h) {

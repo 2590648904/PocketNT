@@ -1045,16 +1045,37 @@ static void add_text(RegNode& n, const std::vector<std::pair<const char16_t*, st
 static void add_devices(RegNode& n) {
     if (!n.parent) return;
     if (same_name(n.name, u"Enum") && upcase(n.parent->name).starts_with(u"CONTROLSET")) {
-        for (const ListedDevice& d : listed_devices()) {
+        const Devices all = listed_devices();
+        for (const ListedDevice& d : *all) {
             RegNode* k = &n;
             for (const std::u16string& part : split(d.id)) k = &ensure(*k, part, true);
+            if (!k->values.empty()) continue;  // it was there before
             add_text(*k, d.values);
             ensure(*k, u"Device Parameters", true);
         }
-    } else if (n.name.starts_with(u'{') && same_name(n.parent->name, u"Class") && n.parent->parent && same_name(n.parent->parent->name, u"Control")) {
-        for (const ListedDevice& d : listed_devices())
-            if (same_name(d.cls, n.name)) add_text(ensure(n, d.driver_key.substr(d.cls.size() + 1), true), d.driver);
+    } else if (same_name(n.parent->name, u"Class") && n.parent->parent && same_name(n.parent->parent->name, u"Control") && has_devices(n.name)) {
+        const Devices all = listed_devices();
+        for (const ListedDevice& d : *all)
+            if (RegNode* k = same_name(d.cls, n.name) ? &ensure(n, d.driver_key.substr(d.cls.size() + 1), true) : nullptr; k && k->values.empty()) add_text(*k, d.driver);
     }
+}
+
+void reg_devices_changed(const std::vector<ListedDevice>& before) {
+    RegistryLock lk;
+    const Devices now = listed_devices();
+    auto listed = [](const std::vector<ListedDevice>& all, const ListedDevice& d) { return std::find(all.begin(), all.end(), d) != all.end(); };
+    auto at = [](const std::u16string& path) {
+        std::shared_ptr<RegNode> n;
+        return nt_success(reg_open(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\" + path, false, n)) ? n : nullptr;
+    };
+    for (const ListedDevice& d : before) {
+        if (listed(*now, d)) continue;
+        for (const std::u16string& path : {u"Enum\\" + d.id, u"Control\\Class\\" + d.driver_key})
+            if (const auto k = at(path)) k->deleted = true, drop_key(*k->parent, k->name);
+    }
+    if (const auto k = at(u"Enum")) add_devices(*k);
+    for (const ListedDevice& d : *now)
+        if (const auto k = listed(before, d) ? nullptr : at(u"Control\\Class\\" + d.cls)) add_devices(*k);
 }
 
 static void load_hive(RegNode& n);

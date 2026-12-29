@@ -9,7 +9,9 @@
 #include "devices.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <mutex>
 
 #include "../boot.hpp"
 #include "../file.hpp"
@@ -18,6 +20,7 @@
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "../win32k/dxgk.hpp"
+#include "../win32k/session.hpp"
 #include "nsi.hpp"
 
 namespace pn {
@@ -35,17 +38,28 @@ std::u16string number(size_t n) {
     return widen(t);
 }
 
+// What was uninstalled: like Windows with a device that it finds by itself, all programs do without it until the next scan.
+struct Removed {
+    std::atomic<u64> names[64];  // their hashes, 0: none
+};
+Removed& removed() { return win32k::shared_state<Removed>(win32k::SLOT_DEVICES); }
+u64 hash_of(const std::u16string& id) { return std::hash<std::u16string>{}(upcase(id)) | 1; }
+bool is_removed(const std::u16string& id) {
+    if (!win32k::session_has(win32k::SLOT_DEVICES)) return false;  // nothing ever was
+    return std::any_of(std::begin(removed().names), std::end(removed().names), [h = hash_of(id)](auto& n) { return n == h; });
+}
 struct Found {
     std::u16string kind;  // ROOT\\kind is what programs know it by
     const char16_t *cls, *class_name;
-    std::u16string name, friendly, maker = u"PocketNT", instance;  // instance: a number if it has none
+    std::u16string name, friendly, maker = u"PocketNT", instance;  // instance: its number if it has none
+    u32 index = 0;  // of one that comes and goes, so that the others keep their numbers
 };
 
 std::vector<ListedDevice> find_devices() {
     std::vector<ListedDevice> all;
     all.push_back({kRoot, u"", {}, {}, u""});
     auto add = [&](const Found& f) -> ListedDevice& {
-        const std::u16string of_class = number(std::count_if(all.begin(), all.end(), [&](auto& d) { return d.cls == f.cls; }));
+        const std::u16string of_class = number(f.index ? f.index : std::count_if(all.begin(), all.end(), [&](auto& d) { return d.cls == f.cls; }));
         const std::u16string hardware = u"ROOT\\" + f.kind;
         ListedDevice d{hardware + u"\\" + (f.instance.empty() ? of_class : f.instance), f.cls, {}, {}, f.cls + (u"\\" + of_class)};
         d.values = {{u"HardwareID", hardware}, {u"DeviceDesc", f.name}, {u"ClassGUID", f.cls}, {u"Class", f.class_name}, {u"Driver", d.driver_key}};
@@ -65,13 +79,53 @@ std::vector<ListedDevice> find_devices() {
     add({u"DISK", kDisk, u"DiskDrive", u"Disk drive", u"Android Storage"});  // as nt/volume.cpp says
     for (const Interface& i : interfaces())
         if (i.type == 6 || i.type == 71 || i.type == 243)
-            add({u"NET", kNet, u"Net", interface_description(i), u"", u"PocketNT", upcase(widen(i.name))}).driver.push_back({u"NetCfgInstanceId", i.guid});
+            add({u"NET", kNet, u"Net", interface_description(i), u"", u"PocketNT", upcase(widen(i.name)), i.index}).driver.push_back({u"NetCfgInstanceId", i.guid});
     add({u"MEDIA", kMedia, u"MEDIA", u"Android audio"});
+    std::erase_if(all, [](auto& d) { return is_removed(d.id); });  // last, so that the others keep their numbers
     return all;
 }
 
-const ListedDevice* find_device(const std::u16string& id) {
-    for (const ListedDevice& d : listed_devices())
+std::mutex g_mu;
+Devices g_listed;
+
+// Network cards come and go, and a program may have uninstalled something.
+Devices look_again() {
+    static std::mutex one_at_a_time;
+    std::lock_guard looking(one_at_a_time);
+    const Devices before = listed_devices();
+    auto now = std::make_shared<const std::vector<ListedDevice>>(find_devices());
+    if (*before == *now) return before;
+    {
+        std::lock_guard lk(g_mu);
+        g_listed = now;
+    }
+    reg_devices_changed(*before);
+    return now;
+}
+
+// Device Manager and others show the list anew when they are told. Who only asks for the list tells nobody: each would tell the others.
+void look_and_tell(bool news = false) {
+    const Devices before = listed_devices();
+    if (look_again() != before || news) win32k::tell_of_devices();
+}
+
+bool remove_device(const std::u16string& id) {
+    bool done = is_removed(id);
+    for (auto& n : removed().names)
+        if (u64 none = 0; !done) done = n.compare_exchange_strong(none, hash_of(id));
+    look_and_tell();
+    return done;
+}
+// Whether there were any that a scan finds again.
+bool forget_removed() {
+    bool some = false;
+    if (win32k::session_has(win32k::SLOT_DEVICES))
+        for (auto& n : removed().names) some |= n.exchange(0) != 0;
+    return some;
+}
+
+const ListedDevice* find_device(const std::vector<ListedDevice>& all, const std::u16string& id) {
+    for (const ListedDevice& d : all)
         if (upcase(d.id) == upcase(id)) return &d;
     return nullptr;
 }
@@ -212,7 +266,7 @@ Answer device_property(const ListedDevice& d, const Guid& set, u32 pid) {
         case 9: {  // Children
             if (!d.cls.empty()) break;
             std::vector<std::u16string> all;
-            for (const ListedDevice& c : listed_devices())
+            for (const ListedDevice& c : *listed_devices())
                 if (!c.cls.empty()) all.push_back(c.id);
             return list(all);
         }
@@ -241,9 +295,16 @@ Answer class_property(const std::u16string& id, const Guid& set, u32 pid) {
 
 }  // namespace
 
-const std::vector<ListedDevice>& listed_devices() {
-    static const std::vector<ListedDevice> all = find_devices();
-    return all;
+bool has_devices(const std::u16string& cls) {
+    for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia})
+        if (upcase(cls) == upcase(c)) return true;
+    return false;
+}
+
+Devices listed_devices() {
+    static const Devices first = std::make_shared<const std::vector<ListedDevice>>(find_devices());
+    std::lock_guard lk(g_mu);
+    return g_listed ? g_listed : first;
 }
 
 NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info) {
@@ -261,7 +322,7 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     if (code == 0x470803) {  // a list of devices: options are those of CM_Get_Device_ID_List; filter
         const std::u16string filter = upcase(f.text());
         std::vector<std::u16string> all;
-        for (const ListedDevice& d : listed_devices())
+        for (const ListedDevice& d : *look_again())
             if (options & 0x80 ? upcase(d.cls) == filter : options & 1 ? upcase(d.id).starts_with(filter + u"\\") : !(options & 0x7E)) all.push_back(d.id);
         a = list(all);
     } else if (code == 0x470807) {  // the interfaces of devices, of which there are none
@@ -279,15 +340,20 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     } else {  // of one object: options, kind, name, and what is asked
         const u32 kind = f.word();
         const std::u16string name = f.text();
-        const ListedDevice* d = kind == kDevice ? find_device(name) : nullptr;
+        if (code == 0x47084F) look_and_tell(f.word() == 2 && forget_removed());  // 1 sets a device up, 2 looks for those below it
+        const Devices listed = listed_devices();
+        const std::vector<ListedDevice>& all = *listed;  // the first is the root, and all others are its children
+        const ListedDevice* d = kind == kDevice ? find_device(all, name) : nullptr;
         const std::u16string key = d ? u"Enum\\" + d->id : u"Control\\Class\\" + name;
+        if (code == 0x47084B && d != &all[0] && (d || is_removed(name)))  // uninstall: most have removed it before
+            return words({8, remove_device(name) ? 0 : static_cast<u32>(st::UNSUCCESSFUL)});
         if (!d && kind != kClass) return words({8, kNoDevice});
         if (!d && code != 0x470813 && code != 0x47081B && code != 0x470863) return st::INVALID_DEVICE_REQUEST;
-        const std::vector<ListedDevice>& all = listed_devices();  // the first is the root, and all others are its children
         const bool root = d == &all[0];
         switch (code) {
         case 0x470843: return words({8, 0});  // whether it is there
         case 0x470827: return words({20, 0, status_of(*d), 0, 0});  // its state: DN_*, CM_PROB_*
+        case 0x47084F: return words({8, 0});  // done above
         case 0x47082B: return words({12, 0, root ? 0u : 1u});  // how deep in the tree
         case 0x470813: {  // a property: DEVPROPKEY
             const Guid set = f.guid();
@@ -310,10 +376,15 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         }
         case 0x470823: {  // a relative: 1 its parent, 2 its first child, 3 its next sibling
             const u32 which = f.word();
-            const ListedDevice* to = which == 1 && !root ? &all[0] : which == 2 && root ? &all[1] : which == 3 && !root && d != &all.back() ? d + 1 : nullptr;
+            const ListedDevice* to = which == 1 && !root ? &all[0] : which == 2 && root && all.size() > 1 ? &all[1] : which == 3 && !root && d != &all.back() ? d + 1 : nullptr;
             a = to ? text(to->id) : failed(kNoDevice);
             break;
         }
+        case 0x470833:  // away with it: 1 remove, 3 disable, which none can be. Who objects is in the answer
+            if (f.word() == 1 && !root && remove_device(d->id)) return words({20, 0, 0, 0, 0});
+            a = text(d->id, 10);    // PNP_VetoNonDisableable
+            a.status = 0x80000028;  // STATUS_PLUGPLAY_QUERY_VETOED
+            break;
         case 0x47085B:    // the key of a device: access; options 0x11 its own, 0x12 its driver's
         case 0x470863: {  // the key of a class: access
             const u32 access = f.word();
@@ -331,11 +402,11 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     }
     // {its size with the first ULONG of the data; the status; how many bytes follow; their type; data}
     const u32 bytes = static_cast<u32>(a.data.size());
-    if (nt_success(a.status) && bytes > (out_len < 20 ? 0 : out_len - 20)) a.status = st::BUFFER_TOO_SMALL;
+    if (bytes > (out_len < 20 ? 0 : out_len - 20)) a.status = st::BUFFER_TOO_SMALL;
     const u32 head[4] = {20, static_cast<u32>(a.status), bytes, a.type};
     std::memset(gp<void>(out), 0, out_len);
     std::memcpy(gp<void>(out), head, std::min<u32>(sizeof head, out_len));
-    if (nt_success(a.status) && bytes) std::memcpy(gp<void>(out + sizeof head), a.data.data(), bytes);
+    if (bytes && a.status != st::BUFFER_TOO_SMALL) std::memcpy(gp<void>(out + sizeof head), a.data.data(), bytes);
     info = out_len;
     return st::SUCCESS;
 }
