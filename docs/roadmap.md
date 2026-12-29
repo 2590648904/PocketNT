@@ -249,15 +249,24 @@ Larger pieces, which would hold up the fixes:
 Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. USB devices, a camera ([#282](https://github.com/everettjf/PocketNT/issues/282)) and the phone's SD card are asked for as well. PocketNT on
 Linux computers ([#247](https://github.com/everettjf/PocketNT/issues/247)) is asked for, too, and will be looked at after 0.3.
 
-## 0.3.0: Games
+## 0.3.0: Games (done)
 
-Games are what people ask for most. It is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). In 0.3.0:
+Games are what people ask for most. It is collected in [#132](https://github.com/everettjf/PocketNT/issues/132). In 0.3.0 came:
 
-- **OpenGL 3.3**, for which Minecraft ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)), emulators ([#332](https://github.com/everettjf/PocketNT/issues/332)), OrcaSlicer ([#303](https://github.com/everettjf/PocketNT/issues/303)) and Bitwig Studio wait; Windows brings only version 1.1.
+- **OpenGL 3.3**, for which Minecraft ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311)), emulators ([#332](https://github.com/everettjf/PocketNT/issues/332)), OrcaSlicer ([#303](https://github.com/everettjf/PocketNT/issues/303)) and Bitwig Studio waited; Windows brings only version 1.1.
   It is a driver of our own that draws with Direct3D 11, so it runs wherever that does, and what helps the one helps the other.
 - **Game controllers** ([#353](https://github.com/everettjf/PocketNT/issues/353)), as Xbox controllers.
 
-After it, in versions 0.3.x:
+## 0.3.1: What others have sent
+
+A short version with the pull requests that came in just before 0.3.0: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)),
+memory of threads that have ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](https://github.com/everettjf/PocketNT/pull/588)), menus and scrolling
+([#558](https://github.com/everettjf/PocketNT/pull/558), [#586](https://github.com/everettjf/PocketNT/pull/586), [#589](https://github.com/everettjf/PocketNT/pull/589)), a user whom programs
+can ask for ([#593](https://github.com/everettjf/PocketNT/pull/593)), a change of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), and sleep
+([#565](https://github.com/everettjf/PocketNT/pull/565)). Also names that are not found on a Huawei tablet ([#581](https://github.com/everettjf/PocketNT/issues/581)).
+
+## 0.3.x: More games
+
 
 1. A list of ten free games, for ARM64 and x64, each measured, so that progress can be seen. Unity games are among them, since they run
    since 0.2.5 ([#202](https://github.com/everettjf/PocketNT/issues/202)), and Kerbal Space Program ([#243](https://github.com/everettjf/PocketNT/issues/243)) is looked at with them.
