@@ -204,6 +204,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `scrolling` | What a window's scroll bars tell programs, and the list of its properties |
 | `repaint` | `WM_PAINT` without anything to paint, for programs that ask for the next frame |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
+| `taskbar` | A taskbar of another program takes the place of ours and gives it back: the work area and maximized windows |
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |

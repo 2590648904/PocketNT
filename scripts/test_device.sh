@@ -119,6 +119,7 @@ if command -v zig >/dev/null; then
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid
     guest textscale -luser32 -lgdi32
     guest placement -luser32
+    guest taskbar -luser32
     guest awake -lpowrprof
     guest fibers
     guest addresses
