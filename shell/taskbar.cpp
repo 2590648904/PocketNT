@@ -483,14 +483,6 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         changed();
         return 0;
     }
-    if (msg == WM_COPYDATA) {
-        const auto *c = reinterpret_cast<const COPYDATASTRUCT *>(lp);
-        if (!c || c->dwData != kStartProgram || !c->lpData) return FALSE;
-        programs::Program p{};
-        p.path.assign(static_cast<const wchar_t *>(c->lpData), c->cbData / sizeof(wchar_t));
-        programs::start(p);  // does not wait for it
-        return TRUE;
-    }
     POINT p = Canvas::pointer(w, lp);
     switch (msg) {
         case WM_PAINT: {

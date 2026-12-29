@@ -94,6 +94,7 @@ if command -v zig >/dev/null; then
     guest winhooks -luser32
     guest focus -luser32
     guest ownclass -luser32
+    guest tray -lshell32 -luser32
     guest apphive -ladvapi32
     guest pipenames
     guest pipewhole
@@ -128,6 +129,7 @@ if command -v zig >/dev/null; then
     guest volume
     guest usage
     guest limited -ladvapi32
+    guest poweroff -lntdll  # ends the tests that start the desktop
     guest contexts -luser32
     guest scaling -ld3d11 -ldxgi -ldxguid -luser32 -lgdi32
     guest disc
