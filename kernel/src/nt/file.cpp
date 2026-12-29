@@ -217,6 +217,8 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::CmApi);
         // Where it asks to hear of devices that come and go.
         else if (d == u"DEVICEAPI\\CMNOTIFY") attach_endpoint(*(f = make_fd_file(-1, false, Device::CmNotify)), -1);
+        // ... and for lists of them (DevGetObjects).
+        else if (d == u"DEVICEAPI\\DEV\\QUERY") attach_endpoint(*(f = make_fd_file(-1, false, Device::DevQuery)), -1);
         else if (d == u"PCWDRV") attach_endpoint(*(f = make_fd_file(-1, false, Device::Pcw)), -1);
         // The kernel crypto driver: bcryptprimitives seeds its generator from it.
         else if (d == u"CNG") f = make_fd_file(-1, false, Device::Random);
@@ -1246,6 +1248,16 @@ NTSYS(NtDeviceIoControlFile) {
     if (f->dev == Device::CmApi) {
         u64 info = 0;
         s = cmapi_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
+    if (f->dev == Device::DevQuery) {
+        u64 info = 0;
+        {
+            std::lock_guard lk(f->mu);
+            s = devquery_ioctl(f->state, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        }
+        if (s == st::PENDING) return submit_io(c, f, 0, [](NTSTATUS& rs, u64&, NTSTATUS end) { return end && (rs = end, true); });
         if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
         return s;
     }

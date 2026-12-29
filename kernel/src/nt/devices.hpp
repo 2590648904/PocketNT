@@ -22,7 +22,25 @@ using Devices = std::shared_ptr<const std::vector<ListedDevice>>;
 Devices listed_devices();
 bool has_devices(const std::u16string& cls);  // whether there may be some of this class, without looking
 
+// Devices and classes, by their names: ROOT\DISK\0000, {class}.
+enum class Listed { Device, Class };
+struct PropertyKey {
+    Guid set;
+    u32 pid;
+};
+enum PropertyType : u32 { kUint32 = 0x7, kGuid = 0xD, kBoolean = 0x11, kString = 0x12, kIndirect = 0x19, kStrings = 0x2012 };  // DEVPROP_TYPE_*
+struct DeviceProperty {
+    NTSTATUS status = st::SUCCESS;
+    u32 type = 0;
+    std::vector<u8> data;
+};
+std::vector<std::u16string> all_listed(Listed what);
+std::vector<PropertyKey> properties_of(Listed what, const std::u16string& name);
+DeviceProperty property_of(Listed what, const std::u16string& name, const PropertyKey& key);
+
 // The Plug and Play manager's requests, \Device\DeviceApi\CMApi.
 NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info);
+// Queries, \Device\DeviceApi\Dev\Query (nt/devquery.cpp). `state` is what is kept of one; PENDING: there is nothing to say yet.
+NTSTATUS devquery_ioctl(std::shared_ptr<void>& state, u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info);
 
 }  // namespace pn

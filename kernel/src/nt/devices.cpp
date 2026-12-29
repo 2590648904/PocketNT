@@ -38,15 +38,17 @@ std::u16string number(size_t n) {
     return widen(t);
 }
 
-// What was uninstalled: like Windows with a device that it finds by itself, all programs do without it until the next scan.
+// What was removed or uninstalled: all programs do without it, like Windows with a device that it finds by itself, until the next scan.
+// One that was only removed can be set up again before, which is how a device is started anew.
 struct Removed {
-    std::atomic<u64> names[64];  // their hashes, 0: none
+    std::atomic<u64> names[64];  // their hashes, with kUninstalled; 0: none
 };
+constexpr u64 kUninstalled = 1;
 Removed& removed() { return win32k::shared_state<Removed>(win32k::SLOT_DEVICES); }
-u64 hash_of(const std::u16string& id) { return std::hash<std::u16string>{}(upcase(id)) | 1; }
+u64 hash_of(const std::u16string& id) { return (std::hash<std::u16string>{}(upcase(id)) | 2) & ~kUninstalled; }
 bool is_removed(const std::u16string& id) {
     if (!win32k::session_has(win32k::SLOT_DEVICES)) return false;  // nothing ever was
-    return std::any_of(std::begin(removed().names), std::end(removed().names), [h = hash_of(id)](auto& n) { return n == h; });
+    return std::any_of(std::begin(removed().names), std::end(removed().names), [h = hash_of(id)](auto& n) { return (n & ~kUninstalled) == h; });
 }
 struct Found {
     std::u16string kind;  // ROOT\\kind is what programs know it by
@@ -109,18 +111,24 @@ void look_and_tell(bool news = false) {
     if (look_again() != before || news) win32k::tell_of_devices();
 }
 
-bool remove_device(const std::u16string& id) {
-    bool done = is_removed(id);
+bool remove_device(const std::u16string& id, bool uninstall) {
+    const u64 h = hash_of(id), now = uninstall ? h | kUninstalled : h;
+    bool done = false;
+    for (auto& n : removed().names) {
+        u64 was = h;
+        done |= n.compare_exchange_strong(was, now) || was == (h | kUninstalled);
+    }
     for (auto& n : removed().names)
-        if (u64 none = 0; !done) done = n.compare_exchange_strong(none, hash_of(id));
+        if (u64 none = 0; !done) done = n.compare_exchange_strong(none, now);
     look_and_tell();
     return done;
 }
-// Whether there were any that a scan finds again.
-bool forget_removed() {
+// What was removed is there again: all of it by a scan, or one that is set up. Whether there was any.
+bool bring_back(const std::u16string* one = nullptr) {
     bool some = false;
     if (win32k::session_has(win32k::SLOT_DEVICES))
-        for (auto& n : removed().names) some |= n.exchange(0) != 0;
+        for (auto& n : removed().names)
+            if (u64 was = n; was && (!one || was == hash_of(*one))) some |= n.compare_exchange_strong(was, 0);
     return some;
 }
 
@@ -163,13 +171,8 @@ private:
 
 constexpr u32 kNoDevice = 0xC000000E;  // STATUS_NO_SUCH_DEVICE
 enum Kind : u32 { kDevice = 1, kClass = 2 };
-enum Type : u32 { kUint32 = 0x7, kGuid = 0xD, kBoolean = 0x11, kString = 0x12, kIndirect = 0x19, kStrings = 0x2012 };  // DEVPROP_TYPE_*
+using Answer = DeviceProperty;
 
-struct Answer {
-    NTSTATUS status = st::SUCCESS;
-    u32 type = 0;
-    std::vector<u8> data;
-};
 Answer failed(NTSTATUS s) { return {s, 0, {}}; }
 template <class T>
 Answer value(u32 type, const T& v) {
@@ -203,10 +206,6 @@ Answer from_registry(const std::u16string& key, const std::u16string& name, u32 
     return {st::SUCCESS, type ? type : v->type, v->data};
 }
 
-struct PropertyKey {
-    Guid set;
-    u32 pid;
-};
 // A property, by the last part of its DEVPROPKEY and, below, its first.
 struct Property {
     u32 pid;
@@ -293,7 +292,42 @@ Answer class_property(const std::u16string& id, const Guid& set, u32 pid) {
     return known(kOfClass, pid, key);
 }
 
+// The names of the keys below Control\Class.
+std::vector<std::u16string> classes() {
+    std::vector<std::u16string> all;
+    RegistryLock lk;
+    std::shared_ptr<RegNode> n;
+    if (!nt_success(reg_open(std::u16string(kControlSet) + u"Control\\Class", false, n)) || !n) return all;
+    reg_load(*n);
+    for (auto& kid : reg_kids(*n)) all.push_back(kid->name);
+    return all;
+}
+
 }  // namespace
+
+std::vector<std::u16string> all_listed(Listed what) {
+    if (what == Listed::Class) return classes();
+    std::vector<std::u16string> all;
+    for (const ListedDevice& d : *look_again()) all.push_back(d.id);
+    return all;
+}
+DeviceProperty property_of(Listed what, const std::u16string& name, const PropertyKey& key) {
+    if (what == Listed::Class) return class_property(name, key.set, key.pid);
+    const Devices all = listed_devices();
+    const ListedDevice* d = find_device(*all, name);
+    return d ? device_property(*d, key.set, key.pid) : failed(st::NOT_FOUND);
+}
+std::vector<PropertyKey> properties_of(Listed what, const std::u16string& name) {
+    if (what == Listed::Device) {
+        const Devices all = listed_devices();
+        const ListedDevice* d = find_device(*all, name);
+        return d ? properties_of(*d) : std::vector<PropertyKey>{};
+    }
+    std::vector<PropertyKey> all{{kName, 10}};
+    for (const Property& p : kOfClass) all.push_back({kClassProps, p.pid});
+    std::erase_if(all, [&](auto& k) { return !nt_success(class_property(name, k.set, k.pid).status); });
+    return all;
+}
 
 bool has_devices(const std::u16string& cls) {
     for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia})
@@ -340,13 +374,16 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     } else {  // of one object: options, kind, name, and what is asked
         const u32 kind = f.word();
         const std::u16string name = f.text();
-        if (code == 0x47084F) look_and_tell(f.word() == 2 && forget_removed());  // 1 sets a device up, 2 looks for those below it
+        if (code == 0x47084F) {  // 1 sets a device up, 2 looks for those below it
+            const u32 how = f.word();
+            look_and_tell(how == 1 ? bring_back(&name) : how == 2 && bring_back());
+        }
         const Devices listed = listed_devices();
         const std::vector<ListedDevice>& all = *listed;  // the first is the root, and all others are its children
         const ListedDevice* d = kind == kDevice ? find_device(all, name) : nullptr;
         const std::u16string key = d ? u"Enum\\" + d->id : u"Control\\Class\\" + name;
         if (code == 0x47084B && d != &all[0] && (d || is_removed(name)))  // uninstall: most have removed it before
-            return words({8, remove_device(name) ? 0 : static_cast<u32>(st::UNSUCCESSFUL)});
+            return words({8, remove_device(name, true) ? 0 : static_cast<u32>(st::UNSUCCESSFUL)});
         if (!d && kind != kClass) return words({8, kNoDevice});
         if (!d && code != 0x470813 && code != 0x47081B && code != 0x470863) return st::INVALID_DEVICE_REQUEST;
         const bool root = d == &all[0];
@@ -381,7 +418,7 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
             break;
         }
         case 0x470833:  // away with it: 1 remove, 3 disable, which none can be. Who objects is in the answer
-            if (f.word() == 1 && !root && remove_device(d->id)) return words({20, 0, 0, 0, 0});
+            if (f.word() == 1 && !root && remove_device(d->id, false)) return words({20, 0, 0, 0, 0});
             a = text(d->id, 10);    // PNP_VetoNonDisableable
             a.status = 0x80000028;  // STATUS_PLUGPLAY_QUERY_VETOED
             break;

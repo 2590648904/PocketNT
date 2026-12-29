@@ -103,4 +103,10 @@ int main() {
     printf("uninstalled: %d, left %d, told %d\n", removed, devices(&media, DIGCF_PRESENT), told(w));
     e = CM_Reenumerate_DevNode(root, 0);
     printf("looked again: %lx, there %d, told %d\n", e, devices(&media, DIGCF_PRESENT), told(w));
+    set = SetupDiGetClassDevsW(&media, nullptr, nullptr, DIGCF_PRESENT);
+    SetupDiEnumDeviceInfo(set, 0, &d);
+    e = CM_Query_And_Remove_SubTreeW(d.DevInst, &why, id, MAX_DEVICE_ID_LEN, CM_REMOVE_NO_RESTART);
+    printf("restarted: %lx, left %d, ", e, devices(&media, DIGCF_PRESENT));
+    e = CM_Setup_DevNode(d.DevInst, CM_SETUP_DEVNODE_READY);
+    printf("%lx, there %d, told %d\n", e, devices(&media, DIGCF_PRESENT), told(w));
 }
