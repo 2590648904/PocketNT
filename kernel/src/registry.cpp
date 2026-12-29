@@ -906,6 +906,29 @@ static void fix_groups(RegNode& n) {
         }
 }
 
+// The kernel does the work of these drivers itself; the service manager cannot see them run.
+static bool is_service_node(const RegNode& n) {
+    return n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
+           upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0;
+}
+
+static void strip_builtin_dependencies(std::vector<u8>& data) {
+    static const std::unordered_set<std::u16string> built_in = {
+        u"NSI", u"AFD", u"TDX", u"TCPIP", u"NDIS", u"NETBT", u"NETBIOS", u"BFE",
+        u"MUP", u"RDBSS", u"MRXSMB", u"MRXSMB20", u"BOWSER", u"NSIPROXY", u"NPFS",
+        u"KSECDD", u"CNG", u"HTTP", u"SYSTEMEVENTSBROKER"};  // disabled below
+    std::u16string all(reinterpret_cast<const char16_t*>(data.data()), data.size() / 2), kept;
+    for (size_t i = 0; i < all.size() && all[i];) {
+        size_t e = std::min(all.find(u'\0', i), all.size());
+        std::u16string one = all.substr(i, e - i);
+        if (!built_in.count(upcase(one))) kept += one + u'\0';
+        i = e + 1;
+    }
+    kept += u'\0';
+    auto* p = reinterpret_cast<const u8*>(kept.data());
+    data.assign(p, p + kept.size() * 2);
+}
+
 static void fix_service(RegNode& n) {
     if (auto to = regrouped().find(upcase(n.name)); to != regrouped().end())
         for (auto& v : n.values) {
@@ -935,22 +958,9 @@ static void fix_service(RegNode& n) {
         else if (name == u"TYPE" && v.data.size() >= 4) std::memcpy(&type, v.data.data(), 4);
     }
     if (!start || start->data.size() < 4) return;
-    // The kernel does the work of these drivers itself; the service manager cannot see them run.
-    static const std::unordered_set<std::u16string> built_in = {u"NSI", u"AFD", u"TDX", u"TCPIP", u"NETBT", u"NETBIOS", u"BFE",
-                                                                u"MUP", u"RDBSS", u"MRXSMB20", u"BOWSER", u"NSIPROXY", u"NPFS", u"KSECDD", u"CNG", u"HTTP",
-                                                                u"SYSTEMEVENTSBROKER"};  // disabled below
     for (auto& v : n.values) {
         if (upcase(v.name) != u"DEPENDONSERVICE") continue;
-        std::u16string all(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2), kept;
-        for (size_t i = 0; i < all.size() && all[i];) {
-            size_t e = std::min(all.find(u'\0', i), all.size());
-            std::u16string one = all.substr(i, e - i);
-            if (!built_in.count(upcase(one))) kept += one + u'\0';
-            i = e + 1;
-        }
-        kept += u'\0';
-        auto* p = reinterpret_cast<const u8*>(kept.data());
-        v.data.assign(p, p + kept.size() * 2);
+        strip_builtin_dependencies(v.data);
     }
     // Without its triggers a service no longer starts because of a device, a network, a policy...
     std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });
@@ -1030,8 +1040,7 @@ static void load_hive(RegNode& n) {
             n.values.push_back(std::move(v));
         }
     }
-    if (n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
-        upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0)
+    if (is_service_node(n))
         fix_service(n);
     if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0) {
         set_dword(n, u"AutostartDelay", 1);  // seconds, for services with DelayedAutostart
@@ -1268,12 +1277,14 @@ NTSTATUS reg_set_value(RegNode& n, const std::u16string& name, u32 type, const u
     }
     v->type = type;
     v->data.assign(data, data + size);
+    if (is_service_node(n) && type == reg::REG_MULTI_SZ && upcase(name) == u"DEPENDONSERVICE")
+        strip_builtin_dependencies(v->data);
     n.last_write = system_time_100ns();
     if (!n.link.empty() && upcase(name) == u"SYMBOLICLINKVALUE" && type == reg::REG_LINK) {
         n.link.assign(reinterpret_cast<const char16_t*>(data), size / 2);
         while (!n.link.empty() && n.link.back() == 0) n.link.pop_back();
     }
-    journal(kSetValue, n, name, type, data, size);
+    journal(kSetValue, n, name, type, v->data.data(), v->data.size());
     return st::SUCCESS;
 }
 
