@@ -779,14 +779,44 @@ NTSYS(NtResumeThread) {
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
     if (th->remote) {
-        if (c.arg(1)) *gp<u32>(c.arg(1)) = th->remote_started ? 0 : 1;
-        resume_remote(*th);
+        const bool woke = resume_remote(*th->remote);
+        if (c.arg(1)) *gp<u32>(c.arg(1)) = woke ? 1 : 0;
         return st::SUCCESS;
     }
     u32 previous = 0;
     s = resume_thread(*th, previous);
     if (c.arg(1)) *gp<u32>(c.arg(1)) = previous;
     return s;
+}
+
+NTSYS(NtResumeProcess) {
+    if (is_self_process(c.arg(0))) {
+        for (auto& th : live_threads()) {
+            u32 previous = 0;
+            resume_thread(*th, previous);
+        }
+        return st::SUCCESS;
+    }
+    NTSTATUS s;
+    auto p = ref_as<Process>(c.arg(0), ObjType::Process, s);
+    if (!p) return s;
+    if (p->remote) resume_remote(*p);
+    return st::SUCCESS;
+}
+
+NTSYS(NtSuspendProcess) {
+    if (is_self_process(c.arg(0))) {
+        for (auto& th : live_threads()) {
+            if (th.get() == c.th) continue;
+            u32 previous = 0;
+            suspend_thread(*th, previous);
+        }
+        return st::SUCCESS;
+    }
+    NTSTATUS s;
+    auto p = ref_as<Process>(c.arg(0), ObjType::Process, s);
+    if (!p) return s;
+    return st::NOT_SUPPORTED;
 }
 
 NTSYS(NtAlertResumeThread) { return sys_NtResumeThread(c); }
