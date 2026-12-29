@@ -183,8 +183,8 @@ NTSYS(NtGdiDdDDIOpenAdapterFromLuid) {
 NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
     u64 p = c.arg(0);
     if (!p) return st::INVALID_PARAMETER;
-    *gp<u32>(p + 8) = have_gpu() ? kGpu : kAdapter;
-    gp<u32>(p + 0xC)[0] = display_luid();
+    *gp<u32>(p + 8) = kAdapter;
+    gp<u32>(p + 0xC)[0] = kLuidLow;
     gp<u32>(p + 0xC)[1] = 0;
     *gp<u32>(p + 0x14) = 0;
     return st::SUCCESS;

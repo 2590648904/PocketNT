@@ -1354,8 +1354,9 @@ NTSYS(NtDeviceIoControlFile) {
             std::u16string all = code == 0x470807 && c.arg32(7) >= 24 ? pad_interfaces(gp<u8>(c.arg(6)) + 8) : u"";
             all += u'\0';
             const u32 bytes = static_cast<u32>(all.size() * 2);
-            head[1] = static_cast<u32>(room < 16 + bytes ? st::BUFFER_TOO_SMALL : st::SUCCESS), head[2] = bytes;
-            if (room >= 16 + bytes) std::memcpy(head + 4, all.data(), bytes);
+            const bool fits = room >= std::max(22u, 16 + bytes);  // who asks for the size has room for 20, and takes no success for that
+            head[1] = static_cast<u32>(fits ? st::SUCCESS : st::BUFFER_TOO_SMALL), head[2] = bytes;
+            if (fits) std::memcpy(head + 4, all.data(), bytes);
         }
         complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, room);
         return st::SUCCESS;

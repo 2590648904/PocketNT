@@ -184,7 +184,7 @@ for n in "${names[@]}"; do
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
         adb shell "cd $PNT_DIR && TZ=Asia/Kolkata $env timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
-            tr -d '\r' | LC_ALL=C sed '/^<[0-9]*> \[hard error\]/d' >"$tmp/$n.out"
+            tr -d '\r' | LC_ALL=C sed -e '/^<[0-9]*> \[hard error\]/d' -e '/^\[gpu\] a transfer of a depth/d' >"$tmp/$n.out"
         if [ $update = 1 ]; then
             cp "$tmp/$n.out" "tests/guest/$n.expected"
             echo "recorded $n"

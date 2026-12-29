@@ -917,6 +917,9 @@ NTSYS(NtUserSetProcessDpiAwarenessContext) {
     return 1;
 }
 
+// There is one screen, so what a window has around it never changes its scale. Qt 5 warns if this fails, and
+// a program that shows warnings in a dialog does so in the middle of making its window.
+NTSYS(NtUserEnableNonClientDpiScaling) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserIsNonClientDpiScalingEnabled) { return 0; }
 NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one
     return 0;
