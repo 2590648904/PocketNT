@@ -96,6 +96,8 @@ private:
     u32 minor_ = 0;
 };
 
+static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out, int depth = 0);
+
 namespace {
 
 template <typename T>
@@ -364,6 +366,10 @@ void replay();
 void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, const u8* data, size_t size) {
     if (g_replaying || g_journal < 0) return;
     if (!persistent(n)) op |= kVolatile;
+    // The host's roots (load_roots): each process that looks at them has made them itself, and crypt32 writes all of them again.
+    if (op == (kSetValue | kVolatile) && n.parent && n.parent->parent && same_name(n.parent->name, u"Certificates") &&
+        same_name(n.parent->parent->name, u"AuthRoot"))
+        return;
     std::u16string path = reg_path(n);
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
@@ -580,7 +586,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     if (got != in.size() || got < 24) return;
     auto num = [&](size_t at) { return rd<u32>(in.data(), static_cast<u32>(at)); };
     // Again when it has doubled, and then some.
-    const bool with_later = num(0) == kCompacted && num(16) == 4;  // from 0.2.7 on
+    const bool with_later = num(0) == kCompacted && num(16) == 4 && num(20) == 2;  // 1 up to 0.2.12
     if (with_later && got < 2ull * num(4) + (1u << 20)) return;
     if (!with_later && got < (1u << 20)) return;
 
@@ -589,6 +595,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         u32 op;
         std::u16string key, name;
         bool keep = true;
+        std::u16string path = {};  // in place of the one in the journal
     };
     std::vector<Record> all;
     for (size_t at = 0; at + 20 <= in.size();) {
@@ -615,6 +622,46 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         if (r.op != kRenameKey && r.op != kCreateKey) r.name = upcase(r.name);
         r.keep = !(r.op & kVolatile) && r.op != kCompacted && r.op != kLater;
         all.push_back(std::move(r));
+    }
+    // What a hive has, before any of the records.
+    auto in_hive = [](const std::u16string& key) {
+        RegNode* n;
+        const auto parts = split(key);
+        return nt_success(walk(parts, parts.size(), true, n));
+    };
+    // A key that is not from a hive has the name from the start that it is given later (Office does that with thousands of keys):
+    // all there is of it moves to where that happens.
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (!all[i].keep || all[i].op != kRenameKey || in_hive(all[i].key)) continue;
+        const std::u16string old = all[i].key;
+        const size_t dir = old.rfind(u'\\') + 1;
+        auto path_of = [&](const Record& r) {
+            if (!r.path.empty()) return r.path;
+            std::u16string s(num(r.at + 8) / 2, 0);
+            std::memcpy(s.data(), &in[r.at + 12], s.size() * 2);
+            return s;
+        };
+        const std::u16string now = path_of(all[i]).substr(0, dir) + all[i].name;
+        auto of_it = [&](const Record& r) {
+            return r.keep && r.key.starts_with(old) && (r.key.size() == old.size() || r.key[old.size()] == u'\\');
+        };
+        if (path_of(all[i]).size() != old.size()) continue;  // written by the way of the link
+        if (std::any_of(all.begin(), all.begin() + static_cast<long>(i), [&](const Record& r) { return of_it(r) && path_of(r).size() != r.key.size(); })) continue;
+        std::vector<Record> rest, moved;
+        for (size_t k = 0; k < i; ++k) {
+            Record& r = all[k];
+            if (of_it(r)) {
+                r.path = now + path_of(r).substr(old.size());
+                r.key = upcase(r.path);
+                moved.push_back(std::move(r));
+            } else {
+                rest.push_back(std::move(r));
+            }
+        }
+        all[i].keep = false;
+        rest.push_back(std::move(all[i]));
+        std::move(moved.begin(), moved.end(), std::back_inserter(rest));
+        std::move(rest.begin(), rest.end(), all.begin());
     }
     // From the end: what is set or deleted again later.
     std::set<std::u16string> values, gone;  // "KEY\0VALUE"; keys that are deleted later
@@ -651,6 +698,16 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         else if (r.op == kDeleteKey) made.erase(r.key);
         else if (r.op == kRenameKey) made.clear();
     }
+    // Keys that are neither from a hive nor made before: they are gone without being deleted, once what made them is left out.
+    made.clear();
+    std::vector<std::u16string> others;  // what is below these has had, or will have, another name
+    for (const Record& r : all)
+        if (r.keep && r.op == kRenameKey) others.push_back(r.key), others.push_back(r.key.substr(0, r.key.rfind(u'\\') + 1) + upcase(r.name));
+    for (Record& r : all) {
+        if (!r.keep || std::any_of(others.begin(), others.end(), [&](auto& k) { return within(r.key, k) || within(k, r.key); })) continue;
+        if (r.op == kCreateKey) made.insert(r.key);
+        else if (r.op == kDeleteKey) r.keep = made.erase(r.key) || in_hive(r.key);
+    }
     // Which keys have much of it. Of one with others in it, those, unless it is the many small ones that make it large.
     constexpr size_t kMuch = 128 << 10;
     std::map<std::u16string, size_t> much;
@@ -678,7 +735,17 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     if (auto top = much.find(u"\\REGISTRY"); top != much.end()) look(look, top->first, top->second);
 
     std::vector<u8> out(24);
-    auto add = [&](const Record& r) { out.insert(out.end(), in.begin() + static_cast<long>(r.at), in.begin() + static_cast<long>(r.at + r.size)); };
+    auto add = [&](const Record& r) {
+        size_t from = r.at;
+        if (!r.path.empty()) {
+            const u32 bytes = static_cast<u32>(r.path.size() * 2);
+            out.insert(out.end(), &in[from], &in[from] + 8);
+            out.insert(out.end(), reinterpret_cast<const u8*>(&bytes), reinterpret_cast<const u8*>(&bytes) + 4);
+            out.insert(out.end(), reinterpret_cast<const u8*>(r.path.data()), reinterpret_cast<const u8*>(r.path.data()) + bytes);
+            from += 12 + num(r.at + 8);
+        }
+        out.insert(out.end(), in.begin() + static_cast<long>(from), in.begin() + static_cast<long>(r.at + r.size));
+    };
     std::vector<std::vector<const Record*>> waiting(later.size());
     std::vector<const Record*> after(later.size());  // where the key itself was deleted last, to be made again
     for (const Record& r : all)
@@ -693,7 +760,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     }
     for (size_t i = 0; i < later.size(); ++i) {
         size_t size = 0;
-        for (const Record* r : waiting[i]) size += r->size;
+        for (const Record* r : waiting[i]) size += r->size + (r->path.empty() ? 0 : r->path.size() * 2 - num(r->at + 8));
         const u32 bytes = static_cast<u32>(later[i].size() * 2);
         auto put32 = [&](size_t v) {
             const u32 n = static_cast<u32>(v);
@@ -705,7 +772,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         for (const Record* r : waiting[i]) add(*r);
         PN_INFO("[registry] journal: %zu bytes of %s wait until they are needed", size, narrow(later[i]).c_str());
     }
-    const u32 head[6] = {kCompacted, static_cast<u32>(out.size()), 0, 0, 4, 1};
+    const u32 head[6] = {kCompacted, static_cast<u32>(out.size()), 0, 0, 4, 2};
     std::memcpy(out.data(), head, sizeof head);
     const std::string temp = path + ".new";
     fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -1265,7 +1332,7 @@ static bool shared_with_wow(const std::vector<std::u16string>& parts, size_t at,
 
 // Walks parts[0..count) from the root. Links are followed except, when open_link, at the end.
 static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out,
-                     int depth = 0) {
+                     int depth) {
     if (depth > 16) return 0xC0000034;
     if (parts.empty() || upcase(parts[0]) != u"REGISTRY") return 0xC0000033;  // OBJECT_NAME_INVALID
     RegNode* cur = g_root.get();
