@@ -481,12 +481,12 @@ static bool pass_over(ucontext_t* uc, u64 addr) {
 static void on_sigsys(int, siginfo_t* si, void* ucv);
 
 static void on_fault(int sig, siginfo_t* si, void* ucv) {
-    if (auto* at = static_cast<ucontext_t*>(ucv); g_untrapped && sig == SIGILL && !host_pc(at->uc_mcontext.pc) && is_service_call(*gp<u32>(at->uc_mcontext.pc))) {
-        at->uc_mcontext.pc += 4;  // as after an svc
-        return on_sigsys(sig, si, ucv);
-    }
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
+    if (g_untrapped && sig == SIGILL && !host_pc(uc->uc_mcontext.pc) && is_service_call(*gp<u32>(uc->uc_mcontext.pc))) {
+        uc->uc_mcontext.pc += 4;  // as after an svc
+        return on_sigsys(sig, si, ucv);
+    }
     u64 pc = uc->uc_mcontext.pc;
     const u64 at = reinterpret_cast<u64>(si->si_addr);
     const bool write = fault_esr(uc) >> 6 & 1;
