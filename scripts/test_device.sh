@@ -165,11 +165,13 @@ for n in "${names[@]}"; do
     for ((r = 1; r <= REPEAT; r++)); do
         env=${OLD_LINUX:+POCKETNT_OLD_LINUX=1}
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
+        [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         # In a time zone of its own, so that the time test does not depend on the phone's.
+        # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
         adb shell "cd $PNT_DIR && TZ=Asia/Kolkata $env timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
-            tr -d '\r' >"$tmp/$n.out"
+            tr -d '\r' | LC_ALL=C sed '/^<[0-9]*> \[hard error\]/d' >"$tmp/$n.out"
         if [ $update = 1 ]; then
             cp "$tmp/$n.out" "tests/guest/$n.expected"
             echo "recorded $n"

@@ -42,6 +42,15 @@
 - **Laragon works**, with Apache and PHP, and its pages open in Edge ([#452](https://github.com/everettjf/PocketNT/issues/452)). It stood still after its start, as other programs made with Lazarus could,
   since it was told only once that there is something to do. **Apache for Windows** answered one request and no more, or waited for a browser that had
   connected ahead.
+- **x64 and 32-bit programs that still ended at random** on phones with Linux 5.10, as those with a Snapdragon 8+ Gen 1 or a Dimensity 8000, and
+  32-bit programs such as Telegram on any phone. By asidko, [#467](https://github.com/everettjf/PocketNT/pull/467) and [#465](https://github.com/everettjf/PocketNT/pull/465).
+- **Icons next to the clock** are back: programs that go on there after they are closed, such as KeePassXC and Steam, were out of reach, and their
+  notifications were not shown ([#457](https://github.com/everettjf/PocketNT/issues/457)). By asidko, [#460](https://github.com/everettjf/PocketNT/pull/460), which also keeps Task Manager's processor column going.
+- **Telegram's installer and others made with a recent Inno Setup** open. By asidko, [#462](https://github.com/everettjf/PocketNT/pull/462).
+- **Files can be moved between C: and D:**, and **32-bit programs open `.msi` files**. By asidko, [#459](https://github.com/everettjf/PocketNT/pull/459) and [#470](https://github.com/everettjf/PocketNT/pull/470).
+- **Our taskbar takes its room back** when a program with its own one has ended ([#408](https://github.com/everettjf/PocketNT/issues/408)). By asidko, [#466](https://github.com/everettjf/PocketNT/pull/466).
+- **For tablets with HarmonyOS** on which Windows ended before the desktop: their Android side seems to answer Windows' system calls itself, and
+  PocketNT goes another way there now ([#471](https://github.com/everettjf/PocketNT/issues/471)). We have no such tablet, so please tell us how far it gets.
 - **Icons in all their colours**: of a program that brings the same icon with 16, 256 and all colours, the one with 16 was shown, with jagged edges, as with
   Everything and Huorong ([#440](https://github.com/everettjf/PocketNT/issues/440)).
 - **The pointer can be smaller or larger**: with the mouse on, the menu's *More* has *Pointer size*, from 50 to 150 % ([#308](https://github.com/everettjf/PocketNT/issues/308)).
