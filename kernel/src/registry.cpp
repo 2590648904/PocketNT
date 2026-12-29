@@ -1659,7 +1659,8 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     set_sz(unknown, u"", u"PocketNT.File");
     command(ensure(unknown, u"Open", false), u"open");
     // Links, too: Windows asks which program is to open them when more than one has registered for them since the last choice.
-    command(ensure(ensure(ensure(*classes, u"AllProtocols", false), u"shell", false), u"openas", false), u"open");
+    // Those that ask for "open" by name need it there, too: it has "openas" alone.
+    for (const char16_t* verb : {u"openas", u"open"}) command(ensure(ensure(ensure(*classes, u"AllProtocols", false), u"shell", false), verb, false), u"open");
     // "Open with": Windows' own is made of XAML, and ends at once.
     RegNode& every = ensure(all, u"shell", false);
     for (RegNode* shell : {&unknown, &every}) {

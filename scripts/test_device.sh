@@ -128,6 +128,7 @@ if command -v zig >/dev/null; then
     guest volume
     guest usage
     guest limited -ladvapi32
+    guest owners -ladvapi32
     guest contexts -luser32
     guest packet -luser32
     guest repaint -luser32

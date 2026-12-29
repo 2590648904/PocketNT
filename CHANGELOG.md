@@ -24,6 +24,10 @@
   ([#447](https://github.com/everettjf/PocketNT/issues/447)), and take what is typed with Android's keyboard.
 - **ShareX captures a region** of the screen, and windows without a picture of their own have a title bar that is not transparent
   ([#367](https://github.com/everettjf/PocketNT/issues/367)).
+- **More programs open web pages**: those that ask Windows to "open" a link by that word got an error when no browser had been chosen. Geekbench 7
+  could not show its results for that reason ([#411](https://github.com/everettjf/PocketNT/issues/411)).
+- **Folders of Windows and of programs belong to the system**, as programs expect that check it before they install a service there: Argus' privileged
+  service works ([#435](https://github.com/everettjf/PocketNT/issues/435)).
 - **Another taskbar can take the place of PocketNT's**, without the two flickering ([#408](https://github.com/everettjf/PocketNT/issues/408),
   [#452](https://github.com/everettjf/PocketNT/issues/452)). Ours comes back when the program with the other one ends.
 - **Minimized windows leave no small title bars** at the bottom of the screen ([#396](https://github.com/everettjf/PocketNT/issues/396)), and dialogs open within the

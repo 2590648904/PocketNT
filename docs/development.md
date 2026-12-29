@@ -199,6 +199,9 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `textures` | Textures that two devices of a program share: with handles, numbers, keyed mutexes and fences, with WARP and with the GPU |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
+| `owners` | Whose the folders of Windows are, and what users may do there |
+| `packet` | Characters that no key stands for |
+| `repaint` | `WM_PAINT` without anything to paint, for programs that ask for the next frame |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
