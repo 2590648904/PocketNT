@@ -293,8 +293,8 @@ bool leave_to_thread(Call& c, Window* w, Sent::Kind kind, u32 what, u64 after = 
 void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data);  // SendMessageCallback
 void post_message(Window* w, u32 msg, u64 wp, u64 lp);
 void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp);
-// Answers the messages other threads sent to this one.
-void receive_sent(Call& c, Queue& q);
+// Answers the messages other threads sent to this one; true if there was one of a program's.
+bool receive_sent(Call& c, Queue& q);
 // Takes the next message (as PeekMessage does); with wait, only returns with one.
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m);
 // Timers that ran out before `after` do not end the wait.
