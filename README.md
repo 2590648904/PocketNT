@@ -11,7 +11,7 @@ a translator for them, Prism, and PocketNT runs it.
 
 [![Watch the video on YouTube: PocketNT 0.2.0 runs x64 Windows programs on a Pixel 10 Pro](site/static/images/video-x64.jpg)](https://youtu.be/5ws9RY33JBY)
 
-**New in 0.2.8: Windows also downloads over a bad connection**: PocketNT says what is wrong, and goes on by itself. 0.2.7 brought a clearer menu, programs that follow a dark Android, and help when Android ends Windows. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
+**New in 0.2.9: many fixes**: a quick Start, less memory, portrait or landscape, single keys on the screen for games, and the GPU on more phones. 0.2.8 made the download of Windows go on over a bad connection, and 0.2.7 brought a clearer menu, programs that follow a dark Android, and help when Android ends Windows. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
 [from the download of Windows to its desktop](https://youtu.be/SWrLO1bKi5s) (1:49):
 
 [<img src="site/static/images/video.jpg" width="320" alt="Watch the first video on YouTube: PocketNT 0.1.0, from the download of Windows to its programs">](https://youtu.be/SWrLO1bKi5s)
