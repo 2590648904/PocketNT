@@ -1,6 +1,7 @@
 // Messages: sending, thread queues, input and activation, timers, GetMessage.
 #include <algorithm>
 #include <cstring>
+#include <optional>
 
 #include "narrow.hpp"
 #include "../boot.hpp"
@@ -1012,18 +1013,26 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
     u32 n = c.arg32(0), ms = c.arg32(2), mask = c.arg32(3), flags = c.arg32(4);
     if (n > 63) return 0xFFFFFFFF;
     const u64* hs = c.arg(1) ? gp<u64>(c.arg(1)) : nullptr;
+    std::vector<std::shared_ptr<Object>> objs;
+    if (n && (!hs || !resolve_wait_objects(hs, n, objs))) return 0xFFFFFFFF;
+    const bool wait_all = (flags & 1) != 0, alertable = (flags & 2) != 0;
     u64 end = ms == 0xFFFFFFFF ? ~0ull : now_ms() + ms;
-    ObjectWakeup listen(&q.ev.seq);
+    std::optional<ObjectWakeup> listen;
+    if (n || alertable) listen.emplace(&q.ev.seq, n ? &objs : nullptr, alertable ? c.th : nullptr);
+    static const std::vector<std::shared_ptr<Object>> kNone;
     for (;;) {
         u32 seen = q.ev.seq.load();
         receive_sent(c, q);
         u32 have = (flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q);
         bool input = (have & mask) != 0;
-        if (n && !((flags & 1) && !input)) {
-            NTSTATUS r = poll_objects(c, hs, n, (flags & 1) != 0, (flags & 2) != 0);
+        if (n && !(wait_all && !input)) {
+            NTSTATUS r = poll_objects(c, objs, wait_all, alertable);
+            if (r != st::TIMEOUT) return r;
+        } else if (alertable) {
+            NTSTATUS r = poll_objects(c, kNone, false, true);
             if (r != st::TIMEOUT) return r;
         }
-        if (input && !((flags & 1) && n)) {
+        if (input && !(wait_all && n)) {
             looked_at(q, mask);
             return n;
         }
