@@ -226,6 +226,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `resting` | The mouse rests, and the window under it changes: it hears of the mouse, as when that moves |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
 | `style` | The visual style is there when the user is logged on before it is loaded |
+| `protect` | Data protected as the first thing in a session, when `lsass.exe` is only starting |
 | `look` | What windows and controls look like; pictures stretched and scrolled; regions of polygons |
 
 ```bash
