@@ -548,6 +548,8 @@ struct Display {
     std::atomic<u32> event_log{0};  // the event log service: 1 when a program wants it, 2 when it was started
     std::atomic<u32> workstation{0};  // the same for the one that knows the names of the computer and its workgroup
     std::atomic<u32> scheduler{0};    // the same for the Task Scheduler; 3 when that is done
+    std::atomic<u32> sign_in{0};      // the same for the User Manager
+    std::atomic<u32> user_manager{0};  // 1 when that service starts, 2 while it is told who is logged on, then 0
     std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 lsass runs, 3 all started
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done

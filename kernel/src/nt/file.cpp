@@ -1597,6 +1597,8 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         std::u16string up = upcase(sec->nt_path);
         if (up.ends_with(u"\\EVENTVIEWER.DLL")) alpc_event_log();
         else if (up.ends_with(u"\\TASKSCHD.DLL")) alpc_task_scheduler();
+        else if (up.ends_with(u"\\USERMGR.DLL")) alpc_user_manager(true);
+        else if (up.ends_with(u"\\USERMGRCLI.DLL")) alpc_user_manager(false);
         else if (up.ends_with(u"\\WEVTAPI.DLL") || up.ends_with(u"\\CLR.DLL")) alpc_reads_events();
     } else {
         sec = std::make_shared<Section>();

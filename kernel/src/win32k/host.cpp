@@ -804,7 +804,7 @@ i64 now_us() {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
     u64 written = 0, last_reap = 0, last_drawn = 0;
-    pid_t loader = -1, lsass = -1, logon = -1, scheduler = -1;
+    pid_t loader = -1, lsass = -1, logon = -1, scheduler = -1, manager = -1, present = -1;
     bool unwritten = false;
     Outside outside;
     ShellKeeper keeper;
@@ -967,6 +967,22 @@ i64 now_us() {
             display().scheduler = 2;
             scheduler = run_program("r\t--no-console\t--system\tnet.exe\tstart\tSchedule", true);  // ends when the service runs
         }
+        if (display().sign_in == 1 && display().services == 3 && signalled(u"\\BaseNamedObjects\\SC_AutoStartComplete")) {
+            display().sign_in = 2;
+            manager = run_program("r\t--no-console\t--system\tnet.exe\tstart\tUserManager", true);  // ends when the service runs
+        }
+        if (display().sign_in == 2 && (manager <= 0 || kill(manager, 0) != 0)) {
+            manager = -1;
+            display().sign_in = 3;
+        }
+        if (display().user_manager == 1) {
+            display().user_manager = 2;
+            present = run_program("r\t--no-console\t--system\tpntshell.exe\tpresent", true);
+        } else if (present > 0 && kill(present, 0) != 0) {
+            present = -1;
+            u32 told = 2;
+            display().user_manager.compare_exchange_strong(told, 0);
+        }
         if (scheduler > 0 && kill(scheduler, 0) != 0) {
             scheduler = -1;
             display().scheduler = 3;
@@ -985,7 +1001,7 @@ i64 now_us() {
         }
         // At most about 120 frames a second. What composing took is part of the time, but programs always get a moment to draw.
         if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
-        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
+        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 || manager > 0 || present > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
     }
 }
 
@@ -1051,8 +1067,10 @@ void take_line(const std::string& line, Client* from = nullptr) {
     }
     if (from && line[0] == 'B') {
         unsigned state;
-        if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100)
+        if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100) {
             display().battery = state;
+            power_changed();
+        }
         return;
     }
     if (from && line[0] == 'o') {
@@ -1205,6 +1223,17 @@ bool want_scheduler() {
     u32 none = 0;
     if (display().scheduler.compare_exchange_strong(none, 1)) display().ev.notify_all();
     return display().scheduler == 3;
+}
+
+void user_manager_starts() {
+    display().user_manager = 1;
+    display().ev.notify_all();
+}
+bool user_manager_ready() { return !display().user_manager; }
+bool want_user_manager() {
+    u32 none = 0;
+    if (display().sign_in.compare_exchange_strong(none, 1)) display().ev.notify_all();
+    return display().sign_in == 3;
 }
 
 void want_event_log() {

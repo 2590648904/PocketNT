@@ -152,6 +152,7 @@ Environment variables for debugging:
 | `POCKETNT_WATCH=x,y` | who draws on this point of the screen |
 | `POCKETNT_SCREEN_SIZE=1600x1000` | the size of the screen |
 | `POCKETNT_DPI=168` | the DPI of the session, 96 to 480; 96 if not set |
+| `POCKETNT_BATTERY=0x953` | what is left in the battery, in %, with 0x100: there is one, 0x200: on the mains, 0x400: charging, 0x800: discharging; no battery if not set |
 | `POCKETNT_GFLAGS=0x70` | `NtGlobalFlag`; 0x70 turns the heap's checks on |
 | `POCKETNT_GPU=0` | no GPU adapter: Direct3D programs get WARP |
 | `POCKETNT_LOG_LIMIT=2000000` | with `-v`, no more details once the log has this many bytes; the app sets it |
@@ -208,6 +209,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |
+| `powersettings`, `onbattery` | Who watches the source of power, the battery or the display hears the value at once |
+| `bits` | A download job takes a file: the User Manager knows the user, and the service may call the user's programs |
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
 | `addresses` | Code runs at every address below 4 GB that a program can have it at, in 32-bit programs too |
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |

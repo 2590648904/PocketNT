@@ -4,6 +4,7 @@
 // Only one side takes input at a time, the desktop or one view: Display::front says which. Windows
 // of the others are not in its way, though all share the coordinates of one screen.
 #include <algorithm>
+#include <cstdlib>
 
 #include "../boot.hpp"
 #include "../log.hpp"
@@ -46,6 +47,7 @@ void display_init(int w, int h) {
     display().w = w;
     display().h = h;
     display().dpi = g_config.dpi;
+    if (const char* b = std::getenv("POCKETNT_BATTERY")) display().battery = static_cast<u32>(std::strtoul(b, nullptr, 0));  // for tests
     paint_background(w, h);
     display().dirty = Rect{0, 0, w, h};
 }
