@@ -15,6 +15,8 @@
 #include <cstdlib>
 #include <chrono>
 #include <cstring>
+#include <exception>
+#include <utility>
 #include <string>
 #include <unordered_map>
 #include <deque>
@@ -209,7 +211,17 @@ void dispatch_syscall(u32 ssn, Call& c) {
             for (int i = 0; i < 4; ++i) args[i] = c.x(i);
             began = std::chrono::steady_clock::now();
         }
-        r = s.fn(c);
+        const u32 bad_before = c.th ? std::exchange(c.th->bad_pointer, 0) : 0;  // of the service that called back to here
+        try {
+            r = s.fn(c);
+        } catch (const std::exception& e) {  // a length that cannot be
+            PN_INFO("[syscall] %s: %s", s.name, e.what());
+            r = (ssn & 0x1000) ? 0 : st::ACCESS_VIOLATION;
+        }
+        if (c.th && std::exchange(c.th->bad_pointer, bad_before) && !c.replaced) {
+            PN_INFO("[syscall] %s: access violation", s.name);
+            r = (ssn & 0x1000) ? 0 : st::ACCESS_VIOLATION;
+        }
         if (count) count_call(ssn, (std::chrono::steady_clock::now() - began).count());
         if (slow) {
             auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
