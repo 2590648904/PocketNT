@@ -23,5 +23,33 @@ the back is not drawn: 000000ff
 instances: 0
 left: 7fc000ff
 right, added to green: 7fc000ff
+texture: 0
+below left, red: ff0000ff
+below right, green: 00ff00ff
+above left, blue: 0000ffff
+above right, white: ffffffff
+a part, turned round: 1e140aff
+without a filter for levels, red: ff0000ff
+the smaller level: 474542ff
+level 1: 1, read back: ff0000ff 1e140aff, error 0
+floats of 16 bits: 808000ff
+5, 6 and 5 bits: 00ff00ff
+whole numbers: 00ff00ff
+the second layer: 0000ffff
+from a buffer: ff0000ff
+kinds: 0
+empty: 8cd7, with pictures: 8cd5
+drawn: 1024
+the first, below: ff0000ff
+above: 0000ffff
+the second, below: 00ff00ff
+depths: 0.625 1.000
+copied larger, below: 00ff00ff
+above: 0000ffff
+from four samples: ffff00ff
+copied to a texture: ffff00ff
+waited: 1, error: 0
+core: 1, current: 1, shares: 1, extensions: 1, profile: 1, error: 0
+version 9: 0
 deleted: 1
 [exit 0]

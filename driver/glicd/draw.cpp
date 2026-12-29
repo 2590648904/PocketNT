@@ -92,19 +92,23 @@ D3D11_STENCIL_OP stencil_op(GLenum f) {
     }
 }
 
-void state(Context& c, Device& d) {
+void state(Context& c, Device& d, const Targets& s) {
     ID3D11DeviceContext& x = *d.context.get();
-    Surface& s = *c.surface;
-    ID3D11RenderTargetView* target = s.target.get();
-    x.OMSetRenderTargets(1, &target, s.depth_view.get());
+    x.OMSetRenderTargets(s.count, s.color, s.depth);
 
     D3D11_BLEND_DESC b;
     memset(&b, 0, sizeof b);
+    b.AlphaToCoverageEnable = c.enabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
     auto& t = b.RenderTarget[0];
     t.BlendEnable = c.enabled(GL_BLEND);
     t.SrcBlend = blend_of(c.blend_src, false), t.DestBlend = blend_of(c.blend_dst, false), t.BlendOp = blend_op(c.blend_op);
     t.SrcBlendAlpha = blend_of(c.blend_src_alpha, true), t.DestBlendAlpha = blend_of(c.blend_dst_alpha, true), t.BlendOpAlpha = blend_op(c.blend_op_alpha);
-    for (int i = 0; i < 4; ++i) t.RenderTargetWriteMask |= c.color_mask[i] << i;
+    for (int k = 0; k < 8; ++k) {
+        if (k) b.RenderTarget[k] = t;
+        b.RenderTarget[k].RenderTargetWriteMask = 0;
+        for (int i = 0; i < 4; ++i) b.RenderTarget[k].RenderTargetWriteMask |= c.color_mask[k][i] << i;
+        if (memcmp(c.color_mask[k], c.color_mask[0], 4 * sizeof(bool))) b.IndependentBlendEnable = TRUE;
+    }
     x.OMSetBlendState(blends.get(b, [&](auto* p, auto** o) { d.device->CreateBlendState(p, o); }), c.blend_color, ~0u);
 
     D3D11_DEPTH_STENCIL_DESC z;
@@ -126,12 +130,13 @@ void state(Context& c, Device& d) {
     if (c.enabled(GL_POLYGON_OFFSET_FILL)) r.DepthBias = INT(lroundf(c.offset_units)), r.SlopeScaledDepthBias = c.offset_factor;
     r.DepthClipEnable = !c.enabled(GL_DEPTH_CLAMP);
     r.ScissorEnable = TRUE;
+    r.MultisampleEnable = c.enabled(GL_MULTISAMPLE);
     x.RSSetState(rasters.get(r, [&](auto* p, auto** o) { d.device->CreateRasterizerState(p, o); }));
 
     const D3D11_VIEWPORT v{float(c.viewport[0]), float(c.viewport[1]), float(c.viewport[2]), float(c.viewport[3]), float(std::min(c.depth_range[0], c.depth_range[1])),
                            float(std::max(c.depth_range[0], c.depth_range[1]))};
     x.RSSetViewports(1, &v);
-    D3D11_RECT cut{0, 0, s.width, s.height};
+    D3D11_RECT cut{0, 0, s.w, s.h};
     if (c.enabled(GL_SCISSOR_TEST))
         cut = {std::max(c.scissor[0], 0), std::max(c.scissor[1], 0), std::max(c.scissor[0] + c.scissor[2], 0), std::max(c.scissor[1] + c.scissor[3], 0)};
     x.RSSetScissorRects(1, &cut);
@@ -170,11 +175,6 @@ DXGI_FORMAT format_of(const Attribute& a) {
         }
 #undef PICK
     return DXGI_FORMAT_UNKNOWN;
-}
-float half(u_short h) {
-    const int e = h >> 10 & 31, m = h & 1023;
-    const float v = e == 0 ? ldexpf(float(m), -24) : e == 31 ? m ? NAN : INFINITY : ldexpf(float(m + 1024), e - 25);
-    return h & 0x8000 ? -v : v;
 }
 template <typename T>
 T read(const u_char* p) { T v; memcpy(&v, p, sizeof v); return v; }
@@ -320,6 +320,32 @@ void constants(Context& c, Device& d, int first_vertex) {
     x.VSSetConstantBuffers(13, 1, &b);
 }
 
+// The pictures the program looks at, for both of its shaders.
+void pictures(Context& c, Device& d) {
+    ID3D11DeviceContext& x = *d.context.get();
+    const Program& p = *c.program;
+    ID3D11ShaderResourceView* views[16] = {};
+    ID3D11SamplerState* samplers[16] = {};
+    int n = 0;
+    for (const glsl::Variable& v : p.l.samplers) {
+        const GLenum target = target_of(v.type.sampler);
+        const int slot = target_slot(target), count = v.type.dims.empty() ? 1 : v.type.dims[0];
+        const bool compares = v.type.sampler.size() > 6 && v.type.sampler.compare(v.type.sampler.size() - 6, 6, "Shadow") == 0;
+        for (int k = 0; k < count && v.location + k < 16; ++k) {
+            const int unit = p.units[v.location + k];
+            if (unit < 0 || unit >= 32) continue;
+            const Unit& u = c.units[unit];
+            n = std::max(n, v.location + k + 1);
+            if (!u.t[slot]) continue;
+            views[v.location + k] = u.t[slot]->view(d);
+            samplers[v.location + k] = sampler(d, u.sampler ? *u.sampler : u.t[slot]->s, compares, target == GL_TEXTURE_RECTANGLE);
+        }
+    }
+    if (!n) return;
+    x.VSSetShaderResources(0, n, views), x.PSSetShaderResources(0, n, views);
+    x.VSSetSamplers(0, n, samplers), x.PSSetSamplers(0, n, samplers);
+}
+
 void draw(const Draw& w) {
     NEED(c);
     if (w.count < 0 || w.instances < 0) return c->fail(GL_INVALID_VALUE);
@@ -328,7 +354,8 @@ void draw(const Draw& w) {
     if (c->enabled(GL_CULL_FACE) && c->cull == GL_FRONT_AND_BACK && w.mode >= GL_TRIANGLES) return;
     Device& d = *Device::get();
     Lock l(d);
-    if (!c->surface->target) return;
+    const Targets targets = drawn_on(*c, d);
+    if (!targets.count && !targets.depth) return;
 
     // Indices, as numbers of 32 bits: only where Direct3D cannot take what is there.
     const Buffer* elements = c->array->elements.get();
@@ -399,13 +426,14 @@ void draw(const Draw& w) {
         if (low > high) return;
     }
 
-    state(*c, d);
+    state(*c, d, targets);
     Program& p = *c->program;
     ID3D11DeviceContext& x = *d.context.get();
     x.VSSetShader(p.vertex.get(), nullptr, 0);
     x.PSSetShader(p.fragment.get(), nullptr, 0);
     x.IASetPrimitiveTopology(how);
     constants(*c, d, w.type ? w.base : build ? 0 : w.first);
+    pictures(*c, d);
     if (!input(*c, d, w, low, high)) return;
     if (!list.empty()) {
         const int at = indices.put(d, list.data(), UINT(list.size() * 4), 4);

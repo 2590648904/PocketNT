@@ -23,8 +23,17 @@ void APIENTRY ClearDepth(GLclampd v) { NEED(c); c->clear_depth = float(std::clam
 void APIENTRY ClearStencil(GLint v) { NEED(c); c->clear_stencil = u_char(v); }
 void APIENTRY ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
     NEED(c);
-    c->color_mask[0] = r, c->color_mask[1] = g, c->color_mask[2] = b, c->color_mask[3] = a;
+    for (auto& m : c->color_mask) m[0] = r, m[1] = g, m[2] = b, m[3] = a;
 }
+void APIENTRY ColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
+    NEED(c);
+    if (i >= 8) return c->fail(GL_INVALID_VALUE);
+    bool* m = c->color_mask[i];
+    m[0] = r, m[1] = g, m[2] = b, m[3] = a;
+}
+void APIENTRY Enablei(GLenum what, GLuint i) { if (!i) Enable(what); }  // the first one speaks for all
+void APIENTRY Disablei(GLenum what, GLuint i) { if (!i) Disable(what); }
+GLboolean APIENTRY IsEnabledi(GLenum what, GLuint) { return IsEnabled(what); }
 void APIENTRY DepthMask(GLboolean v) { NEED(c); c->depth_mask = v; }
 
 void place(int* to, GLint x, GLint y, GLsizei w, GLsizei h) {
@@ -35,25 +44,6 @@ void place(int* to, GLint x, GLint y, GLsizei w, GLsizei h) {
 void APIENTRY Viewport(GLint x, GLint y, GLsizei w, GLsizei h) { NEED(c); place(c->viewport, x, y, w, h); }
 void APIENTRY Scissor(GLint x, GLint y, GLsizei w, GLsizei h) { NEED(c); place(c->scissor, x, y, w, h); }
 
-void APIENTRY Clear(GLbitfield what) {
-    NEED(c);
-    if (what & ~GLbitfield(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT | GL_ACCUM_BUFFER_BIT)) return c->fail(GL_INVALID_VALUE);
-    Device& d = *Device::get();
-    Lock l(d);
-    Surface& s = *c->surface;
-    const bool* m = c->color_mask;
-    if (what & GL_COLOR_BUFFER_BIT && m[0] && m[1] && m[2] && m[3]) {
-        if (!c->enabled(GL_SCISSOR_TEST)) d.context->ClearRenderTargetView(s.target.get(), c->clear_color);
-        else if (d.context1) {
-            const D3D11_RECT r{std::max(c->scissor[0], 0), std::max(c->scissor[1], 0), std::min(c->scissor[0] + c->scissor[2], s.width),
-                               std::min(c->scissor[1] + c->scissor[3], s.height)};
-            if (r.left < r.right && r.top < r.bottom) d.context1->ClearView(s.target.get(), c->clear_color, &r, 1);
-        }
-    }
-    const UINT parts = (what & GL_DEPTH_BUFFER_BIT && c->depth_mask ? D3D11_CLEAR_DEPTH : 0) | (what & GL_STENCIL_BUFFER_BIT ? D3D11_CLEAR_STENCIL : 0);
-    if (parts && s.depth_view) d.context->ClearDepthStencilView(s.depth_view.get(), parts, c->clear_depth, c->clear_stencil);
-}
-
 void APIENTRY Flush() {
     NEED(c);
     Device& d = *Device::get();
@@ -63,21 +53,35 @@ void APIENTRY Flush() {
 }
 void APIENTRY Finish() { Flush(); }
 
+const char* const extensions[] = {
+    "GL_ARB_vertex_buffer_object", "GL_ARB_vertex_array_object", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "GL_EXT_framebuffer_blit", "GL_ARB_texture_non_power_of_two",
+    "GL_ARB_texture_float", "GL_ARB_texture_rg", "GL_ARB_texture_storage", "GL_ARB_texture_rectangle", "GL_ARB_texture_buffer_object", "GL_ARB_depth_texture", "GL_ARB_depth_buffer_float",
+    "GL_EXT_texture_compression_s3tc", "GL_ARB_texture_compression_rgtc", "GL_ARB_texture_compression_bptc", "GL_EXT_texture_filter_anisotropic", "GL_EXT_texture_sRGB", "GL_EXT_texture_array",
+    "GL_ARB_framebuffer_sRGB", "GL_ARB_half_float_vertex", "GL_ARB_half_float_pixel", "GL_ARB_pixel_buffer_object", "GL_ARB_map_buffer_range", "GL_ARB_copy_buffer", "GL_ARB_uniform_buffer_object",
+    "GL_ARB_draw_buffers", "GL_ARB_draw_instanced", "GL_ARB_instanced_arrays", "GL_ARB_draw_elements_base_vertex", "GL_ARB_sampler_objects", "GL_ARB_sync", "GL_ARB_occlusion_query", "GL_ARB_occlusion_query2",
+    "GL_ARB_timer_query", "GL_ARB_seamless_cube_map", "GL_ARB_explicit_attrib_location", "GL_ARB_vertex_type_2_10_10_10_rev", "GL_ARB_depth_clamp", "GL_EXT_texture_mirror_clamp"};
+constexpr int extension_count = sizeof extensions / sizeof *extensions;
+
 const GLubyte* APIENTRY GetString(GLenum what) {
     NEED(c) nullptr;
-    static std::string name = Device::get()->name + " (Direct3D 11)";
+    static const std::string name = Device::get()->name + " (Direct3D 11)";
+    static const std::string all = [] { std::string s; for (auto e : extensions) s += s.empty() ? "" : " ", s += e; return s; }();
     const char* s = nullptr;
     switch (what) {
     case GL_VENDOR: s = "PocketNT"; break;
     case GL_RENDERER: s = name.c_str(); break;
     case GL_VERSION: s = "3.2.0 PocketNT"; break;
     case GL_SHADING_LANGUAGE_VERSION: s = "1.50 PocketNT"; break;
-    case GL_EXTENSIONS: s = ""; break;
+    case GL_EXTENSIONS: if (c->core) c->fail(GL_INVALID_ENUM); else s = all.c_str(); break;
     default: c->fail(GL_INVALID_ENUM);
     }
     return reinterpret_cast<const GLubyte*>(s);
 }
 
+GLuint name_of(Context& c, const std::shared_ptr<Buffer>& b) {
+    if (b) for (auto& [n, x] : c.share->buffers) if (x == b) return n;
+    return 0;
+}
 // Values of the state, as numbers. How many there are, or 0.
 int value(Context& c, GLenum what, double* v) {
     auto four = [&](const auto* from) { return std::copy(from, from + 4, v), 4; };
@@ -86,13 +90,13 @@ int value(Context& c, GLenum what, double* v) {
     case GL_VIEWPORT: return four(c.viewport);
     case GL_SCISSOR_BOX: return four(c.scissor);
     case GL_COLOR_CLEAR_VALUE: return four(c.clear_color);
-    case GL_COLOR_WRITEMASK: return four(c.color_mask);
+    case GL_COLOR_WRITEMASK: return four(c.color_mask[0]);
     case GL_DEPTH_CLEAR_VALUE: return *v = c.clear_depth, 1;
     case GL_STENCIL_CLEAR_VALUE: return *v = c.clear_stencil, 1;
     case GL_DEPTH_WRITEMASK: return *v = c.depth_mask, 1;
     case GL_MAJOR_VERSION: return *v = 3, 1;
     case GL_MINOR_VERSION: return *v = 2, 1;
-    case GL_NUM_EXTENSIONS: return *v = 0, 1;
+    case GL_NUM_EXTENSIONS: return *v = extension_count, 1;
     case GL_CURRENT_PROGRAM: return *v = c.program_name, 1;
     case GL_VERTEX_ARRAY_BINDING: return *v = c.array_name, 1;
     case GL_MAX_VERTEX_ATTRIBS: case GL_MAX_TEXTURE_IMAGE_UNITS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: return *v = 16, 1;
@@ -106,11 +110,68 @@ int value(Context& c, GLenum what, double* v) {
     case GL_STENCIL_BITS: return *v = f.stencil, 1;
     case GL_MAX_TEXTURE_SIZE: return *v = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION, 1;
     case GL_MAX_VIEWPORT_DIMS: return v[0] = v[1] = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION, 2;
-    case GL_PACK_ALIGNMENT: return *v = c.pack_alignment, 1;
-    case GL_PACK_ROW_LENGTH: return *v = c.pack_row, 1;
-    case GL_UNPACK_ALIGNMENT: return *v = c.unpack_alignment, 1;
-    case GL_UNPACK_ROW_LENGTH: return *v = c.unpack_row, 1;
+#define STORE(name, field) case GL_PACK_##name: return *v = c.pack.field, 1; case GL_UNPACK_##name: return *v = c.unpack.field, 1;
+    STORE(ALIGNMENT, alignment) STORE(ROW_LENGTH, row) STORE(IMAGE_HEIGHT, height) STORE(SKIP_PIXELS, skip_pixels) STORE(SKIP_ROWS, skip_rows) STORE(SKIP_IMAGES, skip_images)
+#undef STORE
+    case GL_ACTIVE_TEXTURE: return *v = GL_TEXTURE0 + c.unit, 1;
+    case GL_SAMPLER_BINDING: return *v = c.units[c.unit].sampler_name, 1;
+    case GL_DRAW_FRAMEBUFFER_BINDING: return *v = c.draw_name, 1;
+    case GL_READ_FRAMEBUFFER_BINDING: return *v = c.read_name, 1;
+    case GL_RENDERBUFFER_BINDING: return *v = c.renderbuffer_name, 1;
+    case GL_ARRAY_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_ARRAY_BUFFER]), 1;
+    case GL_ELEMENT_ARRAY_BUFFER_BINDING: return *v = name_of(c, c.array->elements), 1;
+    case GL_UNIFORM_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_UNIFORM_BUFFER]), 1;
+    case GL_PIXEL_PACK_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_PIXEL_PACK_BUFFER]), 1;
+    case GL_PIXEL_UNPACK_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_PIXEL_UNPACK_BUFFER]), 1;
+    case GL_COPY_READ_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_COPY_READ_BUFFER]), 1;
+    case GL_COPY_WRITE_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_COPY_WRITE_BUFFER]), 1;
+    case GL_DRAW_BUFFER: return *v = c.draw_to ? c.draw_to->draw[0] : c.window_draw, 1;
+    case GL_READ_BUFFER: return *v = c.read_from ? c.read_from->read : c.window_read, 1;
+    case GL_MAX_3D_TEXTURE_SIZE: case GL_MAX_ARRAY_TEXTURE_LAYERS: return *v = 2048, 1;
+    case GL_MAX_CUBE_MAP_TEXTURE_SIZE: case GL_MAX_RECTANGLE_TEXTURE_SIZE: case GL_MAX_RENDERBUFFER_SIZE: return *v = 16384, 1;
+    case GL_MAX_TEXTURE_BUFFER_SIZE: return *v = 1 << 27, 1;
+    case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: return *v = 16, 1;
+    case GL_MAX_TEXTURE_LOD_BIAS: return *v = 15, 1;
+    case GL_MAX_SAMPLES: case GL_MAX_COLOR_TEXTURE_SAMPLES: case GL_MAX_DEPTH_TEXTURE_SAMPLES: return *v = 4, 1;
+    case GL_MAX_INTEGER_SAMPLES: return *v = 1, 1;
+    case GL_MAX_DRAW_BUFFERS: case GL_MAX_COLOR_ATTACHMENTS: return *v = 8, 1;
+    case GL_MAX_VERTEX_UNIFORM_BLOCKS: case GL_MAX_FRAGMENT_UNIFORM_BLOCKS: return *v = 12, 1;
+    case GL_MAX_COMBINED_UNIFORM_BLOCKS: return *v = 24, 1;
+    case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS: return *v = 16384, 1;
+    case GL_MAX_VERTEX_OUTPUT_COMPONENTS: case GL_MAX_FRAGMENT_INPUT_COMPONENTS: case GL_MAX_VARYING_COMPONENTS: return *v = 64, 1;
+    case GL_MAX_ELEMENTS_VERTICES: case GL_MAX_ELEMENTS_INDICES: return *v = 1 << 20, 1;
+    case GL_NUM_COMPRESSED_TEXTURE_FORMATS: return *v = 0, 1;
+    case GL_NUM_SHADER_BINARY_FORMATS: case GL_NUM_PROGRAM_BINARY_FORMATS: return *v = 0, 1;
+    case GL_CONTEXT_FLAGS: return *v = 0, 1;
+    case GL_CONTEXT_PROFILE_MASK: return *v = c.core ? GL_CONTEXT_CORE_PROFILE_BIT : GL_CONTEXT_COMPATIBILITY_PROFILE_BIT, 1;
+    case GL_SAMPLES: case GL_SAMPLE_BUFFERS: case GL_SUBPIXEL_BITS: return *v = what == GL_SUBPIXEL_BITS ? 8 : 0, 1;
+    case GL_STEREO: return *v = 0, 1;
+    case GL_BLEND_SRC_RGB: case GL_BLEND_SRC: return *v = c.blend_src, 1;
+    case GL_BLEND_DST_RGB: case GL_BLEND_DST: return *v = c.blend_dst, 1;
+    case GL_BLEND_SRC_ALPHA: return *v = c.blend_src_alpha, 1;
+    case GL_BLEND_DST_ALPHA: return *v = c.blend_dst_alpha, 1;
+    case GL_BLEND_EQUATION_RGB: return *v = c.blend_op, 1;
+    case GL_BLEND_EQUATION_ALPHA: return *v = c.blend_op_alpha, 1;
+    case GL_BLEND_COLOR: return four(c.blend_color);
+    case GL_DEPTH_FUNC: return *v = c.depth_func, 1;
+    case GL_DEPTH_RANGE: return v[0] = c.depth_range[0], v[1] = c.depth_range[1], 2;
+    case GL_CULL_FACE_MODE: return *v = c.cull, 1;
+    case GL_FRONT_FACE: return *v = c.front, 1;
+    case GL_POLYGON_MODE: return v[0] = v[1] = c.polygon, 2;
+    case GL_POLYGON_OFFSET_FACTOR: return *v = c.offset_factor, 1;
+    case GL_POLYGON_OFFSET_UNITS: return *v = c.offset_units, 1;
+    case GL_LINE_WIDTH: case GL_POINT_SIZE: return *v = 1, 1;
+    case GL_ALIASED_LINE_WIDTH_RANGE: case GL_SMOOTH_LINE_WIDTH_RANGE: case GL_ALIASED_POINT_SIZE_RANGE: case GL_SMOOTH_POINT_SIZE_RANGE: return v[0] = v[1] = 1, 2;
+#define SIDE(name, i) case GL_STENCIL_##name##FUNC: return *v = c.stencil[i].func, 1; case GL_STENCIL_##name##REF: return *v = c.stencil[i].ref, 1; \
+    case GL_STENCIL_##name##VALUE_MASK: return *v = c.stencil[i].mask, 1; case GL_STENCIL_##name##WRITEMASK: return *v = c.stencil[i].write, 1; \
+    case GL_STENCIL_##name##FAIL: return *v = c.stencil[i].fail, 1; case GL_STENCIL_##name##PASS_DEPTH_FAIL: return *v = c.stencil[i].depth_fail, 1; \
+    case GL_STENCIL_##name##PASS_DEPTH_PASS: return *v = c.stencil[i].pass, 1;
+    SIDE(, 0) SIDE(BACK_, 1)
+#undef SIDE
     }
+    static const struct { GLenum what; int slot; } textures[] = {{GL_TEXTURE_BINDING_1D, 0}, {GL_TEXTURE_BINDING_2D, 1}, {GL_TEXTURE_BINDING_3D, 2}, {GL_TEXTURE_BINDING_CUBE_MAP, 3}, {GL_TEXTURE_BINDING_1D_ARRAY, 4},
+        {GL_TEXTURE_BINDING_2D_ARRAY, 5}, {GL_TEXTURE_BINDING_RECTANGLE, 6}, {GL_TEXTURE_BINDING_BUFFER, 7}, {GL_TEXTURE_BINDING_2D_MULTISAMPLE, 8}, {GL_TEXTURE_BINDING_2D_MULTISAMPLE_ARRAY, 9}};
+    for (auto& t : textures) if (t.what == what) return *v = c.units[c.unit].name[t.slot], 1;
     if (auto i = c.on.find(what); i != c.on.end()) return *v = i->second, 1;
     say("[pntgl] glGet: %04x is not known", what);
     return c.fail(GL_INVALID_ENUM), 0;
@@ -162,62 +223,60 @@ void APIENTRY LineWidth(GLfloat) {}  // Direct3D has lines of one pixel only
 void APIENTRY PointSize(GLfloat) {}
 void APIENTRY Hint(GLenum, GLenum) {}
 void APIENTRY PrimitiveRestartIndex(GLuint v) { NEED(c); c->restart = v; }
-const GLubyte* APIENTRY GetStringi(GLenum, GLuint) { NEED(c) nullptr; return c->fail(GL_INVALID_VALUE), nullptr; }
+const GLubyte* APIENTRY GetStringi(GLenum what, GLuint i) {
+    NEED(c) nullptr;
+    if (what != GL_EXTENSIONS || i >= GLuint(extension_count)) return c->fail(what == GL_EXTENSIONS ? GL_INVALID_VALUE : GL_INVALID_ENUM), nullptr;
+    return reinterpret_cast<const GLubyte*>(extensions[i]);
+}
+void APIENTRY GetInteger64v(GLenum what, GLint64* to) { get(what, to); }
+void APIENTRY GetIntegeri_v(GLenum what, GLuint i, GLint* to) {
+    NEED(c);
+    if (what == GL_UNIFORM_BUFFER_BINDING && i < 36) *to = GLint(name_of(*c, c->uniform_ranges[i].buffer));
+    else if (what == GL_UNIFORM_BUFFER_START && i < 36) *to = GLint(c->uniform_ranges[i].offset);
+    else if (what == GL_UNIFORM_BUFFER_SIZE && i < 36) *to = GLint(c->uniform_ranges[i].size);
+    else c->fail(GL_INVALID_ENUM);
+}
+void APIENTRY GetBooleani_v(GLenum what, GLuint i, GLboolean* to) { NEED(c); if (what == GL_COLOR_WRITEMASK && i < 8) for (int k = 0; k < 4; ++k) to[k] = c->color_mask[i][k]; else c->fail(GL_INVALID_ENUM); }
+void APIENTRY ProvokingVertex(GLenum) {}
+void APIENTRY ClampColor(GLenum, GLenum) {}
+void APIENTRY SampleCoverage(GLfloat, GLboolean) {}
+void APIENTRY PointParameteri(GLenum, GLint) {}
+void APIENTRY PointParameterf(GLenum, GLfloat) {}
 
 void APIENTRY PixelStorei(GLenum what, GLint v) {
     NEED(c);
-    const bool step = v == 1 || v == 2 || v == 4 || v == 8;
+    if (v < 0) return c->fail(GL_INVALID_VALUE);
     switch (what) {
-    case GL_PACK_ALIGNMENT: return step ? void(c->pack_alignment = v) : c->fail(GL_INVALID_VALUE);
-    case GL_UNPACK_ALIGNMENT: return step ? void(c->unpack_alignment = v) : c->fail(GL_INVALID_VALUE);
-    case GL_PACK_ROW_LENGTH: return v >= 0 ? void(c->pack_row = v) : c->fail(GL_INVALID_VALUE);
-    case GL_UNPACK_ROW_LENGTH: return v >= 0 ? void(c->unpack_row = v) : c->fail(GL_INVALID_VALUE);
+    case GL_PACK_ALIGNMENT: case GL_UNPACK_ALIGNMENT:
+        if (v != 1 && v != 2 && v != 4 && v != 8) return c->fail(GL_INVALID_VALUE);
+        (what == GL_PACK_ALIGNMENT ? c->pack : c->unpack).alignment = v;
+        return;
+#define STORE(name, field) case GL_PACK_##name: c->pack.field = v; return; case GL_UNPACK_##name: c->unpack.field = v; return;
+    STORE(ROW_LENGTH, row) STORE(IMAGE_HEIGHT, height) STORE(SKIP_PIXELS, skip_pixels) STORE(SKIP_ROWS, skip_rows) STORE(SKIP_IMAGES, skip_images)
+#undef STORE
+    case GL_PACK_SWAP_BYTES: case GL_UNPACK_SWAP_BYTES: case GL_PACK_LSB_FIRST: case GL_UNPACK_LSB_FIRST:
+        if (v) say("[pntgl] bytes in another order are not there yet");
+        return;
     }
     c->fail(GL_INVALID_ENUM);
 }
-
-void APIENTRY ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, GLvoid* to) {
-    NEED(c);
-    if (w < 0 || h < 0) return c->fail(GL_INVALID_VALUE);
-    const int size = format == GL_RGBA || format == GL_BGRA_EXT ? 4 : format == GL_RGB ? 3 : 0;
-    if (!size || type != GL_UNSIGNED_BYTE) return say("[pntgl] glReadPixels: %04x of %04x is not there yet", format, type), c->fail(GL_INVALID_ENUM);
-    Device& d = *Device::get();
-    Lock l(d);
-    Surface& s = *c->surface;
-    D3D11_TEXTURE2D_DESC t;
-    s.color->GetDesc(&t);
-    t.Usage = D3D11_USAGE_STAGING, t.BindFlags = 0, t.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    Com<ID3D11Texture2D> copy;
-    D3D11_MAPPED_SUBRESOURCE at;
-    if (FAILED(d.device->CreateTexture2D(&t, nullptr, copy.put()))) return c->fail(GL_OUT_OF_MEMORY);
-    d.context->CopyResource(copy.get(), s.color.get());
-    if (FAILED(d.context->Map(copy.get(), 0, D3D11_MAP_READ, 0, &at))) return c->fail(GL_OUT_OF_MEMORY);
-    const size_t row = (size_t(c->pack_row ? c->pack_row : w) * size + c->pack_alignment - 1) / c->pack_alignment * c->pack_alignment;
-    for (int j = std::max(0, -y); j < h && y + j < s.height; ++j)
-        for (int i = std::max(0, -x); i < w && x + i < s.width; ++i) {
-            const u_char* p = static_cast<u_char*>(at.pData) + size_t(y + j) * at.RowPitch + size_t(x + i) * 4;
-            u_char* q = static_cast<u_char*>(to) + row * j + size_t(i) * size;
-            const bool turned = format == GL_BGRA_EXT;
-            q[0] = p[turned ? 2 : 0], q[1] = p[1], q[2] = p[turned ? 0 : 2];
-            if (size == 4) q[3] = p[3];
-        }
-    d.context->Unmap(copy.get(), 0);
-}
+void APIENTRY PixelStoref(GLenum what, GLfloat v) { PixelStorei(what, GLint(v)); }
 
 }  // namespace
 
 const Entry state_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
     F(Enable), F(Disable), F(IsEnabled), F(GetError), F(ClearColor), F(ClearDepth), F(ClearStencil), F(ColorMask), F(DepthMask),
-    F(Viewport), F(Scissor), F(Clear), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
-    F(PixelStorei), F(ReadPixels), F(BlendFunc), F(BlendFuncSeparate), F(BlendEquation), F(BlendEquationSeparate), F(BlendColor), F(DepthFunc), F(DepthRange),
+    F(Viewport), F(Scissor), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
+    F(PixelStorei), F(PixelStoref), F(ColorMaski), F(Enablei), F(Disablei), F(IsEnabledi), F(GetInteger64v), F(GetIntegeri_v), F(GetBooleani_v), F(ProvokingVertex), F(ClampColor),
+    F(SampleCoverage), F(PointParameteri), F(PointParameterf), F(BlendFunc), F(BlendFuncSeparate), F(BlendEquation), F(BlendEquationSeparate), F(BlendColor), F(DepthFunc), F(DepthRange),
     F(DepthRangef), F(ClearDepthf), F(StencilFunc), F(StencilFuncSeparate), F(StencilOp), F(StencilOpSeparate), F(StencilMask), F(StencilMaskSeparate), F(CullFace), F(FrontFace),
     F(PolygonMode), F(PolygonOffset), F(LineWidth), F(PointSize), F(Hint), F(PrimitiveRestartIndex), F(GetStringi),
 #undef F
     {}};
 
 PROC find(const char* name) {
-    for (const Entry* all : {state_functions, object_functions, program_functions, draw_functions})
+    for (const Entry* all : {state_functions, object_functions, program_functions, draw_functions, texture_functions, framebuffer_functions, query_functions})
         for (; all->name; ++all)
             if (!strcmp(all->name, name)) return all->f;
     return nullptr;

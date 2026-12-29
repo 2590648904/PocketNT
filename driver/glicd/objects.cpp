@@ -8,7 +8,7 @@ namespace gl {
 ID3D11Buffer* Buffer::on_gpu(Device& d) {
     if (data.empty()) return nullptr;
     if (!gpu) {
-        D3D11_BUFFER_DESC b{UINT(data.size() + 3) & ~3u, D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER | D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+        D3D11_BUFFER_DESC b{UINT(data.size() + 3) & ~3u, D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER | D3D11_BIND_INDEX_BUFFER | D3D11_BIND_SHADER_RESOURCE, 0, 0, 0};
         if (FAILED(d.device->CreateBuffer(&b, nullptr, gpu.put()))) return nullptr;
         dirty_from = 0, dirty_to = data.size();
     }

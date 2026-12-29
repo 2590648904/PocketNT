@@ -55,10 +55,16 @@ static bool start(Device& d) {
         "float4 over_all(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }\n"
         "Texture2D<float4> picture : register(t0);\n"
         "float4 turned(float4 at : SV_Position) : SV_Target { uint w, h; picture.GetDimensions(w, h);\n"
-        "  return float4(picture.Load(int3(at.x, h - 1 - int(at.y), 0)).rgb, 1); }\n";
+        "  return float4(picture.Load(int3(at.x, h - 1 - int(at.y), 0)).rgb, 1); }\n"
+        "cbuffer Place : register(b0) { float4 place; } SamplerState how : register(s0);\n"
+        "float4 part(float4 at : SV_Position) : SV_Target { uint w, h; picture.GetDimensions(w, h);\n"
+        "  return picture.SampleLevel(how, (at.xy * place.xy + place.zw) / float2(w, h), 0); }\n"
+        "float part_of_depth(float4 at : SV_Position) : SV_Depth { return picture.Load(int3(at.xy * place.xy + place.zw, 0)).r; }\n";
     std::string errors;
-    const Com<ID3DBlob> v = compile(text, "over_all", "vs_4_0", &errors), p = compile(text, "turned", "ps_4_0", &errors);
-    return v && p && SUCCEEDED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, d.over_all.put())) &&
+    const Com<ID3DBlob> v = compile(text, "over_all", "vs_4_0", &errors), p = compile(text, "turned", "ps_4_0", &errors),
+                         q = compile(text, "part", "ps_4_0", &errors), z = compile(text, "part_of_depth", "ps_4_0", &errors);
+    return v && p && q && z && SUCCEEDED(d.device->CreatePixelShader(q->GetBufferPointer(), q->GetBufferSize(), nullptr, d.part.put())) &&
+           SUCCEEDED(d.device->CreatePixelShader(z->GetBufferPointer(), z->GetBufferSize(), nullptr, d.part_of_depth.put())) && SUCCEEDED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, d.over_all.put())) &&
            SUCCEEDED(d.device->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, d.turned.put()));
 }
 
@@ -105,7 +111,7 @@ bool Surface::fit(Device& d) {
     if (IsIconic(window) && color) return true;  // it comes back with the size it had
     d.context->OMSetRenderTargets(0, nullptr, nullptr);
     forget(d);
-    target.reset(), view.reset(), depth_view.reset(), color.reset(), depth.reset();
+    target.reset(), view.reset(), depth_view.reset(), depth_seen.reset(), color.reset(), depth.reset();
     width = w, height = h;
     D3D11_TEXTURE2D_DESC t{};
     t.Width = w, t.Height = h, t.MipLevels = t.ArraySize = 1, t.SampleDesc.Count = 1;
@@ -115,9 +121,13 @@ bool Surface::fit(Device& d) {
         FAILED(d.device->CreateShaderResourceView(color.get(), nullptr, view.put())))
         return false;
     if (format > 0 && formats[format - 1].depth) {
-        t.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-        t.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-        if (FAILED(d.device->CreateTexture2D(&t, nullptr, depth.put())) || FAILED(d.device->CreateDepthStencilView(depth.get(), nullptr, depth_view.put())))
+        t.Format = DXGI_FORMAT_R24G8_TYPELESS;
+        t.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+        D3D11_DEPTH_STENCIL_VIEW_DESC z{DXGI_FORMAT_D24_UNORM_S8_UINT, D3D11_DSV_DIMENSION_TEXTURE2D};
+        D3D11_SHADER_RESOURCE_VIEW_DESC v{DXGI_FORMAT_R24_UNORM_X8_TYPELESS, D3D11_SRV_DIMENSION_TEXTURE2D};
+        v.Texture2D.MipLevels = 1;
+        if (FAILED(d.device->CreateTexture2D(&t, nullptr, depth.put())) || FAILED(d.device->CreateDepthStencilView(depth.get(), &z, depth_view.put())) ||
+            FAILED(d.device->CreateShaderResourceView(depth.get(), &v, depth_seen.put())))
             return false;
     }
     if (chain) return SUCCEEDED(chain->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, 0));
@@ -191,6 +201,36 @@ using DHGLRC = ULONG_PTR;  // a driver's own number for a context
 
 static const char kWgl[] = "WGL_ARB_extensions_string WGL_EXT_extensions_string WGL_ARB_pixel_format WGL_ARB_create_context "
                            "WGL_ARB_create_context_profile WGL_EXT_swap_control";
+
+// What a new context is to be, for DrvCreateLayerContext: opengl32.dll makes the program's number for it, so it is asked for one.
+struct Wish { int major, minor; bool core; };
+static DWORD wish_slot = TLS_OUT_OF_INDEXES;
+static HGLRC WINAPI create_context(HDC dc, HGLRC share, const int* what) {
+    Wish w{1, 0, false};
+    int profile = 1;  // core
+    for (; what && *what; what += 2) switch (*what) {
+        case 0x2091: w.major = what[1]; break;
+        case 0x2092: w.minor = what[1]; break;
+        case 0x9126: profile = what[1]; break;
+        case 0x2093: case 0x2094: case 0x2097: case 0x31B3: case 0x8256: break;  // LAYER_PLANE, FLAGS and hints
+        default: return SetLastError(ERROR_INVALID_PARAMETER), nullptr;
+        }
+    if (w.major > 3 || (w.major == 3 && w.minor > 2)) {
+        say("[pntgl] OpenGL %d.%d is asked for and not there", w.major, w.minor);
+        return SetLastError(0xC0070000 | 0x2095 /*ERROR_INVALID_VERSION_ARB*/), nullptr;
+    }
+    w.core = w.major == 3 && w.minor == 2 && profile & 1;
+    const HMODULE gl = GetModuleHandleW(L"opengl32.dll");
+    const auto make = reinterpret_cast<HGLRC(WINAPI*)(HDC)>(GetProcAddress(gl, "wglCreateContext"));
+    const auto drop = reinterpret_cast<BOOL(WINAPI*)(HGLRC)>(GetProcAddress(gl, "wglDeleteContext"));
+    const auto join = reinterpret_cast<BOOL(WINAPI*)(HGLRC, HGLRC)>(GetProcAddress(gl, "wglShareLists"));
+    if (!make || !drop || !join) return nullptr;
+    TlsSetValue(wish_slot, &w);
+    HGLRC r = make(dc);
+    TlsSetValue(wish_slot, nullptr);
+    if (r && share && !join(share, r)) drop(r), r = nullptr;
+    return r;
+}
 
 static const char* WINAPI extensions_arb(HDC) { return kWgl; }
 static const char* WINAPI extensions_ext() { return kWgl; }
@@ -281,6 +321,7 @@ DHGLRC WINAPI DrvCreateLayerContext(HDC dc, INT layer) {
     if (layer || !s || !s->format || !Device::get()) return 0;
     auto c = new Context;
     c->format = s->format;
+    if (const Wish* w = static_cast<Wish*>(TlsGetValue(wish_slot))) c->core = w->core;
     return reinterpret_cast<DHGLRC>(c);
 }
 DHGLRC WINAPI DrvCreateContext(HDC dc) { return DrvCreateLayerContext(dc, 0); }
@@ -331,7 +372,7 @@ PROC WINAPI DrvGetProcAddress(LPCSTR name) {
         {"wglGetExtensionsStringARB", PROC(extensions_arb)},   {"wglGetExtensionsStringEXT", PROC(extensions_ext)},
         {"wglSwapIntervalEXT", PROC(swap_interval)},           {"wglGetSwapIntervalEXT", PROC(get_swap_interval)},
         {"wglGetPixelFormatAttribivARB", PROC(format_numbers)}, {"wglGetPixelFormatAttribfvARB", PROC(format_floats)},
-        {"wglChoosePixelFormatARB", PROC(choose_format)},
+        {"wglChoosePixelFormatARB", PROC(choose_format)},      {"wglCreateContextAttribsARB", PROC(create_context)},
     };
     for (auto& o : own)
         if (!strcmp(o.name, name)) return o.f;
@@ -346,7 +387,7 @@ int WINAPI DrvGetLayerPaletteEntries(HDC, int, int, int, COLORREF*) { return 0; 
 BOOL WINAPI DrvRealizeLayerPalette(HDC, int, BOOL) { return FALSE; }
 
 BOOL WINAPI DllMain(HINSTANCE, DWORD why, void*) {
-    if (why == DLL_PROCESS_ATTACH) slot = TlsAlloc();
-    return slot != TLS_OUT_OF_INDEXES;
+    if (why == DLL_PROCESS_ATTACH) slot = TlsAlloc(), wish_slot = TlsAlloc();
+    return slot != TLS_OUT_OF_INDEXES && wish_slot != TLS_OUT_OF_INDEXES;
 }
 }
