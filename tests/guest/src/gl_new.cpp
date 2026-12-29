@@ -163,6 +163,8 @@ static void parts() {  // of pictures, and of a program
     glDrawArrays(GL_TRIANGLES, 0, 3), look("its parts turned", 5, 5);
     program(kAll, "fvec4 color(float x); out vec4 result; void main() { result = color(0.5); }", "funiform float add; vec4 color(float x) { return vec4(x + add, x, 0.0, 1.0); }");
     glDrawArrays(GL_TRIANGLES, 0, 3), look("a shader of two texts", 5, 5);
+    program(kAll, "fvec3 n = vec3(0.0, 2.0, 0.0); out vec4 result; void half_of(float x, out float y) { if (x > 9.0) y = x; } void main() { vec3 n = normalize(n); float y = 1.0; half_of(1.0, y); result = vec4(n, 1.0); }");
+    glDrawArrays(GL_TRIANGLES, 0, 3), look("a name that hides itself", 5, 5);
 }
 
 static void colors() {

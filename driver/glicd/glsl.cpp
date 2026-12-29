@@ -854,11 +854,13 @@ private:
         }
         return assignment().s;
     }
+    int hiding_ = 0;
     void declaration(const Qualifiers& q, const Type& base, bool global) {
         if (take(";")) return;  // a struct alone
         do {
             Type t = base;
-            const string n = name(), as = n + "_";
+            // "vec3 n = normalize(n)" means the n outside on the right: one that hides another gets a name of its own.
+            const string n = name(), as = n + "_" + (!global && look(n) ? to_string(++hiding_) + "_" : "");
             sizes(&t);
             string value;
             std::optional<long long> known;
@@ -989,7 +991,7 @@ private:
     void function(const Type& result, const string& n) {
         Function f;
         f.result = result;
-        string s = out_.stage == Stage::Geometry ? "inout STREAM to_stream" : "";
+        string s = out_.stage == Stage::Geometry ? "inout STREAM to_stream" : "", first;
         push();
         want("(");
         if (is("void") && is(")", 1)) ++at_;
@@ -1005,6 +1007,7 @@ private:
             if (t.base == Base::Sampler) s += texture_type(t) + " " + as + brackets(t) + ", " + (shadow(t) ? "SamplerComparisonState " : "SamplerState ") + as + "s" + brackets(t) + ", int " + as + "w" + brackets(t);
             else s += (q.inout ? "inout " : q.out ? "out " : "") + declare(t, as);
             define(a, t, as);
+            if (q.out && !q.inout) first += as + " = " + zero(t) + ";\n";  // OpenGL lets a function leave it unset or read it
             if (!take(",")) break;
         }
         want(")");
@@ -1014,8 +1017,7 @@ private:
         if (take(";")) put(head + ";\n");
         else {
             returns_ = result;
-            put(head + " {\n");
-            for (size_t k = 0; k < f.args.size(); ++k) (void)k;
+            put(head + " {\n" + first);
             push();
             want("{");
             while (!take("}")) {
