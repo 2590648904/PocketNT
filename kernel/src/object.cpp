@@ -14,7 +14,7 @@ namespace pn {
 const char* type_name(ObjType t) {
     static const char* names[] = {"File", "Directory", "SymbolicLink", "Event", "Mutant", "Semaphore", "Timer",
                                   "Section", "Key", "Process", "Thread", "Token", "IoCompletion", "KeyedEvent",
-                                  "TpWorkerFactory", "Job", "ALPC Port", "WaitCompletionPacket", "DxgkSharedResource", "Other"};
+                                  "TpWorkerFactory", "Job", "ALPC Port", "WaitCompletionPacket", "DxgkSharedResource", "Driver", "Other"};
     return names[static_cast<int>(t)];
 }
 
@@ -352,7 +352,7 @@ bool Namespace::insert(const std::u16string& path, std::shared_ptr<Object> obj, 
         }
     }
     obj->name = path;
-    if (obj->type == ObjType::Directory || obj->type == ObjType::SymbolicLink)
+    if (obj->type == ObjType::Directory || obj->type == ObjType::SymbolicLink || obj->type == ObjType::Driver)
         permanent_[key] = obj;
     else
         names_[key] = obj;
