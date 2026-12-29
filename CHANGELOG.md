@@ -11,6 +11,12 @@
 - **Windows that a program makes maximized** before it shows them, as VEGAS Pro may, were a small strip at the corner ([#512](https://github.com/everettjf/PocketNT/issues/512)), and went back to the wrong size when they were restored.
 - **The taskbar goes on when a program hangs.** By asidko, [#534](https://github.com/everettjf/PocketNT/pull/534).
 - **Services can be installed again** after an installer deleted them, without starting Windows anew. By asidko, [#545](https://github.com/everettjf/PocketNT/pull/545).
+- **Task Manager opens each time.** It often ended before its window came, and then did so until Windows was started anew. By asidko, [#585](https://github.com/everettjf/PocketNT/pull/585) and [#591](https://github.com/everettjf/PocketNT/pull/591).
+- **Steam**: no more messages at its start about missing files such as MSVCR120.dll ([#449](https://github.com/everettjf/PocketNT/issues/449)), its sign-in window is whole on screens with a high DPI ([#451](https://github.com/everettjf/PocketNT/issues/451)), and it ends when that window is closed, so that it can be started again. By asidko, [#576](https://github.com/everettjf/PocketNT/pull/576), [#578](https://github.com/everettjf/PocketNT/pull/578) and [#580](https://github.com/everettjf/PocketNT/pull/580).
+- **Office 2016 installs, and Word 2016 opens.** As with other versions, editing needs an activation, which does not work in PocketNT. By asidko, [#556](https://github.com/everettjf/PocketNT/pull/556), [#573](https://github.com/everettjf/PocketNT/pull/573) and [#584](https://github.com/everettjf/PocketNT/pull/584).
+- **Icons on the desktop** come and go with their files, without F5. By asidko, [#595](https://github.com/everettjf/PocketNT/pull/595).
+- **An open menu closes when a message comes up**, instead of covering it. By asidko, [#590](https://github.com/everettjf/PocketNT/pull/590).
+- **Windows' RPC service no longer ends** when a program is closed in the middle of a call. By asidko, [#587](https://github.com/everettjf/PocketNT/pull/587).
 
 ## 0.2.13
 
