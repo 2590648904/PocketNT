@@ -2,10 +2,12 @@
 
 ## 0.3.0
 
-- **OpenGL up to 3.3**, for ARM64, x64 and 32-bit programs, drawn by the phone's GPU. Windows itself brings only version 1.1, and most games and many programs with 3D ask for more: SuperTuxKart, Luanti and Teeworlds run, each at the screen's full speed ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311), [#332](https://github.com/everettjf/PocketNT/issues/332), [#303](https://github.com/everettjf/PocketNT/issues/303)).
+- **OpenGL up to 3.3**, for ARM64, x64 and 32-bit programs, drawn by the phone's GPU. Windows itself brings only version 1.1, and most games and many programs with 3D ask for more: SuperTuxKart, Luanti, Teeworlds and mGBA run ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311), [#332](https://github.com/everettjf/PocketNT/issues/332), [#303](https://github.com/everettjf/PocketNT/issues/303)).
 - **Game controllers** ([#353](https://github.com/everettjf/PocketNT/issues/353)): what is connected to the phone, by Bluetooth or USB, is an Xbox 360 controller to Windows, for games with XInput, DirectInput or raw input. Up to four, with their motors, and they can come and go while a game runs.
 - **Direct3D 11 on Mali**: pictures with geometry shaders are right, and what a program cuts off at a plane of its own (clip distances) is cut off.
 - **Programs that ask at their start whether there is a network** no longer hear "no" in the first second after Windows started.
+- **The taskbar goes on when a program hangs.** By asidko, [#534](https://github.com/everettjf/PocketNT/pull/534).
+- **Services can be installed again** after an installer deleted them, without starting Windows anew. By asidko, [#545](https://github.com/everettjf/PocketNT/pull/545).
 
 ## 0.2.13
 
