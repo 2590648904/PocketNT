@@ -80,10 +80,11 @@ static bool starts_with_i(const std::u16string& s, const std::u16string& prefix)
     return s.size() >= prefix.size() && ieq(s.substr(0, prefix.size()), prefix);
 }
 
-static std::u16string fold(std::u16string s) {
-    for (char16_t& c : s)
-        if (c >= u'a' && c <= u'z') c -= 32;
-    return s;
+static std::string fold_ascii(std::string_view s) {
+    std::string out(s);
+    for (char& c : out)
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+    return out;
 }
 
 // inotify hears nothing of what others do behind FUSE, as in the phone's shared storage.
@@ -104,10 +105,10 @@ struct Listing {
     bool settled = false;  // read long enough after the last change to have it all
     bool twins = false;    // there are names that differ in case only
     int watch = -1;
-    std::unordered_map<std::u16string, std::string> names;  // folded, and as they are
+    std::unordered_map<std::string, std::string> names;  // ASCII-folded, and as they are
 
     void add(const char* name) {
-        auto [it, fresh] = names.emplace(fold(widen(name)), name);
+        auto [it, fresh] = names.emplace(fold_ascii(name), name);
         if (!fresh && it->second != name) twins = true;
     }
     bool read(const char* dir) {
@@ -156,7 +157,7 @@ static void hear_changes() {
             } else if (l.twins) {
                 unwatch(l);
             } else {
-                l.names.erase(fold(widen(e->name)));
+                l.names.erase(fold_ascii(e->name));
             }
         }
     }
@@ -165,7 +166,7 @@ static void hear_changes() {
 // Finds the entry of dir whose name matches comp case-insensitively.
 static bool find_entry(const std::string& dir, const struct stat& sb, const std::string& comp, std::string& out) {
     const char* path = dir.empty() ? "/" : dir.c_str();
-    std::u16string want = fold(widen(comp));
+    std::string want = fold_ascii(comp);
     std::lock_guard lk(g_listings_mu);
     hear_changes();
     if (g_listings.size() > 512) {
