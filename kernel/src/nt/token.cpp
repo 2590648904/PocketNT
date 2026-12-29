@@ -445,9 +445,16 @@ u32 generic_rights(u32 m, const u32* gm) {
     return r;
 }
 
+static u32 rights_given(u32 mask, const u32* gm) { return mask & 0x02000000 /*MAXIMUM_ALLOWED*/ ? gm[3] : generic_rights(mask, gm); }
+
 u32 file_rights(u32 mask) {
     static constexpr u32 kFile[] = {0x120089, 0x120116, 0x1200A0, 0x1F01FF};
-    return mask & 0x02000000 /*MAXIMUM_ALLOWED*/ ? kFile[3] : generic_rights(mask, kFile);
+    return rights_given(mask, kFile);
+}
+
+u32 key_rights(u32 mask) {
+    static constexpr u32 kKey[] = {0x20019, 0x20006, 0x20019, 0xF003F};
+    return rights_given(mask, kKey) | (mask & 0x300);  // KEY_WOW64_64KEY, KEY_WOW64_32KEY
 }
 
 // ~0 is anything.
