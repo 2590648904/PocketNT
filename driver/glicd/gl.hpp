@@ -52,7 +52,7 @@ struct Device {
     const void* last = nullptr;          // the context whose state is set
     Com<ID3D11VertexShader> over_all;    // a triangle over everything
     Com<ID3D11PixelShader> turned;       // the picture upside down
-    Com<ID3D11PixelShader> part, part_of_depth;  // from another place of another picture
+    Com<ID3D11PixelShader> part, part_of_depth, part_of_many;  // from another place of another picture
     static Device* get();                // null: there is no Direct3D
 };
 
@@ -102,11 +102,14 @@ struct ShaderObject {
     GLenum type;
     std::string source, log;
     bool compiled = false, deleted = false;
+    int version = 110;
+    std::string text;                     // what the preprocessor has left
     glsl::Shader parts;
 };
 struct Program {
     std::vector<GLuint> attached;
-    std::map<std::string, int> wanted;    // glBindAttribLocation
+    glsl::Wishes wanted;                  // glBindAttribLocation and others
+    bool apart = false, apart_now = false;  // what is captured goes to a buffer each; as it was linked
     bool linked = false, deleted = false;
     std::string log;
     glsl::Linked l;
@@ -117,8 +120,9 @@ struct Program {
     std::vector<int> units;               // of each register for pictures
     std::vector<int> block_binding;
     bool dirty = true;
-    Com<ID3D11VertexShader> vertex;
-    Com<ID3D11PixelShader> fragment;
+    struct Shaders { Com<ID3D11VertexShader> vertex; Com<ID3D11GeometryShader> geometry, capture; Com<ID3D11PixelShader> fragment; Com<ID3DBlob> last; } shaders[2];  // the second ones turn textures' parts
+    Com<ID3D11GeometryShader> wide[2];    // for points and lines
+    bool no_gradients = false;
     Com<ID3D11Buffer> constants;
     Com<ID3DBlob> code;                   // of the vertex shader, for the layouts
     std::map<std::string, Com<ID3D11InputLayout>> layouts;
@@ -159,6 +163,7 @@ int pixel_bytes(GLenum format, GLenum type);                            // 0: th
 void convert(Pixels a, const u_char* from, Pixels b, u_char* to, int n, GLenum base);
 float half(u_short h);
 
+constexpr GLenum kStraight[4] = {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA};
 struct Sampling {
     GLenum min = GL_NEAREST_MIPMAP_LINEAR, mag = GL_LINEAR, wrap[3] = {GL_REPEAT, GL_REPEAT, GL_REPEAT}, compare_mode = GL_NONE, compare = GL_LEQUAL;
     float min_lod = -1000, max_lod = 1000, bias = 0, anisotropy = 1, border[4] = {};
@@ -171,6 +176,7 @@ struct Texture {                     // or a renderbuffer
     u_int present = 0;               // levels that have been given
     int base = 0, max = 1000;
     bool fixed = false;              // glTexStorage
+    GLenum swizzle[4] = {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA};
     Sampling s;
     Com<ID3D11Resource> gpu;
     std::shared_ptr<Buffer> buffer;  // GL_TEXTURE_BUFFER: what is looked at
@@ -299,6 +305,7 @@ std::shared_ptr<Program> build(const std::string& vertex, const std::string& fra
 void put(Program& p, const glsl::Leaf& f, int count, const float* v);
 int old_value(Context& c, GLenum what, double* v);         // how many numbers, 0: not one of these
 void convert(const Attribute& a, const u_char* p, void* to);
+void unpack(GLenum type, bool normalized, u_int v, float* to);  // the four of 2_10_10_10
 int bytes_of(const Attribute& a);
 bool sets_unit(Context& c, GLenum what, int on);           // glEnable of what each unit has; on -1: asks
 
@@ -313,6 +320,17 @@ struct Share {  // what contexts can have together
 };
 
 struct Range { std::shared_ptr<Buffer> buffer; size_t offset = 0, size = 0; };
+struct Feedback {                     // what comes out of the vertices is kept
+    bool on = false, begun = false;
+    GLenum mode = 0;
+    std::shared_ptr<Program> program;
+    Com<ID3D11Buffer> to[4];
+};
+enum Widen { kPoints, kLines, kNothing };
+Program::Shaders* shaders_of(Device& d, Program& p, bool swizzled);       // null: they cannot be made
+ID3D11GeometryShader* widening(Device& d, Program& p, Widen what);
+ID3D11GeometryShader* capturing(Device& d, Program& p, bool swizzled);
+bool begin_capture(Context& c, Device& d);                                // before a draw; the lock is held
 
 struct Context {
     int format = 0;
@@ -340,7 +358,11 @@ struct Context {
     std::shared_ptr<Program> program;
     GLuint program_name = 0;
     union Value { float f[4]; int i[4]; } attribute[16];  // where no array is on
-    Range uniform_ranges[36];
+    Range uniform_ranges[36], feedback_ranges[4];
+    Feedback feedback;
+    GLbitfield sample_mask = ~0u;
+    float point_size = 1, line_width = 1;
+    bool no_blend[8] = {};                                        // glDisablei
 
     Unit units[32];
     int unit = 0;

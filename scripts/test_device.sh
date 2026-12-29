@@ -118,6 +118,7 @@ if command -v zig >/dev/null; then
     guest vk_objects
     guest gl_draw -lopengl32 -lgdi32 -luser32
     guest gl_old -lopengl32 -lgdi32 -luser32
+    guest gl_new -lopengl32 -lgdi32 -luser32
     guest vk_draw
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1

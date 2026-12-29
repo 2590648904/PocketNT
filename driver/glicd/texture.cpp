@@ -105,8 +105,9 @@ ID3D11ShaderResourceView* Texture::view(Device& dev) {
     case GL_TEXTURE_3D: v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D, v.Texture3D = {first, n}; break;
     case GL_TEXTURE_CUBE_MAP: v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE, v.TextureCube = {first, n}; break;
     case GL_TEXTURE_CUBE_MAP_ARRAY: v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY, v.TextureCubeArray = {first, n, 0, count / 6}; break;
+    case GL_TEXTURE_2D_MULTISAMPLE_ARRAY: v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY, v.Texture2DMSArray = {0, count}; break;
     case GL_TEXTURE_2D_MULTISAMPLE: v.ViewDimension = samples > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D, v.Texture2D = {0, 1}; break;
-    default: v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, v.Texture2D = {first, n};
+    default: v.ViewDimension = samples > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D, v.Texture2D = {first, n};
     }
     if (FAILED(dev.device->CreateShaderResourceView(gpu.get(), &v, at.put()))) say("[pntgl] no view of a texture %04x, format %04x", target, f->internal);
     return at.get();
@@ -401,6 +402,9 @@ void APIENTRY CompressedTexImage2D(GLenum t, GLint l, GLenum i, GLsizei w, GLsiz
 void APIENTRY CompressedTexSubImage3D(GLenum t, GLint l, GLint x, GLint y, GLint z, GLsizei w, GLsizei h, GLsizei d, GLenum f, GLsizei n, const void* p) { compressed_part(t, l, x, y, z, w, h, d, f, n, p); }
 void APIENTRY CompressedTexSubImage2D(GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLsizei n, const void* p) { compressed_part(t, l, x, y, 0, w, h, 1, f, n, p); }
 
+void APIENTRY CompressedTexImage1D(GLenum, GLint, GLenum, GLsizei, GLint, GLsizei, const void*) { NEED(c); c->fail(GL_INVALID_ENUM); }  // no format has lines alone
+void APIENTRY CompressedTexSubImage1D(GLenum, GLint, GLint, GLsizei, GLenum, GLsizei, const void*) { NEED(c); c->fail(GL_INVALID_ENUM); }
+
 void storage(GLenum target, GLsizei levels, GLenum internal, int w, int h, int d, int samples = 1) {
     NEED(c);
     const TextureFormat* f = texture_format(internal);
@@ -412,12 +416,13 @@ void storage(GLenum target, GLsizei levels, GLenum internal, int w, int h, int d
     Device& dev = *Device::get();
     Lock l(dev);
     if (!t->make(dev, f, w, h, d, levels, samples)) return c->fail(GL_OUT_OF_MEMORY);
-    t->present = (1u << levels) - 1, t->fixed = target != GL_TEXTURE_2D_MULTISAMPLE;
+    t->present = (1u << levels) - 1, t->fixed = target != GL_TEXTURE_2D_MULTISAMPLE && target != GL_TEXTURE_2D_MULTISAMPLE_ARRAY;
 }
 void APIENTRY TexStorage3D(GLenum t, GLsizei n, GLenum f, GLsizei w, GLsizei h, GLsizei d) { storage(t, n, f, w, h, d); }
 void APIENTRY TexStorage2D(GLenum t, GLsizei n, GLenum f, GLsizei w, GLsizei h) { storage(t, n, f, w, h, 1); }
 void APIENTRY TexStorage1D(GLenum t, GLsizei n, GLenum f, GLsizei w) { storage(t, n, f, w, 1, 1); }
 void APIENTRY TexImage2DMultisample(GLenum t, GLsizei samples, GLenum f, GLsizei w, GLsizei h, GLboolean) { storage(t, 1, f, w, h, 1, samples > 1 ? 4 : 1); }
+void APIENTRY TexImage3DMultisample(GLenum t, GLsizei, GLenum f, GLsizei w, GLsizei h, GLsizei d, GLboolean) { storage(t, 1, f, w, h, d, 4); }
 
 void APIENTRY TexBuffer(GLenum target, GLenum internal, GLuint n) {
     NEED(c);
@@ -498,6 +503,16 @@ void parameter(GLenum target, GLenum what, const T* v, bool many) {
         return;
     case GL_TEXTURE_BASE_LEVEL: return int(v[0]) < 0 ? c->fail(GL_INVALID_VALUE) : void(t->base = int(v[0]));
     case GL_TEXTURE_MAX_LEVEL: return int(v[0]) < 0 ? c->fail(GL_INVALID_VALUE) : void(t->max = int(v[0]));
+    case GL_TEXTURE_SWIZZLE_R: case GL_TEXTURE_SWIZZLE_G: case GL_TEXTURE_SWIZZLE_B: case GL_TEXTURE_SWIZZLE_A: case GL_TEXTURE_SWIZZLE_RGBA: {
+        const bool all = what == GL_TEXTURE_SWIZZLE_RGBA;
+        if (all && !many) return c->fail(GL_INVALID_ENUM);
+        for (int i = 0; i < (all ? 4 : 1); ++i) {
+            const GLenum e = GLenum(int(v[i]));
+            if (e != GL_ZERO && e != GL_ONE && (e < GL_RED || e > GL_ALPHA)) return c->fail(GL_INVALID_ENUM);
+            t->swizzle[all ? i : int(what - GL_TEXTURE_SWIZZLE_R)] = e;
+        }
+        return;
+    }
     case GL_TEXTURE_PRIORITY: case GL_DEPTH_TEXTURE_MODE: case GL_GENERATE_MIPMAP: return;
     }
     say("[pntgl] glTexParameter: %04x is not there yet", what);
@@ -516,9 +531,24 @@ void get_parameter(GLenum target, GLenum what, T* to) {
     case GL_TEXTURE_BASE_LEVEL: return void(*to = T(t->base));
     case GL_TEXTURE_MAX_LEVEL: return void(*to = T(t->max));
     case GL_TEXTURE_IMMUTABLE_FORMAT: return void(*to = T(t->fixed));
+    case GL_TEXTURE_SWIZZLE_R: case GL_TEXTURE_SWIZZLE_G: case GL_TEXTURE_SWIZZLE_B: case GL_TEXTURE_SWIZZLE_A: return void(*to = T(t->swizzle[what - GL_TEXTURE_SWIZZLE_R]));
+    case GL_TEXTURE_SWIZZLE_RGBA: return void(std::copy(t->swizzle, t->swizzle + 4, to));
     }
     c->fail(GL_INVALID_ENUM);
 }
+// Borders of whole numbers are kept as real ones: textures of whole numbers have no other use for them here.
+void APIENTRY TexParameterIuiv(GLenum t, GLenum w, const GLuint* v) {
+    if (w != GL_TEXTURE_BORDER_COLOR) return parameter(t, w, v, true);
+    const GLfloat f[] = {GLfloat(v[0]), GLfloat(v[1]), GLfloat(v[2]), GLfloat(v[3])};
+    parameter(t, w, f, true);
+}
+void APIENTRY TexParameterIiv(GLenum t, GLenum w, const GLint* v) {
+    if (w != GL_TEXTURE_BORDER_COLOR) return parameter(t, w, v, true);
+    const GLfloat f[] = {GLfloat(v[0]), GLfloat(v[1]), GLfloat(v[2]), GLfloat(v[3])};
+    parameter(t, w, f, true);
+}
+void APIENTRY GetTexParameterIiv(GLenum t, GLenum w, GLint* to) { get_parameter(t, w, to); }
+void APIENTRY GetTexParameterIuiv(GLenum t, GLenum w, GLuint* to) { get_parameter(t, w, to); }
 void APIENTRY GetTexParameteriv(GLenum t, GLenum w, GLint* to) { get_parameter(t, w, to); }
 void APIENTRY GetTexParameterfv(GLenum t, GLenum w, GLfloat* to) { get_parameter(t, w, to); }
 
@@ -644,6 +674,45 @@ void APIENTRY SamplerParameteri(GLuint n, GLenum w, GLint v) { sampler_parameter
 void APIENTRY SamplerParameterf(GLuint n, GLenum w, GLfloat v) { sampler_parameter(n, w, &v); }
 void APIENTRY SamplerParameteriv(GLuint n, GLenum w, const GLint* v) { sampler_parameter(n, w, v); }
 void APIENTRY SamplerParameterfv(GLuint n, GLenum w, const GLfloat* v) { sampler_parameter(n, w, v); }
+void APIENTRY SamplerParameterIiv(GLuint n, GLenum w, const GLint* v) { sampler_parameter(n, w, v); }
+void APIENTRY SamplerParameterIuiv(GLuint n, GLenum w, const GLuint* v) { sampler_parameter(n, w, v); }
+template <typename T>
+void get_sampler(GLuint n, GLenum what, T* to) {
+    NEED(c);
+    const auto s = named_sampler(*c, n);
+    if (!s) return c->fail(GL_INVALID_OPERATION);
+    if (!get_sampling(*s, what, to)) c->fail(GL_INVALID_ENUM);
+}
+void APIENTRY GetSamplerParameteriv(GLuint n, GLenum w, GLint* to) { get_sampler(n, w, to); }
+void APIENTRY GetSamplerParameterfv(GLuint n, GLenum w, GLfloat* to) { get_sampler(n, w, to); }
+void APIENTRY GetSamplerParameterIiv(GLuint n, GLenum w, GLint* to) { get_sampler(n, w, to); }
+void APIENTRY GetSamplerParameterIuiv(GLuint n, GLenum w, GLuint* to) { get_sampler(n, w, to); }
+
+void APIENTRY GetCompressedTexImage(GLenum target, GLint level, void* to) {
+    NEED(c);
+    const auto t = bound(*c, target);
+    if (!t) return;
+    if (!t->gpu || !t->f->block) return c->fail(GL_INVALID_OPERATION);
+    if (level < 0 || level >= t->levels) return c->fail(GL_INVALID_VALUE);
+    const int w = t->width(level), h = t->height(level), d = cube_face(target) ? 1 : t->depth(level), first = cube_face(target) ? int(target - GL_TEXTURE_CUBE_MAP_POSITIVE_X) : 0;
+    const size_t row = size_t(w + 3) / 4 * t->f->block, rows = size_t(h + 3) / 4;
+    size_t a, b;
+    const Context::Store plain{1};
+    u_char* p = c->pixels(plain, GL_PIXEL_PACK_BUFFER, to, int(row * rows * d), 1, 1, 1, &a, &b);
+    if (!p) return;
+    Device& dev = *Device::get();
+    Lock l(dev);
+    const D3D11_TEXTURE2D_DESC desc{UINT(w + 3) & ~3u, UINT(h + 3) & ~3u, 1, 1, t->f->resource, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
+    Com<ID3D11Texture2D> here;
+    if (t->target == GL_TEXTURE_3D || FAILED(dev.device->CreateTexture2D(&desc, nullptr, here.put()))) return c->fail(GL_OUT_OF_MEMORY);
+    for (int k = 0; k < d; ++k) {
+        dev.context->CopySubresourceRegion(here.get(), 0, 0, 0, 0, t->gpu.get(), level + (first + k) * t->levels, nullptr);
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(dev.context->Map(here.get(), 0, D3D11_MAP_READ, 0, &m))) return c->fail(GL_OUT_OF_MEMORY);
+        for (size_t y = 0; y < rows; ++y) memcpy(p + (size_t(k) * rows + y) * row, static_cast<u_char*>(m.pData) + y * m.RowPitch, row);
+        dev.context->Unmap(here.get(), 0);
+    }
+}
 
 }  // namespace
 
@@ -654,7 +723,8 @@ const Entry texture_functions[] = {
     F(CompressedTexImage2D), F(CompressedTexImage3D), F(CompressedTexSubImage2D), F(CompressedTexSubImage3D), F(TexStorage1D), F(TexStorage2D), F(TexStorage3D), F(TexImage2DMultisample),
     F(TexBuffer), F(GenerateMipmap), L(TexParameteri), L(TexParameterf), F(TexParameteriv), F(TexParameterfv), F(GetTexParameteriv), F(GetTexParameterfv), F(GetTexLevelParameteriv),
     F(GetTexLevelParameterfv), F(GetTexImage), L(CopyTexImage1D), L(CopyTexImage2D), L(CopyTexSubImage1D), L(CopyTexSubImage2D), L(CopyTexSubImage3D), F(GenSamplers), F(DeleteSamplers), F(IsSampler),
-    F(BindSampler), F(SamplerParameteri), F(SamplerParameterf), F(SamplerParameteriv), F(SamplerParameterfv),
+    F(BindSampler), F(SamplerParameteri), F(SamplerParameterf), F(SamplerParameteriv), F(SamplerParameterfv), F(SamplerParameterIiv), F(SamplerParameterIuiv), F(GetSamplerParameteriv), F(GetSamplerParameterfv), F(GetSamplerParameterIiv), F(GetSamplerParameterIuiv),
+    F(TexParameterIiv), F(TexParameterIuiv), F(GetTexParameterIiv), F(GetTexParameterIuiv), F(CompressedTexImage1D), F(CompressedTexSubImage1D), F(GetCompressedTexImage), F(TexImage3DMultisample),
 #undef L
 #undef F
     {}};

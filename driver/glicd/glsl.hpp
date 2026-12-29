@@ -10,7 +10,7 @@
 
 namespace glsl {
 
-enum class Stage { Vertex, Fragment };
+enum class Stage { Vertex, Geometry, Fragment };
 enum class Base { Void, Float, Int, Uint, Bool, Sampler, Struct };
 
 struct Type {
@@ -35,7 +35,9 @@ struct Variable {
     std::string name;          // as in GLSL
     Type type;
     int location = -1;         // said in the shader
+    int index = 0;             // of a fragment's color: 1 is the second one for blending
     bool flat = false, centroid = false, noperspective = false;
+    std::string before, after; // what goes into a geometry shader: its name around the corner's number
     std::vector<double> value; // a uniform's first value
 };
 struct Block { std::string name, instance; std::vector<Member> members; int size = 0, binding = -1; };
@@ -48,6 +50,8 @@ struct Shader {
     std::vector<Variable> in, out, uniforms, samplers;
     std::vector<Block> blocks;
     std::string body;                     // globals and functions
+    std::string from, to;                 // a geometry shader's primitives: "triangles", "line_strip"
+    int corners = 0, most = 0;            // of what goes in; vertices that come out
     std::map<std::string, bool> uses;     // names of GLSL's own that occur: "gl_FragCoord"
 };
 
@@ -57,9 +61,17 @@ Shader translate(Stage stage, int version, const std::string& text);
 struct Place { std::string name; Type type; int offset = 0, size = 0; std::vector<double> value; };   // a uniform in the buffer
 // One that can be asked for by name: "lights[1].dir", with its array's elements.
 struct Leaf { std::string name; Type type; bool array = false; int count = 1, offset = 0, stride = 0; bool row_major = false; int block = -1; };
+// A value that glTransformFeedbackVaryings keeps: `semantic` and the number of each register.
+struct Captured { std::string name, semantic; Type type; int registers = 1, components = 1; };
 struct Linked {
     std::string error;
-    std::string vertex, fragment;         // HLSL, entry "main"
+    std::string vertex, geometry, fragment;  // HLSL, entry "main"; no geometry: empty
+    std::string points, lines;            // geometry shaders that make points and lines wider
+    bool sized = false;                   // the vertex shader says how large its points are
+    bool second = false;                  // two colors for blending
+    int corners = 0;                      // that the geometry shader takes
+    std::vector<Captured> captured;
+    std::vector<Variable> outputs;        // of the fragment shader, with their place
     std::vector<Variable> attributes;     // with their location; the semantic is ATTR<location>
     std::vector<Place> uniforms;
     std::vector<Leaf> leaves;             // of the uniforms, then of the blocks (block: their place in `blocks`)
@@ -67,8 +79,11 @@ struct Linked {
     std::vector<Variable> samplers;       // location: the first register
     std::vector<Block> blocks;            // binding: the register, from 1
 };
-// `bound`: places that the program has asked for by glBindAttribLocation.
-Linked link(const Shader& vertex, const Shader& fragment, const std::map<std::string, int>& bound, bool no_gradients = false);
+struct Wishes {                           // what the program has asked for before linking
+    std::map<std::string, int> attributes, outputs;  // names to places; a second color has 256 more
+    std::vector<std::string> captured;
+};
+Linked link(const Shader& vertex, const Shader* geometry, const Shader& fragment, const Wishes& wishes, bool no_gradients = false);
 
 int std140(const std::vector<Struct>& structs, const Type& t, int* align);  // bytes
 

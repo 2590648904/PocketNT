@@ -23,7 +23,8 @@ void APIENTRY BeginQuery(GLenum target, GLuint n) {
     D3D11_QUERY kind;
     switch (target) {
     case GL_SAMPLES_PASSED: case GL_ANY_SAMPLES_PASSED: case GL_ANY_SAMPLES_PASSED_CONSERVATIVE: kind = D3D11_QUERY_OCCLUSION; break;
-    case GL_PRIMITIVES_GENERATED: case GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN: kind = D3D11_QUERY_PIPELINE_STATISTICS; break;
+    case GL_PRIMITIVES_GENERATED: kind = D3D11_QUERY_PIPELINE_STATISTICS; break;
+    case GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN: kind = D3D11_QUERY_SO_STATISTICS; break;
     case GL_TIME_ELAPSED: kind = D3D11_QUERY_TIMESTAMP; break;
     default: return c->fail(GL_INVALID_ENUM);
     }
@@ -83,10 +84,14 @@ bool answer(Query& q, bool wait) {
         if (!ask(q.clock.get(), &clock, sizeof clock) || !ask(q.first.get(), &a, sizeof a) || (q.last && !ask(q.last.get(), &b, sizeof b))) return false;
         const double tick = clock.Frequency ? 1e9 / double(clock.Frequency) : 1;
         q.value = ULONGLONG(double(q.last ? b - a : a) * tick);
-    } else if (q.target == GL_PRIMITIVES_GENERATED || q.target == GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN) {
+    } else if (q.target == GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN) {
+        D3D11_QUERY_DATA_SO_STATISTICS s{};
+        if (!ask(q.first.get(), &s, sizeof s)) return false;
+        q.value = s.NumPrimitivesWritten;
+    } else if (q.target == GL_PRIMITIVES_GENERATED) {
         D3D11_QUERY_DATA_PIPELINE_STATISTICS s{};
         if (!ask(q.first.get(), &s, sizeof s)) return false;
-        q.value = q.target == GL_PRIMITIVES_GENERATED ? s.IAPrimitives : 0;
+        q.value = s.GSPrimitives ? s.GSPrimitives : s.IAPrimitives;
     } else {
         UINT64 n = 0;
         if (!ask(q.first.get(), &n, sizeof n)) return false;

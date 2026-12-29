@@ -101,7 +101,8 @@ void stretch(Device& d, const Source& from, ID3D11RenderTargetView* to, ID3D11De
     x.IASetInputLayout(nullptr);
     x.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     x.VSSetShader(d.over_all.get(), nullptr, 0);
-    x.PSSetShader(depth ? d.part_of_depth.get() : d.part.get(), nullptr, 0);
+    x.GSSetShader(nullptr, nullptr, 0);
+    x.PSSetShader(!depth ? d.part.get() : from.samples > 1 ? d.part_of_many.get() : d.part_of_depth.get(), nullptr, 0);
     ID3D11Buffer* k = place.get();
     ID3D11ShaderResourceView *v = from.view, *none = nullptr;
     Sampling how;
@@ -120,6 +121,11 @@ bool blit(Device& d, Source from, const Goal& to, const int a[4], const int b[4]
     if (!from.resource || !to.resource) return true;  // nothing there: nothing is done
     Com<ID3D11Texture2D> one;
     Com<ID3D11ShaderResourceView> view;
+    if (from.samples > 1 && to.samples == 1 && from.f->depth()) {  // the first sample's
+        if (from.t) from.view = from.t->view(d);
+        if (!from.view || !to.depth) return say("[pntgl] such a copy of depths is not there yet"), false;
+        return stretch(d, from, nullptr, to.depth, a, b, cut, false), true;
+    }
     if (from.samples > 1 && to.samples == 1) {
         one = resolved(d, from, view);
         if (!one) return false;

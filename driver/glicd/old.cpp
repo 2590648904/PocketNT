@@ -78,6 +78,8 @@ void APIENTRY LoadMatrixd(const GLdouble* v) { const Matrix m = matrix(v); liste
 void APIENTRY MultMatrixf(const GLfloat* v) { const Matrix m = matrix(v); listed([=] { by(m); }); }
 void APIENTRY MultMatrixd(const GLdouble* v) { const Matrix m = matrix(v); listed([=] { by(m); }); }
 void APIENTRY LoadTransposeMatrixf(const GLfloat* v) { const Matrix m = turned(matrix(v)); listed([=] { set(m); }); }
+void APIENTRY LoadTransposeMatrixd(const GLdouble* v) { const Matrix m = turned(matrix(v)); listed([=] { set(m); }); }
+void APIENTRY MultTransposeMatrixd(const GLdouble* v) { const Matrix m = turned(matrix(v)); listed([=] { by(m); }); }
 void APIENTRY MultTransposeMatrixf(const GLfloat* v) { const Matrix m = turned(matrix(v)); listed([=] { by(m); }); }
 void APIENTRY Translatef(GLfloat x, GLfloat y, GLfloat z) { Matrix m; m.m[12] = x, m.m[13] = y, m.m[14] = z, by(m); }
 void APIENTRY Translated(GLdouble x, GLdouble y, GLdouble z) { Translatef(float(x), float(y), float(z)); }
@@ -260,8 +262,35 @@ void APIENTRY FogCoordf(GLfloat v) { give(kFogAt, v, 0, 0, 1); }
 void APIENTRY FogCoordfv(const GLfloat* v) { give(kFogAt, *v, 0, 0, 1); }
 void APIENTRY FogCoordd(GLdouble v) { give(kFogAt, float(v), 0, 0, 1); }
 void APIENTRY WindowPos3f(GLfloat x, GLfloat y, GLfloat z) { listed([=] { NEED(c); auto& r = c->old.raster; r.good = true, r.at[0] = x, r.at[1] = y, r.at[2] = z; memcpy(r.color, c->attribute[3].f, 16); }); }
-void APIENTRY WindowPos2f(GLfloat x, GLfloat y) { WindowPos3f(x, y, 0); }
-void APIENTRY WindowPos2i(GLint x, GLint y) { WindowPos3f(float(x), float(y), 0); }
+#define WINDOW(T, s)                                                                                                        \
+    void APIENTRY WindowPos2##s(T x, T y) { WindowPos3f(float(x), float(y), 0); }                                           \
+    void APIENTRY WindowPos2##s##v(const T* v) { WindowPos3f(float(v[0]), float(v[1]), 0); }                                \
+    void APIENTRY WindowPos3##s##v(const T* v) { WindowPos3f(float(v[0]), float(v[1]), float(v[2])); }
+WINDOW(GLdouble, d) WINDOW(GLfloat, f) WINDOW(GLint, i) WINDOW(GLshort, s)
+#undef WINDOW
+void APIENTRY WindowPos3d(GLdouble x, GLdouble y, GLdouble z) { WindowPos3f(float(x), float(y), float(z)); }
+void APIENTRY WindowPos3i(GLint x, GLint y, GLint z) { WindowPos3f(float(x), float(y), float(z)); }
+void APIENTRY WindowPos3s(GLshort x, GLshort y, GLshort z) { WindowPos3f(float(x), float(y), float(z)); }
+void APIENTRY FogCoorddv(const GLdouble* v) { give(kFogAt, float(*v), 0, 0, 1); }
+void packed(int place, int n, GLenum type, bool normalized, GLuint v) {
+    NEED(c);
+    if (type != GL_INT_2_10_10_10_REV && type != GL_UNSIGNED_INT_2_10_10_10_REV) return c->fail(GL_INVALID_ENUM);
+    float f[4];
+    unpack(type, normalized, v, f);
+    if (place >= 0) give(Place(place), f[0], n > 1 ? f[1] : 0, n > 2 ? f[2] : 0, n > 3 ? f[3] : 1);
+}
+#define PACKED(name, place, n, normalized)                                                                                  \
+    void APIENTRY name##ui(GLenum type, GLuint v) { packed(place, n, type, normalized, v); }                                \
+    void APIENTRY name##uiv(GLenum type, const GLuint* v) { packed(place, n, type, normalized, *v); }
+PACKED(VertexP2, kVertex, 2, false) PACKED(VertexP3, kVertex, 3, false) PACKED(VertexP4, kVertex, 4, false) PACKED(NormalP3, kNormal, 3, true)
+PACKED(ColorP3, kColor, 3, true) PACKED(ColorP4, kColor, 4, true) PACKED(SecondaryColorP3, kSecond, 3, true)
+PACKED(TexCoordP1, kTexture, 1, false) PACKED(TexCoordP2, kTexture, 2, false) PACKED(TexCoordP3, kTexture, 3, false) PACKED(TexCoordP4, kTexture, 4, false)
+#undef PACKED
+#define PACKED(n)                                                                                                           \
+    void APIENTRY MultiTexCoordP##n##ui(GLenum u, GLenum type, GLuint v) { packed(u - GL_TEXTURE0 < 8 ? place_of_unit(int(u - GL_TEXTURE0)) : -1, n, type, false, v); } \
+    void APIENTRY MultiTexCoordP##n##uiv(GLenum u, GLenum type, const GLuint* v) { MultiTexCoordP##n##ui(u, type, *v); }
+PACKED(1) PACKED(2) PACKED(3) PACKED(4)
+#undef PACKED
 
 void APIENTRY EdgeFlag(GLboolean) {}
 void APIENTRY EdgeFlagv(const GLboolean*) {}
@@ -1304,7 +1333,14 @@ const Entry old_functions[] = {
     FV(MultiTexCoord3##s), FV(MultiTexCoord4##s), FV(RasterPos2##s), FV(RasterPos3##s), FV(RasterPos4##s), FV(Rect##s)
     L(MatrixMode), L(LoadIdentity), L(PushMatrix), L(PopMatrix), F(LoadMatrixf), F(LoadMatrixd), F(MultMatrixf), F(MultMatrixd), F(LoadTransposeMatrixf), F(MultTransposeMatrixf), L(Translatef),
     L(Translated), L(Scalef), L(Scaled), L(Rotated), L(Rotatef), L(Ortho), L(Frustum), F(Begin), F(End), COLOR(b), COLOR(d), COLOR(f), COLOR(i), COLOR(s), COLOR(ub), COLOR(ui), COLOR(us),
-    FV(Normal3b), FV(Normal3d), FV(Normal3f), FV(Normal3i), FV(Normal3s), NUMBER(d), NUMBER(f), NUMBER(i), NUMBER(s), FV(FogCoordf), F(FogCoordd), F(WindowPos3f), F(WindowPos2f), F(WindowPos2i),
+    FV(Normal3b), FV(Normal3d), FV(Normal3f), FV(Normal3i), FV(Normal3s), NUMBER(d), NUMBER(f), NUMBER(i), NUMBER(s), FV(FogCoordf), F(FogCoordd), F(WindowPos3f), F(LoadTransposeMatrixd), F(MultTransposeMatrixd), F(FogCoorddv),
+#define W(s) FV(WindowPos2##s), F(WindowPos3##s##v)
+#define P(name) F(name##ui), F(name##uiv)
+    W(d), W(f), W(i), W(s), F(WindowPos3d), F(WindowPos3i), F(WindowPos3s), P(VertexP2), P(VertexP3), P(VertexP4), P(NormalP3), P(ColorP3), P(ColorP4), P(SecondaryColorP3),
+    P(TexCoordP1), P(TexCoordP2), P(TexCoordP3), P(TexCoordP4), P(MultiTexCoordP1), P(MultiTexCoordP2), P(MultiTexCoordP3), P(MultiTexCoordP4),
+#undef P
+#undef W
+
     F(EdgeFlag), F(EdgeFlagv), F(EdgeFlagPointer), F(VertexPointer), F(NormalPointer), F(ColorPointer), F(SecondaryColorPointer), F(FogCoordPointer), F(TexCoordPointer), F(ClientActiveTexture),
     F(EnableClientState), F(DisableClientState), F(ArrayElement), F(InterleavedArrays), F(GetPointerv), F(NewList), F(EndList), F(CallList), F(CallLists), L(ListBase), F(GenLists), F(DeleteLists), F(IsList),
     F(Lightfv), F(Lightiv), F(Lightf), F(Lighti), F(LightModelfv), F(LightModeliv), F(LightModelf), F(LightModeli), F(Materialfv), F(Materialiv), F(Materialf), F(Materiali), L(ColorMaterial), L(ShadeModel),

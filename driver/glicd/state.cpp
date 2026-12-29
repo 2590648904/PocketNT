@@ -9,7 +9,7 @@
 namespace gl {
 namespace {
 
-void APIENTRY Enable(GLenum what) { NEED(c); if (!sets_unit(*c, what, 1)) c->on[what] = true; }
+void APIENTRY Enable(GLenum what) { NEED(c); if (!sets_unit(*c, what, 1)) c->on[what] = true; if (what == GL_BLEND) for (bool& b : c->no_blend) b = false; }
 void APIENTRY Disable(GLenum what) { NEED(c); if (!sets_unit(*c, what, 0)) c->on[what] = false; }
 GLboolean APIENTRY IsEnabled(GLenum what) { NEED(c) 0; return sets_unit(*c, what, -1) || c->enabled(what); }
 GLenum APIENTRY GetError() { NEED(c) GL_INVALID_OPERATION; return std::exchange(c->error, GLenum(GL_NO_ERROR)); }
@@ -31,9 +31,17 @@ void APIENTRY ColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLbool
     bool* m = c->color_mask[i];
     m[0] = r, m[1] = g, m[2] = b, m[3] = a;
 }
-void APIENTRY Enablei(GLenum what, GLuint i) { if (!i) Enable(what); }  // the first one speaks for all
-void APIENTRY Disablei(GLenum what, GLuint i) { if (!i) Disable(what); }
-GLboolean APIENTRY IsEnabledi(GLenum what, GLuint) { return IsEnabled(what); }
+void each(GLenum what, GLuint i, bool on) {
+    NEED(c);
+    if (what != GL_BLEND) return c->fail(GL_INVALID_ENUM);
+    if (i >= 8) return c->fail(GL_INVALID_VALUE);
+    if (!c->enabled(GL_BLEND)) for (bool& b : c->no_blend) b = true;
+    c->on[GL_BLEND] = true, c->no_blend[i] = !on;
+    c->on[GL_BLEND] = std::count(c->no_blend, c->no_blend + 8, false) != 0;
+}
+void APIENTRY Enablei(GLenum what, GLuint i) { each(what, i, true); }
+void APIENTRY Disablei(GLenum what, GLuint i) { each(what, i, false); }
+GLboolean APIENTRY IsEnabledi(GLenum what, GLuint i) { NEED(c) 0; return what == GL_BLEND ? i < 8 && c->enabled(GL_BLEND) && !c->no_blend[i] : IsEnabled(what); }
 void APIENTRY DepthMask(GLboolean v) { NEED(c); c->depth_mask = v; }
 
 void place(int* to, GLint x, GLint y, GLsizei w, GLsizei h) {
@@ -61,7 +69,7 @@ const char* const extensions[] = {
     "GL_EXT_texture_compression_s3tc", "GL_ARB_texture_compression_rgtc", "GL_ARB_texture_compression_bptc", "GL_EXT_texture_filter_anisotropic", "GL_EXT_texture_sRGB", "GL_EXT_texture_array",
     "GL_ARB_framebuffer_sRGB", "GL_ARB_half_float_vertex", "GL_ARB_half_float_pixel", "GL_ARB_pixel_buffer_object", "GL_ARB_map_buffer_range", "GL_ARB_copy_buffer", "GL_ARB_uniform_buffer_object",
     "GL_ARB_draw_buffers", "GL_ARB_draw_instanced", "GL_ARB_instanced_arrays", "GL_ARB_draw_elements_base_vertex", "GL_ARB_sampler_objects", "GL_ARB_sync", "GL_ARB_occlusion_query", "GL_ARB_occlusion_query2",
-    "GL_ARB_timer_query", "GL_ARB_seamless_cube_map", "GL_ARB_explicit_attrib_location", "GL_ARB_vertex_type_2_10_10_10_rev", "GL_ARB_depth_clamp", "GL_EXT_texture_mirror_clamp"};
+    "GL_ARB_timer_query", "GL_ARB_blend_func_extended", "GL_ARB_texture_swizzle", "GL_EXT_texture_swizzle", "GL_ARB_texture_multisample", "GL_ARB_point_sprite", "GL_ARB_seamless_cube_map", "GL_ARB_explicit_attrib_location", "GL_ARB_vertex_type_2_10_10_10_rev", "GL_ARB_depth_clamp", "GL_EXT_texture_mirror_clamp"};
 constexpr int extension_count = sizeof extensions / sizeof *extensions;
 
 const GLubyte* APIENTRY GetString(GLenum what) {
@@ -72,8 +80,8 @@ const GLubyte* APIENTRY GetString(GLenum what) {
     switch (what) {
     case GL_VENDOR: s = "PocketNT"; break;
     case GL_RENDERER: s = name.c_str(); break;
-    case GL_VERSION: s = "3.2.0 PocketNT"; break;
-    case GL_SHADING_LANGUAGE_VERSION: s = "1.50 PocketNT"; break;
+    case GL_VERSION: s = "3.3.0 PocketNT"; break;
+    case GL_SHADING_LANGUAGE_VERSION: s = "3.30 PocketNT"; break;
     case GL_EXTENSIONS: if (c->core) c->fail(GL_INVALID_ENUM); else s = all.c_str(); break;
     default: c->fail(GL_INVALID_ENUM);
     }
@@ -97,7 +105,25 @@ int value(Context& c, GLenum what, double* v) {
     case GL_STENCIL_CLEAR_VALUE: return *v = c.clear_stencil, 1;
     case GL_DEPTH_WRITEMASK: return *v = c.depth_mask, 1;
     case GL_MAJOR_VERSION: return *v = 3, 1;
-    case GL_MINOR_VERSION: return *v = 2, 1;
+    case GL_MINOR_VERSION: return *v = 3, 1;
+    case GL_MAX_GEOMETRY_TEXTURE_IMAGE_UNITS: return *v = 16, 1;
+    case GL_MAX_GEOMETRY_UNIFORM_BLOCKS: return *v = 12, 1;
+    case GL_MAX_GEOMETRY_UNIFORM_COMPONENTS: return *v = 16384, 1;
+    case GL_MAX_GEOMETRY_INPUT_COMPONENTS: return *v = 64, 1;
+    case GL_MAX_GEOMETRY_OUTPUT_COMPONENTS: return *v = 128, 1;
+    case GL_MAX_GEOMETRY_OUTPUT_VERTICES: return *v = 256, 1;
+    case GL_MAX_GEOMETRY_TOTAL_OUTPUT_COMPONENTS: return *v = 1024, 1;
+    case GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS: return *v = 64, 1;
+    case GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS: case GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS: return *v = 4, 1;
+    case GL_MAX_DUAL_SOURCE_DRAW_BUFFERS: case GL_MAX_SAMPLE_MASK_WORDS: return *v = 1, 1;
+    case GL_MAX_CLIP_DISTANCES: return *v = 8, 1;
+    case GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_COMBINED_GEOMETRY_UNIFORM_COMPONENTS: case GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS: return *v = 16384 + 12 * 16384, 1;
+    case GL_MIN_PROGRAM_TEXEL_OFFSET: return *v = -8, 1;
+    case GL_MAX_PROGRAM_TEXEL_OFFSET: return *v = 7, 1;
+    case GL_TRANSFORM_FEEDBACK_BUFFER_BINDING: return *v = name_of(c, c.bound[GL_TRANSFORM_FEEDBACK_BUFFER]), 1;
+    case GL_POINT_FADE_THRESHOLD_SIZE: return *v = 1, 1;
+    case GL_POINT_SPRITE_COORD_ORIGIN: return *v = GL_UPPER_LEFT, 1;
+    case GL_PRIMITIVE_RESTART_INDEX: return *v = c.restart, 1;
     case GL_NUM_EXTENSIONS: return *v = extension_count, 1;
     case GL_CURRENT_PROGRAM: return *v = c.program_name, 1;
     case GL_VERTEX_ARRAY_BINDING: return *v = c.array_name, 1;
@@ -138,7 +164,7 @@ int value(Context& c, GLenum what, double* v) {
     case GL_MAX_INTEGER_SAMPLES: return *v = 1, 1;
     case GL_MAX_DRAW_BUFFERS: case GL_MAX_COLOR_ATTACHMENTS: return *v = 8, 1;
     case GL_MAX_VERTEX_UNIFORM_BLOCKS: case GL_MAX_FRAGMENT_UNIFORM_BLOCKS: return *v = 12, 1;
-    case GL_MAX_COMBINED_UNIFORM_BLOCKS: return *v = 24, 1;
+    case GL_MAX_COMBINED_UNIFORM_BLOCKS: return *v = 36, 1;
     case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS: return *v = 16384, 1;
     case GL_MAX_VERTEX_OUTPUT_COMPONENTS: case GL_MAX_FRAGMENT_INPUT_COMPONENTS: case GL_MAX_VARYING_COMPONENTS: return *v = 64, 1;
     case GL_MAX_ELEMENTS_VERTICES: case GL_MAX_ELEMENTS_INDICES: return *v = 1 << 20, 1;
@@ -162,8 +188,10 @@ int value(Context& c, GLenum what, double* v) {
     case GL_POLYGON_MODE: return v[0] = v[1] = c.polygon, 2;
     case GL_POLYGON_OFFSET_FACTOR: return *v = c.offset_factor, 1;
     case GL_POLYGON_OFFSET_UNITS: return *v = c.offset_units, 1;
-    case GL_LINE_WIDTH: case GL_POINT_SIZE: return *v = 1, 1;
-    case GL_ALIASED_LINE_WIDTH_RANGE: case GL_SMOOTH_LINE_WIDTH_RANGE: case GL_ALIASED_POINT_SIZE_RANGE: case GL_SMOOTH_POINT_SIZE_RANGE: return v[0] = v[1] = 1, 2;
+    case GL_LINE_WIDTH: return *v = c.line_width, 1;
+    case GL_POINT_SIZE: return *v = c.point_size, 1;
+    case GL_LINE_WIDTH_GRANULARITY: case GL_POINT_SIZE_GRANULARITY: return *v = 1, 1;
+    case GL_ALIASED_LINE_WIDTH_RANGE: case GL_SMOOTH_LINE_WIDTH_RANGE: case GL_ALIASED_POINT_SIZE_RANGE: case GL_SMOOTH_POINT_SIZE_RANGE: return v[0] = 1, v[1] = what == GL_ALIASED_LINE_WIDTH_RANGE || what == GL_SMOOTH_LINE_WIDTH_RANGE ? 16 : 256, 2;
 #define SIDE(name, i) case GL_STENCIL_##name##FUNC: return *v = c.stencil[i].func, 1; case GL_STENCIL_##name##REF: return *v = c.stencil[i].ref, 1; \
     case GL_STENCIL_##name##VALUE_MASK: return *v = c.stencil[i].mask, 1; case GL_STENCIL_##name##WRITEMASK: return *v = c.stencil[i].write, 1; \
     case GL_STENCIL_##name##FAIL: return *v = c.stencil[i].fail, 1; case GL_STENCIL_##name##PASS_DEPTH_FAIL: return *v = c.stencil[i].depth_fail, 1; \
@@ -222,8 +250,8 @@ void APIENTRY CullFace(GLenum v) { NEED(c); c->cull = v; }
 void APIENTRY FrontFace(GLenum v) { NEED(c); c->front = v; }
 void APIENTRY PolygonMode(GLenum, GLenum v) { NEED(c); c->polygon = v; }
 void APIENTRY PolygonOffset(GLfloat f, GLfloat u) { NEED(c); c->offset_factor = f, c->offset_units = u; }
-void APIENTRY LineWidth(GLfloat) {}  // Direct3D has lines of one pixel only
-void APIENTRY PointSize(GLfloat) {}
+void APIENTRY LineWidth(GLfloat v) { NEED(c); v > 0 ? void(c->line_width = std::min(v, 16.f)) : c->fail(GL_INVALID_VALUE); }
+void APIENTRY PointSize(GLfloat v) { NEED(c); v > 0 ? void(c->point_size = std::min(v, 256.f)) : c->fail(GL_INVALID_VALUE); }
 void APIENTRY Hint(GLenum, GLenum) {}
 void APIENTRY PrimitiveRestartIndex(GLuint v) { NEED(c); c->restart = v; }
 const GLubyte* APIENTRY GetStringi(GLenum what, GLuint i) {
@@ -237,7 +265,18 @@ void APIENTRY GetIntegeri_v(GLenum what, GLuint i, GLint* to) {
     if (what == GL_UNIFORM_BUFFER_BINDING && i < 36) *to = GLint(name_of(*c, c->uniform_ranges[i].buffer));
     else if (what == GL_UNIFORM_BUFFER_START && i < 36) *to = GLint(c->uniform_ranges[i].offset);
     else if (what == GL_UNIFORM_BUFFER_SIZE && i < 36) *to = GLint(c->uniform_ranges[i].size);
+    else if (what == GL_TRANSFORM_FEEDBACK_BUFFER_BINDING && i < 4) *to = GLint(name_of(*c, c->feedback_ranges[i].buffer));
+    else if (what == GL_TRANSFORM_FEEDBACK_BUFFER_START && i < 4) *to = GLint(c->feedback_ranges[i].offset);
+    else if (what == GL_TRANSFORM_FEEDBACK_BUFFER_SIZE && i < 4) *to = GLint(c->feedback_ranges[i].size);
     else c->fail(GL_INVALID_ENUM);
+}
+void APIENTRY GetInteger64i_v(GLenum what, GLuint i, GLint64* to) { GLint v = 0; GetIntegeri_v(what, i, &v), *to = v; }
+void APIENTRY SampleMaski(GLuint i, GLbitfield v) { NEED(c); i ? c->fail(GL_INVALID_VALUE) : void(c->sample_mask = v); }
+void APIENTRY GetMultisamplefv(GLenum, GLuint i, GLfloat* to) {  // Direct3D's places for four samples
+    static const float at[4][2] = {{0.375f, 0.125f}, {0.875f, 0.375f}, {0.125f, 0.625f}, {0.625f, 0.875f}};
+    NEED(c);
+    if (i >= 4) return c->fail(GL_INVALID_VALUE);
+    to[0] = at[i][0], to[1] = at[i][1];
 }
 void APIENTRY GetBooleani_v(GLenum what, GLuint i, GLboolean* to) { NEED(c); if (what == GL_COLOR_WRITEMASK && i < 8) for (int k = 0; k < 4; ++k) to[k] = c->color_mask[i][k]; else c->fail(GL_INVALID_ENUM); }
 void APIENTRY ProvokingVertex(GLenum) {}
@@ -245,6 +284,8 @@ void APIENTRY ClampColor(GLenum, GLenum) {}
 void APIENTRY SampleCoverage(GLfloat, GLboolean) {}
 void APIENTRY PointParameteri(GLenum, GLint) {}
 void APIENTRY PointParameterf(GLenum, GLfloat) {}
+void APIENTRY PointParameteriv(GLenum, const GLint*) {}
+void APIENTRY PointParameterfv(GLenum, const GLfloat*) {}
 
 void APIENTRY PixelStorei(GLenum what, GLint v) {
     NEED(c);
@@ -273,7 +314,7 @@ const Entry state_functions[] = {
     L(Enable), L(Disable), F(IsEnabled), F(GetError), L(ClearColor), L(ClearDepth), L(ClearStencil), L(ColorMask), L(DepthMask),
     L(Viewport), L(Scissor), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
     F(PixelStorei), F(PixelStoref), F(ColorMaski), F(Enablei), F(Disablei), F(IsEnabledi), F(GetInteger64v), F(GetIntegeri_v), F(GetBooleani_v), F(ProvokingVertex), F(ClampColor),
-    F(SampleCoverage), F(PointParameteri), F(PointParameterf), L(BlendFunc), L(BlendFuncSeparate), L(BlendEquation), L(BlendEquationSeparate), L(BlendColor), L(DepthFunc), L(DepthRange),
+    F(SampleCoverage), F(PointParameteri), F(PointParameterf), F(PointParameteriv), F(PointParameterfv), F(GetInteger64i_v), F(SampleMaski), F(GetMultisamplefv), L(BlendFunc), L(BlendFuncSeparate), L(BlendEquation), L(BlendEquationSeparate), L(BlendColor), L(DepthFunc), L(DepthRange),
     F(DepthRangef), F(ClearDepthf), L(StencilFunc), L(StencilFuncSeparate), L(StencilOp), L(StencilOpSeparate), L(StencilMask), L(StencilMaskSeparate), L(CullFace), L(FrontFace),
     L(PolygonMode), L(PolygonOffset), L(LineWidth), L(PointSize), L(Hint), F(PrimitiveRestartIndex), F(GetStringi),
 #undef L

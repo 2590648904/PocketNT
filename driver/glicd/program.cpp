@@ -22,7 +22,7 @@ Program* program(Context& c, GLuint n) {
 
 GLuint APIENTRY CreateShader(GLenum type) {
     NEED(c) 0;
-    if (type != GL_VERTEX_SHADER && type != GL_FRAGMENT_SHADER) return say("[pntgl] shaders of kind %04x are not there yet", type), c->fail(GL_INVALID_ENUM), 0;
+    if (type != GL_VERTEX_SHADER && type != GL_FRAGMENT_SHADER && type != GL_GEOMETRY_SHADER) return say("[pntgl] shaders of kind %04x are not there yet", type), c->fail(GL_INVALID_ENUM), 0;
     auto s = std::make_shared<ShaderObject>();
     s->type = type;
     return c->share->shaders[c->share->next] = s, c->share->next++;
@@ -90,7 +90,8 @@ void APIENTRY CompileShader(GLuint n) {
     std::string text;
     s->log.clear(), s->compiled = false;
     if (!preprocess(*s, &version, &text)) return;
-    s->parts = glsl::translate(s->type == GL_VERTEX_SHADER ? glsl::Stage::Vertex : glsl::Stage::Fragment, version, text);
+    s->parts = glsl::translate(s->type == GL_VERTEX_SHADER ? glsl::Stage::Vertex : s->type == GL_GEOMETRY_SHADER ? glsl::Stage::Geometry : glsl::Stage::Fragment, version, text);
+    s->version = version, s->text = std::move(text);
     s->log = s->parts.error, s->compiled = s->log.empty();
     if (!s->compiled) say("[pntgl] a shader: %s", s->log.c_str());
 }
@@ -132,32 +133,31 @@ void APIENTRY DetachShader(GLuint n, GLuint s) {
     p->attached.erase(i);
     sweep(*c);
 }
-void APIENTRY BindAttribLocation(GLuint n, GLuint i, const GLchar* name) { NEED(c); if (i >= 16) return c->fail(GL_INVALID_VALUE); if (auto p = program(*c, n)) p->wanted[name] = i; }
-void APIENTRY BindFragDataLocation(GLuint, GLuint i, const GLchar* name) { if (i) say("[pntgl] glBindFragDataLocation of %s to %u is not there yet", name, i); }
+void APIENTRY BindAttribLocation(GLuint n, GLuint i, const GLchar* name) { NEED(c); if (i >= 16) return c->fail(GL_INVALID_VALUE); if (auto p = program(*c, n)) p->wanted.attributes[name] = i; }
+void APIENTRY BindFragDataLocationIndexed(GLuint n, GLuint i, GLuint index, const GLchar* name) { NEED(c); if (i >= 8 || index > 1) return c->fail(GL_INVALID_VALUE); if (auto p = program(*c, n)) p->wanted.outputs[name] = int(i | index << 8); }
+void APIENTRY BindFragDataLocation(GLuint n, GLuint i, const GLchar* name) { BindFragDataLocationIndexed(n, i, 0, name); }
+void APIENTRY TransformFeedbackVaryings(GLuint n, GLsizei count, const GLchar* const* names, GLenum mode) {
+    NEED(c);
+    Program* p = program(*c, n);
+    if (!p) return;
+    if (mode != GL_INTERLEAVED_ATTRIBS && mode != GL_SEPARATE_ATTRIBS) return c->fail(GL_INVALID_ENUM);
+    if (count < 0 || (mode == GL_SEPARATE_ATTRIBS && count > 4)) return c->fail(GL_INVALID_VALUE);
+    p->wanted.captured.assign(names, names + count), p->apart = mode == GL_SEPARATE_ATTRIBS;
+}
 
 void ready(Program* p);
-bool link(Program& p, const ShaderObject* v, const ShaderObject* f) {
+bool link(Program& p, const glsl::Shader* v, const glsl::Shader* g, const glsl::Shader* f) {
     static const glsl::Shader nothing = glsl::translate(glsl::Stage::Fragment, 110, "void main() { gl_FragColor = vec4(0.0); }");
     if (!v) return p.log = "ERROR: there is no vertex shader\n", false;
     Device& d = *Device::get();
-    Com<ID3DBlob> vertex, fragment;
-    for (bool plain : {false, true}) {
-        p.l = glsl::link(v->parts, f ? f->parts : nothing, p.wanted, plain);
-        if (!p.l.error.empty()) return p.log = p.l.error, false;
-        std::string errors;
-        vertex = compile(p.l.vertex, "main", "vs_5_0", &errors);
-        if (vertex) fragment = compile(p.l.fragment, "main", "ps_5_0", &errors);
-        if (vertex && fragment) break;
-        p.log = errors;
-        if (plain || errors.find("gradient") == std::string::npos) return say("[pntgl] a program: %s", errors.c_str()), false;
-    }
-    p.log.clear();
+    p.no_gradients = false, p.apart_now = p.apart;
+    p.l = glsl::link(*v, g, f ? *f : nothing, p.wanted);
+    if (!p.l.error.empty()) return p.log = p.l.error, false;
     Lock l(d);
-    p.code = vertex;
-    p.layouts.clear();
-    if (FAILED(d.device->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, p.vertex.put())) ||
-        FAILED(d.device->CreatePixelShader(fragment->GetBufferPointer(), fragment->GetBufferSize(), nullptr, p.fragment.put())))
-        return p.log = "ERROR: Direct3D does not take the shaders\n", false;
+    for (auto& s : p.shaders) s = {};
+    for (auto& w : p.wide) w.reset();
+    p.code.reset(), p.layouts.clear(), p.log.clear();
+    if (!shaders_of(d, p, false)) return say("[pntgl] a program: %s", p.log.c_str()), false;
     p.constants.reset();
     if (p.l.uniform_bytes) {
         const D3D11_BUFFER_DESC b{UINT(p.l.uniform_bytes), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
@@ -186,16 +186,24 @@ void APIENTRY LinkProgram(GLuint n) {
     NEED(c);
     Program* p = program(*c, n);
     if (!p) return;
-    const ShaderObject *v = nullptr, *f = nullptr;
+    const GLenum kinds[] = {GL_VERTEX_SHADER, GL_GEOMETRY_SHADER, GL_FRAGMENT_SHADER};
+    const glsl::Shader* parts[3] = {};
+    glsl::Shader joined[3];
     p->linked = false, p->log.clear();
-    for (GLuint k : p->attached) {
-        const ShaderObject* s = c->share->shaders[k].get();
-        if (!s) continue;
-        const ShaderObject*& to = s->type == GL_VERTEX_SHADER ? v : f;
-        if (to) p->log = "ERROR: several shaders of one kind are not supported\n";
-        to = s;
+    for (int k = 0; k < 3; ++k) {
+        std::vector<const ShaderObject*> all;
+        for (GLuint a : p->attached) if (const ShaderObject* s = c->share->shaders[a].get(); s && s->type == kinds[k]) all.push_back(s);
+        if (all.empty()) continue;
+        parts[k] = &all[0]->parts;
+        if (all.size() == 1) continue;
+        // Several of one kind are one text.
+        std::string text;
+        int version = 0;
+        for (auto* s : all) text += s->text + "\n", version = std::max(version, s->version);
+        joined[k] = glsl::translate(glsl::Stage(k), version, text), parts[k] = &joined[k];
+        if (!joined[k].error.empty()) p->log = joined[k].error;
     }
-    if (p->log.empty()) p->linked = link(*p, v, f);
+    if (p->log.empty()) p->linked = link(*p, parts[0], parts[1], parts[2]);
     if (!p->linked) say("[pntgl] a program is not linked: %s", p->log.c_str());
 }
 
@@ -283,6 +291,18 @@ void APIENTRY GetProgramiv(GLuint n, GLenum what, GLint* to) {
     case GL_ACTIVE_UNIFORM_MAX_LENGTH: for (auto& a : active(*p)) longest = std::max(longest, a.name.size() + 1); *to = GLint(longest); break;
     case GL_ACTIVE_ATTRIBUTES: *to = GLint(p->l.attributes.size()); break;
     case GL_ACTIVE_ATTRIBUTE_MAX_LENGTH: for (auto& a : p->l.attributes) longest = std::max(longest, a.name.size() + 1); *to = GLint(longest); break;
+    case GL_TRANSFORM_FEEDBACK_VARYINGS: *to = GLint(p->l.captured.size()); break;
+    case GL_TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH: for (auto& a : p->l.captured) longest = std::max(longest, a.name.size() + 1); *to = GLint(longest); break;
+    case GL_TRANSFORM_FEEDBACK_BUFFER_MODE: *to = p->apart ? GL_SEPARATE_ATTRIBS : GL_INTERLEAVED_ATTRIBS; break;
+    case GL_GEOMETRY_VERTICES_OUT: case GL_GEOMETRY_INPUT_TYPE: case GL_GEOMETRY_OUTPUT_TYPE: {
+        const ShaderObject* g = nullptr;
+        for (GLuint a : p->attached) if (auto s = c->share->shaders[a]; s && s->type == GL_GEOMETRY_SHADER) g = s.get();
+        if (!g || !p->linked) return c->fail(GL_INVALID_OPERATION);
+        const std::string& k = what == GL_GEOMETRY_INPUT_TYPE ? g->parts.from : g->parts.to;
+        *to = what == GL_GEOMETRY_VERTICES_OUT ? g->parts.most : k == "points" ? GL_POINTS : k == "lines" ? GL_LINES : k == "lines_adjacency" ? GL_LINES_ADJACENCY : k == "triangles" ? GL_TRIANGLES :
+              k == "triangles_adjacency" ? GL_TRIANGLES_ADJACENCY : k == "line_strip" ? GL_LINE_STRIP : GL_TRIANGLE_STRIP;
+        break;
+    }
     case GL_ACTIVE_UNIFORM_BLOCKS: *to = GLint(p->l.blocks.size()); break;
     case GL_ACTIVE_UNIFORM_BLOCK_MAX_NAME_LENGTH: for (auto& b : p->l.blocks) longest = std::max(longest, b.name.size() + 1); *to = GLint(longest); break;
     default: c->fail(GL_INVALID_ENUM);
@@ -313,7 +333,11 @@ GLint APIENTRY GetAttribLocation(GLuint n, const GLchar* name) {
     for (auto& a : p->l.attributes) if (a.name == name && a.name.compare(0, 3, "gl_")) return a.location;
     return -1;
 }
-GLint APIENTRY GetFragDataLocation(GLuint n, const GLchar* name) { NEED(c) -1; Program* p = program(*c, n); return p && p->linked && *name ? 0 : -1; }
+GLint APIENTRY GetFragDataLocation(GLuint n, const GLchar* name) {
+    NEED(c) -1;
+    if (Program* p = program(*c, n)) for (auto& o : p->l.outputs) if (o.name == name) return o.location;
+    return -1;
+}
 GLint APIENTRY GetUniformLocation(GLuint n, const GLchar* name) {
     NEED(c) -1;
     Program* p = program(*c, n);
@@ -467,7 +491,87 @@ void APIENTRY GetObjectParameterivARB(GLuint n, GLenum what, GLint* to) {
     p ? GetProgramiv(n, what, to) : GetShaderiv(n, what, to);
 }
 
+GLint APIENTRY GetFragDataIndex(GLuint n, const GLchar* name) {
+    NEED(c) -1;
+    if (Program* p = program(*c, n)) for (auto& o : p->l.outputs) if (o.name == name) return o.index;
+    return -1;
+}
+void APIENTRY GetUniformuiv(GLuint n, GLint at, GLuint* to) { get(n, at, to); }
+void APIENTRY GetAttachedShaders(GLuint n, GLsizei room, GLsizei* count, GLuint* to) {
+    NEED(c);
+    Program* p = program(*c, n);
+    if (!p) return;
+    const GLsizei all = std::min(room, GLsizei(p->attached.size()));
+    std::copy(p->attached.begin(), p->attached.begin() + all, to);
+    if (count) *count = all;
+}
+void APIENTRY GetActiveUniformName(GLuint n, GLuint i, GLsizei room, GLsizei* length, GLchar* to) {
+    NEED(c);
+    Program* p = program(*c, n);
+    if (!p) return;
+    const auto all = active(*p);
+    if (i >= all.size()) return c->fail(GL_INVALID_VALUE);
+    text_of(all[i].name, room, length, to);
+}
+void APIENTRY GetTransformFeedbackVarying(GLuint n, GLuint i, GLsizei room, GLsizei* length, GLsizei* size, GLenum* type, GLchar* name) {
+    NEED(c);
+    Program* p = program(*c, n);
+    if (!p) return;
+    if (i >= p->l.captured.size()) return c->fail(GL_INVALID_VALUE);
+    glsl::Type t = p->l.captured[i].type;
+    *size = t.dims.empty() ? 1 : t.dims[0], t.dims.clear(), *type = type_of(t);
+    text_of(p->l.captured[i].name, room, length, name);
+}
+
 }  // namespace
+
+// ---- Direct3D's shaders of a program -----------------------------------------------------------
+
+Program::Shaders* shaders_of(Device& d, Program& p, bool swizzled) {
+    Program::Shaders& s = p.shaders[swizzled];
+    if (s.fragment) return &s;
+    const std::string first = swizzled ? "#define SWIZZLED\n" : "";
+    std::string errors;
+    for (;;) {
+        const std::string all = first + (p.no_gradients ? "#define NO_GRADIENTS\n" : "");
+        const Com<ID3DBlob> v = compile(all + p.l.vertex, "main", "vs_5_0", &errors), g = v && !p.l.geometry.empty() ? compile(all + p.l.geometry, "main", "gs_5_0", &errors) : Com<ID3DBlob>();
+        const bool good = v && (g || p.l.geometry.empty());
+        const Com<ID3DBlob> f = good ? compile(all + p.l.fragment, "main", "ps_5_0", &errors) : Com<ID3DBlob>();
+        if (f) {
+            if (FAILED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, s.vertex.put())) ||
+                (g && FAILED(d.device->CreateGeometryShader(g->GetBufferPointer(), g->GetBufferSize(), nullptr, s.geometry.put()))) ||
+                FAILED(d.device->CreatePixelShader(f->GetBufferPointer(), f->GetBufferSize(), nullptr, s.fragment.put())))
+                return s = {}, p.log = "ERROR: Direct3D does not take the shaders\n", nullptr;
+            s.last = g ? g : v;
+            if (!p.code) p.code = v;
+            return &s;
+        }
+        if (p.no_gradients || errors.find("gradient") == std::string::npos) return p.log = errors, nullptr;
+        p.no_gradients = true;
+    }
+}
+ID3D11GeometryShader* widening(Device& d, Program& p, Widen what) {
+    if (!p.wide[what]) {
+        std::string errors;
+        const Com<ID3DBlob> g = compile(what == kPoints ? p.l.points : p.l.lines, "main", "gs_5_0", &errors);
+        if (!g || FAILED(d.device->CreateGeometryShader(g->GetBufferPointer(), g->GetBufferSize(), nullptr, p.wide[what].put()))) return say("[pntgl] no wide points or lines: %s", errors.c_str()), nullptr;
+    }
+    return p.wide[what].get();
+}
+ID3D11GeometryShader* capturing(Device& d, Program& p, bool swizzled) {
+    Program::Shaders& s = p.shaders[swizzled];
+    if (s.capture || !s.last) return s.capture.get();
+    std::vector<D3D11_SO_DECLARATION_ENTRY> e;
+    UINT strides[4] = {}, n = 0;
+    for (auto& k : p.l.captured) {
+        const UINT slot = p.apart_now ? n++ : 0;
+        for (int r = 0; r < k.registers; ++r) e.push_back({0, k.semantic.c_str(), UINT(r), 0, BYTE(k.components), BYTE(slot)});
+        strides[slot] += UINT(k.registers * k.components * 4);
+    }
+    const HRESULT r = d.device->CreateGeometryShaderWithStreamOutput(s.last->GetBufferPointer(), s.last->GetBufferSize(), e.data(), UINT(e.size()), strides, p.apart_now ? n : 1, 0, nullptr, s.capture.put());
+    if (FAILED(r)) say("[pntgl] vertices cannot be captured: %08lx", r);
+    return s.capture.get();
+}
 
 std::shared_ptr<Program> build(const std::string& vertex, const std::string& fragment) {
     ShaderObject v, f;
@@ -475,7 +579,7 @@ std::shared_ptr<Program> build(const std::string& vertex, const std::string& fra
     v.parts = glsl::translate(glsl::Stage::Vertex, 150, vertex), f.parts = glsl::translate(glsl::Stage::Fragment, 150, fragment);
     auto p = std::make_shared<Program>();
     if (!v.parts.error.empty() || !f.parts.error.empty()) return say("[pntgl] a shader of our own: %s%s", v.parts.error.c_str(), f.parts.error.c_str()), nullptr;
-    if (!(p->linked = link(*p, &v, &f))) return say("[pntgl] a program of our own: %s", p->log.c_str()), nullptr;
+    if (!(p->linked = link(*p, &v.parts, nullptr, &f.parts))) return say("[pntgl] a program of our own: %s", p->log.c_str()), nullptr;
     return p;
 }
 void put(Program& p, const glsl::Leaf& f, int count, const float* v) { put(p, f, 0, count, v, false); }
@@ -487,7 +591,7 @@ const Entry program_functions[] = {
     F(GetProgramInfoLog), F(GetShaderSource), F(AttachShader), F(DetachShader), F(BindAttribLocation), F(BindFragDataLocation), F(LinkProgram), F(ValidateProgram), {"glUseProgram", reinterpret_cast<PROC>(Listed<UseProgram>::f)},
     F(GetProgramiv), F(GetActiveUniform), F(GetActiveAttrib), F(GetAttribLocation), F(GetFragDataLocation), F(GetUniformLocation), EACH(f), EACH(i), EACH(ui), F(UniformMatrix2fv),
     F(UniformMatrix3fv), F(UniformMatrix4fv), F(UniformMatrix2x3fv), F(UniformMatrix3x2fv), F(UniformMatrix2x4fv), F(UniformMatrix4x2fv), F(UniformMatrix3x4fv), F(UniformMatrix4x3fv),
-    F(GetUniformfv), F(GetUniformiv), F(GetUniformBlockIndex), F(UniformBlockBinding), F(GetActiveUniformBlockName), F(GetActiveUniformBlockiv), F(GetUniformIndices), F(GetActiveUniformsiv),
+    F(GetUniformfv), F(GetUniformiv), F(GetUniformuiv), F(GetAttachedShaders), F(GetActiveUniformName), F(TransformFeedbackVaryings), F(GetTransformFeedbackVarying), F(BindFragDataLocationIndexed), F(GetFragDataIndex), F(GetUniformBlockIndex), F(UniformBlockBinding), F(GetActiveUniformBlockName), F(GetActiveUniformBlockiv), F(GetUniformIndices), F(GetActiveUniformsiv),
 #undef EACH
     F(DeleteObjectARB), F(GetInfoLogARB), F(GetObjectParameterivARB), {"glCreateShaderObjectARB", reinterpret_cast<PROC>(CreateShader)}, {"glCreateProgramObjectARB", reinterpret_cast<PROC>(CreateProgram)},
     {"glAttachObjectARB", reinterpret_cast<PROC>(AttachShader)}, {"glDetachObjectARB", reinterpret_cast<PROC>(DetachShader)}, {"glUseProgramObjectARB", reinterpret_cast<PROC>(Listed<UseProgram>::f)},

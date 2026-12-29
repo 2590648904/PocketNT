@@ -24,7 +24,7 @@ Context* current() { return static_cast<Context*>(TlsGetValue(slot)); }
 
 Com<ID3DBlob> compile(const std::string& text, const char* entry, const char* kind, std::string* errors) {
     Com<ID3DBlob> code, said;
-    if (FAILED(D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, 0, 0, code.put(), said.put()))) {
+    if (FAILED(D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, *kind == 'g' ? D3DCOMPILE_AVOID_FLOW_CONTROL : 0, 0, code.put(), said.put()))) {
         *errors = said ? static_cast<const char*>(said->GetBufferPointer()) : "does not compile";
         code.reset();
     }
@@ -59,11 +59,13 @@ static bool start(Device& d) {
         "cbuffer Place : register(b0) { float4 place; } SamplerState how : register(s0);\n"
         "float4 part(float4 at : SV_Position) : SV_Target { uint w, h; picture.GetDimensions(w, h);\n"
         "  return picture.SampleLevel(how, (at.xy * place.xy + place.zw) / float2(w, h), 0); }\n"
-        "float part_of_depth(float4 at : SV_Position) : SV_Depth { return picture.Load(int3(at.xy * place.xy + place.zw, 0)).r; }\n";
+        "float part_of_depth(float4 at : SV_Position) : SV_Depth { return picture.Load(int3(at.xy * place.xy + place.zw, 0)).r; }\n"
+        "Texture2DMS<float4> many : register(t0);\n"
+        "float part_of_many(float4 at : SV_Position) : SV_Depth { return many.Load(int2(at.xy * place.xy + place.zw), 0).r; }\n";
     std::string errors;
     const Com<ID3DBlob> v = compile(text, "over_all", "vs_4_0", &errors), p = compile(text, "turned", "ps_4_0", &errors),
-                         q = compile(text, "part", "ps_4_0", &errors), z = compile(text, "part_of_depth", "ps_4_0", &errors);
-    return v && p && q && z && SUCCEEDED(d.device->CreatePixelShader(q->GetBufferPointer(), q->GetBufferSize(), nullptr, d.part.put())) &&
+                         q = compile(text, "part", "ps_4_0", &errors), z = compile(text, "part_of_depth", "ps_4_0", &errors), m = compile(text, "part_of_many", "ps_4_1", &errors);
+    return v && p && q && z && m && SUCCEEDED(d.device->CreatePixelShader(m->GetBufferPointer(), m->GetBufferSize(), nullptr, d.part_of_many.put())) && SUCCEEDED(d.device->CreatePixelShader(q->GetBufferPointer(), q->GetBufferSize(), nullptr, d.part.put())) &&
            SUCCEEDED(d.device->CreatePixelShader(z->GetBufferPointer(), z->GetBufferSize(), nullptr, d.part_of_depth.put())) && SUCCEEDED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, d.over_all.put())) &&
            SUCCEEDED(d.device->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, d.turned.put()));
 }
@@ -215,11 +217,11 @@ static HGLRC WINAPI create_context(HDC dc, HGLRC share, const int* what) {
         case 0x2093: case 0x2094: case 0x2097: case 0x31B3: case 0x8256: break;  // LAYER_PLANE, FLAGS and hints
         default: return SetLastError(ERROR_INVALID_PARAMETER), nullptr;
         }
-    if (w.major > 3 || (w.major == 3 && w.minor > 2)) {
+    if (w.major > 3 || (w.major == 3 && w.minor > 3)) {
         say("[pntgl] OpenGL %d.%d is asked for and not there", w.major, w.minor);
         return SetLastError(0xC0070000 | 0x2095 /*ERROR_INVALID_VERSION_ARB*/), nullptr;
     }
-    w.core = w.major == 3 && w.minor == 2 && profile & 1;
+    w.core = w.major == 3 && w.minor >= 2 && profile & 1;
     const HMODULE gl = GetModuleHandleW(L"opengl32.dll");
     const auto make = reinterpret_cast<HGLRC(WINAPI*)(HDC)>(GetProcAddress(gl, "wglCreateContext"));
     const auto drop = reinterpret_cast<BOOL(WINAPI*)(HGLRC)>(GetProcAddress(gl, "wglDeleteContext"));

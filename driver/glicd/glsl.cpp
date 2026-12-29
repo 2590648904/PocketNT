@@ -56,7 +56,7 @@ bool built_in_type(const string& n, Type* t) {
             for (int j = 2; j <= 4; ++j) m["mat" + d + "x" + to_string(j)] = number(Base::Float, j, i);
         }
         for (const char* p : {"", "i", "u"})
-            for (const char* k : {"1D", "2D", "3D", "Cube", "2DRect", "1DArray", "2DArray", "Buffer", "2DMS"}) {
+            for (const char* k : {"1D", "2D", "3D", "Cube", "2DRect", "1DArray", "2DArray", "Buffer", "2DMS", "2DMSArray", "CubeArray"}) {
                 Type t;
                 t.base = Base::Sampler, t.sampler = string(p) + "sampler" + k;
                 m[t.sampler] = t;
@@ -124,7 +124,18 @@ string fields(const vector<Struct>& structs, const vector<Member>& members, int 
 
 class Parser {
 public:
-    Parser(Stage stage, int version, const string& text) { out_.stage = stage, out_.version = version; split(text); }
+    Parser(Stage stage, int version, const string& text) {
+        out_.stage = stage, out_.version = version;
+        split(text);
+        // How many corners there are has to be known before the arrays that have one place for each.
+        static const std::map<string, int> corners = {{"points", 1}, {"lines", 2}, {"lines_adjacency", 4}, {"triangles", 3}, {"triangles_adjacency", 6}};
+        for (size_t i = 0; stage == Stage::Geometry && i < t_.size(); ++i) {
+            if (t_[i].s != "layout") continue;
+            int n = 0;
+            for (; i < t_.size() && t_[i].s != ")"; ++i) if (auto c = corners.find(t_[i].s); c != corners.end()) n = c->second;
+            if (n && i + 1 < t_.size() && t_[i + 1].s == "in") out_.corners = n;
+        }
+    }
     Shader run() {
         push();
         own_names();
@@ -244,7 +255,21 @@ private:
                 own(n, v4);
             own("gl_Normal", v3), own("gl_FogCoord", f);
             for (const char* n : {"gl_FrontColor", "gl_BackColor", "gl_FrontSecondaryColor", "gl_BackSecondaryColor"}) own(n, v4);
+        } else if (out_.stage == Stage::Geometry) {
+            Type clip = f;
+            clip.dims = {8};
+            own("gl_Position", v4), own("gl_PointSize", f), own("gl_ClipDistance", clip), own("gl_PrimitiveIDIn", i), own("gl_PrimitiveID", i), own("gl_Layer", i);
+            Struct vertex;
+            vertex.name = "gl_PerVertex", vertex.members = {{"gl_Position", v4}, {"gl_PointSize", f}, {"gl_ClipDistance", clip}};
+            vertex.size = lay_out(vertex.members);
+            out_.structs.push_back(vertex);
+            Type all;
+            all.base = Base::Struct, all.of = 0, all.dims = {out_.corners};
+            own("gl_in", all);
         } else {
+            Type clip = f;
+            clip.dims = {8};
+            own("gl_ClipDistance", clip), own("gl_PrimitiveID", i), own("gl_Layer", i);
             own("gl_FragCoord", v4), own("gl_FrontFacing", number(Base::Bool)), own("gl_PointCoord", number(Base::Float, 2)), own("gl_FragDepth", f);
             own("gl_FragColor", v4), own("gl_Color", v4), own("gl_SecondaryColor", v4);
             own("gl_FragData", coords);
@@ -269,7 +294,8 @@ private:
 
     struct Qualifiers {
         bool constant = false, in = false, out = false, inout = false, uniform = false, flat = false, centroid = false, noperspective = false, row_major = false;
-        int location = -1, binding = -1;
+        int location = -1, binding = -1, index = 0, most = 0;
+        string primitive;
     };
     Qualifiers qualifiers() {
         Qualifiers q;
@@ -292,6 +318,9 @@ private:
                     if (take("=")) v = constant();
                     if (what == "location") q.location = int(v);
                     else if (what == "binding") q.binding = int(v);
+                    else if (what == "index") q.index = int(v);
+                    else if (what == "max_vertices") q.most = int(v);
+                    else if (what == "points" || what.compare(0, 4, "line") == 0 || what.compare(0, 8, "triangle") == 0) q.primitive = what;
                     else if (what == "row_major") q.row_major = true;
                     else if (what == "column_major") q.row_major = false;
                     if (!take(",")) break;
@@ -655,11 +684,9 @@ private:
 
     // ---- functions -------------------------------------------------------------------------
 
-    static string pair(const string& s) {  // a sampler's two parts
-        const size_t b = s.find('[');
-        return b == string::npos ? s + ", " + s + "s" : s + ", " + s.substr(0, b) + "s" + s.substr(b);
-    }
-    static string sampler_state(const string& s) { const size_t b = s.find('['); return b == string::npos ? s + "s" : s.substr(0, b) + "s" + s.substr(b); }
+    // A sampler has three parts: the picture, how it is looked at (s) and its number (w).
+    static string with(const string& s, const char* part) { const size_t b = s.find('['); return b == string::npos ? s + part : s.substr(0, b) + part + s.substr(b); }
+    static string parts(const string& s) { return s + ", " + with(s, "s") + ", " + with(s, "w"); }
 
     Expression sample(string f, vector<Expression>& a) {
         const Type s = a[0].t;
@@ -667,6 +694,7 @@ private:
         const bool cmp = shadow(s), fragment = out_.stage == Stage::Fragment;
         const Type result = cmp ? number(Base::Float) : number(texel(s), 4);
         const int n = coordinates(k);
+        auto seen = [&](const string& s) { return made("SWIZZLE(" + with(t, "w") + ", " + s + ")", result); };  // as glTexParameter has turned it
         auto drop = [&](const string& w) { const size_t p = f.find(w); if (p == string::npos) return false; f.erase(p, w.size()); return true; };
         if (f == "textureSize") {
             const Type size = number(Base::Int, k == "1D" || k == "Buffer" ? 1 : k == "3D" || k == "2DArray" ? 3 : 2);
@@ -674,9 +702,9 @@ private:
         }
         if (f == "texelFetch" || f == "texelFetchOffset" || f == "texelFetchBuffer") {
             if (k == "Buffer") return made(t + ".Load(" + a[1].s + ")", result);
-            if (k == "2DMS") return made(t + ".Load(" + a[1].s + ", " + a[2].s + ")", result);
+            if (k == "2DMS" || k == "2DMSArray") return made(t + ".Load(" + a[1].s + ", " + a[2].s + ")", result);
             const string lod = k == "2DRect" ? "0" : a[2].s;
-            return made(t + ".Load(int" + to_string(n + 1) + "(" + a[1].s + ", " + lod + ")" + (f == "texelFetchOffset" ? ", " + a.back().s : "") + ")", result);
+            return seen(t + ".Load(int" + to_string(n + 1) + "(" + a[1].s + ", " + lod + ")" + (f == "texelFetchOffset" ? ", " + a.back().s : "") + ")");
         }
         for (const char* old : {"shadow1D", "shadow2D", "texture1D", "texture2DRect", "texture2D", "texture3D", "textureCube"})
             if (f.compare(0, strlen(old), old) == 0) { f = "texture" + f.substr(strlen(old)); break; }
@@ -700,12 +728,12 @@ private:
         if (lod) more = ", " + a[next++].s, how = "SampleLevel";
         else if (grad) more = ", " + a[next].s + ", " + a[next + 1].s, next += 2, how = "SampleGrad";
         const string moved = offset ? ", " + a[next++].s : "";
-        const string state = sampler_state(t);
+        const string state = with(t, "s");
         if (cmp) return made(t + ".SampleCmpLevelZero(" + state + ", " + p + ", " + ref + moved + ")", result);
         if (!how && next < a.size() && fragment) more = ", " + a[next].s, how = "SampleBias";
         if (!how) how = fragment ? "SAMPLE" : "SampleLevel", more = fragment ? "" : ", 0";
-        if (string(how) == "SAMPLE") return made("SAMPLE" + string(offset ? "_AT" : "") + "(" + t + ", " + state + ", " + p + moved + ")", result);
-        return made(t + "." + how + "(" + state + ", " + p + more + moved + ")", result);
+        if (string(how) == "SAMPLE") return seen("SAMPLE" + string(offset ? "_AT" : "") + "(" + t + ", " + state + ", " + p + moved + ")");
+        return seen(t + "." + how + "(" + state + ", " + p + more + moved + ")");
     }
 
     Expression call(const string& f, vector<Expression> a) {
@@ -723,11 +751,11 @@ private:
                 if (off < least) best = &c, least = off;
             }
             if (!best) throw Oops{"'" + f + "' : no matching overloaded function found"};
-            string s;
+            string s = out_.stage == Stage::Geometry ? "to_stream" : "";
             for (size_t k = 0; k < a.size(); ++k) {
-                string v = a[k].t.base == Base::Sampler ? pair(a[k].s) : a[k].parts.empty() ? a[k].s : hoist(a[k]);
+                string v = a[k].t.base == Base::Sampler ? parts(a[k].s) : a[k].parts.empty() ? a[k].s : hoist(a[k]);
                 if (a[k].t != best->args[k] && !best->writes[k] && best->args[k].number()) v = cast(a[k], best->args[k]);
-                s += (k ? ", " : "") + v;
+                s += (s.empty() ? "" : ", ") + v;
             }
             return made(f + "_(" + s + ")", best->result);
         }
@@ -736,6 +764,8 @@ private:
             out_.uses["gl_Vertex"] = out_.uses["gl_ModelViewProjectionMatrix"] = true;
             return made("mul(gl_Vertex, gl_ModelViewProjectionMatrix)", number(Base::Float, 4));
         }
+        if (out_.stage == Stage::Geometry && f == "EmitVertex") return made("emit_vertex(to_stream)", Type{});
+        if (out_.stage == Stage::Geometry && f == "EndPrimitive") return made("to_stream.RestartStrip()", Type{});
         if (a.empty()) throw Oops{"'" + f + "' : no matching overloaded function found"};
         // The type of what goes in: the widest, and a real number when one of them is.
         Type t = a[0].t;
@@ -758,9 +788,9 @@ private:
         };
         static const std::map<string, string> renamed = {
             {"radians", "radians"}, {"degrees", "degrees"}, {"sin", "sin"}, {"cos", "cos"}, {"tan", "tan"}, {"asin", "asin"}, {"acos", "acos"}, {"sinh", "sinh"}, {"cosh", "cosh"},
-            {"tanh", "tanh"}, {"asinh", "asinh_"}, {"acosh", "acosh_"}, {"atanh", "atanh_"}, {"pow", "pow"}, {"exp", "exp"}, {"log", "log"}, {"exp2", "exp2"}, {"log2", "log2"},
+            {"tanh", "tanh"}, {"asinh", "gl_asinh"}, {"acosh", "gl_acosh"}, {"atanh", "gl_atanh"}, {"pow", "pow"}, {"exp", "exp"}, {"log", "log"}, {"exp2", "exp2"}, {"log2", "log2"},
             {"sqrt", "sqrt"}, {"inversesqrt", "rsqrt"}, {"floor", "floor"}, {"trunc", "trunc"}, {"round", "round"}, {"roundEven", "round"}, {"ceil", "ceil"}, {"fract", "frac"},
-            {"mod", "mod_"}, {"step", "step"}, {"smoothstep", "smoothstep"}, {"normalize", "normalize"}, {"faceforward", "faceforward"}, {"reflect", "reflect"},
+            {"mod", "gl_mod"}, {"step", "step"}, {"smoothstep", "smoothstep"}, {"normalize", "normalize"}, {"faceforward", "faceforward"}, {"reflect", "reflect"},
             {"dFdx", "ddx"}, {"dFdy", "ddy"}, {"dFdxFine", "ddx_fine"}, {"dFdyFine", "ddy_fine"}, {"dFdxCoarse", "ddx_coarse"}, {"dFdyCoarse", "ddy_coarse"}, {"fwidth", "fwidth"}, {"fma", "mad"}};
         if (auto r = renamed.find(f); r != renamed.end()) {
             real();
@@ -785,7 +815,7 @@ private:
         if (f == "cross") return made("cross" + all(false), number(Base::Float, 3));
         if (f == "transpose") return made("transpose" + all(false), number(Base::Float, t.cols, t.rows));
         if (f == "determinant") return made("determinant" + all(false), number(Base::Float));
-        if (f == "inverse") return made("inverse_" + all(false), t);
+        if (f == "inverse") return made("gl_inverse" + all(false), t);
         if (f == "matrixCompMult") return made("(" + a[0].s + " * " + a[1].s + ")", t);
         if (f == "outerProduct") {
             const int r = a[0].t.rows, c = a[1].t.rows;
@@ -959,7 +989,7 @@ private:
     void function(const Type& result, const string& n) {
         Function f;
         f.result = result;
-        string s;
+        string s = out_.stage == Stage::Geometry ? "inout STREAM to_stream" : "";
         push();
         want("(");
         if (is("void") && is(")", 1)) ++at_;
@@ -972,7 +1002,7 @@ private:
             const string as = a + "_";
             f.args.push_back(t), f.writes.push_back(q.out || q.inout);
             if (!s.empty()) s += ", ";
-            if (t.base == Base::Sampler) s += texture_type(t) + " " + as + brackets(t) + ", " + (shadow(t) ? "SamplerComparisonState " : "SamplerState ") + as + "s" + brackets(t);
+            if (t.base == Base::Sampler) s += texture_type(t) + " " + as + brackets(t) + ", " + (shadow(t) ? "SamplerComparisonState " : "SamplerState ") + as + "s" + brackets(t) + ", int " + as + "w" + brackets(t);
             else s += (q.inout ? "inout " : q.out ? "out " : "") + declare(t, as);
             define(a, t, as);
             if (!take(",")) break;
@@ -1025,7 +1055,13 @@ private:
         }
         const size_t start = at_;
         const Qualifiers q = qualifiers();
-        if (at_ != start && take(";")) return;  // layout(...) in;
+        if (at_ != start && take(";")) {  // layout(...) in;
+            if (!q.primitive.empty()) (q.in ? out_.from : out_.to) = q.primitive;
+            if (q.most) out_.most = q.most;
+            return;
+        }
+        const bool corners = out_.stage == Stage::Geometry && q.in;
+        auto again = [](const auto& all, const string& n) { return std::any_of(all.begin(), all.end(), [&](auto& x) { return x.name == n; }); };  // another text of this stage has it too
         if (at_ != start && tok().kind == Token::Name && look(tok().s) && (is(";", 1) || is(",", 1))) {  // invariant gl_Position;
             while (!take(";")) ++at_;
             return;
@@ -1035,24 +1071,50 @@ private:
             b.name = name(), b.binding = q.binding;
             b.members = members(q.row_major);
             if (tok().kind == Token::Name) b.instance = name();
+            if (b.name == "gl_PerVertex") {  // it is known
+                Type t;
+                sizes(&t);
+                return want(";");
+            }
+            if (corners) {
+                Type t;
+                sizes(&t);
+                want(";");
+                if (t.dims.size() != 1 || b.instance.empty()) throw Oops{"'" + b.name + "' : what goes into a geometry shader is an array"};
+                if (again(out_.in, b.name + "." + b.members[0].name)) return define(b.instance, Type{Base::Struct, 1, 1, structs_[b.name + "_in"], "", {out_.corners}}, b.instance + "_");
+                Struct s;
+                s.name = b.name + "_in", s.members = b.members, s.size = lay_out(s.members);
+                t.base = Base::Struct, t.of = structs_[s.name] = int(out_.structs.size()), t.dims = {out_.corners};
+                out_.structs.push_back(s);
+                const string as = b.instance + "_";
+                for (auto& m : b.members) {
+                    Variable v;
+                    v.name = b.name + "." + m.name, v.type = m.type, v.flat = q.flat, v.before = as, v.after = "." + m.name + "_";
+                    out_.in.push_back(v);
+                }
+                put("static " + declare(t, as) + " = " + zero(t) + ";\n");
+                return define(b.instance, t, as);
+            }
             if (is("[")) throw Oops{"'" + b.name + "' : arrays of blocks are not supported"};
             want(";");
             if (q.uniform) {
                 b.size = lay_out(b.members);
+                const bool known = again(out_.blocks, b.name);
                 if (b.instance.empty()) for (auto& m : b.members) define(m.name, m.type, m.name + "_");
                 else define(b.instance, Type{}, b.instance, {}, true);
-                out_.blocks.push_back(b);
+                if (!known) out_.blocks.push_back(b);
                 return;
             }
             // From stage to stage: one variable for each member.
             for (auto& m : b.members) {
                 Variable v;
                 v.name = b.name + "." + m.name, v.type = m.type, v.flat = q.flat;
-                (q.in ? out_.in : out_.out).push_back(v);
                 const string as = (b.instance.empty() ? "" : b.instance + "_") + m.name + "_";
+                if (b.instance.empty()) define(m.name, m.type, as);
+                if (again(q.in ? out_.in : out_.out, v.name)) continue;
+                (q.in ? out_.in : out_.out).push_back(v);
                 put("static " + declare(m.type, as) + " = " + zero(m.type) + ";\n");
                 put("#define " + key(v.name) + " " + as + "\n");
-                if (b.instance.empty()) define(m.name, m.type, as);
             }
             if (!b.instance.empty()) {
                 define(b.instance, Type{}, b.instance, {}, true);
@@ -1070,14 +1132,23 @@ private:
         if (!q.in && !q.out && !q.uniform) return declaration(q, t, true);
         do {
             Variable v;
-            v.name = name(), v.type = t, v.location = q.location, v.flat = q.flat, v.centroid = q.centroid, v.noperspective = q.noperspective;
+            v.name = name(), v.type = t, v.location = q.location, v.flat = q.flat, v.centroid = q.centroid, v.noperspective = q.noperspective, v.index = q.index;
             sizes(&v.type);
+            if (corners && !v.type.dims.empty()) v.type.dims[0] = out_.corners;
             const string as = v.name + "_";
             if (take("=")) numbers(is("{") ? initial(v.type) : assignment().s, &v.value);
+            if (v.name.compare(0, 3, "gl_") == 0) continue;  // gl_ClipDistance with a size
             define(v.name, v.type, as);
-            if (q.uniform) (v.type.base == Base::Sampler ? out_.samplers : out_.uniforms).push_back(v);
-            else {
-                (q.in ? out_.in : out_.out).push_back(v);
+            auto& all = q.uniform ? v.type.base == Base::Sampler ? out_.samplers : out_.uniforms : q.in ? out_.in : out_.out;
+            if (again(all, v.name)) continue;
+            if (q.uniform) all.push_back(v);
+            else if (corners) {
+                if (v.type.dims.empty()) throw Oops{"'" + v.name + "' : what goes into a geometry shader is an array"};
+                put("static " + declare(v.type, as) + " = " + zero(v.type) + ";\n");
+                v.type.dims.erase(v.type.dims.begin()), v.before = as;
+                all.push_back(v);
+            } else {
+                all.push_back(v);
                 put("static " + declare(v.type, as) + " = " + zero(v.type) + ";\n#define " + key(v.name) + " " + as + "\n");
             }
         } while (take(","));
@@ -1100,18 +1171,18 @@ const char kHelpers[] = R"(#pragma pack_matrix(row_major)
 #define SAMPLE(t, s, p) t.Sample(s, p)
 #define SAMPLE_AT(t, s, p, o) t.Sample(s, p, o)
 #endif
-float mod_(float x, float y) { return x - y * floor(x / y); }
-float2 mod_(float2 x, float2 y) { return x - y * floor(x / y); }
-float3 mod_(float3 x, float3 y) { return x - y * floor(x / y); }
-float4 mod_(float4 x, float4 y) { return x - y * floor(x / y); }
-#define EACH(T) T asinh_(T x) { return log(x + sqrt(x * x + 1)); } T acosh_(T x) { return log(x + sqrt(x * x - 1)); } T atanh_(T x) { return 0.5 * log((1 + x) / (1 - x)); }
+float gl_mod(float x, float y) { return x - y * floor(x / y); }
+float2 gl_mod(float2 x, float2 y) { return x - y * floor(x / y); }
+float3 gl_mod(float3 x, float3 y) { return x - y * floor(x / y); }
+float4 gl_mod(float4 x, float4 y) { return x - y * floor(x / y); }
+#define EACH(T) T gl_asinh(T x) { return log(x + sqrt(x * x + 1)); } T gl_acosh(T x) { return log(x + sqrt(x * x - 1)); } T gl_atanh(T x) { return 0.5 * log((1 + x) / (1 - x)); }
 EACH(float) EACH(float2) EACH(float3) EACH(float4)
-float2x2 inverse_(float2x2 m) { return float2x2(m._m11, -m._m01, -m._m10, m._m00) / determinant(m); }
-float3x3 inverse_(float3x3 m) {
+float2x2 gl_inverse(float2x2 m) { return float2x2(m._m11, -m._m01, -m._m10, m._m00) / determinant(m); }
+float3x3 gl_inverse(float3x3 m) {
     float3 a = cross(m[1], m[2]), b = cross(m[2], m[0]), c = cross(m[0], m[1]);
     return transpose(float3x3(a, b, c)) / dot(m[0], a);
 }
-float4x4 inverse_(float4x4 m) {
+float4x4 gl_inverse(float4x4 m) {
     float s0 = m._m00 * m._m11 - m._m10 * m._m01, s1 = m._m00 * m._m12 - m._m10 * m._m02, s2 = m._m00 * m._m13 - m._m10 * m._m03;
     float s3 = m._m01 * m._m12 - m._m11 * m._m02, s4 = m._m01 * m._m13 - m._m11 * m._m03, s5 = m._m02 * m._m13 - m._m12 * m._m03;
     float c5 = m._m22 * m._m33 - m._m32 * m._m23, c4 = m._m21 * m._m33 - m._m31 * m._m23, c3 = m._m21 * m._m32 - m._m31 * m._m22;
@@ -1143,7 +1214,14 @@ int3 size3D(Texture3D<T> t, int l) { uint w, h, d, n; t.GetDimensions(l, w, h, d
 int3 size2DArray(Texture2DArray<T> t, int l) { uint w, h, d, n; t.GetDimensions(l, w, h, d, n); return int3(w, h, d); } \
 int sizeBuffer(Buffer<T> t) { uint w; t.GetDimensions(w); return w; }
 SIZES(float4) SIZES(int4) SIZES(uint4)
-cbuffer Driver : register(b13) { int first_vertex; int turned; float2 fill_driver; };
+cbuffer Driver : register(b13) { int first_vertex; float drawn_size; float2 window_size; float4 clip_on[2]; uint4 swizzles[16]; };
+#ifdef SWIZZLED
+#define PICKS(T, U) U pick_part(T v, uint s) { return s < 4 ? v[s] : (U)(s - 4); } T pick_parts(T v, uint4 s) { return T(pick_part(v, s.x), pick_part(v, s.y), pick_part(v, s.z), pick_part(v, s.w)); }
+PICKS(float4, float) PICKS(int4, int) PICKS(uint4, uint)
+#define SWIZZLE(n, v) pick_parts(v, swizzles[n])
+#else
+#define SWIZZLE(n, v) v
+#endif
 )";
 
 struct Old { const char* name; int rows, cols, dim; };
@@ -1184,10 +1262,11 @@ int std140(const vector<Struct>& structs, const Type& t, int* align) {
 
 Shader translate(Stage stage, int version, const string& text) { return Parser(stage, version, text).run(); }
 
-Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound, bool no_gradients) {
+Linked link(const Shader& v, const Shader* g, const Shader& f, const Wishes& wishes, bool no_gradients) {
     Linked l;
     auto fail = [&](const string& s) { l.error = s + "\n"; return l; };
-    if (!v.error.empty() || !f.error.empty()) return fail("a shader has not been compiled");
+    if (!v.error.empty() || !f.error.empty() || (g && !g->error.empty())) return fail("ERROR: a shader has not been compiled");
+    const vector<const Shader*> stages = g ? vector<const Shader*>{&v, g, &f} : vector<const Shader*>{&v, &f};
     auto uses = [](const Shader& s, const char* n) { return s.uses.count(n) != 0; };
 
     std::function<void(const Shader&, const string&, Type, int, bool, int)> leaves = [&](const Shader& s, const string& name, Type t, int offset, bool row_major, int block) {
@@ -1215,7 +1294,7 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
         l.leaves.push_back(f);
     };
 
-    // Uniforms: one buffer for both.
+    // Uniforms: one buffer for all.
     std::map<string, int> known;
     int at = 0;
     auto uniform = [&](const Shader& s, const Variable& u) {
@@ -1234,7 +1313,7 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
         leaves(s, u.name, u.type, p.offset, false, -1);
         return true;
     };
-    for (const Shader* s : {&v, &f}) {
+    for (const Shader* s : stages) {
         for (const Variable& u : s->uniforms)
             if (!uniform(*s, u)) return fail("ERROR: '" + u.name + "' has different types in the shaders");
         for (const Old& o : kOldUniforms)
@@ -1250,7 +1329,7 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
     // Pictures and blocks.
     std::map<string, int> samplers, blocks;
     int next = 0;
-    for (const Shader* s : {&v, &f}) {
+    for (const Shader* s : stages) {
         for (const Variable& u : s->samplers)
             if (!samplers.count(u.name)) {
                 Variable x = u;
@@ -1302,6 +1381,9 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
             const string n = to_string(samplers[x.name]);
             t += texture_type(x.type) + " " + x.name + "_" + brackets(x.type) + " : register(t" + n + ");\n";
             t += (shadow(x.type) ? "SamplerComparisonState " : "SamplerState ") + x.name + "_s" + brackets(x.type) + " : register(s" + n + ");\n";
+            string each = n;
+            for (int k = 1; !x.type.dims.empty() && k < x.type.dims[0]; ++k) each += ", " + to_string(samplers[x.name] + k);
+            t += "static const int " + x.name + "_w" + brackets(x.type) + " = " + (x.type.dims.empty() ? each : "{" + each + "}") + ";\n";
         }
         return t;
     };
@@ -1310,27 +1392,72 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
     };
     static const char* const floats[] = {"", "float", "float2", "float3", "float4"};
 
-    // What goes from the first to the second: in one order in both, with the position before all.
-    struct Between { string declared, from, to; };
-    vector<Between> between;
-    auto semantic = [&] { const int n = int(between.size()); return string("V") + char('A' + n / 26) + char('A' + n % 26) + "_"; };
-    for (const Variable& i : f.in) {
-        const Variable* o = nullptr;
-        for (const Variable& x : v.out) if (x.name == i.name || (i.location >= 0 && x.location == i.location)) o = &x;
-        if (!o) continue;  // it reads as zero
-        if (o->type.base != i.type.base || o->type.rows != i.type.rows || o->type.cols != i.type.cols || o->type.dims != i.type.dims)
-            return fail("ERROR: '" + i.name + "' has different types in the shaders");
-        const bool flat = i.flat || o->flat || i.type.base != Base::Float;
-        const string n = "b" + to_string(between.size());
-        between.push_back({string(flat ? "nointerpolation " : i.noperspective ? "noperspective " : i.centroid ? "centroid " : "") + plain(f.structs, i.type) + " " + n + brackets(i.type) + " : " + semantic(),
-                           Parser::key(o->name), Parser::key(i.name)});
+    // What goes from one stage to the next: in one order in both, with the position before all.
+    struct Between { string declared, from, to; };  // to: @ is the number of the corner
+    auto semantic = [](char kind, size_t n) { return string(1, kind) + char('A' + n / 26) + char('A' + n % 26) + "_"; };
+    string wrong;
+    auto connect = [&](const Shader& a, const Shader& b) {
+        vector<Between> all;
+        for (const Variable& i : b.in) {
+            const Variable* o = nullptr;
+            for (const Variable& x : a.out) if (x.name == i.name || (i.location >= 0 && x.location == i.location)) o = &x;
+            if (!o) continue;  // it reads as zero
+            if (o->type.base != i.type.base || o->type.rows != i.type.rows || o->type.cols != i.type.cols || o->type.dims != i.type.dims) wrong = i.name;
+            const bool flat = i.flat || o->flat || i.type.base != Base::Float;
+            const string n = "b" + to_string(all.size());
+            all.push_back({string(flat ? "nointerpolation " : i.noperspective ? "noperspective " : i.centroid ? "centroid " : "") + plain(b.structs, i.type) + " " + n + brackets(i.type) + " : " + semantic('V', all.size()),
+                           Parser::key(o->name), i.before.empty() ? Parser::key(i.name) : i.before + "[@]" + i.after});
+        }
+        return all;
+    };
+    const Shader& last = g ? *g : v;  // before the pictures
+    vector<Between> between = connect(last, f), into = g ? connect(v, *g) : between;
+    if (!wrong.empty()) return fail("ERROR: '" + wrong + "' has different types in the shaders");
+    if (!g) {
+        for (const OldBetween& o : kOldBetween)
+            if (uses(v, o.out) && uses(f, o.in))
+                between.push_back({string(floats[o.rows]) + " b" + to_string(between.size()) + (o.dim ? "[" + to_string(o.dim) + "]" : "") + " : " + semantic('V', between.size()), o.out, o.in});
+        into = between;
     }
-    for (const OldBetween& o : kOldBetween)
-        if (uses(v, o.out) && uses(f, o.in))
-            between.push_back({string(floats[o.rows]) + " b" + to_string(between.size()) + (o.dim ? "[" + to_string(o.dim) + "]" : "") + " : " + semantic(), o.out, o.in});
-    string pass = "struct Between {\n    float4 position : SV_Position;\n";
-    for (auto& b : between) pass += "    " + b.declared + ";\n";
-    pass += "};\n";
+    const bool coordinate = uses(f, "gl_PointCoord"), numbered = uses(f, "gl_PrimitiveID"), cut = uses(last, "gl_ClipDistance");
+    l.sized = uses(v, "gl_PointSize");
+    // The end of the last stage before the pictures; the fragment shader only knows the first part.
+    string more, write;
+    if (coordinate) more += "    float2 point_at : POINTAT;\n", write += "    o.point_at = 0.5;\n";
+    string shown = "    float4 position : SV_Position;\n";
+    for (auto& b : between) shown += "    " + b.declared + ";\n";
+    const string seen = "struct Between {\n" + shown + more + "};\n";
+    for (const string& name : wishes.captured) {
+        Captured c;
+        c.name = name, c.semantic = semantic('X', l.captured.size());
+        const size_t open = name.back() == ']' ? name.rfind('[') : string::npos;
+        const string whole = name.substr(0, open);
+        string from;
+        if (whole == "gl_Position" || whole == "gl_PointSize") from = whole, c.type = number(Base::Float, whole == "gl_Position" ? 4 : 1);
+        for (const Variable& o : last.out) if (o.name == whole) from = Parser::key(o.name), c.type = o.type;
+        if (from.empty() || c.type.base == Base::Struct) return fail("ERROR: '" + name + "' cannot be captured: it is not written");
+        if (open != string::npos && !c.type.dims.empty()) c.type.dims.clear(), from += name.substr(open);
+        c.registers = c.type.cols, c.components = c.type.rows;
+        for (int d : c.type.dims) c.registers *= d;
+        const string n = "x" + to_string(l.captured.size());
+        more += "    nointerpolation " + plain(last.structs, c.type) + " " + n + brackets(c.type) + " : " + c.semantic + ";\n", write += "    o." + n + " = " + from + ";\n";
+        l.captured.push_back(c);
+    }
+    if (cut)
+        for (int k = 0; k < 2; ++k) {
+            const string n = to_string(k);
+            more += "    float4 cut" + n + " : SV_ClipDistance" + n + ";\n", write += "    o.cut" + n + " = clip_on[" + n + "] * float4(";
+            for (int i = 0; i < 4; ++i) write += (i ? ", gl_ClipDistance[" : "gl_ClipDistance[") + to_string(k * 4 + i) + "]";
+            write += ");\n";
+        }
+    const string size = l.sized ? "    float size : SIZE;\n" : "";
+    static const char* const turned = "    o.position = float4(gl_Position.x, -gl_Position.y, (gl_Position.z + gl_Position.w) * 0.5, gl_Position.w);\n";
+    string pass = "struct Between {\n" + shown + more + size + "};\n";  // out of the vertex shader
+    if (g) {
+        pass = "struct Between {\n    float4 position : SV_Position;\n";
+        for (auto& b : into) pass += "    " + b.declared + ";\n";
+        pass += size + "};\n";
+    }
 
     // The vertex shader.
     string t = beginning(v);
@@ -1345,7 +1472,7 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
     auto places = [](const Type& x) { int n = x.cols; for (int d : x.dims) n *= d; return n; };
     vector<Variable> inputs = v.in;
     for (auto& i : inputs) {
-        if (auto b = bound.find(i.name); i.location < 0 && b != bound.end()) i.location = b->second;
+        if (auto b = wishes.attributes.find(i.name); i.location < 0 && b != wishes.attributes.end()) i.location = b->second;
         if (i.location >= 0) taken |= ((1u << places(i.type)) - 1) << i.location;
     }
     for (const OldIn& o : kOldIn) if (uses(v, o.name)) taken |= 1u << o.place;
@@ -1377,29 +1504,82 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
         }
     t += "    uint vertex : SV_VertexID;\n    uint instance : SV_InstanceID;\n};\n" + pass;
     t += "Between main(In i) {\n    gl_VertexID = i.vertex + first_vertex;\n    gl_InstanceID = i.instance;\n" + load;
-    t += "    main_();\n    Between o;\n    o.position = float4(gl_Position.x, -gl_Position.y, (gl_Position.z + gl_Position.w) * 0.5, gl_Position.w);\n";
-    for (size_t i = 0; i < between.size(); ++i) t += "    o.b" + to_string(i) + " = " + between[i].from + ";\n";
+    t += string("    main_();\n    Between o;\n") + (g ? "    o.position = gl_Position;\n" : turned);
+    for (size_t i = 0; i < into.size(); ++i) t += "    o.b" + to_string(i) + " = " + into[i].from + ";\n";
+    if (!g) t += write;
+    if (l.sized) t += "    o.size = gl_PointSize;\n";
     l.vertex = t + "    return o;\n}\n";
+
+    if (g) {
+        static const std::map<string, const char*> takes = {{"points", "point"}, {"lines", "line"}, {"lines_adjacency", "lineadj"}, {"triangles", "triangle"}, {"triangles_adjacency", "triangleadj"}};
+        const auto take = takes.find(g->from);
+        if (take == takes.end() || g->to.empty() || g->most < 1) return fail("ERROR: a geometry shader without its layouts");
+        l.corners = g->corners;
+        const string n = to_string(g->corners);
+        t = beginning(*g) + pass + "struct After {\n" + shown + more + (numbered ? "    uint primitive : SV_PrimitiveID;\n" : "") + (uses(*g, "gl_Layer") ? "    uint layer : SV_RenderTargetArrayIndex;\n" : "") + "};\n";
+        t += string("#define STREAM ") + (g->to == "points" ? "PointStream" : g->to == "line_strip" ? "LineStream" : "TriangleStream") + "<After>\nvoid emit_vertex(inout STREAM to_stream);\n";
+        global(t, "float4", "gl_Position"), global(t, "float", "gl_PointSize"), global(t, "float", "gl_ClipDistance", 8);
+        for (const char* k : {"gl_PrimitiveIDIn", "gl_PrimitiveID", "gl_Layer"}) global(t, "int", k);
+        t += "static gl_PerVertex_ gl_in[" + n + "] = (gl_PerVertex_[" + n + "])0;\n" + g->body;
+        t += string("void emit_vertex(inout STREAM to_stream) {\n    After o;\n") + turned;
+        for (size_t i = 0; i < between.size(); ++i) t += "    o.b" + to_string(i) + " = " + between[i].from + ";\n";
+        t += write;
+        if (numbered) t += string("    o.primitive = ") + (uses(*g, "gl_PrimitiveID") ? "gl_PrimitiveID" : "gl_PrimitiveIDIn") + ";\n";
+        if (uses(*g, "gl_Layer")) t += "    o.layer = gl_Layer;\n";
+        t += "    to_stream.Append(o);\n}\n[maxvertexcount(" + to_string(g->most) + ")]\nvoid main(" + take->second + " Between i[" + n + "], uint primitive : SV_PrimitiveID, inout STREAM to_stream) {\n    gl_PrimitiveIDIn = primitive;\n";
+        for (int k = 0; k < g->corners; ++k) {
+            const string at = to_string(k);
+            t += "    gl_in[" + at + "].gl_Position_ = i[" + at + "].position;\n";
+            if (l.sized) t += "    gl_in[" + at + "].gl_PointSize_ = i[" + at + "].size;\n";
+            for (size_t b = 0; b < into.size(); ++b) {
+                string to = into[b].to;
+                if (const size_t p = to.find('@'); p != string::npos) to.replace(p, 1, at);
+                t += "    " + to + " = i[" + at + "].b" + to_string(b) + ";\n";
+            }
+        }
+        l.geometry = t + "    main_(to_stream);\n}\n";
+    } else {
+        // Direct3D's points and lines are one pixel wide, so wider ones are made of two triangles.
+        t = beginning(v) + pass + "struct Wide {\n" + shown + (coordinate ? "    float2 point_at : POINTAT;\n" : "") + (numbered ? "    uint primitive : SV_PrimitiveID;\n" : "") + "};\n";
+        const string head = "[maxvertexcount(4)]\nvoid main(", body = string(", uint primitive : SV_PrimitiveID, inout TriangleStream<Wide> all) {\n    Wide o;\n") + (numbered ? "    o.primitive = primitive;\n" : "");
+        string one, two;
+        for (size_t i = 0; i < between.size(); ++i) one += "    o.b" + to_string(i) + " = i[0].b" + to_string(i) + ";\n", two += "        o.b" + to_string(i) + " = i[k >> 1].b" + to_string(i) + ";\n";
+        l.points = t + head + "point Between i[1]" + body + one + "    const float2 r = " + (l.sized ? "(drawn_size > 0 ? drawn_size : i[0].size)" : "drawn_size") +
+                   " / window_size * i[0].position.w;\n    [unroll] for (int k = 0; k < 4; ++k) {\n        const float2 at = float2(k & 1, k >> 1);\n        o.position = i[0].position;\n        o.position.xy += (at * 2 - 1) * r;\n" +
+                   (coordinate ? "        o.point_at = at;\n" : "") + "        all.Append(o);\n    }\n}\n";
+        l.lines = t + head + "line Between i[2]" + body + (coordinate ? "    o.point_at = 0.5;\n" : "") +
+                  "    float4 p[2] = {i[0].position, i[1].position};\n    if (p[0].w <= 0 && p[1].w <= 0) return;\n"
+                  "    if (p[0].w <= 0) p[0] = lerp(p[1], p[0], (p[1].w - 0.0001) / (p[1].w - p[0].w));\n    else if (p[1].w <= 0) p[1] = lerp(p[0], p[1], (p[0].w - 0.0001) / (p[0].w - p[1].w));\n"
+                  "    const float2 d = abs((p[1].xy / p[1].w - p[0].xy / p[0].w) * window_size), r = (d.x >= d.y ? float2(0, 1) : float2(1, 0)) * drawn_size / window_size;\n"
+                  "    [unroll] for (int k = 0; k < 4; ++k) {\n" + two + "        o.position = p[k >> 1];\n        o.position.xy += (k & 1 ? r : -r) * o.position.w;\n        all.Append(o);\n    }\n}\n";
+    }
 
     // The fragment shader.
     t = beginning(f);
     global(t, "float4", "gl_FragCoord"), global(t, "bool", "gl_FrontFacing"), global(t, "float2", "gl_PointCoord"), global(t, "float", "gl_FragDepth"), global(t, "float4", "gl_FragColor");
     global(t, "float4", "gl_Color"), global(t, "float4", "gl_SecondaryColor"), global(t, "float4", "gl_FragData", 8), global(t, "float4", "gl_TexCoord", 8), global(t, "float", "gl_FogFragCoord");
-    t += f.body + pass + "struct Out {\n";
+    for (const char* n : {"gl_PrimitiveID", "gl_Layer"}) global(t, "int", n);
+    global(t, "float", "gl_ClipDistance", 8);
+    t += f.body + seen + "struct Out {\n";
     string store;
     unsigned used = 0;
     vector<Variable> outputs = f.out;
-    for (auto& o : outputs) if (o.location >= 0) used |= 1u << o.location;
+    for (auto& o : outputs) {
+        if (auto w = wishes.outputs.find(o.name); o.location < 0 && w != wishes.outputs.end()) o.location = w->second & 255, o.index = w->second >> 8;
+        if (o.location >= 0 && !o.index) used |= 1u << o.location;
+        l.second = l.second || o.index;
+    }
     for (auto& o : outputs) {
         for (int p = 0; o.location < 0 && p < 8; ++p) if (!(used & 1u << p)) o.location = p, used |= 1u << p;
         const int n = o.type.dims.empty() ? 1 : o.type.dims[0];
         Type one = o.type;
         one.dims.clear(), one.rows = 4;
         for (int k = 0; k < n; ++k) {
-            const string c = "c" + to_string(o.location + k), from = Parser::key(o.name) + (o.type.dims.empty() ? "" : "[" + to_string(k) + "]");
-            t += "    " + plain(f.structs, one) + " " + c + " : SV_Target" + to_string(o.location + k) + ";\n";
-            store += "    o." + c + " = " + (o.type.rows == 4 ? from : o.type.rows == 1 ? "float4(" + from + ", 0, 0, 1)" : o.type.rows == 2 ? "float4(" + from + ", 0, 1)" : "float4(" + from + ", 1)") + ";\n";
+            const string place = to_string(o.index ? 1 : o.location + k), c = "c" + place, from = Parser::key(o.name) + (o.type.dims.empty() ? "" : "[" + to_string(k) + "]");
+            t += "    " + plain(f.structs, one) + " " + c + " : SV_Target" + place + ";\n";
+            store += "    o." + c + " = " + (o.type.rows == 4 ? from : plain(f.structs, one) + "(" + from + (o.type.rows == 1 ? ", 0, 0, 1)" : o.type.rows == 2 ? ", 0, 1)" : ", 1)")) + ";\n";
         }
+        l.outputs.push_back(o);
     }
     if (outputs.empty()) {
         if (uses(f, "gl_FragData"))
@@ -1407,7 +1587,9 @@ Linked link(const Shader& v, const Shader& f, const std::map<string, int>& bound
         else t += "    float4 c0 : SV_Target0;\n", store += "    o.c0 = gl_FragColor;\n";
     }
     if (uses(f, "gl_FragDepth")) t += "    float depth : SV_Depth;\n", store += "    o.depth = gl_FragDepth;\n";
-    t += "};\nOut main(Between i, bool front : SV_IsFrontFace) {\n    gl_FragCoord = float4(i.position.xyz, 1 / i.position.w);\n    gl_FrontFacing = front;\n";
+    t += string("};\nOut main(Between i, bool front : SV_IsFrontFace") + (numbered ? ", uint primitive : SV_PrimitiveID" : "") + ") {\n    gl_FragCoord = float4(i.position.xyz, 1 / i.position.w);\n    gl_FrontFacing = front;\n";
+    if (numbered) t += "    gl_PrimitiveID = primitive;\n";
+    if (coordinate) t += "    gl_PointCoord = i.point_at;\n";
     for (size_t i = 0; i < between.size(); ++i) t += "    " + between[i].to + " = i.b" + to_string(i) + ";\n";
     l.fragment = t + "    main_();\n    Out o;\n" + store + "    return o;\n}\n";
     return l;
