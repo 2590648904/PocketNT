@@ -6,6 +6,9 @@
 - **Game controllers** ([#353](https://github.com/everettjf/PocketNT/issues/353)): what is connected to the phone, by Bluetooth or USB, is an Xbox 360 controller to Windows, for games with XInput, DirectInput or raw input. Up to four, with their motors, and they can come and go while a game runs.
 - **Direct3D 11 on Mali**: pictures with geometry shaders are right, and what a program cuts off at a plane of its own (clip distances) is cut off.
 - **Programs that ask at their start whether there is a network** no longer hear "no" in the first second after Windows started.
+- **After an update the desktop could stay black, or without its taskbar**, until one left the app and came back.
+- **Text that is turned**, as on the axes of charts or a label at 90 degrees in MetaTrader 5, was drawn from left to right.
+- **Windows that a program makes maximized** before it shows them, as VEGAS Pro may, were a small strip at the corner ([#512](https://github.com/everettjf/PocketNT/issues/512)), and went back to the wrong size when they were restored.
 - **The taskbar goes on when a program hangs.** By asidko, [#534](https://github.com/everettjf/PocketNT/pull/534).
 - **Services can be installed again** after an installer deleted them, without starting Windows anew. By asidko, [#545](https://github.com/everettjf/PocketNT/pull/545).
 

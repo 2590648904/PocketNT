@@ -242,6 +242,11 @@ final class Session implements Link.Listener {
         if (programs.isEmpty() && desktop == null && windows.isEmpty()) stop();
     }
 
+    /** Android can make another one before this one has ended: after an update it opens the app again, and so may the user. */
+    boolean isDesktop(MainActivity a) {
+        return desktop == a;
+    }
+
     void nowAt(PanelActivity a) {
         front = a;
     }
