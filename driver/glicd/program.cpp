@@ -135,20 +135,14 @@ void APIENTRY DetachShader(GLuint n, GLuint s) {
 void APIENTRY BindAttribLocation(GLuint n, GLuint i, const GLchar* name) { NEED(c); if (i >= 16) return c->fail(GL_INVALID_VALUE); if (auto p = program(*c, n)) p->wanted[name] = i; }
 void APIENTRY BindFragDataLocation(GLuint, GLuint i, const GLchar* name) { if (i) say("[pntgl] glBindFragDataLocation of %s to %u is not there yet", name, i); }
 
-bool link(Context& c, Program& p) {
-    const ShaderObject *v = nullptr, *f = nullptr;
-    for (GLuint n : p.attached) {
-        const ShaderObject* s = c.share->shaders[n].get();
-        if (!s) continue;
-        const ShaderObject*& to = s->type == GL_VERTEX_SHADER ? v : f;
-        if (to) return p.log = "ERROR: several shaders of one kind are not supported\n", false;
-        to = s;
-    }
-    if (!v || !f) return p.log = "ERROR: a vertex and a fragment shader are needed\n", false;
+void ready(Program* p);
+bool link(Program& p, const ShaderObject* v, const ShaderObject* f) {
+    static const glsl::Shader nothing = glsl::translate(glsl::Stage::Fragment, 110, "void main() { gl_FragColor = vec4(0.0); }");
+    if (!v) return p.log = "ERROR: there is no vertex shader\n", false;
     Device& d = *Device::get();
     Com<ID3DBlob> vertex, fragment;
     for (bool plain : {false, true}) {
-        p.l = glsl::link(v->parts, f->parts, p.wanted, plain);
+        p.l = glsl::link(v->parts, f ? f->parts : nothing, p.wanted, plain);
         if (!p.l.error.empty()) return p.log = p.l.error, false;
         std::string errors;
         vertex = compile(p.l.vertex, "main", "vs_5_0", &errors);
@@ -169,6 +163,7 @@ bool link(Context& c, Program& p) {
         const D3D11_BUFFER_DESC b{UINT(p.l.uniform_bytes), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
         if (FAILED(d.device->CreateBuffer(&b, nullptr, p.constants.put()))) return p.log = "ERROR: too many uniforms\n", false;
     }
+    ready(&p);
     return true;
 }
 
@@ -191,8 +186,20 @@ void APIENTRY LinkProgram(GLuint n) {
     NEED(c);
     Program* p = program(*c, n);
     if (!p) return;
-    p->linked = link(*c, *p);
-    if (!p->linked) return say("[pntgl] a program is not linked: %s", p->log.c_str());
+    const ShaderObject *v = nullptr, *f = nullptr;
+    p->linked = false, p->log.clear();
+    for (GLuint k : p->attached) {
+        const ShaderObject* s = c->share->shaders[k].get();
+        if (!s) continue;
+        const ShaderObject*& to = s->type == GL_VERTEX_SHADER ? v : f;
+        if (to) p->log = "ERROR: several shaders of one kind are not supported\n";
+        to = s;
+    }
+    if (p->log.empty()) p->linked = link(*p, v, f);
+    if (!p->linked) say("[pntgl] a program is not linked: %s", p->log.c_str());
+}
+
+void ready(Program* p) {
     p->uniforms.assign(p->l.uniform_bytes, 0);
     p->units.assign(16, 0);
     p->block_binding.assign(p->l.blocks.size(), 0);
@@ -216,6 +223,13 @@ void APIENTRY LinkProgram(GLuint n) {
         p->sampler_at.push_back(int(p->locations.size()));
         for (int e = 0; e < (t.dims.empty() ? 1 : t.dims[0]); ++e) p->locations.push_back({-1, int(i), e});
     }
+    static const char* const names[] = {"gl_ModelViewMatrix", "gl_ProjectionMatrix", "gl_ModelViewProjectionMatrix", "gl_ModelViewMatrixInverse", "gl_ProjectionMatrixInverse", "gl_ModelViewProjectionMatrixInverse",
+        "gl_ModelViewMatrixTranspose", "gl_ProjectionMatrixTranspose", "gl_ModelViewProjectionMatrixTranspose", "gl_ModelViewMatrixInverseTranspose", "gl_NormalMatrix", "gl_TextureMatrix",
+        "old_scene", "old_ambient", "old_diffuse", "old_specular", "old_position", "old_spot", "old_fade", "old_m_ambient", "old_m_diffuse", "old_m_specular", "old_m_emission", "old_fog_color", "old_fog", "old_alpha",
+        "old_env", "old_object", "old_eye", "old_clip"};
+    p->old.clear(), p->old_from = nullptr;
+    for (size_t i = 0; i < p->l.leaves.size(); ++i)
+        for (size_t k = 0; k < sizeof names / sizeof *names; ++k) if (p->l.leaves[i].name == names[k]) p->old.push_back({int(i), int(k)});
     p->dirty = true;
 }
 void APIENTRY ValidateProgram(GLuint) {}
@@ -443,17 +457,40 @@ void APIENTRY GetActiveUniformsiv(GLuint n, GLsizei count, const GLuint* which, 
     }
 }
 
+// Before OpenGL 2 shaders and programs were objects of one kind.
+void APIENTRY DeleteObjectARB(GLuint n) { NEED(c); c->share->programs.count(n) ? DeleteProgram(n) : DeleteShader(n); }
+void APIENTRY GetInfoLogARB(GLuint n, GLsizei room, GLsizei* length, GLchar* to) { NEED(c); c->share->programs.count(n) ? GetProgramInfoLog(n, room, length, to) : GetShaderInfoLog(n, room, length, to); }
+void APIENTRY GetObjectParameterivARB(GLuint n, GLenum what, GLint* to) {
+    NEED(c);
+    const bool p = c->share->programs.count(n) != 0;
+    if (what == 0x8B4E) return void(*to = p ? 0x8B40 : 0x8B48);  // OBJECT_TYPE
+    p ? GetProgramiv(n, what, to) : GetShaderiv(n, what, to);
+}
+
 }  // namespace
+
+std::shared_ptr<Program> build(const std::string& vertex, const std::string& fragment) {
+    ShaderObject v, f;
+    v.type = GL_VERTEX_SHADER, f.type = GL_FRAGMENT_SHADER;
+    v.parts = glsl::translate(glsl::Stage::Vertex, 150, vertex), f.parts = glsl::translate(glsl::Stage::Fragment, 150, fragment);
+    auto p = std::make_shared<Program>();
+    if (!v.parts.error.empty() || !f.parts.error.empty()) return say("[pntgl] a shader of our own: %s%s", v.parts.error.c_str(), f.parts.error.c_str()), nullptr;
+    if (!(p->linked = link(*p, &v, &f))) return say("[pntgl] a program of our own: %s", p->log.c_str()), nullptr;
+    return p;
+}
+void put(Program& p, const glsl::Leaf& f, int count, const float* v) { put(p, f, 0, count, v, false); }
 
 const Entry program_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
 #define EACH(s) F(Uniform1##s), F(Uniform2##s), F(Uniform3##s), F(Uniform4##s), F(Uniform1##s##v), F(Uniform2##s##v), F(Uniform3##s##v), F(Uniform4##s##v)
     F(CreateShader), F(CreateProgram), F(DeleteShader), F(DeleteProgram), F(IsShader), F(IsProgram), F(ShaderSource), F(CompileShader), F(GetShaderiv), F(GetShaderInfoLog),
-    F(GetProgramInfoLog), F(GetShaderSource), F(AttachShader), F(DetachShader), F(BindAttribLocation), F(BindFragDataLocation), F(LinkProgram), F(ValidateProgram), F(UseProgram),
+    F(GetProgramInfoLog), F(GetShaderSource), F(AttachShader), F(DetachShader), F(BindAttribLocation), F(BindFragDataLocation), F(LinkProgram), F(ValidateProgram), {"glUseProgram", reinterpret_cast<PROC>(Listed<UseProgram>::f)},
     F(GetProgramiv), F(GetActiveUniform), F(GetActiveAttrib), F(GetAttribLocation), F(GetFragDataLocation), F(GetUniformLocation), EACH(f), EACH(i), EACH(ui), F(UniformMatrix2fv),
     F(UniformMatrix3fv), F(UniformMatrix4fv), F(UniformMatrix2x3fv), F(UniformMatrix3x2fv), F(UniformMatrix2x4fv), F(UniformMatrix4x2fv), F(UniformMatrix3x4fv), F(UniformMatrix4x3fv),
     F(GetUniformfv), F(GetUniformiv), F(GetUniformBlockIndex), F(UniformBlockBinding), F(GetActiveUniformBlockName), F(GetActiveUniformBlockiv), F(GetUniformIndices), F(GetActiveUniformsiv),
 #undef EACH
+    F(DeleteObjectARB), F(GetInfoLogARB), F(GetObjectParameterivARB), {"glCreateShaderObjectARB", reinterpret_cast<PROC>(CreateShader)}, {"glCreateProgramObjectARB", reinterpret_cast<PROC>(CreateProgram)},
+    {"glAttachObjectARB", reinterpret_cast<PROC>(AttachShader)}, {"glDetachObjectARB", reinterpret_cast<PROC>(DetachShader)}, {"glUseProgramObjectARB", reinterpret_cast<PROC>(Listed<UseProgram>::f)},
 #undef F
     {}};
 

@@ -13,6 +13,7 @@
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -121,6 +122,10 @@ struct Program {
     Com<ID3D11Buffer> constants;
     Com<ID3DBlob> code;                   // of the vertex shader, for the layouts
     std::map<std::string, Com<ID3D11InputLayout>> layouts;
+    std::vector<std::pair<int, int>> old;  // leaves with OpenGL's own values, and which
+    u_int old_seen = 0;
+    const void* old_from = nullptr;
+    bool flat = false;                    // the last corner's color for all
 };
 
 struct Attribute {
@@ -206,6 +211,97 @@ bool read_back(Device& d, ID3D11Resource* from, UINT sub, int depth_at, const Te
 
 struct Query { GLenum target = 0; Com<ID3D11Query> first, last, clock; bool active = false, done = false; ULONGLONG value = 0; };
 
+// ---- OpenGL before shaders ----------------------------------------------------------------------
+
+struct Matrix { float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}; };  // columns
+Matrix operator*(const Matrix& a, const Matrix& b);
+
+// A vertex's values have thirteen places, and most vertices only use the first four.
+enum Place { kVertex, kNormal, kColor, kTexture, kSecond, kFogAt, kTexture1, kPlaces = kTexture1 + 7 };
+constexpr int kNarrow = 4;
+struct Mesh {                         // what came between glBegin and glEnd
+    GLenum mode = 0;
+    int count = 0;
+    u_int touched = 0;                // places that were given; the others have the current value
+    bool wide = false;                // all places, not only the first four
+    std::vector<float> data;
+    float last[kPlaces][4];
+    std::shared_ptr<VertexArray> array;  // made when it is drawn first
+};
+struct List {
+    std::vector<std::function<void()>> commands;
+    std::shared_ptr<Mesh> open;       // the last command, if more of the same can be added
+};
+struct Light { float ambient[4] = {0, 0, 0, 1}, diffuse[4] = {}, specular[4] = {}, position[4] = {0, 0, 1, 0}, direction[3] = {0, 0, -1}, exponent = 0, cutoff = 180, fade[3] = {1, 0, 0}; };
+struct Material { float ambient[4] = {0.2f, 0.2f, 0.2f, 1}, diffuse[4] = {0.8f, 0.8f, 0.8f, 1}, specular[4] = {0, 0, 0, 1}, emission[4] = {0, 0, 0, 1}, shininess = 0; };
+struct OldUnit {
+    std::map<GLenum, bool> on;        // pictures and made coordinates
+    GLenum mode = GL_MODULATE, combine[2] = {GL_MODULATE, GL_MODULATE}, source[2][3], operand[2][3];
+    float color[4] = {}, scale[2] = {1, 1};
+    struct Gen { GLenum mode = GL_EYE_LINEAR; float object[4] = {}, eye[4] = {}; } gen[4];
+    OldUnit() {
+        for (int k = 0; k < 2; ++k) source[k][0] = GL_TEXTURE, source[k][1] = GL_PREVIOUS, source[k][2] = GL_CONSTANT, operand[k][0] = operand[k][1] = k ? GL_SRC_ALPHA : GL_SRC_COLOR, operand[k][2] = GL_SRC_ALPHA;
+        gen[0].object[0] = gen[0].eye[0] = gen[1].object[1] = gen[1].eye[1] = 1;
+    }
+};
+struct OldState {                     // what glPushAttrib can keep
+    GLenum matrix_mode = GL_MODELVIEW, shade = GL_SMOOTH;
+    Light lights[8];
+    Material material[2];
+    float scene[4] = {0.2f, 0.2f, 0.2f, 1};
+    bool local_viewer = false, two_sides = false, separate = false;
+    GLenum color_face = GL_FRONT_AND_BACK, color_mode = GL_AMBIENT_AND_DIFFUSE;
+    GLenum fog_mode = GL_EXP, fog_from = GL_FRAGMENT_DEPTH;
+    float fog_density = 1, fog_start = 0, fog_end = 1, fog_color[4] = {};
+    GLenum alpha = GL_ALWAYS;
+    float alpha_ref = 0;
+    OldUnit units[8];
+    float clip[6][4] = {};
+    GLuint list_base = 0;
+    struct Raster { bool good = true; float at[3] = {}, color[4] = {1, 1, 1, 1}, texture[4] = {0, 0, 0, 1}; } raster;
+    float zoom[2] = {1, 1}, scale[4] = {1, 1, 1, 1}, bias[4] = {}, clear_accum[4] = {};
+    float grid[2][2] = {{0, 1}, {0, 1}};
+    int steps[2] = {1, 1};
+};
+struct Old : OldState {
+    u_int changes = 1;                // of anything that uniforms are made of
+    std::vector<Matrix> modelview{1}, projection{1}, texture[8];
+    int client_unit = 0;
+    std::shared_ptr<Mesh> building;   // between glBegin and glEnd
+    float now[kPlaces][4];
+    std::shared_ptr<List> list;       // being made
+    GLuint list_name = 0;
+    bool also_run = false;
+    int depth = 0;                    // of lists in lists
+    std::vector<std::function<void()>> pushed, pushed_client;
+    GLenum render = GL_RENDER;
+    GLuint* select = nullptr;
+    GLsizei select_room = 0;
+    std::vector<GLuint> names, hits;  // hits: as glSelectBuffer wants them
+    int hit_count = 0;
+    bool hit = false;
+    float nearest = 1, farthest = 0;
+    struct Map { int order[2] = {1, 1}, size = 4; float from[2] = {}, to[2] = {1, 1}; std::vector<float> points; };
+    std::map<GLenum, Map> maps;
+    Old() { for (auto& t : texture) t.resize(1); lights[0].diffuse[0] = lights[0].diffuse[1] = lights[0].diffuse[2] = lights[0].diffuse[3] = 1; std::copy(lights[0].diffuse, lights[0].diffuse + 4, lights[0].specular); }
+};
+struct Draw {
+    GLenum mode;
+    int first = 0, count = 0, base = 0, instances = 1;
+    const void* at = nullptr;         // indices
+    GLenum type = 0;                  // of the indices; 0: none
+};
+void draw(const Draw& w);
+void old_uniforms(Context& c, Program& p);                 // what a program asks for by OpenGL's own names
+std::shared_ptr<Program> old_program(Context& c);          // for the state there is; the lock is held
+void old_select(Context& c, const Draw& w);
+std::shared_ptr<Program> build(const std::string& vertex, const std::string& fragment);
+void put(Program& p, const glsl::Leaf& f, int count, const float* v);
+int old_value(Context& c, GLenum what, double* v);         // how many numbers, 0: not one of these
+void convert(const Attribute& a, const u_char* p, void* to);
+int bytes_of(const Attribute& a);
+bool sets_unit(Context& c, GLenum what, int on);           // glEnable of what each unit has; on -1: asks
+
 struct Share {  // what contexts can have together
     GLuint next = 1;
     std::map<GLuint, std::shared_ptr<Buffer>> buffers;
@@ -213,6 +309,7 @@ struct Share {  // what contexts can have together
     std::map<GLuint, std::shared_ptr<Program>> programs;
     std::map<GLuint, std::shared_ptr<Texture>> textures, renderbuffers;
     std::map<GLuint, std::shared_ptr<Sampling>> samplers;
+    std::map<GLuint, std::shared_ptr<List>> lists;
 };
 
 struct Range { std::shared_ptr<Buffer> buffer; size_t offset = 0, size = 0; };
@@ -247,6 +344,7 @@ struct Context {
 
     Unit units[32];
     int unit = 0;
+    Old old;
     struct { int w = 0, h = 0, d = 0; const TextureFormat* f = nullptr; } proxy;
     std::map<GLuint, std::shared_ptr<Framebuffer>> framebuffers;  // null: a name only
     std::shared_ptr<Framebuffer> draw_to, read_from;              // null: the window
@@ -266,18 +364,32 @@ struct Context {
     float offset_factor = 0, offset_units = 0;
     GLuint restart = ~0u;
 
-    Context() { on[GL_DITHER] = on[GL_MULTISAMPLE] = true; std::fill_n(&color_mask[0][0], 32, true); for (auto& v : attribute) v = {{0, 0, 0, 1}}; }
+    Context() { on[GL_DITHER] = on[GL_MULTISAMPLE] = true; std::fill_n(&color_mask[0][0], 32, true); for (auto& v : attribute) v = {{0, 0, 0, 1}}; attribute[2] = {{0, 0, 1, 1}}, attribute[3] = {{1, 1, 1, 1}}; }
     void fail(GLenum e) { if (error == GL_NO_ERROR) error = e; }
     bool enabled(GLenum what) const { auto i = on.find(what); return i != on.end() && i->second; }
 };
 Context* current();
 
 struct Entry { const char* name; PROC f; };
-extern const Entry state_functions[], object_functions[], program_functions[], draw_functions[], texture_functions[], framebuffer_functions[], query_functions[];
+extern const Entry state_functions[], object_functions[], program_functions[], draw_functions[], texture_functions[], framebuffer_functions[], query_functions[], old_functions[];
 PROC find(const char* name);  // a function that is there: "glClear"
 
 Com<ID3DBlob> compile(const std::string& text, const char* entry, const char* kind, std::string* errors);
 void forget(Device& d);       // other things have been set in Direct3D's context
+// A function whose call goes into a display list while one is made.
+template <auto F> struct Listed;
+template <typename... A, void(APIENTRY* F)(A...)>
+struct Listed<F> {
+    static void APIENTRY f(A... a) {
+        Context* const c = current();
+        if (!c) return;
+        if (c->old.list) {
+            c->old.list->commands.push_back([=] { F(a...); }), c->old.list->open.reset();
+            if (!c->old.also_run) return;
+        }
+        F(a...);
+    }
+};
 #define NEED(c) Context* const c = current(); if (!c) return
 
 }  // namespace gl

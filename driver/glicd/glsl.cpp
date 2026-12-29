@@ -867,7 +867,7 @@ private:
         return is("(", i);
     }
     void statement() {
-        if (is("{")) return block();
+        if (take("{")) return block();
         if (take(";")) return;
         if (declares()) {
             const Qualifiers q = qualifiers();

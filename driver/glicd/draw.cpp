@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace gl {
 
@@ -178,6 +179,8 @@ DXGI_FORMAT format_of(const Attribute& a) {
 }
 template <typename T>
 T read(const u_char* p) { T v; memcpy(&v, p, sizeof v); return v; }
+}  // namespace
+
 // One vertex's attribute as four numbers: float, or int where the shader wants whole ones.
 void convert(const Attribute& a, const u_char* p, void* to) {
     int whole[4] = {0, 0, 0, 1};
@@ -215,13 +218,11 @@ void convert(const Attribute& a, const u_char* p, void* to) {
     if (a.size == GL_BGRA) std::swap(real[0], real[2]);
     a.integer ? memcpy(to, whole, sizeof whole) : memcpy(to, real, sizeof real);
 }
+int bytes_of(const Attribute& a) {
+    return (a.type == GL_INT_2_10_10_10_REV || a.type == GL_UNSIGNED_INT_2_10_10_10_REV ? 1 : a.size == GL_BGRA ? 4 : a.size) * bytes_of(a.type);
+}
 
-struct Draw {
-    GLenum mode;
-    int first = 0, count = 0, base = 0, instances = 1;
-    const void* at = nullptr;     // indices
-    GLenum type = 0;              // of the indices; 0: none
-};
+namespace {
 
 bool input(Context& c, Device& d, const Draw& w, int low, int high) {
     Program& p = *c.program;
@@ -249,7 +250,7 @@ bool input(Context& c, Device& d, const Draw& w, int low, int high) {
                 buffers[n] = vertices.buffer.get(), offsets[n] = here;
             } else {
                 divisor = a.divisor;
-                const int size = (a.type == GL_INT_2_10_10_10_REV || a.type == GL_UNSIGNED_INT_2_10_10_10_REV ? 1 : a.size == GL_BGRA ? 4 : a.size) * bytes_of(a.type);
+                const int size = bytes_of(a);
                 const UINT stride = a.stride ? a.stride : size;
                 const DXGI_FORMAT own = format_of(a);
                 const size_t offset = reinterpret_cast<size_t>(a.pointer);
@@ -257,6 +258,14 @@ bool input(Context& c, Device& d, const Draw& w, int low, int high) {
                 if (a.buffer && own != DXGI_FORMAT_UNKNOWN && a.integer == whole && offset % align == 0 && stride % align == 0 && stride <= 2048) {
                     f = own, buffers[n] = a.buffer->on_gpu(d), strides[n] = stride, offsets[n] = UINT(offset);
                     if (!buffers[n]) return false;
+                } else if (!a.buffer && !divisor && own != DXGI_FORMAT_UNKNOWN && a.integer == whole) {  // as it is, but close together
+                    const UINT step = UINT(size + 3) & ~3u;
+                    made.resize(size_t(high - low + 1) * step);
+                    const u_char* p = a.pointer + ptrdiff_t(low) * stride;
+                    for (u_char *q = made.data(), *end = q + made.size(); q != end; q += step, p += stride) memcpy(q, p, size);
+                    const int here = vertices.put(d, made.data(), UINT(made.size()), 16);
+                    if (here < 0) return false;
+                    f = own, buffers[n] = vertices.buffer.get(), strides[n] = step, offsets[n] = UINT(here) - UINT(low) * step;
                 } else {
                     const int from = divisor ? 0 : low, to = divisor ? (w.instances - 1) / int(divisor) : high;
                     made.assign(size_t(to - from + 1) * 16, 0);
@@ -346,14 +355,24 @@ void pictures(Context& c, Device& d) {
     x.VSSetSamplers(0, n, samplers), x.PSSetSamplers(0, n, samplers);
 }
 
+}  // namespace
+
 void draw(const Draw& w) {
     NEED(c);
     if (w.count < 0 || w.instances < 0) return c->fail(GL_INVALID_VALUE);
     if (!w.count || !w.instances) return;
-    if (!c->program) return say("[pntgl] drawing without a program is not there yet"), c->fail(GL_INVALID_OPERATION);
+    if (c->old.render != GL_RENDER) return old_select(*c, w);
     if (c->enabled(GL_CULL_FACE) && c->cull == GL_FRONT_AND_BACK && w.mode >= GL_TRIANGLES) return;
     Device& d = *Device::get();
     Lock l(d);
+    struct Own {  // without a program there is one for the state
+        Context& c;
+        bool own = !c.program;
+        ~Own() { if (own) c.program.reset(); }
+    } own{*c};
+    if (own.own) c->program = old_program(*c);
+    if (!c->program) return c->fail(GL_INVALID_OPERATION);
+    old_uniforms(*c, *c->program);
     const Targets targets = drawn_on(*c, d);
     if (!targets.count && !targets.depth) return;
 
@@ -385,13 +404,25 @@ void draw(const Draw& w) {
     default: return c->fail(GL_INVALID_ENUM);
     }
     std::vector<u_int> list;
+    // A color for all of a triangle or line is its last corner's; for Direct3D it is the first one's.
+    const bool turn = c->program->flat && w.mode != GL_POINTS && w.mode != GL_POLYGON;
+    if (turn) build = true, strip = false, how = w.mode == GL_LINES || w.mode == GL_LINE_STRIP || w.mode == GL_LINE_LOOP ? D3D11_PRIMITIVE_TOPOLOGY_LINELIST : D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     if (build) {
         for (int i = 0; i < w.count;) {  // each part up to a restart
             int end = i;
             while (end < w.count && !(restarts && index(end) == restart)) ++end;
             const int n = end - i;
             auto add = [&](int a) { list.push_back(index(i + a)); };
-            if (w.mode == GL_QUADS) for (int q = 0; q + 3 < n; q += 4) add(q), add(q + 1), add(q + 2), add(q), add(q + 2), add(q + 3);
+            auto three = [&](int a, int b, int l) { turn ? (add(l), add(a), add(b)) : (add(a), add(b), add(l)); };
+            if (turn && w.mode == GL_LINES) for (int k = 0; k + 1 < n; k += 2) add(k + 1), add(k);
+            else if (turn && w.mode == GL_LINE_STRIP) for (int k = 0; k + 1 < n; ++k) add(k + 1), add(k);
+            else if (turn && w.mode == GL_TRIANGLES) for (int k = 0; k + 2 < n; k += 3) three(k, k + 1, k + 2);
+            else if (turn && w.mode == GL_TRIANGLE_STRIP) for (int k = 0; k + 2 < n; ++k) k % 2 ? three(k + 1, k, k + 2) : three(k, k + 1, k + 2);
+            else if (turn && w.mode == GL_QUAD_STRIP) for (int k = 0; k + 3 < n; k += 2) three(k, k + 1, k + 3), three(k + 2, k, k + 3);
+            else if (turn && w.mode == GL_TRIANGLE_FAN) for (int k = 1; k + 1 < n; ++k) three(0, k, k + 1);
+            else if (turn && w.mode == GL_QUADS) for (int q = 0; q + 3 < n; q += 4) three(q, q + 1, q + 3), three(q + 1, q + 2, q + 3);
+            else if (turn) for (int k = 0; n > 1 && k < n; ++k) add((k + 1) % n), add(k);
+            else if (w.mode == GL_QUADS) for (int q = 0; q + 3 < n; q += 4) add(q), add(q + 1), add(q + 2), add(q), add(q + 2), add(q + 3);
             else if (w.mode == GL_LINE_LOOP) { for (int k = 0; n > 1 && k < n; ++k) add(k), add((k + 1) % n); }
             else for (int k = 1; k + 1 < n; ++k) add(0), add(k), add(k + 1);
             i = end + 1;
@@ -446,6 +477,8 @@ void draw(const Draw& w) {
     } else x.DrawInstanced(w.count, w.instances, w.first, 0);
 }
 
+namespace {
+
 bool good(GLenum type) {
     if (type == GL_UNSIGNED_BYTE || type == GL_UNSIGNED_SHORT || type == GL_UNSIGNED_INT) return true;
     if (Context* c = current()) c->fail(GL_INVALID_ENUM);
@@ -469,9 +502,55 @@ void APIENTRY MultiDrawElementsBaseVertex(GLenum mode, const GLsizei* n, GLenum 
 
 void forget(Device& d) { d.last = nullptr; }
 
+// In a list the arrays are kept as they are now.
+std::shared_ptr<VertexArray> kept(const VertexArray& a, int low, int high) {
+    auto k = std::make_shared<VertexArray>(a);
+    k->elements.reset();
+    for (Attribute& t : k->a) {
+        if (!t.on || (!t.buffer && !t.pointer)) { t.on = false; continue; }
+        const size_t size = size_t(bytes_of(t)), stride = t.stride ? size_t(t.stride) : size, step = (size + 3) & ~size_t(3), have = t.buffer ? t.buffer->data.size() : ~size_t(0) >> 1;
+        auto b = std::make_shared<Buffer>();
+        b->data.resize(size_t(high + 1) * step);
+        const u_char* from = t.buffer ? t.buffer->data.data() + reinterpret_cast<size_t>(t.pointer) : t.pointer;
+        for (size_t i = size_t(low); i <= size_t(high); ++i)
+            if (!t.buffer || reinterpret_cast<size_t>(t.pointer) + i * stride + size <= have) memcpy(b->data.data() + i * step, from + i * stride, size);
+        t.buffer = b, t.pointer = nullptr, t.stride = int(step);
+    }
+    return k;
+}
+bool listed(Draw w) {
+    NEED(c) true;
+    if (!c->old.list) return false;
+    int low = w.first, high = w.first + w.count - 1;
+    auto indices = std::make_shared<std::vector<u_int>>();
+    if (w.type) {
+        const u_char* from = c->array->elements ? c->array->elements->data.data() + reinterpret_cast<size_t>(w.at) : static_cast<const u_char*>(w.at);
+        low = INT_MAX, high = 0;
+        for (int i = 0; i < w.count; ++i) {
+            const u_int v = w.type == GL_UNSIGNED_BYTE ? from[i] : w.type == GL_UNSIGNED_SHORT ? read<u_short>(from + i * 2) : read<u_int>(from + i * 4);
+            indices->push_back(v), low = std::min(low, int(v) + w.base), high = std::max(high, int(v) + w.base);
+        }
+    }
+    if (w.count <= 0 || low < 0 || low > high) return true;
+    const auto arrays = kept(*c->array, low, high);
+    auto run = [=]() mutable {
+        NEED(c);
+        const auto before = std::exchange(c->array, arrays);
+        if (w.type) w.at = indices->data(), w.type = GL_UNSIGNED_INT;
+        draw(w);
+        c->array = before;
+    };
+    c->old.list->commands.push_back(run), c->old.list->open.reset();
+    if (c->old.also_run) run();
+    return true;
+}
+void APIENTRY ListedDrawArrays(GLenum mode, GLint first, GLsizei n) { if (!listed({mode, first, n})) DrawArrays(mode, first, n); }
+void APIENTRY ListedDrawElements(GLenum mode, GLsizei n, GLenum type, const void* at) { if (good(type) && !listed({mode, 0, n, 0, 1, at, type})) DrawElements(mode, n, type, at); }
+
 const Entry draw_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
-    F(DrawArrays), F(DrawArraysInstanced), F(DrawElements), F(DrawElementsInstanced), F(DrawElementsBaseVertex), F(DrawElementsInstancedBaseVertex), F(DrawRangeElements),
+    {"glDrawArrays", reinterpret_cast<PROC>(ListedDrawArrays)}, {"glDrawElements", reinterpret_cast<PROC>(ListedDrawElements)},
+    F(DrawArraysInstanced), F(DrawElementsInstanced), F(DrawElementsBaseVertex), F(DrawElementsInstancedBaseVertex), F(DrawRangeElements),
     F(DrawRangeElementsBaseVertex), F(MultiDrawArrays), F(MultiDrawElements), F(MultiDrawElementsBaseVertex),
 #undef F
     {}};

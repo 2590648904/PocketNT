@@ -88,7 +88,7 @@ const Format formats[] = {{true, 24, 8}, {true, 0, 0}, {false, 24, 8}, {false, 0
 const int format_count = sizeof formats / sizeof *formats;
 
 static SRWLOCK windows_lock = SRWLOCK_INIT;
-static std::map<HWND, std::shared_ptr<Surface>> windows;
+static auto& windows = *new std::map<HWND, std::shared_ptr<Surface>>;  // never freed: when a process ends, it is too late for Direct3D
 
 std::shared_ptr<Surface> surface_of(HWND window, bool make) {
     AcquireSRWLockExclusive(&windows_lock);

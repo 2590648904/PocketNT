@@ -9,9 +9,9 @@
 namespace gl {
 namespace {
 
-void APIENTRY Enable(GLenum what) { NEED(c); c->on[what] = true; }
-void APIENTRY Disable(GLenum what) { NEED(c); c->on[what] = false; }
-GLboolean APIENTRY IsEnabled(GLenum what) { NEED(c) 0; return c->enabled(what); }
+void APIENTRY Enable(GLenum what) { NEED(c); if (!sets_unit(*c, what, 1)) c->on[what] = true; }
+void APIENTRY Disable(GLenum what) { NEED(c); if (!sets_unit(*c, what, 0)) c->on[what] = false; }
+GLboolean APIENTRY IsEnabled(GLenum what) { NEED(c) 0; return sets_unit(*c, what, -1) || c->enabled(what); }
 GLenum APIENTRY GetError() { NEED(c) GL_INVALID_OPERATION; return std::exchange(c->error, GLenum(GL_NO_ERROR)); }
 
 void APIENTRY ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) {
@@ -54,7 +54,9 @@ void APIENTRY Flush() {
 void APIENTRY Finish() { Flush(); }
 
 const char* const extensions[] = {
-    "GL_ARB_vertex_buffer_object", "GL_ARB_vertex_array_object", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "GL_EXT_framebuffer_blit", "GL_ARB_texture_non_power_of_two",
+    "GL_ARB_multitexture", "GL_ARB_texture_env_add", "GL_ARB_texture_env_combine", "GL_EXT_texture_env_combine", "GL_ARB_texture_env_dot3", "GL_ARB_texture_cube_map",
+    "GL_ARB_shader_objects", "GL_ARB_vertex_shader", "GL_ARB_fragment_shader", "GL_ARB_shading_language_100", "GL_EXT_bgra", "GL_EXT_blend_minmax", "GL_EXT_blend_color", "GL_EXT_blend_func_separate",
+    "GL_EXT_secondary_color", "GL_EXT_fog_coord", "GL_EXT_packed_depth_stencil", "GL_EXT_texture3D", "GL_EXT_texture_edge_clamp", "GL_EXT_stencil_wrap", "GL_ARB_vertex_buffer_object", "GL_ARB_vertex_array_object", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "GL_EXT_framebuffer_blit", "GL_ARB_texture_non_power_of_two",
     "GL_ARB_texture_float", "GL_ARB_texture_rg", "GL_ARB_texture_storage", "GL_ARB_texture_rectangle", "GL_ARB_texture_buffer_object", "GL_ARB_depth_texture", "GL_ARB_depth_buffer_float",
     "GL_EXT_texture_compression_s3tc", "GL_ARB_texture_compression_rgtc", "GL_ARB_texture_compression_bptc", "GL_EXT_texture_filter_anisotropic", "GL_EXT_texture_sRGB", "GL_EXT_texture_array",
     "GL_ARB_framebuffer_sRGB", "GL_ARB_half_float_vertex", "GL_ARB_half_float_pixel", "GL_ARB_pixel_buffer_object", "GL_ARB_map_buffer_range", "GL_ARB_copy_buffer", "GL_ARB_uniform_buffer_object",
@@ -172,6 +174,7 @@ int value(Context& c, GLenum what, double* v) {
     static const struct { GLenum what; int slot; } textures[] = {{GL_TEXTURE_BINDING_1D, 0}, {GL_TEXTURE_BINDING_2D, 1}, {GL_TEXTURE_BINDING_3D, 2}, {GL_TEXTURE_BINDING_CUBE_MAP, 3}, {GL_TEXTURE_BINDING_1D_ARRAY, 4},
         {GL_TEXTURE_BINDING_2D_ARRAY, 5}, {GL_TEXTURE_BINDING_RECTANGLE, 6}, {GL_TEXTURE_BINDING_BUFFER, 7}, {GL_TEXTURE_BINDING_2D_MULTISAMPLE, 8}, {GL_TEXTURE_BINDING_2D_MULTISAMPLE_ARRAY, 9}};
     for (auto& t : textures) if (t.what == what) return *v = c.units[c.unit].name[t.slot], 1;
+    if (const int n = old_value(c, what, v)) return n;
     if (auto i = c.on.find(what); i != c.on.end()) return *v = i->second, 1;
     say("[pntgl] glGet: %04x is not known", what);
     return c.fail(GL_INVALID_ENUM), 0;
@@ -266,19 +269,29 @@ void APIENTRY PixelStoref(GLenum what, GLfloat v) { PixelStorei(what, GLint(v));
 
 const Entry state_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
-    F(Enable), F(Disable), F(IsEnabled), F(GetError), F(ClearColor), F(ClearDepth), F(ClearStencil), F(ColorMask), F(DepthMask),
-    F(Viewport), F(Scissor), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
+#define L(name) {"gl" #name, reinterpret_cast<PROC>(Listed<name>::f)}
+    L(Enable), L(Disable), F(IsEnabled), F(GetError), L(ClearColor), L(ClearDepth), L(ClearStencil), L(ColorMask), L(DepthMask),
+    L(Viewport), L(Scissor), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
     F(PixelStorei), F(PixelStoref), F(ColorMaski), F(Enablei), F(Disablei), F(IsEnabledi), F(GetInteger64v), F(GetIntegeri_v), F(GetBooleani_v), F(ProvokingVertex), F(ClampColor),
-    F(SampleCoverage), F(PointParameteri), F(PointParameterf), F(BlendFunc), F(BlendFuncSeparate), F(BlendEquation), F(BlendEquationSeparate), F(BlendColor), F(DepthFunc), F(DepthRange),
-    F(DepthRangef), F(ClearDepthf), F(StencilFunc), F(StencilFuncSeparate), F(StencilOp), F(StencilOpSeparate), F(StencilMask), F(StencilMaskSeparate), F(CullFace), F(FrontFace),
-    F(PolygonMode), F(PolygonOffset), F(LineWidth), F(PointSize), F(Hint), F(PrimitiveRestartIndex), F(GetStringi),
+    F(SampleCoverage), F(PointParameteri), F(PointParameterf), L(BlendFunc), L(BlendFuncSeparate), L(BlendEquation), L(BlendEquationSeparate), L(BlendColor), L(DepthFunc), L(DepthRange),
+    F(DepthRangef), F(ClearDepthf), L(StencilFunc), L(StencilFuncSeparate), L(StencilOp), L(StencilOpSeparate), L(StencilMask), L(StencilMaskSeparate), L(CullFace), L(FrontFace),
+    L(PolygonMode), L(PolygonOffset), L(LineWidth), L(PointSize), L(Hint), F(PrimitiveRestartIndex), F(GetStringi),
+#undef L
 #undef F
     {}};
 
 PROC find(const char* name) {
-    for (const Entry* all : {state_functions, object_functions, program_functions, draw_functions, texture_functions, framebuffer_functions, query_functions})
-        for (; all->name; ++all)
-            if (!strcmp(all->name, name)) return all->f;
+    static const std::map<std::string, PROC> all = [] {
+        std::map<std::string, PROC> m;
+        for (const Entry* e : {state_functions, object_functions, program_functions, draw_functions, texture_functions, framebuffer_functions, query_functions, old_functions})
+            for (; e->name; ++e) m[e->name] = e->f;
+        return m;
+    }();
+    std::string s = name;
+    if (auto i = all.find(s); i != all.end()) return i->second;
+    // What became OpenGL's own had these endings before.
+    if (s.size() > 5 && (s.compare(s.size() - 3, 3, "ARB") == 0 || s.compare(s.size() - 3, 3, "EXT") == 0))
+        if (auto i = all.find(s.substr(0, s.size() - 3)); i != all.end()) return i->second;
     return nullptr;
 }
 

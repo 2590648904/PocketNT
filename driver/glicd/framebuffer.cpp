@@ -66,10 +66,11 @@ Com<ID3D11Texture2D> resolved(Device& d, Source& s, Com<ID3D11ShaderResourceView
 
 // A rectangle of `from` on a rectangle of what can be drawn on, both with corners in any order.
 void stretch(Device& d, const Source& from, ID3D11RenderTargetView* to, ID3D11DepthStencilView* depth, const int a[4], const int b[4], const D3D11_RECT* cut, bool linear) {
-    static Com<ID3D11Buffer> place;
-    static Com<ID3D11RasterizerState> plain;
-    static Com<ID3D11DepthStencilState> always;
-    static Com<ID3D11Device> of;
+    // Never freed: when a process ends, it is too late for Direct3D.
+    static auto& place = *new Com<ID3D11Buffer>;
+    static auto& plain = *new Com<ID3D11RasterizerState>;
+    static auto& always = *new Com<ID3D11DepthStencilState>;
+    static auto& of = *new Com<ID3D11Device>;
     if (of.get() != d.device.get()) {
         of = d.device;
         const D3D11_BUFFER_DESC p{16, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
@@ -492,12 +493,14 @@ void APIENTRY ReadBuffer(GLenum from) { NEED(c); c->read_from ? c->read_from->re
 
 const Entry framebuffer_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
+#define L(name) {"gl" #name, reinterpret_cast<PROC>(Listed<name>::f)}
 #define E(name) F(name), {"gl" #name "EXT", reinterpret_cast<PROC>(name)}
-    F(ReadPixels), F(Clear), F(ClearBufferfv), F(ClearBufferiv), F(ClearBufferuiv), F(ClearBufferfi), E(BlitFramebuffer), E(GenFramebuffers), E(BindFramebuffer), E(DeleteFramebuffers), E(IsFramebuffer),
+    F(ReadPixels), L(Clear), F(ClearBufferfv), F(ClearBufferiv), F(ClearBufferuiv), F(ClearBufferfi), E(BlitFramebuffer), E(GenFramebuffers), E(BindFramebuffer), E(DeleteFramebuffers), E(IsFramebuffer),
     E(FramebufferTexture1D), E(FramebufferTexture2D), E(FramebufferTexture3D), F(FramebufferTextureLayer), F(FramebufferTexture), E(CheckFramebufferStatus), E(GetFramebufferAttachmentParameteriv),
     E(GenRenderbuffers), E(BindRenderbuffer), E(DeleteRenderbuffers), E(IsRenderbuffer), E(RenderbufferStorage), E(RenderbufferStorageMultisample), E(FramebufferRenderbuffer),
-    E(GetRenderbufferParameteriv), F(DrawBuffers), F(DrawBuffer), F(ReadBuffer),
+    E(GetRenderbufferParameteriv), F(DrawBuffers), L(DrawBuffer), L(ReadBuffer),
 #undef E
+#undef L
 #undef F
     {}};
 

@@ -161,7 +161,7 @@ ID3D11DepthStencilView* Texture::depth_of(Device& dev, int level, int layer) {
 
 ID3D11SamplerState* sampler(Device& d, const Sampling& s, bool compares, bool rectangle) {
     struct Less { bool operator()(const D3D11_SAMPLER_DESC& a, const D3D11_SAMPLER_DESC& b) const { return memcmp(&a, &b, sizeof a) < 0; } };
-    static std::map<D3D11_SAMPLER_DESC, Com<ID3D11SamplerState>, Less> all;
+    static auto& all = *new std::map<D3D11_SAMPLER_DESC, Com<ID3D11SamplerState>, Less>;  // never freed: when a process ends, it is too late for Direct3D
     D3D11_SAMPLER_DESC w;
     memset(&w, 0, sizeof w);
     const bool levels = !rectangle && s.min != GL_NEAREST && s.min != GL_LINEAR;
@@ -649,11 +649,13 @@ void APIENTRY SamplerParameterfv(GLuint n, GLenum w, const GLfloat* v) { sampler
 
 const Entry texture_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
-    F(GenTextures), F(BindTexture), F(DeleteTextures), F(IsTexture), F(ActiveTexture), F(TexImage1D), F(TexImage2D), F(TexImage3D), F(TexSubImage1D), F(TexSubImage2D), F(TexSubImage3D),
+#define L(name) {"gl" #name, reinterpret_cast<PROC>(Listed<name>::f)}
+    F(GenTextures), L(BindTexture), F(DeleteTextures), F(IsTexture), L(ActiveTexture), F(TexImage1D), F(TexImage2D), F(TexImage3D), F(TexSubImage1D), F(TexSubImage2D), F(TexSubImage3D),
     F(CompressedTexImage2D), F(CompressedTexImage3D), F(CompressedTexSubImage2D), F(CompressedTexSubImage3D), F(TexStorage1D), F(TexStorage2D), F(TexStorage3D), F(TexImage2DMultisample),
-    F(TexBuffer), F(GenerateMipmap), F(TexParameteri), F(TexParameterf), F(TexParameteriv), F(TexParameterfv), F(GetTexParameteriv), F(GetTexParameterfv), F(GetTexLevelParameteriv),
-    F(GetTexLevelParameterfv), F(GetTexImage), F(CopyTexImage1D), F(CopyTexImage2D), F(CopyTexSubImage1D), F(CopyTexSubImage2D), F(CopyTexSubImage3D), F(GenSamplers), F(DeleteSamplers), F(IsSampler),
+    F(TexBuffer), F(GenerateMipmap), L(TexParameteri), L(TexParameterf), F(TexParameteriv), F(TexParameterfv), F(GetTexParameteriv), F(GetTexParameterfv), F(GetTexLevelParameteriv),
+    F(GetTexLevelParameterfv), F(GetTexImage), L(CopyTexImage1D), L(CopyTexImage2D), L(CopyTexSubImage1D), L(CopyTexSubImage2D), L(CopyTexSubImage3D), F(GenSamplers), F(DeleteSamplers), F(IsSampler),
     F(BindSampler), F(SamplerParameteri), F(SamplerParameterf), F(SamplerParameteriv), F(SamplerParameterfv),
+#undef L
 #undef F
     {}};
 
