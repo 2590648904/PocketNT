@@ -17,13 +17,12 @@ constexpr u32 TPM_CENTERALIGN = 0x4, TPM_RIGHTALIGN = 0x8, TPM_VCENTERALIGN = 0x
 // At 96 DPI.
 constexpr i32 kRow = 22, kGap = 7, kLeft = 30, kRight = 20, kArrow = 14;
 
-// The colours of Windows' own style for menus (the classes Menu and DarkMode::Menu). A dark menu brings its ground: see brush_of.
-constexpr u32 kFace = 0xF9F9F9;
+// The colours of Windows' own style for menus (the classes Menu and DarkMode::Menu). What a menu is drawn with: see look_of.
 struct Look {
-    u32 edge, line, hot, hot_gray, ink, gray;
+    u32 face, edge, line, hot, hot_gray, ink, gray;
 };
-constexpr Look kLight{0xE5E5E5, 0xD7D7D7, 0x90C8F6, 0xECECEC, 0x000000, 0x9F9F9F},
-               kDark{0x808080, 0x3E3E3E, 0x414141, 0x2B2B2B, 0xFFFFFF, 0x6D6D6D};
+constexpr Look kLight{0xF9F9F9, 0xE5E5E5, 0xD7D7D7, 0x90C8F6, 0xECECEC, 0x000000, 0x9F9F9F},
+               kDark{0x2B2B2B, 0x808080, 0x3E3E3E, 0x414141, 0x2B2B2B, 0xFFFFFF, 0x6D6D6D};
 
 // The brush that a program gave the menu (MENUINFO.hbrBack), if it can be painted with.
 std::shared_ptr<Brush> brush_of(const Menu& m) {
@@ -31,17 +30,18 @@ std::shared_ptr<Brush> brush_of(const Menu& m) {
     return b && b->style != 1 /*BS_NULL*/ ? b : nullptr;
 }
 
-// What the kernel draws itself has to be seen on that brush.
-const Look& look_of(const Menu& m) {
+// What the kernel draws itself has to be seen on that brush. Without one: dark if the program has asked for it.
+const Look& look_of(const Menu& m, bool dark) {
     auto b = brush_of(m);
-    if (!b || b->style || b->pattern) return kLight;
+    if (!b) return dark ? kDark : kLight;
+    if (b->style || b->pattern) return kLight;
     const u32 c = b->color;
     return (c & 0xFF) * 3 + (c >> 8 & 0xFF) * 6 + (c >> 16 & 0xFF) < 1280 ? kDark : kLight;
 }
 
-void paint_back(Painter& p, const Menu& m, const Rect& r) {
+void paint_back(Painter& p, const Menu& m, const Look& look, const Rect& r) {
     if (brush_of(m)) fill_brush(p.d, offset(p.place(r), -p.d.top_x, -p.d.top_y), m.brush);
-    else p.fill(r, kFace);
+    else p.fill(r, look.face);
 }
 
 i32 width_of(const std::u16string& s, bool bold) {
@@ -67,6 +67,7 @@ struct Level {
     i32 view = 0;                 // height shown for items
     i32 left = 0;                 // where the text begins, after the pictures and check marks
     bool arrows = false;
+    bool dark = false;            // as the program wanted its menus when this one was opened
 };
 
 struct Tracker {
@@ -174,9 +175,9 @@ struct Tracker {
         Rect r = item_rect(l, x), view = view_rect(l);
         if (intersect(r, view).empty()) return;
         bool hot = l.sel == i, gray = (x.state & MFS_GRAYED) != 0;
-        const Look& look = look_of(*m);
+        const Look& look = look_of(*m, l.dark);
         if (hot && !x.separator() && !(x.type & MFT_OWNERDRAW)) p.fill(r, gray ? look.hot_gray : look.hot, view);
-        else paint_back(p, *m, intersect(r, view));
+        else paint_back(p, *m, look, intersect(r, view));
         if (x.separator() && !(x.type & MFT_OWNERDRAW)) {
             p.fill(Rect{r.left + l.left - 2, (r.top + r.bottom) / 2, r.right - 2, (r.top + r.bottom) / 2 + 1}, look.line, view);
             return;
@@ -265,9 +266,9 @@ struct Tracker {
         {
             Painter p(w);
             Rect r = w->rect();
-            const Look& look = look_of(*m);
+            const Look& look = look_of(*m, l.dark);
             p.fill(r, look.edge);
-            paint_back(p, *m, Rect{r.left + 1, r.top + 1, r.right - 1, r.bottom - 1});
+            paint_back(p, *m, look, Rect{r.left + 1, r.top + 1, r.right - 1, r.bottom - 1});
             if (l.arrows) {
                 i32 cx = (r.left + r.right) / 2;
                 for (i32 k = 0; k < dp(4); ++k) {
@@ -288,9 +289,10 @@ struct Tracker {
     // Opens a popup beside or below `from` (screen coordinates).
     bool open(u64 hmenu, const Rect& from, bool below, u32 align, u32 index) {
         if (notify()) tell(0x117 /*WM_INITMENUPOPUP*/, hmenu, index | (system ? 0x10000 : 0));
+        Level l;
+        l.dark = wants_dark_menus(c);
         Menu* m = menu_of(hmenu);
         if (!m || m->items.empty() || !own()) return false;
-        Level l;
         l.menu = hmenu;
         // The window is there before the owner measures items: the shell looks for it, for a device context.
         Window* w = popup_window(c, own());

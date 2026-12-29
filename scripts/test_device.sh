@@ -90,6 +90,7 @@ if command -v zig >/dev/null; then
     guest points -luser32 -lgdi32
     guest menulook -luser32 -lgdi32
     guest openmenu -luser32 -lgdi32
+    guest darkmenu -luser32 -lgdi32
     guest links -luser32
     guest terminal -Wl,--subsystem,windows
     guest openmsi -lshell32
