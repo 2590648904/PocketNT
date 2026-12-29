@@ -51,6 +51,8 @@
 - **Our taskbar takes its room back** when a program with its own one has ended ([#408](https://github.com/everettjf/PocketNT/issues/408)). By asidko, [#466](https://github.com/everettjf/PocketNT/pull/466).
 - **The pointer no longer flickers with *Mouse and trackpad for Windows only***: the app took the mouse and let it go again, without end, on some phones
   ([#468](https://github.com/everettjf/PocketNT/issues/468)).
+- **The desktop does not wait a minute** for a service of Windows that has ended, as on a phone with an Exynos 850, where the service for accounts ends at every
+  start ([#461](https://github.com/everettjf/PocketNT/issues/461)). Why it does is not known yet.
 - **For tablets with HarmonyOS** on which Windows ended before the desktop: their Android side seems to answer Windows' system calls itself, and
   PocketNT goes another way there now ([#471](https://github.com/everettjf/PocketNT/issues/471)). We have no such tablet, so please tell us how far it gets.
 - **Icons in all their colours**: of a program that brings the same icon with 16, 256 and all colours, the one with 16 was shown, with jagged edges, as with
