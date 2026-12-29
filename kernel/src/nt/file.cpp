@@ -167,6 +167,7 @@ NTSTATUS errno_status(int e) {
         case EPERM: return st::ACCESS_DENIED;
         case EISDIR: return st::FILE_IS_A_DIRECTORY;
         case ENOTEMPTY: return st::DIRECTORY_NOT_EMPTY;
+        case EXDEV: return st::NOT_SAME_DEVICE;  // to another drive: programs copy it then
         case ENOSPC: return 0xC000007F;  // STATUS_DISK_FULL
         case EPIPE: return st::PIPE_BROKEN;
     }
