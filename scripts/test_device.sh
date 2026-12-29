@@ -176,7 +176,7 @@ for n in "${names[@]}"; do
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
-        [ "$n" = onbattery ] && env+=" POCKETNT_BATTERY=0x953"
+        [ "$n" = powersettings ] && env+=" POCKETNT_INPUT=rootfs/t/input.txt"
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.

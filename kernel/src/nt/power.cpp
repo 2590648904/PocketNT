@@ -153,8 +153,8 @@ constexpr PowerSetting kSettings[] = {
 };
 
 // Who watches a setting (PowerSettingRegisterNotification) asks for the name of a WNF state, and waits for its first value.
-// Seen from the outside: the callback gets the value if the state holds a word that is not 0, the value's length and the value,
-// once for a computer on the mains and once for one on the battery.
+// Seen from the outside: the state holds a number, the value's length and the value, once for a computer on the mains and once for
+// one on the battery. The callback gets the value if the number is not 0 and not the last one it saw.
 static u64 setting_state(const u32* guid) {
     u32 i = 0;
     while (i < std::size(kSettings) && std::memcmp(kSettings[i].guid, guid, sizeof kSettings[i].guid)) ++i;
@@ -164,7 +164,7 @@ static u64 setting_state(const u32* guid) {
 void power_changed() {
     const u32 battery = display().battery;
     for (const PowerSetting& s : kSettings) {
-        const u32 value = s.now(battery), state[13] = {1, sizeof value, value, 1, sizeof value, value};
+        const u32 value = s.now(battery), state[13] = {value + 1, sizeof value, value, value + 1, sizeof value, value};
         wnf_publish(setting_state(s.guid), state, sizeof state);
     }
 }

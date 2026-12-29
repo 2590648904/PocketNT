@@ -1,8 +1,0 @@
-power source: 0, 4 bytes, 1
-battery left: 0, 4 bytes, 83
-battery saver: 0, 4 bytes, 0
-display: 0, 4 bytes, 1
-monitor: 0, 4 bytes, 1
-standby: 0, 4 bytes, 0
-session's display: 0, 4 bytes, 1
-[exit 0]

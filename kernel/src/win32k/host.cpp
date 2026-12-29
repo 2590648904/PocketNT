@@ -1065,7 +1065,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         display().ev.notify_all();
         return;
     }
-    if (from && line[0] == 'B') {
+    if (line[0] == 'B') {
         unsigned state;
         if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100) {
             display().battery = state;
