@@ -288,13 +288,15 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
         u64 wParam, lParam, xParam, xpfnProc;
     } in{w->pwnd, msg, 0, wp, lp, proc, pfn};
     u64 cinfo = c.th->teb + ci::Teb;
-    u64 saved_h = *gp<u64>(cinfo + ci::CallbackWnd), saved_p = *gp<u64>(cinfo + ci::CallbackWnd + 8);
+    u64 saved_h = *gp<u64>(cinfo + ci::CallbackWnd), saved_p = *gp<u64>(cinfo + ci::CallbackWnd + 8), saved_c = *gp<u64>(cinfo + ci::CallbackWnd + 16);
     *gp<u64>(cinfo + ci::CallbackWnd) = w->hwnd;
     *gp<u64>(cinfo + ci::CallbackWnd + 8) = w->pwnd;
+    *gp<u64>(cinfo + ci::CallbackWnd + 16) = w->f<u64>(wnd::actctx);
     std::vector<u8> out;
     NTSTATUS s = user_callback(c, CB_fnDWORD, &in, sizeof(in), &out);
     *gp<u64>(cinfo + ci::CallbackWnd) = saved_h;
     *gp<u64>(cinfo + ci::CallbackWnd + 8) = saved_p;
+    *gp<u64>(cinfo + ci::CallbackWnd + 16) = saved_c;
     if (!nt_success(s)) PN_INFO("[win32k] message %x: callback failed (0x%x)", msg, s);
     u64 r = 0;
     if (out.size() >= 8) std::memcpy(&r, out.data(), 8);

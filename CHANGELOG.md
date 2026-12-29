@@ -14,6 +14,14 @@
 - **Less work while nothing happens**: a signal wakes only the threads that wait for it. By ringnow, [#425](https://github.com/everettjf/PocketNT/pull/425).
 - **Services of programs that depend on Windows' own drivers** can start, and a wrong way to set a window's pointers is refused as on Windows. By ringnow, [#422](https://github.com/everettjf/PocketNT/pull/422) and [#421](https://github.com/everettjf/PocketNT/pull/421).
 - **Start opens what it finds.** After a program was installed, Enter in the search could say that Windows cannot find it, although it was in the list.
+- **Videos in PotPlayer are no longer green**, nor in other players that hand pictures to the graphics card as decoders make them (NV12)
+  ([#429](https://github.com/everettjf/PocketNT/issues/429)). A picture that a program wants shown as it is, not stretched to its window, is shown like that.
+- **Device Manager and Computer Management open** instead of ending with the error 0xC015000F, and so do other programs that use a style of their own
+  for some of their windows. The list of devices is still empty ([#450](https://github.com/everettjf/PocketNT/issues/450)).
+- **Scripts see that they are run by an administrator**, whichever of the usual ways they ask (`fltmc`, `fsutil dirty query`, `reg query HKU\S-1-5-19`), and
+  that they are not when they were started without those rights ([#442](https://github.com/everettjf/PocketNT/issues/442)).
+- **Run without administrator rights in Start**: hold a program, or click it with the right button
+  ([#412](https://github.com/everettjf/PocketNT/issues/412)).
 - **Better Thai.** By Thakonkert, [#426](https://github.com/everettjf/PocketNT/pull/426).
 
 ## 0.2.10

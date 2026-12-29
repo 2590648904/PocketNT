@@ -128,6 +128,8 @@ if command -v zig >/dev/null; then
     guest volume
     guest usage
     guest limited -ladvapi32
+    guest contexts -luser32
+    guest scaling -ld3d11 -ldxgi -ldxguid -luser32 -lgdi32
     guest disc
     guest scrolldc -lgdi32 -luser32
     guest rawinput -luser32

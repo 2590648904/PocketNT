@@ -1528,9 +1528,12 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     insert_kid(*system, ccs);
 
     mount_hive(user, u".DEFAULT", cfg + "DEFAULT");
-    auto s18 = make_node(u"S-1-5-18", true);
-    s18->link = u"\\REGISTRY\\USER\\.DEFAULT";
-    insert_kid(user, s18);
+    // Services that Windows runs as LocalService or NetworkService have the account of the system here (fix_service).
+    for (const char16_t* account : {u"S-1-5-18", u"S-1-5-19", u"S-1-5-20"}) {
+        auto k = make_node(account, true);
+        k->link = u"\\REGISTRY\\USER\\.DEFAULT";
+        insert_kid(user, k);
+    }
     // What the user has of HKEY_CLASSES_ROOT is a tree of its own, and Software\Classes a link to it. Windows reads the one and
     // programs write to the other.
     auto person = mount_hive(user, user_sid, root + "/Users/user/NTUSER.DAT");

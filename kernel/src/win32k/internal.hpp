@@ -91,7 +91,7 @@ constexpr u64 ulClientDelta = 0x28;
 constexpr u64 phkCurrent = 0x30;   // not zero while a hook runs
 constexpr u64 fsHooks = 0x38;      // u32: 1 << (type + 1) for each kind of hook the thread has
 constexpr u64 hookResult = 0x68;   // for WH_CALLWNDPROCRET
-constexpr u64 CallbackWnd = 0x40;  // {HWND, WND*}: the window of the message in flight
+constexpr u64 CallbackWnd = 0x40;  // {HWND, WND*, activation context}: the window of the message in flight
 constexpr u64 dpiContext = 0xe8;   // u32: the thread's own; 0: the process's
 }  // namespace ci
 
@@ -127,6 +127,7 @@ constexpr u64 hrgnUpdate = 0x88;
 constexpr u64 spmenu = 0x98;
 constexpr u64 cbwndExtra = 0xc8;
 constexpr u64 dwUserData = 0xd8;
+constexpr u64 actctx = 0xe0;      // the activation context that its procedure runs in
 constexpr u64 state3 = 0xe8;
 constexpr u64 band = 0xec;        // u32: 1 for ordinary windows
 constexpr u64 cbwndServerExtra = 0xf8;

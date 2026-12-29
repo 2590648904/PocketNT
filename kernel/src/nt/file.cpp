@@ -247,6 +247,12 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         // The network's file system, which the Workstation service sets up. Programs ask that service for the names of the
         // computer and its domain; shares of other computers there are none.
         else if (d == u"LANMANREDIRECTOR") f = make_fd_file(-1, false, Device::Redirector);
+        // The manager of file system filters, of which there are none. Scripts list them to find out whether they are run by an
+        // administrator, since nobody else may.
+        else if (d == u"FLTMGR") {
+            if (effective_token()->limited) return st::ACCESS_DENIED;
+            f = make_fd_file(-1, false, Device::Filters);
+        }
         else if (d == u"MOUNTPOINTMANAGER") f = make_fd_file(-1, false, Device::Mount);
         else if (d == u"PNTSOUND") sound_open(*(f = make_fd_file(-1, false, Device::Sound)));
         else if (d == u"PNTANDROID") f = make_fd_file(-1, false, Device::Android);
@@ -1246,6 +1252,7 @@ NTSYS(NtDeviceIoControlFile) {
         complete_io(c, c.arg(1), c.arg(4), s, info);
         return s;
     }
+    if (f->dev == Device::Filters) return st::NO_MORE_ENTRIES;
     if (f->dev == Device::Mount) {
         u64 info = 0;
         s = mount_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
