@@ -144,6 +144,7 @@ if command -v zig >/dev/null; then
     guest counters -lpdh -luser32
     guest scaling -ld3d11 -ldxgi -ldxguid -luser32 -lgdi32
     guest disc
+    guest masks
     guest scrolldc -lgdi32 -luser32
     guest rawinput -luser32
     guest waitable -ld3d11 -ldxgi -ldxguid -luser32
