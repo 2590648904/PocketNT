@@ -37,6 +37,7 @@ ends of a pipe: 1 1, sessions 1 1
 programs for 14c: run
 programs for 8664: run
 programs for aa64: run
+no memory there: c0000005 c0000005 c0000005, then 0
     ImagePath    REG_EXPAND_SZ    %SystemRoot%\System32\svchost.exe -k LocalService -p
     SvcHostSplitThresholdInKB    REG_DWORD    0x4000000
 The Background Tasks Infrastructure Service service was started successfully.
