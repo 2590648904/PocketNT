@@ -366,7 +366,7 @@ void deliver_ll_keys(Call& c, Queue& q) {
     while (!q.ll_keys.empty()) {
         LlKey k = q.ll_keys.front();
         q.ll_keys.pop_front();
-        if (!call_ll_key_hooks(c, k) && !k.quiet) deliver_legacy_key(k);
+        if (!call_ll_key_hooks(c, k)) deliver_legacy_key(k);
     }
 }
 

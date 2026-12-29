@@ -1,4 +1,5 @@
 // Window hooks: which are called, in which order, with what, and what refusing does.
+#include <initializer_list>
 #include <windows.h>
 
 #include <cstdio>
@@ -205,6 +206,21 @@ int main() {
     seq[3].type = INPUT_KEYBOARD; seq[3].ki.wVk = 'B'; seq[3].ki.dwFlags = KEYEVENTF_KEYUP;
     SendInput(4, seq, sizeof seq[0]);
     pump();
+    // A hot key comes after the hook, and only when the hook lets the key pass.
+    for (int vk : {'C', 'B'}) {
+        RegisterHotKey(nullptr, vk, MOD_CONTROL, vk);
+        INPUT k[4] = {};
+        for (INPUT& i : k) i.type = INPUT_KEYBOARD;
+        k[0].ki.wVk = k[3].ki.wVk = VK_CONTROL;
+        k[1].ki.wVk = k[2].ki.wVk = static_cast<WORD>(vk);
+        k[2].ki.dwFlags = k[3].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(4, k, sizeof k[0]);
+        MSG hot;
+        const BOOL came = PeekMessageW(&hot, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE);
+        std::printf("hot key %c: %d\n", vk, came);
+        UnregisterHotKey(nullptr, vk);
+        pump();
+    }
     UnhookWindowsHookEx(g_keys);
     g_keys = nullptr;
 }

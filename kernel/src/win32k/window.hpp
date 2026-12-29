@@ -230,6 +230,8 @@ struct LlKey {
     u64 extra = 0;
     u64 target = 0, legacy_vk = 0, legacy_lp = 0;
     bool quiet = false;
+    u8 key = 0, mods = 0;  // as they were when the key went down or up, for hot keys
+    bool win_tap = false;  // the Windows key, and no other meanwhile
 };
 
 struct Queue {

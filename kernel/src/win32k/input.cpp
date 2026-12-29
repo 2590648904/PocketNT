@@ -294,6 +294,25 @@ void post_input(Window* w, u32 msg, u64 wp, u64 lp) {
     q.notify(0x1 /*QS_KEY*/);
 }
 
+// A hot key goes to the program that asked for it, and some keys open Start; the others are for the window in front. Hooks for all
+// keys (WH_KEYBOARD_LL) come before this, and what one of them keeps does not get here.
+bool system_key(u8 vk, bool down, u32 mods, bool win_tap) {
+    Input& in = input_state();
+    if (down && hot_key(vk, mods)) {
+        in.eaten = vk;
+        in.alt_alone = false;
+        return true;
+    }
+    if (!down && vk == in.eaten) {
+        in.eaten = 0;
+        return true;
+    }
+    const bool ctrl_esc = vk == 0x1B && down && (mods & 15) == 2;
+    if (win_tap || ctrl_esc) shell_task_list();
+    if (ctrl_esc) in.eaten = vk;
+    return ctrl_esc;
+}
+
 void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injected = false, u64 extra = 0,
          Call* call = nullptr, u32 override_scan = 0) {
     Input& in = input_state();
@@ -305,24 +324,9 @@ void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injec
     bool is_win = vk == 0x5B || vk == 0x5C;
     if (is_win && down) in.win_alone = !(mods & 7);
     else if (!is_win) in.win_alone = false;
+    const bool win_tap = is_win && !down && in.win_alone;
     const u32 ll_owner = ll_key_hook_owner();
-    // A hot key goes to the program that asked for it, the others to the window in front.
-    if (!ll_owner) {
-        if (down && hot_key(vk, mods)) {
-            in.eaten = vk;
-            in.alt_alone = false;
-            return;
-        }
-        if (!down && vk == in.eaten) {
-            in.eaten = 0;
-            return;
-        }
-        if ((is_win && !down && in.win_alone) || (vk == 0x1B && down && (mods & 15) == 2)) shell_task_list();
-        if (vk == 0x1B && down && (mods & 15) == 2) {
-            in.eaten = vk;
-            return;
-        }
-    }
+    if (!ll_owner && system_key(vk, down, mods, win_tap)) return;
     if (is_alt && down) in.alt_alone = !ctrl;
     else if (!is_alt) in.alt_alone = false;
     u32 msg = (alt && !ctrl) || is_alt || vk == 0x79 ? (down ? 0x104u : 0x105u) : (down ? 0x100u : 0x101u);
@@ -351,8 +355,11 @@ void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injec
         lk.legacy_vk = legacy_vk;
         lk.legacy_lp = lp;
         lk.quiet = quiet;
+        lk.key = vk;
+        lk.mods = static_cast<u8>(mods);
+        lk.win_tap = win_tap;
         if (call && call->th && static_cast<u32>(call->th->tid) == ll_owner) {
-            if (!call_ll_key_hooks(*call, lk) && !lk.quiet) deliver_legacy_key(lk);
+            if (!call_ll_key_hooks(*call, lk)) deliver_legacy_key(lk);
             return;
         }
         if (Queue* oq = find_queue(ll_owner)) {
@@ -486,6 +493,7 @@ void input_came() { *gp<u32>(server_info() + srv::dwLastInput) = tick_count(); }
 }  // namespace
 
 void deliver_legacy_key(const LlKey& k) {
+    if (system_key(k.key, !(k.flags & 0x80), k.mods, k.win_tap) || k.quiet) return;
     Window* w = k.target ? window(k.target) : nullptr;
     if (!w) w = keyboard_target();
     post_input(w, k.msg, k.legacy_vk, k.legacy_lp);

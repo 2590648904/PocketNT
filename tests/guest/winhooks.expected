@@ -35,4 +35,8 @@ ll: down vk 42 injected 1 extra 0
 ll: up vk 42 injected 1 extra 0
 key: down 41
 key: up 41
+hot key C: 1
+ll: down vk 42 injected 1 extra 0
+ll: up vk 42 injected 1 extra 0
+hot key B: 0
 [exit 0]
