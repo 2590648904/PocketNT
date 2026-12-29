@@ -906,6 +906,36 @@ static void fix_groups(RegNode& n) {
         }
 }
 
+static bool is_service_node(const RegNode& n) {
+    return n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
+           upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0;
+}
+
+static const std::unordered_set<std::u16string>& automatic_services() {
+    static const std::unordered_set<std::u16string> automatic = {u"RPCSS", u"RPCEPTMAPPER", u"DCOMLAUNCH", u"POWER",
+                                                                 u"DNSCACHE", u"NSI", u"LSM"};
+    return automatic;
+}
+
+static const std::unordered_set<std::u16string>& disabled_services() {
+    // services.exe starts the first ones by itself, whatever the registry says about when. They look
+    // after packaged apps, devices and network adapters. The search index needs the first one.
+    // Delivery Optimization and Windows Update Medic cannot run here and stall delayed-autostart services.
+    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
+                                                                u"WSEARCH", u"DOSVC", u"WAASMEDICSVC"};
+    return disabled;
+}
+
+static u32 clamped_service_start(const RegNode& n, u32 value) {
+    if (!n.hive) return value;  // third-party service created at runtime
+    std::u16string name = upcase(n.name);
+    if (auto it = chosen_services().find(name); it != chosen_services().end() && !automatic_services().count(name))
+        return it->second;
+    if (disabled_services().count(name)) return 4;  // SERVICE_DISABLED
+    if (value <= 2 && !automatic_services().count(name)) return 3;  // SERVICE_DEMAND_START
+    return value;
+}
+
 static void fix_service(RegNode& n) {
     if (auto to = regrouped().find(upcase(n.name)); to != regrouped().end())
         for (auto& v : n.values) {
@@ -924,8 +954,6 @@ static void fix_service(RegNode& n) {
         set_dword(n, u"DelayedAutostart", 1);
         std::erase_if(n.values, [](auto& v) { return upcase(v.name) == u"GROUP"; });  // one in a group cannot be delayed
     }
-    static const std::unordered_set<std::u16string> automatic = {u"RPCSS", u"RPCEPTMAPPER", u"DCOMLAUNCH", u"POWER",
-                                                                 u"DNSCACHE", u"NSI", u"LSM"};
     RegValue *start = nullptr, *account = nullptr;
     u32 type = 0;
     for (auto& v : n.values) {
@@ -956,17 +984,8 @@ static void fix_service(RegNode& n) {
     std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });
     u32 value;
     std::memcpy(&value, start->data.data(), 4);
-    // services.exe starts the first ones by itself, whatever the registry says about when. They look
-    // after packaged apps, devices and network adapters. The search index needs the first one.
-    static const std::unordered_set<std::u16string> disabled = {u"SYSTEMEVENTSBROKER", u"DEVICEINSTALL", u"NETSETUPSVC",
-                                                                u"WSEARCH"};
-    std::u16string name = upcase(n.name);
-    if (disabled.count(name) || (value <= 2 && !automatic.count(name))) {
-        value = disabled.count(name) ? 4 : 3;  // SERVICE_DISABLED, SERVICE_DEMAND_START
-        std::memcpy(start->data.data(), &value, 4);
-    }
-    if (auto it = chosen_services().find(name); it != chosen_services().end() && !automatic.count(name))
-        std::memcpy(start->data.data(), &it->second, 4);
+    value = clamped_service_start(n, value);
+    std::memcpy(start->data.data(), &value, 4);
     if (account && (type & 0x30)) {
         const std::u16string system = u"LocalSystem";
         auto* p = reinterpret_cast<const u8*>(system.c_str());
@@ -1030,8 +1049,7 @@ static void load_hive(RegNode& n) {
             n.values.push_back(std::move(v));
         }
     }
-    if (n.parent && n.parent->parent && upcase(n.parent->name) == u"SERVICES" &&
-        upcase(n.parent->parent->name).compare(0, 10, u"CONTROLSET") == 0)
+    if (is_service_node(n))
         fix_service(n);
     if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0) {
         set_dword(n, u"AutostartDelay", 1);  // seconds, for services with DelayedAutostart
@@ -1268,12 +1286,18 @@ NTSTATUS reg_set_value(RegNode& n, const std::u16string& name, u32 type, const u
     }
     v->type = type;
     v->data.assign(data, data + size);
+    if (is_service_node(n) && type == reg::REG_DWORD && upcase(name) == u"START" && v->data.size() == 4) {
+        u32 value;
+        std::memcpy(&value, v->data.data(), 4);
+        value = clamped_service_start(n, value);
+        std::memcpy(v->data.data(), &value, 4);
+    }
     n.last_write = system_time_100ns();
     if (!n.link.empty() && upcase(name) == u"SYMBOLICLINKVALUE" && type == reg::REG_LINK) {
         n.link.assign(reinterpret_cast<const char16_t*>(data), size / 2);
         while (!n.link.empty() && n.link.back() == 0) n.link.pop_back();
     }
-    journal(kSetValue, n, name, type, data, size);
+    journal(kSetValue, n, name, type, v->data.data(), v->data.size());
     return st::SUCCESS;
 }
 
