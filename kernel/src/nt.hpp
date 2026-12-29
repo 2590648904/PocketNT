@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <array>
 #include <string>
 
 namespace pn {
@@ -227,5 +228,7 @@ std::u16string read_ustr(u64 unicode_string_ptr);
 std::string narrow(const std::u16string& s);
 std::u16string widen(const std::string& s);
 std::u16string upcase(std::u16string s);
+using Guid = std::array<u32, 4>;  // as in memory
+bool parse_guid(const std::string& text, Guid& g);  // {xxxxxxxx-xxxx-...}
 
 }  // namespace pn

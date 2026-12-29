@@ -1,4 +1,5 @@
 #include <unordered_set>
+#include "nt/devices.hpp"
 #include "nt/nsi.hpp"
 #include "fs.hpp"
 #include "registry.hpp"
@@ -1031,6 +1032,31 @@ static void fix_tracker(RegNode& n) {
     }
 }
 
+// The devices that there are (nt/devices.cpp): their keys, and those of their drivers. Not in the journal, as every process makes them.
+static void add_text(RegNode& n, const std::vector<std::pair<const char16_t*, std::u16string>>& values) {
+    for (const auto& [name, text] : values) {
+        std::u16string all = text + u'\0';
+        const bool several = same_name(name, u"HardwareID");
+        if (several) all += u'\0';
+        auto* p = reinterpret_cast<const u8*>(all.data());
+        n.values.push_back({name, several ? reg::REG_MULTI_SZ : reg::REG_SZ, std::vector<u8>(p, p + all.size() * 2)});
+    }
+}
+static void add_devices(RegNode& n) {
+    if (!n.parent) return;
+    if (same_name(n.name, u"Enum") && upcase(n.parent->name).starts_with(u"CONTROLSET")) {
+        for (const ListedDevice& d : listed_devices()) {
+            RegNode* k = &n;
+            for (const std::u16string& part : split(d.id)) k = &ensure(*k, part, true);
+            add_text(*k, d.values);
+            ensure(*k, u"Device Parameters", true);
+        }
+    } else if (n.name.starts_with(u'{') && same_name(n.parent->name, u"Class") && n.parent->parent && same_name(n.parent->parent->name, u"Control")) {
+        for (const ListedDevice& d : listed_devices())
+            if (same_name(d.cls, n.name)) add_text(ensure(n, d.driver_key.substr(d.cls.size() + 1), true), d.driver);
+    }
+}
+
 static void load_hive(RegNode& n);
 
 void reg_load(RegNode& n) {
@@ -1089,6 +1115,7 @@ static void load_hive(RegNode& n) {
     }
     if (is_service_node(n))
         fix_service(n);
+    add_devices(n);
     if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0) {
         set_dword(n, u"AutostartDelay", 1);  // seconds, for services with DelayedAutostart
         // With this much memory each service would get a process of its own. No phone has 64 GB.

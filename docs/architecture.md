@@ -88,6 +88,7 @@ to be. What was not replaced traps, and the handler does its work.
 | Windows Notification Facility | `nt/wnf.cpp` |
 | File locks, share modes | `nt/lock.cpp` |
 | The mount manager | `nt/mount.cpp` |
+| Plug and Play: the devices that Device Manager lists | `nt/devices.cpp` |
 
 **Waits.** One lock guards all signal states of a process. A thread that blocks registers a
 `Waiter` that says what for: objects, a completion port, or an alert to itself. A signal wakes

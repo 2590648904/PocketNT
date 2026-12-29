@@ -291,7 +291,7 @@ Goal: enough programs, well enough tested, to rely on.
 Apart from what the next versions are about:
 
 - Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
-  leaves them out. Device Manager ends when it shows its tree. Local Users and Groups and `net user`
+  leaves them out. Local Users and Groups and `net user`
   need services that are not started.
 - .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.
 - Debuggers do not work: a program cannot be started under one, nor one be attached.
@@ -307,7 +307,7 @@ Apart from what the next versions are about:
 - Programs cannot share textures with each other that they draw with Direct3D 11 on the GPU. Inside one program it works.
 - A 32-bit program that ends one of its own threads by force while that computes (`TerminateThread`) can hang when it ends: the translator's lock stays taken.
 - The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
-- There are no devices to list: programs that look for USB devices, printers or game controllers find none.
+- The only devices are the computer, its processors, the display adapter, the disk, the network and the sound: programs that look for USB devices, printers or game controllers find none.
 - Low-level mouse hooks are accepted but not called. Low-level keyboard hooks, and hooks for all threads, see only
   what goes to the program that set them.
 - Security descriptors are kept with files but not enforced.

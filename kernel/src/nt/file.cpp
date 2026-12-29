@@ -26,6 +26,7 @@
 #include "../vm.hpp"
 #include "../win32k/session.hpp"
 #include "../win32k/win32k.hpp"
+#include "devices.hpp"
 #include "disc.hpp"
 #include "afd.hpp"
 #include "alpc.hpp"
@@ -214,7 +215,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         if (d == u"NULL" || d == u"NUL") f = make_fd_file(::open("/dev/null", O_RDWR | O_CLOEXEC), true, Device::Null);
         // The Plug and Play manager, which cfgmgr32 connects to when it loads: there are no
         // devices to report.
-        else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::Null);
+        else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::CmApi);
         // Where it asks to hear of devices that come and go.
         else if (d == u"DEVICEAPI\\CMNOTIFY") attach_endpoint(*(f = make_fd_file(-1, false, Device::CmNotify)), -1);
         else if (d == u"PCWDRV") attach_endpoint(*(f = make_fd_file(-1, false, Device::Pcw)), -1);
@@ -1243,6 +1244,12 @@ NTSYS(NtDeviceIoControlFile) {
         return s;
     }
     if (f->dev == Device::Pcw) return pcw_ioctl(c, f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9));
+    if (f->dev == Device::CmApi) {
+        u64 info = 0;
+        s = cmapi_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
     if (f->dev == Device::CmNotify) {  // 0x470800 and 0x47080c register, 0x470804 stops; the others wait for news
         u32 code = c.arg32(5);
         PN_TRACE("    device notification request %x", code);
@@ -1314,19 +1321,6 @@ NTSYS(NtDeviceIoControlFile) {
     if (const Volume* v = whole_volume(*f)) {
         s = volume_ioctl(c, f, *v);
         if (s != st::INVALID_DEVICE_REQUEST) return s;
-    }
-    // The Plug and Play manager. The request succeeds; how it went is in the answer: {ULONG; NTSTATUS; ULONG size in bytes; ...}.
-    // There are no devices: the lists of their names (0x470803) and interfaces (0x470807) are empty, that is one zero character.
-    // The classes of devices (0x47080b, by number) are over at once: programs count on until they are, whatever else goes wrong.
-    if (u32 code = c.arg32(5); f->dev == Device::Null && (code == 0x470803 || code == 0x470807 || code == 0x47080B)) {
-        const u32 room = c.arg32(9);
-        if (room < 20 || !c.arg(8)) return st::INVALID_PARAMETER;
-        std::memset(gp<void>(c.arg(8)), 0, room);
-        u32* head = gp<u32>(c.arg(8));
-        if (code == 0x47080B) head[1] = static_cast<u32>(st::NO_MORE_ENTRIES);
-        else head[1] = static_cast<u32>(room < 22 ? st::BUFFER_TOO_SMALL : st::SUCCESS), head[2] = 2;
-        complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, room);
-        return st::SUCCESS;
     }
     PN_INFO("[file] NtDeviceIoControlFile code 0x%x not supported", c.arg32(5));
     return st::INVALID_DEVICE_REQUEST;

@@ -48,6 +48,12 @@ A program may have half of the phone's memory for its pictures, whatever Vulkan 
 the GPU (`POCKETNT_GPU=0`, no driver or a failed check) there is the *Microsoft Basic Render Driver* alone, by which programs know
 that the processor draws, and the phone's GPU is not asked.
 
+## Devices
+
+Device Manager, SetupAPI and `cfgmgr32.dll` get a small tree (`kernel/src/nt/devices.cpp`): the computer, each processor with its name, the
+display adapter, the disk, the network interfaces and the sound. The same is in `HKLM\SYSTEM\CurrentControlSet\Enum\ROOT` and
+`Control\Class\{...}\0000`. None has a driver file or an interface to open.
+
 ## Limits
 
 - Android does not give apps access to the GPU driver's privileged registers, sensors (temperature, power,
