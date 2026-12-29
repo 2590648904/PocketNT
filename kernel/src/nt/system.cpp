@@ -430,7 +430,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             return put_fixed<u32>(buf, len, ret, 64);
         case 0x23:   // SystemKernelDebuggerInformation {Enabled, NotPresent}
             return put_fixed<u16>(buf, len, ret, 0x0100);
-        case 0x73: { // SystemKernelDebuggerInformationEx {DebuggerAllowed, DebuggerEnabled, DebuggerPresent}
+        case 0x95: {  // SystemKernelDebuggerInformationEx {DebuggerAllowed, DebuggerEnabled, DebuggerPresent}
             const u8 kdbg[3] = {0, 0, 0};
             return put_fixed(buf, len, ret, kdbg);
         }
