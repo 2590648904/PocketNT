@@ -68,8 +68,12 @@ Rect dc_bounds(Dc& d) {
 void touched(Dc& d, const Rect& r) {
     if (r.empty()) return;
     if (d.bounds_on) d.bounds = unite(d.bounds, r);
-    if (d.hwnd) damage(offset(r, d.top_x, d.top_y));
-    else if (d.surface && d.surface->shadow) d.surface->store(r.top, r.bottom);
+    if (d.hwnd) {
+        d.drew = true;
+        damage(offset(r, d.top_x, d.top_y));
+    } else if (d.surface && d.surface->shadow) {
+        d.surface->store(r.top, r.bottom);
+    }
 }
 
 void fill(Dc& d, const Rect& r0, u32 pixel, u32 rop) {

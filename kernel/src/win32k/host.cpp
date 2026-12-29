@@ -854,13 +854,19 @@ i64 now_us() {
         std::vector<std::shared_ptr<Client>> all = clients();
         std::map<Client*, std::vector<std::string>> own;
         bool seen_by_nobody = false, desktop_held = false, held = false;  // held: by a display that still copies
+        u64 blank = 0;  // for how many milliseconds nothing is to be drawn
         DrawnCaret* drawn = nullptr;  // on the desktop
         {
             UserGuard g;
             arrange(all);
             if (g_waits && now_ms() >= g_waits) g_waits = 0, damage(Rect{0, 0, screen_w(), screen_h()});
-            const bool blank = now_ms() < display().not_before;  // a window is about to paint itself for its new size
-            if (!blank) std::swap(dirty, display().dirty);
+            // A window is about to paint itself for its new size, or after it has scrolled.
+            if (const u64 now = now_ms(); now < display().not_before) {
+                blank = display().not_before - now;
+            } else {
+                std::swap(dirty, display().dirty);
+                display().scroll_by = 0;
+            }
             dirty = intersect(dirty, Rect{0, 0, g_w, g_h});
             // Views first, then the screen: it is not composed while nobody looks.
             for (auto& c : all) {
@@ -1022,7 +1028,8 @@ i64 now_us() {
         // At most about 120 frames a second. What composing took is part of the time, but programs always get a moment to draw.
         if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
         else if (held) ::usleep(1000);  // not at once again for each thing that a program draws
-        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
+        const u64 most = display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250;
+        ev->wait(seen, blank ? std::min(blank, most) : most);
     }
 }
 

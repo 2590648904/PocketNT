@@ -110,7 +110,8 @@ final class Link {
 
     private IntBuffer shared;
     private volatile Bitmap frame;
-    private Bitmap next;  // the same picture; the next change goes into it, so that it need not wait for a view that draws
+    private Bitmap next;  // the picture before that; the next change goes into it, so that it need not wait for a view that draws
+    private Rect last = new Rect();  // what changed between the two
     private int stride;
     private int[] row = new int[0];
 
@@ -234,6 +235,7 @@ final class Link {
         // What is in the memory can be of another size still. All of it is drawn next, and shown then.
         next = blank(v[0], v[1]);
         frame = blank(v[0], v[1]);
+        last = new Rect();
     }
 
     private static Bitmap blank(int w, int h) {
@@ -347,7 +349,7 @@ final class Link {
         canvas.drawBitmap(frame, null, to, paint);
     }
 
-    /** Copies a part of the shared frame into the bitmaps, the one that is not shown first. */
+    /** Copies a part of the shared frame into the bitmap that is not shown, and shows that. */
     private void copy(int x, int y, int w, int h) {
         if (shared == null || frame == null || w <= 0 || h <= 0) return;
         // Not copyPixelsFromBuffer: Windows has blue in the lowest byte, a bitmap red, and setPixels swaps them. The highest
@@ -359,23 +361,26 @@ final class Link {
             shared.get(row, j * w, w);
         }
         send("g");  // the host waits for it before it draws the next picture into the same memory
-        Bitmap old = frame;
-        put(next, x, y, w, h);
-        frame = next;
-        next = old;
-        listener.onFrame(frame);
-        put(next, x, y, w, h);
-    }
-
-    private void put(Bitmap to, int x, int y, int w, int h) {
+        Rect changed = new Rect(x, y, x + w, y + h);
         synchronized (DRAWN) {
             try {
-                while (DRAWN.contains(to)) DRAWN.wait();
+                while (DRAWN.contains(next)) DRAWN.wait();
             } catch (InterruptedException e) {
                 return;
             }
-            to.setPixels(row, 0, w, x, y, w, h);
+            if (!changed.contains(last)) {
+                Canvas rest = new Canvas(next);
+                rest.clipRect(last);
+                rest.clipOutRect(changed);
+                rest.drawBitmap(frame, 0, 0, null);
+            }
+            next.setPixels(row, 0, w, x, y, w, h);
         }
+        Bitmap old = frame;
+        frame = next;
+        next = old;
+        last = changed;
+        listener.onFrame(frame);
     }
 
     void pointer(int x, int y, int buttons) {

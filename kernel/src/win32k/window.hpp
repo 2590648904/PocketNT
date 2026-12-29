@@ -61,6 +61,9 @@ constexpr u32 WS_EX_DLGMODALFRAME = 0x1, WS_EX_TRANSPARENT = 0x20, WS_EX_TOPMOST
               WS_EX_WINDOWEDGE = 0x100, WS_EX_CLIENTEDGE = 0x200, WS_EX_STATICEDGE = 0x20000,
               WS_EX_NOPARENTNOTIFY = 0x4;
 
+struct Window;
+void painted(Window* w);  // it or a part of it may be whole again after it has scrolled (paint.cpp)
+
 // All rectangles are in screen coordinates. A top-level window has a surface of its size
 // that it and its children draw on; the session host puts the surfaces on the screen.
 // What a new surface is filled with: white to the eye, and no colour that programs use.
@@ -117,6 +120,10 @@ struct Window {
     u8 alpha = 255;
     u32 colorkey = 0;
     bool own_picture = false;  // UpdateLayeredWindow gave all of it: what is painted into the window is not shown
+    // Scrolling (paint.cpp): until when, in now_ms(), it is to have painted what came free; 0: it has.
+    u64 paint_by = 0;
+    bool paints_late = false;  // it had not, the last time
+    bool painting = false;     // between BeginPaint and EndPaint
 
     template <typename T>
     T& f(u64 off) const { return *gp<T>(pwnd + off); }
@@ -130,6 +137,7 @@ struct Window {
     void set_update(const Rect& r) {
         update = r;
         f<u64>(wnd::hrgnUpdate) = r.empty() ? 0 : 1 /*HRGN_FULL*/;
+        if (paint_by && r.empty()) painted(this);
     }
     Window* parent() const;
     Window* owner() const;
@@ -532,7 +540,8 @@ struct Display {
     u32 mode_bits = 32;         // what it hears of the colors: they stay as they are
     i32 own_w = 0, own_h = 0;   // the size without it
     Rect dirty;
-    u64 not_before = 0;  // in now_ms(): a window has a new size, and is about to paint itself for it
+    u64 not_before = 0;  // in now_ms(): a window has a new size or has scrolled, and is about to paint itself for it
+    u64 scroll_by = 0;   // the same for all that scrolled since the last picture: that comes then at the latest
     ShmEvent ev;
     u64 background = 0, background_size = 0;  // the desktop's own pixels
     u32 views = 0;   // how many windows are in views of their own

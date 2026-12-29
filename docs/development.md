@@ -203,6 +203,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `packet` | Characters that no key stands for |
 | `scrolling` | What a window's scroll bars tell programs, and the list of its properties |
 | `repaint` | `WM_PAINT` without anything to paint, for programs that ask for the next frame |
+| `scrollpaint` | A window that scrolls is not seen before the program has painted what came free; what moves is right |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
 | `taskbar` | A taskbar of another program takes the place of ours and gives it back: the work area and maximized windows |
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |

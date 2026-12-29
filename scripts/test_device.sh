@@ -146,6 +146,7 @@ if command -v zig >/dev/null; then
     guest disc
     guest masks
     guest scrolldc -lgdi32 -luser32
+    guest scrollpaint -lgdi32 -luser32
     guest rawinput -luser32
     guest waitable -ld3d11 -ldxgi -ldxguid -luser32
     guest textures -ld3d11 -ldxgi -ldxguid
