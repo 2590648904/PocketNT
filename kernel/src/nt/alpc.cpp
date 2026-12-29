@@ -876,13 +876,19 @@ bool wait_for_service(const std::u16string& name) {
     if (!com && port != u"NTSVCS" && port != u"LSAPOLICYLOOKUP" && port != u"LSARPC_ENDPOINT" && port != u"LSASSPIRPC" &&
         port != u"SAMSS LPC" && port != u"PROTECTED_STORAGE" && port != u"UMPO" && port != u"LSMAPI" && port != u"EVENTLOG" && port != u"DNSRESOLVER")
         return false;
-    // Who asks lsass about the user has to find the user logged on.
-    bool accounts = port == u"LSAPOLICYLOOKUP" || port == u"LSARPC_ENDPOINT" || port == u"LSASSPIRPC" || port == u"SAMSS LPC";
+    // Who asks lsass about the user has to find the user logged on. Who has it protect data does, too: it crashes at that until it
+    // knows its own accounts.
+    bool accounts = port == u"LSAPOLICYLOOKUP" || port == u"LSARPC_ENDPOINT" || port == u"LSASSPIRPC" || port == u"SAMSS LPC" ||
+                    port == u"PROTECTED_STORAGE";
+    bool there;
     {
         std::lock_guard lk(wait_mutex());
         Guard g;
-        if (Cell* cell = ke::find_name(name); cell && !com && !accounts) return true;
+        there = ke::find_name(name) != nullptr;
     }
+    if (there && !com && !accounts) return true;
+    // The loader of the visual style starts no services, but has data protected if it finds lsass.
+    if (there && accounts && win32k::theme_loader()) wait_for_logon();
     // Many programs write an event as they start. Nobody who only writes waits for a log nobody reads.
     if (port == u"EVENTLOG" && !g_reads_events) return false;
     if (!win32k::want_services()) return false;
