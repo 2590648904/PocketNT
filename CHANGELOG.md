@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.10 (not released yet)
+## 0.2.10
 
 - **About PocketNT**, at the end of the menu's *More* and in *Help and feedback*: which version this is, the website, the source code and the license.
 - **A new version stays in the menu** until you have it, also after *Later* or *Skip this version*, where it was not seen any more. *More* → *Check for a new version* looks at once.

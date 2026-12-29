@@ -175,20 +175,21 @@ What users reported since 0.2.5; the [changelog](https://github.com/everettjf/Po
 - **Programs**: ONLYOFFICE and ShareX run, and games are told of enough video memory.
 - **The GPU of more phones**: Android's own buffers as a fifth way to share memory, and the Adreno 610 with newer drivers. Only users with such phones can confirm these.
 
-## 0.2.10: What 0.2.9 left over (next)
+## 0.2.10: What 0.2.9 left over (done)
 
-A smaller version with fixes, before the work on games.
+A smaller version with fixes, before the work on games; the [changelog](https://github.com/everettjf/PocketNT/blob/main/CHANGELOG.md) has all of it.
 
-- **What users find in 0.2.9**, above all on phones that we do not have: those with an older Linux ([#330](https://github.com/everettjf/PocketNT/issues/330), [#393](https://github.com/everettjf/PocketNT/issues/393), [#398](https://github.com/everettjf/PocketNT/issues/398), [#287](https://github.com/everettjf/PocketNT/issues/287)), and with a GPU by Huawei, Mali or Adreno.
-- **Done**: a start on Linux 3.18 ([#287](https://github.com/everettjf/PocketNT/issues/287)), old programs with controls of their own such as Dev-C++, and the zoom with two fingers that could not be turned off in the trackpad mode ([#396](https://github.com/everettjf/PocketNT/issues/396)).
-  Visual Studio 2026 with C++ and MFC, up to a program that was built and started in it. Discord up to its sign-in, and .NET programs that prefer 32-bit. Installers that hung, letters that were missing in Direct2D, a new version that stays in the menu, and reports with a better title.
-- **Installers that fail**, and programs with .NET that end at their start ([#392](https://github.com/everettjf/PocketNT/issues/392)).
-- **Task Manager's processor column** ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **Programs**: Visual Studio 2026 with C++ and MFC, up to a program that was built and started in it. Discord up to its sign-in, .NET programs that prefer 32-bit, and old programs with controls of their own such as Dev-C++.
+- **Installers that hung**, and letters that were missing in Direct2D.
+- **A start on Linux 3.18** ([#287](https://github.com/everettjf/PocketNT/issues/287)). Only users with such phones can confirm it.
+- **The app**: a new version stays in the menu, reports have a better title, and there is a page about PocketNT.
 
 ## After that
 
-Left over from 0.2.9:
+Left over from 0.2.9 and 0.2.10:
 
+- **What users find in them**, above all on phones that we do not have: those with an older Linux ([#330](https://github.com/everettjf/PocketNT/issues/330), [#393](https://github.com/everettjf/PocketNT/issues/393), [#398](https://github.com/everettjf/PocketNT/issues/398)), and with a GPU by Huawei, Mali or Adreno.
+- **Installers that fail**, and programs with .NET that end at their start ([#392](https://github.com/everettjf/PocketNT/issues/392)), where 0.2.10 did not help.
 - **Task Manager's processor column** ([#238](https://github.com/everettjf/PocketNT/issues/238)) shows 0 % most of the time with Windows 11 26H2, and the right numbers now and then. The counters it asks for are answered; what decides between the two is not found yet. Its page for the GPU comes after that.
 - **Microsoft Office with an MSI**: 2007, 2010 and 2016 ([#302](https://github.com/everettjf/PocketNT/issues/302), [#280](https://github.com/everettjf/PocketNT/issues/280), [#373](https://github.com/everettjf/PocketNT/issues/373)). We have none to try with, so this needs logs. Click-to-Run needs services that PocketNT does not have, and is not promised.
 - **Remote Desktop to a real computer** ([#289](https://github.com/everettjf/PocketNT/issues/289)), MoreLogin's login ([#307](https://github.com/everettjf/PocketNT/issues/307)), and the Unity game that stays black ([#202](https://github.com/everettjf/PocketNT/issues/202)).
