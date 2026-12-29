@@ -14,5 +14,14 @@ window, below: ff0000
 error: 501, then 0
 larger: 00ff00ff
 window, larger: 00ff00
+drawn: 0
+the lowest row, red and a little green: 7f400080
+the highest, blue: 00407f80
+discarded: 000000ff
+the right half: 000000ff
+the back is not drawn: 000000ff
+instances: 0
+left: 7fc000ff
+right, added to green: 7fc000ff
 deleted: 1
 [exit 0]

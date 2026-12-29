@@ -27,7 +27,7 @@ zig c++ -target $cpu-windows-gnu -std=c++20 -O2 -s -fno-exceptions -fno-rtti -sh
 rm -f build/guest/pntvk$to.lib build/guest/pntvk$to.pdb
 echo "[driver] build/guest/pntvk$to.dll"
 # pntgl.dll, the driver that Windows' opengl32.dll loads for OpenGL after 1.1.
-zig c++ -target $cpu-windows-gnu -std=c++20 -O2 -s -fno-exceptions -fno-rtti -fms-extensions -shared \
+zig c++ -target $cpu-windows-gnu -std=c++20 -O2 -s -fms-extensions -shared \
     -Wall -Wno-unused-parameter -Wno-missing-field-initializers -Wno-cast-function-type \
     -o build/guest/pntgl$to.dll driver/glicd/*.cpp driver/glicd/pntgl.def -ld3d11 -ldxgi -ld3dcompiler_47 -lgdi32 -luser32
 rm -f build/guest/pntgl$to.lib build/guest/pntgl$to.pdb

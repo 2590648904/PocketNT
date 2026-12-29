@@ -22,10 +22,12 @@ Context* current() { return static_cast<Context*>(TlsGetValue(slot)); }
 
 // ---- Direct3D ------------------------------------------------------------------------------
 
-static Com<ID3DBlob> compile(const char* text, const char* entry, const char* kind) {
-    Com<ID3DBlob> code, errors;
-    if (FAILED(D3DCompile(text, strlen(text), nullptr, nullptr, nullptr, entry, kind, 0, 0, code.put(), errors.put())))
-        say("[pntgl] %s: %s", entry, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "does not compile");
+Com<ID3DBlob> compile(const std::string& text, const char* entry, const char* kind, std::string* errors) {
+    Com<ID3DBlob> code, said;
+    if (FAILED(D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, 0, 0, code.put(), said.put()))) {
+        *errors = said ? static_cast<const char*>(said->GetBufferPointer()) : "does not compile";
+        code.reset();
+    }
     return code;
 }
 
@@ -54,7 +56,8 @@ static bool start(Device& d) {
         "Texture2D<float4> picture : register(t0);\n"
         "float4 turned(float4 at : SV_Position) : SV_Target { uint w, h; picture.GetDimensions(w, h);\n"
         "  return float4(picture.Load(int3(at.x, h - 1 - int(at.y), 0)).rgb, 1); }\n";
-    const Com<ID3DBlob> v = compile(text, "over_all", "vs_4_0"), p = compile(text, "turned", "ps_4_0");
+    std::string errors;
+    const Com<ID3DBlob> v = compile(text, "over_all", "vs_4_0", &errors), p = compile(text, "turned", "ps_4_0", &errors);
     return v && p && SUCCEEDED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, d.over_all.put())) &&
            SUCCEEDED(d.device->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, d.turned.put()));
 }
@@ -101,7 +104,7 @@ bool Surface::fit(Device& d) {
     if (color && w == width && h == height) return true;
     if (IsIconic(window) && color) return true;  // it comes back with the size it had
     d.context->OMSetRenderTargets(0, nullptr, nullptr);
-    d.last = nullptr;
+    forget(d);
     target.reset(), view.reset(), depth_view.reset(), color.reset(), depth.reset();
     width = w, height = h;
     D3D11_TEXTURE2D_DESC t{};
@@ -136,7 +139,7 @@ void Surface::present(Device& d) {
         return;
     ID3D11DeviceContext& c = *d.context.get();
     c.ClearState();
-    d.last = nullptr;
+    forget(d);
     ID3D11RenderTargetView* targets[] = {to.get()};
     ID3D11ShaderResourceView* views[] = {view.get()};
     const D3D11_VIEWPORT port{0, 0, float(width), float(height), 0, 1};
@@ -313,7 +316,11 @@ BOOL WINAPI DrvReleaseContext(DHGLRC) {
     TlsSetValue(slot, nullptr);
     return TRUE;
 }
-BOOL WINAPI DrvShareLists(DHGLRC, DHGLRC) { return TRUE; }
+BOOL WINAPI DrvShareLists(DHGLRC a, DHGLRC b) {
+    if (!a || !b) return FALSE;
+    reinterpret_cast<Context*>(b)->share = reinterpret_cast<Context*>(a)->share;
+    return TRUE;
+}
 BOOL WINAPI DrvCopyContext(DHGLRC, DHGLRC, UINT) { return FALSE; }
 
 BOOL WINAPI DrvSwapBuffers(HDC dc) { return swap(dc); }

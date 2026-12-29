@@ -10,6 +10,9 @@
 #include <GL/glext.h>
 #include <d3d11_1.h>
 
+#include "glsl.hpp"
+
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -78,6 +81,68 @@ struct Surface {
 };
 std::shared_ptr<Surface> surface_of(HWND window, bool make);
 
+struct Buffer {
+    std::vector<u_char> data;             // always here too: indices are looked at, and all may be asked for again
+    GLenum usage = GL_STATIC_DRAW;
+    size_t dirty_from = 0, dirty_to = 0;  // not yet on the GPU
+    GLbitfield mapped = 0;                // how; 0: not
+    size_t map_at = 0, map_size = 0;
+    Com<ID3D11Buffer> gpu;
+    void touch(size_t from, size_t to) {
+        if (dirty_from == dirty_to) dirty_from = from, dirty_to = to;
+        else dirty_from = std::min(dirty_from, from), dirty_to = std::max(dirty_to, to);
+    }
+    ID3D11Buffer* on_gpu(Device& d);
+};
+
+struct ShaderObject {
+    GLenum type;
+    std::string source, log;
+    bool compiled = false, deleted = false;
+    glsl::Shader parts;
+};
+struct Program {
+    std::vector<GLuint> attached;
+    std::map<std::string, int> wanted;    // glBindAttribLocation
+    bool linked = false, deleted = false;
+    std::string log;
+    glsl::Linked l;
+    struct Location { int leaf = -1, sampler = -1, element = 0; };
+    std::vector<Location> locations;
+    std::vector<int> leaf_at, sampler_at; // the first location of each
+    std::vector<u_char> uniforms;
+    std::vector<int> units;               // of each register for pictures
+    std::vector<int> block_binding;
+    bool dirty = true;
+    Com<ID3D11VertexShader> vertex;
+    Com<ID3D11PixelShader> fragment;
+    Com<ID3D11Buffer> constants;
+    Com<ID3DBlob> code;                   // of the vertex shader, for the layouts
+    std::map<std::string, Com<ID3D11InputLayout>> layouts;
+};
+
+struct Attribute {
+    bool on = false, integer = false, normalized = false;
+    int size = 4, stride = 0;
+    GLenum type = GL_FLOAT;
+    GLuint divisor = 0;
+    const u_char* pointer = nullptr;      // in the buffer, or without one in memory
+    std::shared_ptr<Buffer> buffer;
+};
+struct VertexArray {
+    Attribute a[16];
+    std::shared_ptr<Buffer> elements;
+};
+
+struct Share {  // what contexts can have together
+    GLuint next = 1;
+    std::map<GLuint, std::shared_ptr<Buffer>> buffers;
+    std::map<GLuint, std::shared_ptr<ShaderObject>> shaders;
+    std::map<GLuint, std::shared_ptr<Program>> programs;
+};
+
+struct Range { std::shared_ptr<Buffer> buffer; size_t offset = 0, size = 0; };
+
 struct Context {
     int format = 0;
     int major = 1, minor = 1;
@@ -94,11 +159,37 @@ struct Context {
     std::map<GLenum, bool> on;
     int pack_alignment = 4, pack_row = 0, unpack_alignment = 4, unpack_row = 0;
 
+    std::shared_ptr<Share> share = std::make_shared<Share>();
+    std::map<GLenum, std::shared_ptr<Buffer>> bound;  // but for the vertex array's own
+    std::map<GLuint, std::shared_ptr<VertexArray>> arrays;
+    std::shared_ptr<VertexArray> no_array = std::make_shared<VertexArray>(), array = no_array;
+    GLuint array_name = 0, next_array = 1;
+    std::shared_ptr<Program> program;
+    GLuint program_name = 0;
+    union Value { float f[4]; int i[4]; } attribute[16];  // where no array is on
+    Range uniform_ranges[36];
+
+    GLenum blend_src = GL_ONE, blend_dst = GL_ZERO, blend_src_alpha = GL_ONE, blend_dst_alpha = GL_ZERO, blend_op = GL_FUNC_ADD, blend_op_alpha = GL_FUNC_ADD;
+    float blend_color[4] = {};
+    GLenum depth_func = GL_LESS;
+    double depth_range[2] = {0, 1};
+    struct Stencil { GLenum func = GL_ALWAYS, fail = GL_KEEP, depth_fail = GL_KEEP, pass = GL_KEEP; GLint ref = 0; GLuint mask = ~0u, write = ~0u; } stencil[2];
+    GLenum cull = GL_BACK, front = GL_CCW, polygon = GL_FILL;
+    float offset_factor = 0, offset_units = 0;
+    GLuint restart = ~0u;
+
+    Context() { on[GL_DITHER] = true; for (auto& v : attribute) v = {{0, 0, 0, 1}}; }
     void fail(GLenum e) { if (error == GL_NO_ERROR) error = e; }
     bool enabled(GLenum what) const { auto i = on.find(what); return i != on.end() && i->second; }
 };
 Context* current();
 
+struct Entry { const char* name; PROC f; };
+extern const Entry state_functions[], object_functions[], program_functions[], draw_functions[];
 PROC find(const char* name);  // a function that is there: "glClear"
+
+Com<ID3DBlob> compile(const std::string& text, const char* entry, const char* kind, std::string* errors);
+void forget(Device& d);       // other things have been set in Direct3D's context
+#define NEED(c) Context* const c = current(); if (!c) return
 
 }  // namespace gl

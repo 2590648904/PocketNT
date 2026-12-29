@@ -9,8 +9,6 @@
 namespace gl {
 namespace {
 
-#define NEED(c) Context* const c = current(); if (!c) return
-
 void APIENTRY Enable(GLenum what) { NEED(c); c->on[what] = true; }
 void APIENTRY Disable(GLenum what) { NEED(c); c->on[what] = false; }
 GLboolean APIENTRY IsEnabled(GLenum what) { NEED(c) 0; return c->enabled(what); }
@@ -72,7 +70,8 @@ const GLubyte* APIENTRY GetString(GLenum what) {
     switch (what) {
     case GL_VENDOR: s = "PocketNT"; break;
     case GL_RENDERER: s = name.c_str(); break;
-    case GL_VERSION: s = "1.1.0 PocketNT"; break;
+    case GL_VERSION: s = "3.2.0 PocketNT"; break;
+    case GL_SHADING_LANGUAGE_VERSION: s = "1.50 PocketNT"; break;
     case GL_EXTENSIONS: s = ""; break;
     default: c->fail(GL_INVALID_ENUM);
     }
@@ -91,6 +90,16 @@ int value(Context& c, GLenum what, double* v) {
     case GL_DEPTH_CLEAR_VALUE: return *v = c.clear_depth, 1;
     case GL_STENCIL_CLEAR_VALUE: return *v = c.clear_stencil, 1;
     case GL_DEPTH_WRITEMASK: return *v = c.depth_mask, 1;
+    case GL_MAJOR_VERSION: return *v = 3, 1;
+    case GL_MINOR_VERSION: return *v = 2, 1;
+    case GL_NUM_EXTENSIONS: return *v = 0, 1;
+    case GL_CURRENT_PROGRAM: return *v = c.program_name, 1;
+    case GL_VERTEX_ARRAY_BINDING: return *v = c.array_name, 1;
+    case GL_MAX_VERTEX_ATTRIBS: case GL_MAX_TEXTURE_IMAGE_UNITS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: return *v = 16, 1;
+    case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: return *v = 32, 1;
+    case GL_MAX_UNIFORM_BLOCK_SIZE: return *v = 65536, 1;
+    case GL_MAX_UNIFORM_BUFFER_BINDINGS: return *v = 36, 1;
+    case GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT: return *v = 256, 1;
     case GL_DOUBLEBUFFER: return *v = f.twice, 1;
     case GL_RED_BITS: case GL_GREEN_BITS: case GL_BLUE_BITS: case GL_ALPHA_BITS: return *v = 8, 1;
     case GL_DEPTH_BITS: return *v = f.depth, 1;
@@ -122,6 +131,38 @@ void APIENTRY GetBooleanv(GLenum what, GLboolean* to) {
     const int n = value(*c, what, v);
     for (int i = 0; i < n; ++i) to[i] = v[i] != 0;
 }
+
+void APIENTRY BlendFuncSeparate(GLenum s, GLenum d, GLenum sa, GLenum da) { NEED(c); c->blend_src = s, c->blend_dst = d, c->blend_src_alpha = sa, c->blend_dst_alpha = da; }
+void APIENTRY BlendFunc(GLenum s, GLenum d) { BlendFuncSeparate(s, d, s, d); }
+void APIENTRY BlendEquationSeparate(GLenum a, GLenum b) { NEED(c); c->blend_op = a, c->blend_op_alpha = b; }
+void APIENTRY BlendEquation(GLenum a) { BlendEquationSeparate(a, a); }
+void APIENTRY BlendColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { NEED(c); c->blend_color[0] = r, c->blend_color[1] = g, c->blend_color[2] = b, c->blend_color[3] = a; }
+void APIENTRY DepthFunc(GLenum f) { NEED(c); c->depth_func = f; }
+void APIENTRY DepthRange(GLclampd a, GLclampd b) { NEED(c); c->depth_range[0] = std::clamp(a, 0., 1.), c->depth_range[1] = std::clamp(b, 0., 1.); }
+void APIENTRY DepthRangef(GLfloat a, GLfloat b) { DepthRange(a, b); }
+void APIENTRY ClearDepthf(GLfloat v) { ClearDepth(v); }
+template <typename F>
+void sides(GLenum side, F f) {
+    NEED(c);
+    if (side != GL_FRONT && side != GL_BACK && side != GL_FRONT_AND_BACK) return c->fail(GL_INVALID_ENUM);
+    if (side != GL_BACK) f(c->stencil[0]);
+    if (side != GL_FRONT) f(c->stencil[1]);
+}
+void APIENTRY StencilFuncSeparate(GLenum side, GLenum f, GLint ref, GLuint mask) { sides(side, [&](auto& s) { s.func = f, s.ref = ref, s.mask = mask; }); }
+void APIENTRY StencilFunc(GLenum f, GLint ref, GLuint mask) { StencilFuncSeparate(GL_FRONT_AND_BACK, f, ref, mask); }
+void APIENTRY StencilOpSeparate(GLenum side, GLenum a, GLenum b, GLenum d) { sides(side, [&](auto& s) { s.fail = a, s.depth_fail = b, s.pass = d; }); }
+void APIENTRY StencilOp(GLenum a, GLenum b, GLenum d) { StencilOpSeparate(GL_FRONT_AND_BACK, a, b, d); }
+void APIENTRY StencilMaskSeparate(GLenum side, GLuint m) { sides(side, [&](auto& s) { s.write = m; }); }
+void APIENTRY StencilMask(GLuint m) { StencilMaskSeparate(GL_FRONT_AND_BACK, m); }
+void APIENTRY CullFace(GLenum v) { NEED(c); c->cull = v; }
+void APIENTRY FrontFace(GLenum v) { NEED(c); c->front = v; }
+void APIENTRY PolygonMode(GLenum, GLenum v) { NEED(c); c->polygon = v; }
+void APIENTRY PolygonOffset(GLfloat f, GLfloat u) { NEED(c); c->offset_factor = f, c->offset_units = u; }
+void APIENTRY LineWidth(GLfloat) {}  // Direct3D has lines of one pixel only
+void APIENTRY PointSize(GLfloat) {}
+void APIENTRY Hint(GLenum, GLenum) {}
+void APIENTRY PrimitiveRestartIndex(GLuint v) { NEED(c); c->restart = v; }
+const GLubyte* APIENTRY GetStringi(GLenum, GLuint) { NEED(c) nullptr; return c->fail(GL_INVALID_VALUE), nullptr; }
 
 void APIENTRY PixelStorei(GLenum what, GLint v) {
     NEED(c);
@@ -163,19 +204,22 @@ void APIENTRY ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, 
     d.context->Unmap(copy.get(), 0);
 }
 
-const struct { const char* name; PROC f; } all[] = {
+}  // namespace
+
+const Entry state_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
     F(Enable), F(Disable), F(IsEnabled), F(GetError), F(ClearColor), F(ClearDepth), F(ClearStencil), F(ColorMask), F(DepthMask),
     F(Viewport), F(Scissor), F(Clear), F(Flush), F(Finish), F(GetString), F(GetIntegerv), F(GetFloatv), F(GetDoublev), F(GetBooleanv),
-    F(PixelStorei), F(ReadPixels),
+    F(PixelStorei), F(ReadPixels), F(BlendFunc), F(BlendFuncSeparate), F(BlendEquation), F(BlendEquationSeparate), F(BlendColor), F(DepthFunc), F(DepthRange),
+    F(DepthRangef), F(ClearDepthf), F(StencilFunc), F(StencilFuncSeparate), F(StencilOp), F(StencilOpSeparate), F(StencilMask), F(StencilMaskSeparate), F(CullFace), F(FrontFace),
+    F(PolygonMode), F(PolygonOffset), F(LineWidth), F(PointSize), F(Hint), F(PrimitiveRestartIndex), F(GetStringi),
 #undef F
-};
-
-}  // namespace
+    {}};
 
 PROC find(const char* name) {
-    for (auto& a : all)
-        if (!strcmp(a.name, name)) return a.f;
+    for (const Entry* all : {state_functions, object_functions, program_functions, draw_functions})
+        for (; all->name; ++all)
+            if (!strcmp(all->name, name)) return all->f;
     return nullptr;
 }
 
