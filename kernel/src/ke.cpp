@@ -809,7 +809,7 @@ void answer(Message& q, Message& a) {
             break;
         }
         case RpcOp::CloseHandle:
-            a.status = handles().close(q.a[0]);
+            a.status = close_handle(q.a[0]);
             break;
         case RpcOp::TakeHandle: {  // (handle, DUPLICATE_* options)
             HandleEntry e;
@@ -833,7 +833,7 @@ void answer(Message& q, Message& a) {
                 break;
             }
             a.objects.push_back(std::move(h));
-            if (q.a[1] & 1) handles().close(q.a[0]);
+            if (q.a[1] & 1) close_handle(q.a[0], true);
             break;
         }
         case RpcOp::GiveHandle: {
