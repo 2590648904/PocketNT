@@ -119,6 +119,7 @@ if command -v zig >/dev/null; then
     guest placement -luser32
     guest awake -lpowrprof
     guest fibers
+    guest addresses
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
     guest opening -lshlwapi -luser32 -ladvapi32
     guest resources
