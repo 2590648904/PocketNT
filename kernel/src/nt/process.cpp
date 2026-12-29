@@ -168,10 +168,14 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
         case 0x15: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ProcessAffinityMask
         case 0x16: return put_fixed<u32>(buf, len, ret, 0);                // ProcessPriorityBoost (enabled)
         case 0x18: return put_fixed<u32>(buf, len, ret, p.session);  // ProcessSessionInformation
+        case 0x0C: return put_fixed<u32>(buf, len, ret, 0);  // ProcessDefaultHardErrorMode
         case 0x14: return put_fixed<u32>(buf, len, ret, 32);
         case 0x1D: return put_fixed<u32>(buf, len, ret, 0);  // ProcessBreakOnTermination
         case 0x21: return put_fixed<u32>(buf, len, ret, 2);  // ProcessIoPriority: normal
+        case 0x22: return put_fixed<u32>(buf, len, ret, 0x0A);  // ProcessExecuteFlags: NX enabled, permanent
         case 0x27: return put_fixed<u32>(buf, len, ret, 5);  // ProcessPagePriority: normal
+        case 0x31: return put_fixed<u64>(buf, len, ret, 0);  // ProcessConsoleHostProcess
+        case 0x4B: return put_fixed<u32>(buf, len, ret, 0);  // ProcessSubsystemInformation: SubsystemInformationTypeWin32
         case 0x5C: return put_fixed<u32>(buf, len, ret, 0);  // ProcessUptimeInformation-ish (matches self)
         case 0x3D: return put_fixed<u8>(buf, len, ret, p.cell ? p.cell->protection : 0);
         case 0x34: {
