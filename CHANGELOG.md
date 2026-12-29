@@ -18,8 +18,7 @@
   ([#429](https://github.com/everettjf/PocketNT/issues/429)). A picture that a program wants shown as it is, not stretched to its window, is shown like that.
 - **Device Manager and Computer Management open** instead of ending with the error 0xC015000F, and so do other programs that use a style of their own
   for some of their windows. The list of devices is still empty ([#450](https://github.com/everettjf/PocketNT/issues/450)).
-- **Task Manager shows how busy the processor is**, in all and for each program, every time. Since Windows 11 26H2 it was 0 % most of the time
-  ([#13](https://github.com/everettjf/PocketNT/issues/13), [#89](https://github.com/everettjf/PocketNT/issues/89), [#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **Not fixed yet**: Task Manager still shows 0 % for the processor most of the time ([#238](https://github.com/everettjf/PocketNT/issues/238)). The counters that it asks for are right now, and other programs that read them get true values; what Task Manager misses is not known yet.
 - **WordCraft and other programs that draw frame by frame no longer freeze** after their first picture
   ([#447](https://github.com/everettjf/PocketNT/issues/447)), and take what is typed with Android's keyboard.
 - **ShareX captures a region** of the screen, and windows without a picture of their own have a title bar that is not transparent
@@ -45,7 +44,7 @@
 - **x64 and 32-bit programs that still ended at random** on phones with Linux 5.10, as those with a Snapdragon 8+ Gen 1 or a Dimensity 8000, and
   32-bit programs such as Telegram on any phone. By asidko, [#467](https://github.com/everettjf/PocketNT/pull/467) and [#465](https://github.com/everettjf/PocketNT/pull/465).
 - **Icons next to the clock** are back: programs that go on there after they are closed, such as KeePassXC and Steam, were out of reach, and their
-  notifications were not shown ([#457](https://github.com/everettjf/PocketNT/issues/457)). By asidko, [#460](https://github.com/everettjf/PocketNT/pull/460), which also keeps Task Manager's processor column going.
+  notifications were not shown ([#457](https://github.com/everettjf/PocketNT/issues/457)). By asidko, [#460](https://github.com/everettjf/PocketNT/pull/460), which also keeps the processor's counters right for programs that watch them for long.
 - **Telegram's installer and others made with a recent Inno Setup** open. By asidko, [#462](https://github.com/everettjf/PocketNT/pull/462).
 - **Files can be moved between C: and D:**, and **32-bit programs open `.msi` files**. By asidko, [#459](https://github.com/everettjf/PocketNT/pull/459) and [#470](https://github.com/everettjf/PocketNT/pull/470).
 - **Our taskbar takes its room back** when a program with its own one has ended ([#408](https://github.com/everettjf/PocketNT/issues/408)). By asidko, [#466](https://github.com/everettjf/PocketNT/pull/466).
