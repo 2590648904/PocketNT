@@ -17,15 +17,7 @@ namespace pn::win32k {
 namespace {
 
 // A ternary raster operation on 24-bit pixel values.
-inline u32 rop3(u32 code, u32 p, u32 s, u32 d) {
-    u32 r = 0;
-    for (u32 k = 0; k < 8; ++k) {
-        if (!(code >> k & 1)) continue;
-        u32 m = ((k & 4) ? p : ~p) & ((k & 2) ? s : ~s) & ((k & 1) ? d : ~d);
-        r |= m;
-    }
-    return r;  // the fourth byte too: it may be alpha, which programs that use it get back
-}
+inline u32 rop3(u32 code, u32 p, u32 s, u32 d) { return rop3_fast(code, p, s, d); }
 
 u32 brush_pixel(Dc& d, u64 hbrush, bool& null) {
     null = false;
@@ -84,7 +76,7 @@ void fill(Dc& d, const Rect& r0, u32 pixel, u32 rop) {
         for (i32 y = r.top; y < r.bottom; ++y) {
             u32* row = b.row(y);
             if (code == 0xF0) std::fill(row + r.left, row + r.right, pixel);
-            else for (i32 x = r.left; x < r.right; ++x) row[x] = rop3(code, pixel, 0, row[x]);
+            else fill_rop_row(row + r.left, r.width(), pixel, code);
         }
     }
     touched(d, done);
@@ -204,7 +196,6 @@ i32 draw_text(Dc& d, FontInstance& f, i32 x, i32 baseline, const char16_t* s, si
     i32 pen = x;
     bool mono = bm.bpp == 1;  // no smoothing: a point is on or off
     if (mono) pixel = (pixel >> 16 & 0xFF) + (pixel >> 8 & 0xFF) + (pixel & 0xFF) > 382 ? 0xFFFFFF : 0;
-    u32 sr = pixel >> 16 & 0xFF, sg = pixel >> 8 & 0xFF, sb = pixel & 0xFF;
     for (size_t i = 0; i < n; ++i) {
         u32 cp = s[i];
         size_t at = i;
@@ -219,19 +210,12 @@ i32 draw_text(Dc& d, FontInstance& f, i32 x, i32 baseline, const char16_t* s, si
             for (i32 yy = yy0; yy < yy1; ++yy) {
                 u32* row = bm.row(gy + yy) + gx;
                 const u8* a = g.alpha.data() + size_t(yy) * g.width;
+                if (!mono) {
+                    text_alpha_row(row + xx0, a + xx0, xx1 - xx0, pixel);
+                    continue;
+                }
                 for (i32 xx = xx0; xx < xx1; ++xx) {
-                    u32 al = a[xx];
-                    if (!al || (mono && al < 100)) continue;
-                    if (al >= 250 || mono) {
-                        row[xx] = pixel;
-                        continue;
-                    }
-                    u32 dst = row[xx];
-                    u32 inv = 255 - al;
-                    u32 dr = div255_trunc(sr * al + (dst >> 16 & 0xFF) * inv);
-                    u32 dg = div255_trunc(sg * al + (dst >> 8 & 0xFF) * inv);
-                    u32 db = div255_trunc(sb * al + (dst & 0xFF) * inv);
-                    row[xx] = (dr << 16) | (dg << 8) | db;
+                    if (a[xx] >= 100) row[xx] = pixel;
                 }
             }
         }
@@ -445,14 +429,14 @@ void blit(Dc& dst, i32 x, i32 y, i32 cx, i32 cy, Dc* src, i32 xs, i32 ys, i32 cx
                 if (sy0 + j < 0 || sy0 + j >= sb->height) continue;
                 from = copy.empty() ? sb->row(sy0 + j) + sx0 : copy.data() + size_t(j) * cxs;
             }
-            if (sb && code == 0xCC && !mono && !to_mono && cxs == cx && !mx && sx0 + (r.left - to.left) >= 0 &&
+            if (sb && !mono && !to_mono && cxs == cx && !mx && sx0 + (r.left - to.left) >= 0 &&
                 sx0 + (r.right - to.left) <= sb->width) {
                 const u32* srow = from + (r.left - to.left);
                 if (!op) {
-                    std::memcpy(row + r.left, srow, size_t(r.width()) * 4);
+                    blit_rop_row(row + r.left, srow, r.width(), pat, code);
                     continue;
                 }
-                if (row_op) {
+                if (row_op && code == 0xCC) {
                     row_op(row + r.left, srow, r.width(), row_ctx);
                     continue;
                 }
