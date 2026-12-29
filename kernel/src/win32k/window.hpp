@@ -620,5 +620,6 @@ void fit_window(Call& c, Window* w);
 std::vector<u32> gui_processes();
 
 u32 process_dpi_context();  // misc.cpp
+void user32_loaded();
 
 }  // namespace pn::win32k

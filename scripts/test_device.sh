@@ -99,6 +99,7 @@ if command -v zig >/dev/null; then
     guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32
     guest dpi -lgdi32 -luser32
+    guest dpiagain tests/guest/src/dpiagain.rc
     guest winhooks -luser32
     guest focus -luser32
     guest ownclass -luser32
