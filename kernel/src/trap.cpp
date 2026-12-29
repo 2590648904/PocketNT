@@ -481,12 +481,12 @@ static bool pass_over(ucontext_t* uc, u64 addr) {
 static void on_sigsys(int, siginfo_t* si, void* ucv);
 
 static void on_fault(int sig, siginfo_t* si, void* ucv) {
-    if (auto* at = static_cast<ucontext_t*>(ucv); g_untrapped && sig == SIGILL && !host_pc(at->uc_mcontext.pc) && is_service_call(*gp<u32>(at->uc_mcontext.pc))) {
-        at->uc_mcontext.pc += 4;  // as after an svc
-        return on_sigsys(sig, si, ucv);
-    }
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
+    if (g_untrapped && sig == SIGILL && !host_pc(uc->uc_mcontext.pc) && is_service_call(*gp<u32>(uc->uc_mcontext.pc))) {
+        uc->uc_mcontext.pc += 4;  // as after an svc
+        return on_sigsys(sig, si, ucv);
+    }
     u64 pc = uc->uc_mcontext.pc;
     // Whether there is memory we know ourselves. si_code may be wrong: Android's Linux 5.10 says SEGV_MAPERR for every fault of a process
     // with several threads.
