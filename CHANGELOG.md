@@ -4,6 +4,7 @@
 
 - **x64 and 32-bit programs that ended at random** with an access violation (0xC0000005): when several threads wrote at the same moment to memory that also holds translated code, as programs that make their own code while they run do, one of the writes was refused
   ([#416](https://github.com/everettjf/PocketNT/issues/416)).
+- **The part for 32-bit programs can be added again** to a Windows that was installed without it. Since 0.2.6 this always failed with "the download did not arrive whole", in English, Chinese and Spanish.
 
 ## 0.2.10
 

@@ -272,7 +272,8 @@ translator. What they print is the same.
 ./scripts/check_images.py
 ```
 
-asks whether Microsoft still has the Windows images the app downloads. `scripts/check_programs.py` asks the
+asks whether Microsoft still has the Windows images the app downloads. With `--x86` it also checks the numbers the app knows their
+32-bit parts by; run it so after every change to what `setup/main.cpp` takes for that part. `scripts/check_programs.py` asks the
 makers of the programs in *Get programs* the same, and compares the checksums. GitHub runs both once a week.
 
 ## How fast it is
