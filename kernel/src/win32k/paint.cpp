@@ -76,6 +76,16 @@ void repaint_children(Window* w, const Rect& area) {
         if (k->visible() && !intersect(area, k->rect()).empty()) invalidate(k, &area, true, true);
 }
 
+// w draws over the siblings below it that do not clip it. One of them whose ground was cleared ahead of its WM_PAINT, which is
+// still to come, clears it again then.
+void erase_siblings(Window* w, const Rect& area) {
+    if (!w->child() || area.empty() || (w->exstyle() & WS_EX_TRANSPARENT)) return;
+    for (Window* p = w->parent(); p; p = p->parent())
+        if (p->exstyle() & WS_EX_COMPOSITED) return;  // the other way round there
+    for (Window* k = w->next(); k; k = k->next())
+        if (k->visible() && k->cleared && !(k->style() & WS_CLIPSIBLINGS) && !intersect(area, k->update).empty()) k->erase = true;
+}
+
 void paint_frame(Call& c, Window* w) {
     w->ncpaint = false;
     w->frame_ours = false;
@@ -125,7 +135,7 @@ void erase_now(Call& c, Window* w) {
         if (!u.empty()) {
             repaint_children(w, u);
             u64 hdc = window_dc(w, false, &u);
-            if (send_message(c, w, 0x14 /*WM_ERASEBKGND*/, hdc, 0)) w->erase = false;
+            if (send_message(c, w, 0x14 /*WM_ERASEBKGND*/, hdc, 0)) w->erase = false, w->cleared = true;
             release_dc(hdc);
             if (w->dead) return;
         }

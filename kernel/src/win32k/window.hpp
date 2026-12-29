@@ -59,7 +59,7 @@ constexpr u32 WS_POPUP = 0x80000000, WS_CHILD = 0x40000000, WS_MINIMIZE = 0x2000
               WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
 constexpr u32 WS_EX_DLGMODALFRAME = 0x1, WS_EX_TRANSPARENT = 0x20, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80,
               WS_EX_WINDOWEDGE = 0x100, WS_EX_CLIENTEDGE = 0x200, WS_EX_STATICEDGE = 0x20000,
-              WS_EX_NOPARENTNOTIFY = 0x4;
+              WS_EX_NOPARENTNOTIFY = 0x4, WS_EX_COMPOSITED = 0x02000000;
 
 // All rectangles are in screen coordinates. A top-level window has a surface of its size
 // that it and its children draw on; the session host puts the surfaces on the screen.
@@ -74,6 +74,7 @@ struct Window {
     u64 text_buf = 0;  // the window text in the desktop heap, for user32
     Rect update;               // what is to be painted (screen coordinates); see set_update
     bool erase = false, ncpaint = false;
+    bool cleared = false;  // its ground was cleared ahead of its WM_PAINT; see erase_now
     bool internal_paint = false;  // a program wants WM_PAINT though nothing is to be painted (RDW_INTERNALPAINT)
     bool destroying = false, dead = false;
     bool telling = false;  // WM_DESTROY is with its procedure, which may destroy the window itself
@@ -129,6 +130,7 @@ struct Window {
     // user32 answers GetUpdateRect itself when the window has no update region.
     void set_update(const Rect& r) {
         update = r;
+        cleared = cleared && !r.empty();
         f<u64>(wnd::hrgnUpdate) = r.empty() ? 0 : 1 /*HRGN_FULL*/;
     }
     Window* parent() const;
@@ -323,6 +325,7 @@ void find_narrow_procedures();  // those of a 32-bit program, once
 // ---- painting (paint.cpp) -----------------------------------------------------------------
 
 void repaint_children(Window* w, const Rect& area);  // before w is drawn
+void erase_siblings(Window* w, const Rect& area);
 void invalidate(Window* w, const Rect* r, bool erase, bool children);
 // A window of the thread that needs painting, or null.
 Window* window_to_paint(Call& c, u32 tid);
