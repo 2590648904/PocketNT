@@ -46,7 +46,7 @@ constexpr u32 TickCountMultiplier = 0x004, InterruptTime = 0x008, SystemTime = 0
               NtProductType = 0x264, ProductTypeIsValid = 0x268, NativeProcessorArchitecture = 0x26A,
               NtMajorVersion = 0x26C, NtMinorVersion = 0x270, ProcessorFeatures = 0x274, SuiteMask = 0x2D0,
               ActiveConsoleId = 0x2D8, CyclesPerYield = 0x2D6, NumberOfPhysicalPages = 0x2E8, QpcFrequency = 0x300, TickCount = 0x320,
-              Cookie = 0x330, ActiveProcessorCount = 0x3C0, ActiveGroupCount = 0x3C4,
+              Cookie = 0x330, UnparkedProcessorCount = 0x36A, ActiveProcessorCount = 0x3C0, ActiveGroupCount = 0x3C4,
               QpcBypassEnabled = 0x3C6, QpcShift = 0x3C7;
 }
 
@@ -177,6 +177,7 @@ static void setup_kusd() {
                                 __ATOMIC_SEQ_CST);
     *reinterpret_cast<u32*>(k + kusd::ActiveProcessorCount) = g_config.cpus;
     k[kusd::ActiveGroupCount] = 1;
+    *reinterpret_cast<u16*>(k + kusd::UnparkedProcessorCount) = static_cast<u16>(g_config.cpus);
     update_kusd();
     std::thread([] {
         for (;; sleep(60)) update_timezone();  // daylight saving time may begin or end

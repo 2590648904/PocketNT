@@ -1502,6 +1502,14 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     RegNode& less = ensure(ensure(ensure(*classes, u"exefile", false), u"shell", false), u"PocketNT.User", false);
     set_sz(less, u"MUIVerb", text_of(Text::NoAdmin));
     command(less, u"user");
+    // "Pin to Start": Windows' own is for its Start menu, which does not run here.
+    for (const char16_t* type : {u"exefile", u"lnkfile", u"Folder"}) {
+        RegNode& t = ensure(*classes, type, false);
+        drop_key(ensure(ensure(t, u"shellex", false), u"ContextMenuHandlers", false), u"PintoStartScreen");
+        RegNode& pin = ensure(ensure(t, u"shell", false), u"PocketNT.Pin", false);
+        set_sz(pin, u"MUIVerb", u"@%SystemRoot%\\system32\\shell32.dll,-51606", reg::REG_EXPAND_SZ);
+        command(pin, u"pin");
+    }
     // What no program of the image opens, our shell finds one for (shell/files.cpp), or Android has it.
     RegNode& unknown = ensure(ensure(*classes, u"Unknown", false), u"shell", false);
     RegNode& open = ensure(unknown, u"PocketNT.File", false);

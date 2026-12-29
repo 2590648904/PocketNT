@@ -108,7 +108,7 @@ bool matches(std::u16string_view name, std::u16string_view mask) {
 // The answer to a query: {size, offset of the first block}, then a block for every item
 // {size, offset of its first instance, number of instances, status, item, -, user data:64},
 // the instances {size, id, offset of the counters, their number, name}
-// and the counters {size, id:16, bytes:16, value}. Offsets are from the start of what has them.
+// and the counters {size, 0:16, bytes:16, value}, in the order of their numbers. Offsets are from the start of what has them.
 std::string collect(Query& q) {
     std::string out;
     auto put = [&](size_t at, u32 v) { std::memcpy(out.data() + at, &v, 4); };
@@ -138,7 +138,8 @@ std::string collect(Query& q) {
                     size_t c = out.size();
                     out.resize(c + 0x10);
                     put(c, 0x10);
-                    put(c + 4, k | static_cast<u32>(bytes) << 16);
+                    // Not the counter's number: 26H2 finds a value among several instances only where this half is 0.
+                    put(c + 4, static_cast<u32>(bytes) << 16);
                     std::memcpy(out.data() + c + 8, &p.v[k], bytes);
                     ++counters;
                 }
