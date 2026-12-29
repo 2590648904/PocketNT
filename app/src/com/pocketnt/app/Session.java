@@ -57,6 +57,7 @@ final class Session implements Link.Listener {
     }
 
     final Kernel kernel;
+    final SessionSleep sleep;
     private final Context app;
     private final ExternalOutput external;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -79,6 +80,7 @@ final class Session implements Link.Listener {
     private Session(Context app) {
         this.app = app;
         kernel = new Kernel(app);
+        sleep = new SessionSleep(app, this);
         external = new ExternalOutput(app, this);
         clipboard = app.getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(this::sendClipboard);
@@ -130,6 +132,7 @@ final class Session implements Link.Listener {
         told = look();
         link.start(shell() + (hasShell() ? told : ""));
         external.checkAutoConnect();
+        sleep.visibilityChanged();
     }
 
     /** What the shell is told, to start or later. */
@@ -153,6 +156,7 @@ final class Session implements Link.Listener {
     }
 
     void stop() {
+        if (sleep.asleep() && link != null) link.signalGroup(false);
         if (link != null) link.close();
         link = null;
         kernel.stop();
@@ -179,6 +183,7 @@ final class Session implements Link.Listener {
     };
 
     private void ended() {
+        sleep.ended();
         external.stopMonitoring();
         if (watchingBattery) {
             app.unregisterReceiver(battery);
@@ -212,7 +217,7 @@ final class Session implements Link.Listener {
         if (external.isActive()) return;  // keep Windows alive on the external monitor
         showDesktop(0, 0, 0);
         // Without the desktop and without a window there is nothing to come back to.
-        if (programs.isEmpty()) stop();
+        if (programs.isEmpty() && !sleep.keep()) stop();
     }
 
     void attach(ProgramActivity a) {
@@ -223,7 +228,19 @@ final class Session implements Link.Listener {
         programs.remove(a);
         starting.remove(a);
         if (front == a) front = null;
-        if (programs.isEmpty() && desktop == null && windows.isEmpty()) stop();
+        if (programs.isEmpty() && desktop == null && windows.isEmpty() && !sleep.keep()) stop();
+    }
+
+    PanelActivity visiblePanel() {
+        if (desktop != null && desktop.isShown()) return desktop;
+        for (ProgramActivity p : programs) if (p.isShown()) return p;
+        return null;
+    }
+
+    boolean anotherVisible(PanelActivity a) {
+        if (desktop != null && desktop != a && desktop.isShown()) return true;
+        for (ProgramActivity p : programs) if (p != a && p.isShown()) return true;
+        return false;
     }
 
     void nowAt(PanelActivity a) {

@@ -148,6 +148,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         more.addView(back);
         more.addView(rule());
         fillBar();
+        barTile(R.string.sleep_label, R.drawable.ic_menu_sleep, 0xFF4656A1, () -> session.sleep.show(this));
         front.addView(rule());
         front.addView(line(R.string.more, R.drawable.ic_menu_more, () -> showMore(true)));
         View card = card();
@@ -192,6 +193,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         getSystemService(InputManager.class).registerInputDeviceListener(devices, null);
         matchCapture();
         shown = true;
+        session.sleep.visibilityChanged();
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
             panel.setZoomable(savedZoom());
@@ -206,6 +208,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         super.onStop();
         shown = false;
         onSize();
+        session.sleep.visibilityChanged();
     }
 
     /** The panel has another size, or is seen again or no more. */
