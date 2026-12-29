@@ -286,12 +286,12 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
         u64 pwnd;
         u32 msg, pad;
         u64 wParam, lParam, xParam, xpfnProc;
-    } in{w->pwnd, msg, 0, wp, lp, proc, pfn};
+    } in{w ? w->pwnd : 0, msg, 0, wp, lp, proc, pfn};
     u64 cinfo = c.th->teb + ci::Teb;
     u64 saved_h = *gp<u64>(cinfo + ci::CallbackWnd), saved_p = *gp<u64>(cinfo + ci::CallbackWnd + 8), saved_c = *gp<u64>(cinfo + ci::CallbackWnd + 16);
-    *gp<u64>(cinfo + ci::CallbackWnd) = w->hwnd;
-    *gp<u64>(cinfo + ci::CallbackWnd + 8) = w->pwnd;
-    *gp<u64>(cinfo + ci::CallbackWnd + 16) = w->f<u64>(wnd::actctx);
+    *gp<u64>(cinfo + ci::CallbackWnd) = w ? w->hwnd : 0;
+    *gp<u64>(cinfo + ci::CallbackWnd + 8) = in.pwnd;
+    *gp<u64>(cinfo + ci::CallbackWnd + 16) = w ? w->f<u64>(wnd::actctx) : 0;
     std::vector<u8> out;
     NTSTATUS s = user_callback(c, CB_fnDWORD, &in, sizeof(in), &out);
     *gp<u64>(cinfo + ci::CallbackWnd) = saved_h;
@@ -1436,6 +1436,9 @@ NTSYS(NtUserGetMessagePos) {
 
 u64 dispatch(Call& c, const Msg& m) {
     Window* w = window(m.hwnd);
+    // A TIMERPROC is called instead of the window's procedure, and needs no window. In a program's own loop user32 does this,
+    // but not in ours, while a menu is open or a window is moved.
+    if (m.message == WM_TIMER && m.lParam && (w || !m.hwnd)) return call_client_proc(c, w, m.lParam, false, WM_TIMER, m.wParam, tick_count());
     if (!w) return 0;
     u64 r = send_message(c, w, m.message, m.wParam, m.lParam);
     if (m.message == WM_PAINT && !w->dead) {
