@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -344,19 +345,33 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_ZOOM, true);
     }
 
+    protected boolean portrait() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    protected String displayProfile() {
+        return portrait() ? "portrait " : "landscape ";
+    }
+
+    /** A display setting saved before profiles existed remains the fallback for both orientations. */
+    protected int displayValue(String key, int fallback) {
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+        return prefs.getInt(displayProfile() + key, prefs.getInt(key, fallback));
+    }
+
     /** Saved render resolution percent (100 = Native, 75, 50, 35, 25, or 0 = Custom WxH). */
     protected int savedResScale() {
-        int r = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_RES_SCALE, 100);
+        int r = displayValue(PREF_RES_SCALE, 100);
         if (r == 0 || r == 25 || r == 35 || r == 50 || r == 75 || r == 100) return r;
         return 100;
     }
 
     protected int savedCustomResW() {
-        return Math.max(320, Math.min(4096, getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_RES_W, 1280)));
+        return Math.max(320, Math.min(4096, displayValue(PREF_RES_W, 1280)));
     }
 
     protected int savedCustomResH() {
-        return Math.max(240, Math.min(4096, getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_RES_H, 720)));
+        return Math.max(240, Math.min(4096, displayValue(PREF_RES_H, 720)));
     }
 
     /** How large Windows shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */

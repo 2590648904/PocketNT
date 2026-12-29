@@ -298,6 +298,19 @@ final class PanelView extends View {
             dst.set(left, top, left + w, top + h);
             return scale;
         }
+        // Only fit the bitmap. Windows keeps its resolution and touches still use this same rectangle.
+        // Floating IMEs can have a zero bottom inset. An explicit cap reserves space even then.
+        if (typingHeight > 0 && (typingHeight < 100 || keyboardHeight > 0 || getPaddingBottom() > 0)) {
+            // Fixed heights stay at the top even as the IME animates. Only Auto tracks its inset.
+            int available = desktopHeight(typingHeight);
+            if (typingHeight == 100 && keyboardHeight > 0)
+                available = Math.max(1, Math.min(available, getHeight() - keyboardHeight));
+            float scale = Math.min(getWidth() / (float) bw, available / (float) bh);
+            float left = (getWidth() - bw * scale) / 2;
+            dst.set(left, 0, left + bw * scale, bh * scale);
+            paint.setFilterBitmap(smoothWhenZoomed);
+            return scale;
+        }
         float scale = zoom * Math.min(getWidth() / (float) bw, getHeight() / (float) bh);
         float w = bw * scale, h = bh * scale;
         float overX = Math.max(0, (w - getWidth()) / 2f), overY = Math.max(0, (h - getHeight()) / 2f);
@@ -1592,6 +1605,20 @@ final class PanelView extends View {
 
     private boolean keyboardWanted, shownKeyboard;
     private int keyboardHeight;
+    private int typingHeight;
+
+    // A docked keyboard reserves bottom padding. The IME inset is transient and
+    // must never change the resolution that Windows sees.
+    int desktopHeight(int percent) {
+        if (percent == 100) return Math.max(1, getHeight() - getPaddingBottom());
+        return percent > 0 ? Math.max(1, getHeight() * percent / 100) : getHeight();
+    }
+
+    /** A percentage of the panel in the current orientation. Zero keeps the usual pan to the caret. */
+    void typingHeight(int percent) {
+        typingHeight = Math.max(0, Math.min(100, percent));
+        invalidate();
+    }
 
     private boolean byItself;  // it came up for a text field, and goes with it
     private boolean onlyAsked;
