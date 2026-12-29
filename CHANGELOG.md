@@ -4,7 +4,16 @@
 
 - **x64 and 32-bit programs that ended at random** with an access violation (0xC0000005): when several threads wrote at the same moment to memory that also holds translated code, as programs that make their own code while they run do, one of the writes was refused
   ([#416](https://github.com/everettjf/PocketNT/issues/416)).
-- **The part for 32-bit programs can be added again** to a Windows that was installed without it. Since 0.2.6 this always failed with "the download did not arrive whole", in English, Chinese and Spanish.
+- **The part for 32-bit programs can be added again** to a Windows that was installed without it. Since 0.2.6 this always failed with "the download did not arrive whole", in English, Chinese and Spanish ([#438](https://github.com/everettjf/PocketNT/issues/438)).
+- **A quicker start** on phones where Windows' update services kept starting and failing, and those services stay off for good. By ringnow, [#424](https://github.com/everettjf/PocketNT/pull/424).
+- **Edge could hang for good** after a new tab was opened, and other programs that hand things to a process that just ended. By sinyuryuu, [#444](https://github.com/everettjf/PocketNT/pull/444).
+- **Programs know that there is a network**: some were told that there is none, and did not even try. Network cards have a hardware address, too. By sinyuryuu, [#439](https://github.com/everettjf/PocketNT/pull/439) and [#419](https://github.com/everettjf/PocketNT/pull/419).
+- **Windows that draw their own title bar** jumped when they were dragged, and a tap on the bar held the mouse. By sinyuryuu, [#420](https://github.com/everettjf/PocketNT/pull/420).
+- **LINE sends and gets messages**: programs can ask when the user was last there, and whether a file is the one that a process runs. By sinyuryuu, [#415](https://github.com/everettjf/PocketNT/pull/415) and [#418](https://github.com/everettjf/PocketNT/pull/418).
+- **Programs that listen to all keys** (`WH_KEYBOARD_LL`) get those that go to their own windows, also from Android's keyboard; remote desktops and shortcuts need it. By ringnow, [#423](https://github.com/everettjf/PocketNT/pull/423).
+- **Less work while nothing happens**: a signal wakes only the threads that wait for it. By ringnow, [#425](https://github.com/everettjf/PocketNT/pull/425).
+- **Services of programs that depend on Windows' own drivers** can start, and a wrong way to set a window's pointers is refused as on Windows. By ringnow, [#422](https://github.com/everettjf/PocketNT/pull/422) and [#421](https://github.com/everettjf/PocketNT/pull/421).
+- **Better Thai.** By Thakonkert, [#426](https://github.com/everettjf/PocketNT/pull/426).
 
 ## 0.2.10
 

@@ -184,9 +184,31 @@ A smaller version with fixes, before the work on games; the [changelog](https://
 - **A start on Linux 3.18** ([#287](https://github.com/everettjf/PocketNT/issues/287)). Only users with such phones can confirm it.
 - **The app**: a new version stays in the menu, reports have a better title, and there is a page about PocketNT.
 
+## 0.2.11: Programs that stop (next)
+
+A larger version of fixes from reports, before the work on games.
+
+Done:
+
+- **x64 and 32-bit programs that ended at random** when several of their threads wrote beside translated code at the same moment ([#416](https://github.com/everettjf/PocketNT/issues/416)). The logs of OBS ([#352](https://github.com/everettjf/PocketNT/issues/352)), ShareX ([#367](https://github.com/everettjf/PocketNT/issues/367)),
+  a game with Unreal Engine 4 ([#404](https://github.com/everettjf/PocketNT/issues/404)) and of [#414](https://github.com/everettjf/PocketNT/issues/414) show the same fault.
+- **The part for 32-bit programs** can be added again ([#438](https://github.com/everettjf/PocketNT/issues/438)).
+- **Twelve pull requests**: a quicker start, Edge that hung, programs that thought there was no network, dragging, LINE, keyboard hooks, Thai.
+
+To do, each tried with the program itself:
+
+1. **Programs that fail**: the result of Geekbench 7 ([#411](https://github.com/everettjf/PocketNT/issues/411)), green video in PotPlayer ([#429](https://github.com/everettjf/PocketNT/issues/429)), the white screen of ShareX's capture ([#367](https://github.com/everettjf/PocketNT/issues/367)), scrolling in MetaTrader 5 ([#242](https://github.com/everettjf/PocketNT/issues/242)),
+   Java 6 ([#427](https://github.com/everettjf/PocketNT/issues/427)), KaraFun ([#433](https://github.com/everettjf/PocketNT/issues/433)), ArtCraft ([#436](https://github.com/everettjf/PocketNT/issues/436)), Argus ([#435](https://github.com/everettjf/PocketNT/issues/435)).
+2. **Administrator**: scripts that ask whether they are run as one are told so ([#442](https://github.com/everettjf/PocketNT/issues/442)), and PowerShell and Command Prompt can be started without it ([#412](https://github.com/everettjf/PocketNT/issues/412)).
+3. **Installers of Office** ([#280](https://github.com/everettjf/PocketNT/issues/280), [#414](https://github.com/everettjf/PocketNT/issues/414)), as far as they get without an account.
+4. **The app and the desktop**: Shut down on phones that freeze then ([#409](https://github.com/everettjf/PocketNT/issues/409)), a quicker report ([#430](https://github.com/everettjf/PocketNT/issues/430)), the flickering chart of the copy window ([#417](https://github.com/everettjf/PocketNT/issues/417)), windows that turn
+   transparent when they are moved in from outside ([#440](https://github.com/everettjf/PocketNT/issues/440)), dialogs that open outside a portrait screen, a smaller pointer ([#308](https://github.com/everettjf/PocketNT/issues/308)).
+
+What cannot be repeated here waits for a log or a tester. **Done when** the programs under 1 were tried again and each works or has its reason written down.
+
 ## After that
 
-Left over from 0.2.9 and 0.2.10:
+Left over from 0.2.9 to 0.2.11:
 
 - **What users find in them**, above all on phones that we do not have: those with an older Linux ([#330](https://github.com/everettjf/PocketNT/issues/330), [#393](https://github.com/everettjf/PocketNT/issues/393), [#398](https://github.com/everettjf/PocketNT/issues/398)), and with a GPU by Huawei, Mali or Adreno.
 - **Installers that fail**, and programs with .NET that end at their start ([#392](https://github.com/everettjf/PocketNT/issues/392)), where 0.2.10 did not help.
@@ -277,8 +299,8 @@ Apart from what the next versions are about:
 - A 32-bit program that ends one of its own threads by force while that computes (`TerminateThread`) can hang when it ends: the translator's lock stays taken.
 - The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
 - There are no devices to list: programs that look for USB devices, printers or game controllers find none.
-- Low-level keyboard and mouse hooks are accepted but not called, and hooks for all threads see only
-  those of the program that set them.
+- Low-level mouse hooks are accepted but not called. Low-level keyboard hooks, and hooks for all threads, see only
+  what goes to the program that set them.
 - Security descriptors are kept with files but not enforced.
 - There is one DPI for the whole session, set when Windows starts. Programs that do not know about DPI are not scaled; they
   are told that they are aware of it.
