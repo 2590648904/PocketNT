@@ -173,6 +173,7 @@ struct W32Thread {
     u32 hooks = 0, hooks_seen = 0;  // the kinds there are, as of which version
     u32 hook = 0;                   // the one that runs
     u64 hook_lp = 0;                // what it was called with, if it got a converted copy
+    u8 ll_key_depth = 0;            // nesting inside WH_KEYBOARD_LL callbacks
 };
 
 // The calling thread's win32k state; the thread becomes a GUI thread on its first call.

@@ -76,7 +76,7 @@ u32 queue_bits(Queue& q) {
     u32 b = 0;
     if (!q.posted.empty() || q.quit) b |= QS_POSTMESSAGE | QS_ALLPOSTMESSAGE;
     if (!q.input.empty()) b |= QS_INPUT | QS_RAWINPUT;
-    if (!q.sent.empty()) b |= QS_SENDMESSAGE;
+    if (!q.sent.empty() || !q.ll_keys.empty()) b |= QS_SENDMESSAGE;
     if (q.paint_pending) b |= QS_PAINT;
     u64 t = now_ms();
     for (auto& tm : q.timers)
@@ -302,6 +302,7 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
 
 void receive_sent(Call& c, Queue& q) {
     q.looked = now_ms();
+    if (!q.ll_keys.empty()) deliver_ll_keys(c, q);
     while (!q.sent.empty()) {
         Sent* s = q.sent.front();
         q.sent.pop_front();
