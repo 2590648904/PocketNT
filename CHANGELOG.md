@@ -39,6 +39,9 @@
   that they are not when they were started without those rights ([#442](https://github.com/everettjf/PocketNT/issues/442)).
 - **Run without administrator rights in Start**: hold a program, or click it with the right button
   ([#412](https://github.com/everettjf/PocketNT/issues/412)).
+- **Laragon works**, with Apache and PHP, and its pages open in Edge ([#452](https://github.com/everettjf/PocketNT/issues/452)). It stood still after its start, as other programs made with Lazarus could,
+  since it was told only once that there is something to do. **Apache for Windows** answered one request and no more, or waited for a browser that had
+  connected ahead.
 - **Icons in all their colours**: of a program that brings the same icon with 16, 256 and all colours, the one with 16 was shown, with jagged edges, as with
   Everything and Huorong ([#440](https://github.com/everettjf/PocketNT/issues/440)).
 - **The pointer can be smaller or larger**: with the mouse on, the menu's *More* has *Pointer size*, from 50 to 150 % ([#308](https://github.com/everettjf/PocketNT/issues/308)).
