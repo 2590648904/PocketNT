@@ -230,7 +230,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
         case 0x3E:    // SystemEmulationBasicInformation
         {
             SystemBasicInformation b = basic_info();
-            if (cls == 0x3E && g_wow) b.MaximumUserModeAddress = process().image.ImageCharacteristics & 0x20 ? 0xFFFEFFFF : 0x7FFEFFFF;
+            if (cls == 0x3E && g_wow) b.MaximumUserModeAddress = highest_x86_address(process().image);
             return put_fixed(buf, len, ret, b);
         }
         case 0x01:    // SystemProcessorInformation
