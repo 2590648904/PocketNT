@@ -49,6 +49,8 @@
 - **Telegram's installer and others made with a recent Inno Setup** open. By asidko, [#462](https://github.com/everettjf/PocketNT/pull/462).
 - **Files can be moved between C: and D:**, and **32-bit programs open `.msi` files**. By asidko, [#459](https://github.com/everettjf/PocketNT/pull/459) and [#470](https://github.com/everettjf/PocketNT/pull/470).
 - **Our taskbar takes its room back** when a program with its own one has ended ([#408](https://github.com/everettjf/PocketNT/issues/408)). By asidko, [#466](https://github.com/everettjf/PocketNT/pull/466).
+- **The pointer no longer flickers with *Mouse and trackpad for Windows only***: the app took the mouse and let it go again, without end, on some phones
+  ([#468](https://github.com/everettjf/PocketNT/issues/468)).
 - **For tablets with HarmonyOS** on which Windows ended before the desktop: their Android side seems to answer Windows' system calls itself, and
   PocketNT goes another way there now ([#471](https://github.com/everettjf/PocketNT/issues/471)). We have no such tablet, so please tell us how far it gets.
 - **Icons in all their colours**: of a program that brings the same icon with 16, 256 and all colours, the one with 16 was shown, with jagged edges, as with
