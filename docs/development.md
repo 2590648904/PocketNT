@@ -224,6 +224,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `clip` | A program keeps the mouse in a part of the screen, until it lets go or another one comes to the front |
 | `guards` | Several threads come to one guard page at once: one gets the exception, the others go on |
 | `resting` | The mouse rests, and the window under it changes: it hears of the mouse, as when that moves |
+| `times` | The processor time of processes, threads and jobs, also of those that have ended |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
 | `look` | What windows and controls look like; pictures stretched and scrolled; regions of polygons |
 

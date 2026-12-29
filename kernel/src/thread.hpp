@@ -16,6 +16,7 @@ namespace pn { extern bool g_ec; }
 #include <vector>
 #include <string>
 
+#include "hostinfo.hpp"
 #include "image.hpp"
 #include "object.hpp"
 
@@ -60,6 +61,8 @@ struct Thread : Object {
     u64 start = 0, param = 0;
     u32 exit_status = st::PENDING;
     bool exited = false;
+    u64 ended = 0;    // when, and
+    HostThread used;  // what it had used by then
     std::atomic<bool> hidden{false};  // ThreadHideFromDebugger: once set, it stays
     bool alerted = false;        // NtAlertThread
     u32 execution_state = 0;     // SetThreadExecutionState's flags that last

@@ -82,6 +82,16 @@ u32 tick_count() {
     return static_cast<u32>(*reinterpret_cast<volatile u64*>(g_kusd_rw + kusd::TickCount) * kTickCountMultiplier >> 24);
 }
 
+// GetSystemTimeAsFileTime, for the same reason: an end that is noted now is not later than what programs read next.
+u64 shown_time_100ns() {
+    if (!g_kusd_rw) return system_time_100ns();
+    const auto* p = reinterpret_cast<const u32*>(g_kusd_rw + kusd::SystemTime);
+    for (;;) {
+        const u32 high = __atomic_load_n(p + 1, __ATOMIC_ACQUIRE), low = __atomic_load_n(p, __ATOMIC_ACQUIRE);
+        if (__atomic_load_n(p + 2, __ATOMIC_ACQUIRE) == high) return static_cast<u64>(high) << 32 | low;
+    }
+}
+
 static void update_kusd() {
     u64 it = interrupt_time_100ns();
     put_ksystem_time(g_kusd_rw + kusd::InterruptTime, it);
