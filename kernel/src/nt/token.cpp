@@ -359,9 +359,10 @@ NTSYS(NtQueryInformationToken) {
             std::memset(gp<void>(buf), 0, 0x38);
             *gp<u64>(buf) = t->id;
             // If the user could not be logged on, lsass knows of no session of theirs: for it and the other
-            // services the user's credentials are then those of the system's session.
-            static const bool service = fcntl(win32k::kLivenessFd, F_GETFD) < 0;
-            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User && !logons().user ? 0x3E7 : logon_id(*t);
+            // services the user's credentials are then those of the system's session. The loader of the visual style needs
+            // that session's always: with the user's it gives up, and Task Manager doesn't start without the style.
+            static const bool service = fcntl(win32k::kLivenessFd, F_GETFD) < 0, loader = win32k::theme_loader();
+            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User && (loader || !logons().user) ? 0x3E7 : logon_id(*t);
             *gp<u64>(buf + 0x10) = 0x7FFFFFFFFFFFFFFFull;  // ExpirationTime
             *gp<u32>(buf + 0x18) = t->impersonation ? 2 : 1;
             *gp<u32>(buf + 0x1C) = t->impersonation ? t->level : 0;
