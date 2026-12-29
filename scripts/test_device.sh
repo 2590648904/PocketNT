@@ -68,6 +68,7 @@ if command -v zig >/dev/null; then
     guest changes
     guest starting
     guest errormode -lntdll
+    guest suspend -luser32
     guest keys -luser32
     guest layouts -luser32
     guest pictures -luser32 -lgdi32
