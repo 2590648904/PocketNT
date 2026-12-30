@@ -214,9 +214,13 @@ static std::vector<Cache> caches(u32 n) {
 static void put_cache(u64 at, const Cache& cache) {
     u16 line = cache.line;
     if (!line) {
+#ifdef __x86_64__
+        line = 64;
+#else
         u64 ctr;
         __asm__("mrs %0, ctr_el0" : "=r"(ctr));
         line = static_cast<u16>(4u << (cache.type == 1 ? ctr & 15 : ctr >> 16 & 15));
+#endif
     }
     *gp<u8>(at) = cache.level;
     *gp<u8>(at + 1) = cache.ways;
@@ -239,7 +243,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             struct {
                 u16 Architecture, Level, Revision, MaximumProcessors;
                 u32 FeatureBits;
-            } p{12, 0x0D, 0x0001, static_cast<u16>(g_config.cpus), 0};
+            } p{kProcessorArchitecture, 0x0D, 0x0001, static_cast<u16>(g_config.cpus), 0};
             // x64 programs are to believe that the processor is one of theirs. Some installers take any other for 32-bit.
             if (cls == 0x3F && g_ec) p.Architecture = 9;
             if (cls == 0x3F && g_wow) p.Architecture = 0;
@@ -1255,7 +1259,7 @@ NTSYS(NtRaiseHardError) {
         dump_state(c.uc, 0);
         // What was called before is still below the stack pointer: signed return addresses show where the error came from.
         std::string old;
-        u64 sp = c.uc->uc_mcontext.sp;
+        u64 sp = uc_sp(c.uc);
         for (u64 at = sp - 0x1800; at < sp; at += 8) {
             u64 v = *gp<u64>(at), plain = v & 0x7FFFFFFFFFull;
             if (v >> 39 == 0 || v >> 55 == 0x1FF || plain < 0x10000 || (plain & 3)) continue;

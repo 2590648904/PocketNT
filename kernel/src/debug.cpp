@@ -9,6 +9,7 @@
 // POCKETNT_BREAK=shell32.dll+2040a8,... logs the registers and callers at those places. The
 // instruction there has to be one the handler can stand in for: BL, MOV Xd, Xm, or PACIBSP (the
 // first of most functions), CBZ, CBNZ, TBZ or TBNZ.
+#ifdef __aarch64__
 #include <sys/mman.h>
 
 #include <cstdlib>
@@ -215,3 +216,4 @@ bool debug_breakpoint(ucontext_t* uc) {
 }
 
 }  // namespace pn
+#endif

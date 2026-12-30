@@ -2,11 +2,14 @@
 // ntdll!LdrInitializeThunk runs.
 #include "boot.hpp"
 #include "console.hpp"
+#include "cpu_x64.hpp"
 #include "registry.hpp"
 #include "oldcpu.hpp"
 #include "spawn.hpp"
 
+#ifdef __aarch64__
 #include <asm/hwcap.h>
+#endif
 #include <fcntl.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
@@ -148,16 +151,19 @@ static void setup_kusd() {
 
     u8* k = g_kusd_rw;
     *reinterpret_cast<u32*>(k + kusd::TickCountMultiplier) = kTickCountMultiplier;
-    *reinterpret_cast<u16*>(k + kusd::ImageNumberLow) = 0xAA64;
-    *reinterpret_cast<u16*>(k + kusd::ImageNumberHigh) = 0xAA64;
+    *reinterpret_cast<u16*>(k + kusd::ImageNumberLow) = kMachine;
+    *reinterpret_cast<u16*>(k + kusd::ImageNumberHigh) = kMachine;
     const char16_t* root = u"C:\\Windows";
     std::memcpy(k + kusd::NtSystemRoot, root, 2 * std::char_traits<char16_t>::length(root));
     *reinterpret_cast<u32*>(k + kusd::NtBuildNumber) = g_config.build;
     *reinterpret_cast<u32*>(k + kusd::NtProductType) = 1;  // NtProductWinNt
     k[kusd::ProductTypeIsValid] = 1;
-    *reinterpret_cast<u16*>(k + kusd::NativeProcessorArchitecture) = 12;  // PROCESSOR_ARCHITECTURE_ARM64
+    *reinterpret_cast<u16*>(k + kusd::NativeProcessorArchitecture) = kProcessorArchitecture;
     *reinterpret_cast<u32*>(k + kusd::NtMajorVersion) = 10;
     *reinterpret_cast<u32*>(k + kusd::NtMinorVersion) = 0;
+#ifdef __x86_64__
+    setup_processor(k);
+#else
     // PF_* feature flags: those of every ARM64 processor, and those Linux says this one has. JavaScript engines
     // write FJCVTZS where flag 44 is set, and a processor before ARMv8.3 ends the program there.
     auto feature = [&](int f, bool on) { k[kusd::ProcessorFeatures + f] = on ? 1 : 0; };
@@ -178,6 +184,7 @@ static void setup_kusd() {
     feature(67, (has & (HWCAP_FPHP | HWCAP_ASIMDHP)) == (HWCAP_FPHP | HWCAP_ASIMDHP));
     feature(68, has2 & HWCAP2_BF16);
     feature(69, has2 & HWCAP2_EBF16);
+#endif
     *reinterpret_cast<u32*>(k + kusd::SuiteMask) = 0x110;  // single user terminal server
     *reinterpret_cast<u32*>(k + kusd::ActiveConsoleId) = 1;
     // Spin-wait backoff divides by this; Windows measures it at boot.
@@ -373,7 +380,7 @@ static void wow_process(u64 p, u64 pp) {
     put(0x10, q);
     const u64 info = w + 0x800;  // WOW64INFO: page size, flags of the processor and of the process, machines
     *gp<u32>(info) = kPage;
-    *gp<u16>(info + 0x10) = IMAGE_FILE_MACHINE_ARM64, *gp<u16>(info + 0x12) = IMAGE_FILE_MACHINE_I386;
+    *gp<u16>(info + 0x10) = kMachine, *gp<u16>(info + 0x12) = IMAGE_FILE_MACHINE_I386;
     // PS_SYSTEM_DLL_INIT_BLOCK
     const u64 block = g_ntdll.LdrSystemDllInitBlock;
     u64 b = align_down(block, kPage), n = 2 * kPage;
@@ -392,7 +399,7 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
     if (g_wow) low.zero_bits = 0x7FFFFFFF;
     NTSTATUS s = as.allocate(t, ts, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, low);
     if (!nt_success(s)) return s;
-    th->teb = t;
+    th->teb = th->first_teb = t;
     if (!reserve) reserve = process().image.MaximumStackSize;
     if (!reserve) reserve = 1 << 20;
     if (commit > reserve) {
@@ -534,7 +541,7 @@ static std::vector<std::u16string> default_environment() {
         "OS=Windows_NT",
         "Path=",
         "PATHEXT=.COM;.EXE;.BAT;.CMD",
-        "PROCESSOR_ARCHITECTURE=ARM64",
+        kX64 ? "PROCESSOR_ARCHITECTURE=AMD64" : "PROCESSOR_ARCHITECTURE=ARM64",
         "ProgramData=C:\\ProgramData",
         "ProgramFiles=C:\\Program Files",
         "ProgramFiles(x86)=C:\\Program Files (x86)",
@@ -635,6 +642,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
 
     NTSTATUS s;
     auto exe = open_image_section(dos_to_nt(spec.image), s);
+#ifndef __x86_64__
     if (exe && x64_allowed()) g_ec = exe->img.machine == IMAGE_FILE_MACHINE_AMD64 && !exe->img.il_only;
     if (exe && !g_ec && spec.machine == IMAGE_FILE_MACHINE_AMD64 && exe->img.machine == IMAGE_FILE_MACHINE_ARM64 && x64_allowed()) {
         g_ec = true;  // regsvr32.exe starts itself so for a DLL for x64
@@ -642,6 +650,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
         if (other && other->img.machine == IMAGE_FILE_MACHINE_AMD64) exe = other;
         else g_ec = false;
     }
+#endif
     if (exe && x86_allowed()) g_wow = exe->img.x86();
     // A program that cannot be moved has its place before anything else takes some of it.
     u64 eb = 0;
@@ -923,14 +932,9 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     register_thread(th);
 
     Context ctx{};
-    ctx.ContextFlags = CONTEXT_FULL;
-    ctx.Pc = g_ntdll.RtlUserThreadStart;
     debug_image_mapped(narrow(exe->nt_path), eb);
     debug_image_mapped("ntdll.dll", nb);
-    ctx.X[0] = eb + exe->img.entry_rva;
-    ctx.X[1] = th->param;
-    ctx.X[18] = th->teb;
-    ctx.Sp = th->stack_base;
+    cpu_first_context(ctx, *th);
     PN_INFO("[boot] %s at %llx, ntdll at %llx, PEB %llx, TEB %llx", narrow(image_dos).c_str(), (unsigned long long)eb,
             (unsigned long long)nb, (unsigned long long)p, (unsigned long long)th->teb);
     // A child tells its parent where things are, then waits for NtResumeThread.

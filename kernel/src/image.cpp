@@ -66,10 +66,13 @@ static bool full_pread(int fd, void* dst, size_t len, off_t off) {
 }
 
 // ---- x64 programs ---------------------------------------------------------------------------
+#ifndef __x86_64__
 bool g_ec = false;
-thread_local bool t_arm64_view = false;
+#endif
+constinit thread_local bool t_arm64_view = false;
 u64 g_translator = 0, g_translator_end = 0;
 bool x64_allowed() {
+    if (kX64) return false;  // no translator is needed
     static const bool yes = [] {
         const char* v = std::getenv("POCKETNT_X64");  // 0: do without
         ResolvedPath rp;
@@ -87,7 +90,7 @@ bool x86_allowed() {
     }();
     if (off) return false;
     // Only a yes is kept: the app can add these files while programs run, ntdll.dll as the last one.
-    for (const char16_t* f : {u"\\??\\C:\\Windows\\SysWOW64\\ntdll.dll", u"\\??\\C:\\Windows\\System32\\xtajit.dll"}) {
+    for (const char16_t* f : {u"\\??\\C:\\Windows\\SysWOW64\\ntdll.dll", kX64 ? u"\\??\\C:\\Windows\\System32\\wow64cpu.dll" : u"\\??\\C:\\Windows\\System32\\xtajit.dll"}) {
         ResolvedPath rp;
         if (!nt_success(resolve_nt_path(f, rp)) || !rp.exists) return false;
     }
@@ -95,7 +98,7 @@ bool x86_allowed() {
 }
 bool ImageInfo::runs() const {
     if (g_wow && machine == IMAGE_FILE_MACHINE_I386) return true;
-    return il_only || (ec_view() ? machine == IMAGE_FILE_MACHINE_AMD64 : machine == IMAGE_FILE_MACHINE_ARM64);
+    return il_only || machine == (ec_view() ? IMAGE_FILE_MACHINE_AMD64 : kMachine);
 }
 void ec_mark(u64 at, u64 size, bool native) {
     if (!ec_view() || !process().peb) return;
@@ -279,7 +282,7 @@ NTSTATUS read_image_info(int fd, ImageInfo& out) {
     u32 config_rva = 0;
     NTSTATUS s = parse_headers(fd, hdr, n, out, config_rva);
     if (!nt_success(s)) return s;
-    if (out.machine == (ec_view() ? IMAGE_FILE_MACHINE_ARM64 : IMAGE_FILE_MACHINE_AMD64)) {
+    if (!kX64 && out.machine == (ec_view() ? IMAGE_FILE_MACHINE_ARM64 : IMAGE_FILE_MACHINE_AMD64)) {
         read_arm64x(fd, out, config_rva);
         if (!out.changes.empty()) {
             make_changes(hdr, static_cast<u64>(n), out.changes);
@@ -338,6 +341,7 @@ static void write_base(u8* image, const ImageInfo& img, u64 base) {
     }
 }
 
+#ifndef __x86_64__
 // The functions of ARM64 code, start and size, as the image's own tables name them: between them there is data that looks
 // like any instruction. In what x64 programs load, the exception directory is for x64 code, and that of ARM64EC is in the
 // metadata the load configuration leads to.
@@ -397,6 +401,8 @@ static Arm64Code arm64_code(const u8* image, const ImageInfo& img) {
     return out;
 }
 
+#endif
+
 // The image as it is in memory, into writable zeros, but for the address it is at. `pieces` is what has to follow it
 // (oldcpu.hpp), from its last page on.
 static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
@@ -408,6 +414,7 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
         if (raw && sc.raw_off && !full_pread(sec.fd, image + sc.va, raw, sc.raw_off)) return false;
     }
     make_changes(image, img.size_of_image, img.changes);
+#ifndef __x86_64__
     if (on_linux() && img.wide)
         for (auto& sc : img.sections)
             if (runs_code(sc) && sc.va < img.size_of_image)
@@ -417,6 +424,7 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
         pieces = replace_atomics(image, img.size_of_image, code.functions, code.starts,
                                  static_cast<u32>(align_up(img.size_of_image, kPage)));
     }
+#endif
     return true;
 }
 

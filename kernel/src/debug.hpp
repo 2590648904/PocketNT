@@ -9,7 +9,11 @@
 
 namespace pn {
 
+#ifdef __aarch64__
 void debug_image_mapped(const std::string& path, u64 base);
 bool debug_breakpoint(ucontext_t* uc);  // true if it was one of ours, and handled
+#else
+inline void debug_image_mapped(const std::string&, u64) {}
+#endif
 
 }  // namespace pn
