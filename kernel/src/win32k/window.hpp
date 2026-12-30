@@ -103,6 +103,7 @@ struct Window {
     // Placement: where a minimized or maximized window goes back to.
     Rect normal;
     bool have_normal = false, was_maximized = false;
+    Rect snapped, before_snap;  // the half of the screen that it was dragged to, and where it was then
     bool maximized_bare = false;  // when it had no caption: it covers the taskbar
     // The size of the view that shows this window alone (view.cpp), 0 without one.
     i32 view_w = 0, view_h = 0;

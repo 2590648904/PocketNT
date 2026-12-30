@@ -19,6 +19,9 @@
 Three and four fingers work while the picture is not zoomed, and only where Android does not take them for itself: many phones
 make a screenshot with three. Their settings can turn that off.
 
+A window that you drag by its title bar to the left or right edge of the screen gets that half of it, unless the screen is upright, and at the
+top all of it. Dragged away, it has its size back.
+
 The **keyboard** appears when you tap where text goes, in Edge too, with a row for Esc, Tab, Ctrl, Alt and other keys above it.
 Android's Back closes it. Under *More* are two other ways to open it: *Keyboard button on the screen*, a button that can be drawn to where you like it, and
 *Android's Back opens the keyboard*. With the latter, Android's Home leaves PocketNT. If Back is a swipe on your phone, Android takes the first one to show its
