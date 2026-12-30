@@ -21,12 +21,12 @@ kinds=(
     "no-geometry:POCKETNT_GPU_LACKS=geometry,streams"
     "vulkan11:POCKETNT_GPU_OLD=1"
     "vulkan11-mali:POCKETNT_GPU_OLD=1 POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=null,divisor,streamed,bc,rgtc,bptc"
-    "vulkan11-bare:POCKETNT_GPU_OLD=1 POCKETNT_GPU_LACKS=null,divisor,d24,4444,demote,texels"
+    "vulkan11-bare:POCKETNT_GPU_OLD=1 POCKETNT_GPU_LACKS=null,divisor,d24,4444,rgb32,demote,texels"
 )
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 known() {  # a scene that may differ
-    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^51 of 52 scenes/51 of 51 scenes/" "$tmp/$name.out"
+    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^52 of 53 scenes/52 of 52 scenes/" "$tmp/$name.out"
 }
 one() {  # directory, name:environment
     local name=${2%%:*} env=${2#*:}

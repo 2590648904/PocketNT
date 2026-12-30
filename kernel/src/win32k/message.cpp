@@ -819,14 +819,6 @@ bool take_input(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m
     return false;
 }
 
-// One that is made only when the program asks. It says where the pointer is, as the others do: a tip that a timer brings up goes
-// there (GetMessagePos).
-Msg message_now(u64 hwnd, u32 msg, u64 wp = 0, u64 lp = 0) {
-    Msg m{hwnd, msg, wp, lp, static_cast<u32>(now_ms())};
-    cursor_pos(m.x, m.y);
-    return m;
-}
-
 }  // namespace
 
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m) {

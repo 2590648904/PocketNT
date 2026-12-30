@@ -840,6 +840,31 @@ static void alpha_only(Dev& v, Out&) {  // a texture of glyphs, one of which cam
     shaders(v, "Texture2D<float4> t : register(t0); float4 x(V i) : SV_Target { float4 c = t.Load(int3(i.t * 64, 0)); return float4(c.a, 1 - c.r, 1 - c.g - c.b, 1); }", "full", "x");
     v.c->Draw(3, 0);
 }
+static void three_numbers(Dev& v, Out& o) {  // three 32-bit numbers a texel: given at first and later, copied, drawn and read back
+    static float p[64 * 64 * 3];
+    for (int i = 0; i < 64 * 64 * 3; ++i) p[i] = i * 37 % 256 / 255.f;
+    const DXGI_FORMAT f = DXGI_FORMAT_R32G32B32_FLOAT;
+    D3D11_SUBRESOURCE_DATA d = {p, 768, 0};
+    ID3D11Texture2D *t = texture(v, 64, 64, f, 1, 1, D3D11_BIND_SHADER_RESOURCE, &d), *to = texture(v, 64, 64, f, 1, 1, D3D11_BIND_SHADER_RESOURCE, 0), *back = 0;
+    if (!t || !to) return;
+    D3D11_BOX box = {5, 9, 0, 22, 40, 1};
+    v.c->UpdateSubresource(t, 0, &box, p + 64 * 60 + 30, 768, 0);
+    v.c->CopyResource(to, t);
+    srv(v, to);
+    shaders(v, kTexture, "full", "load");
+    v.c->Draw(3, 0);
+    D3D11_TEXTURE2D_DESC s = {64, 64, 1, 1, f, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
+    CK(v.d->CreateTexture2D(&s, 0, &back));
+    v.c->CopyResource(back, to);
+    D3D11_MAPPED_SUBRESOURCE m;
+    CK(v.c->Map(back, 0, D3D11_MAP_READ, 0, &m));
+    for (int y = 0; y < 64; ++y) {
+        unsigned sum = 0;
+        for (int x = 0; x < 192; ++x) sum = sum * 31 + ((unsigned*)((u8*)m.pData + y * m.RowPitch))[x];
+        o.number(sum);
+    }
+    v.c->Unmap(back, 0);
+}
 static void deferred(Dev& v, Out&) {
     ID3D11DeviceContext* c = 0;
     CK(v.d->CreateDeferredContext(0, &c));
@@ -931,6 +956,7 @@ static const struct {
     {"cube", cube, 1, 60}, {"volume", volume, 3, 0}, {"layers", layers, 1, 0}, {"targets", targets, 1, 0}, {"buffers", buffers, 1, 0}, {"large buffer", large_buffer, 1, 0}, {"arithmetic", arithmetic, 2, 40}, {"deferred", deferred, 2, 60}, {"again", again, 1, 0},
     {"passed on", passed, 1, 0}, {"cleared", cleared, 1, 0}, {"logic", logic, 0, 0}, {"no target", no_target, 1, 0}, {"vertex writes", vertex_writes, 1, 0}, {"alpha only", alpha_only, 1, 0},
     {"four bits", four_bits, 1, 0},
+    {"three numbers", three_numbers, 1, 0},
 };
 
 static void run(Dev& v, void (*draw)(Dev&, Out&), Out& o) {

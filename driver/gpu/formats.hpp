@@ -15,6 +15,7 @@ inline bool g_decode_rgtc = false;  // and for BC4 and BC5 (Mali, Xclipse)
 inline bool g_no_a8 = false;        // the GPU has no texels of alpha alone: they are of red alone (Vulkan before maintenance5)
 inline bool g_no_4444 = false;      // the GPU has no A4R4G4B4: its texels are of B4G4R4A4, the same bits for other colours (Vulkan before 1.3)
 inline bool g_no_d24 = false;       // the GPU has no 24 bits of depth with a stencil: they are 32 (Xclipse)
+inline bool g_no_rgb32 = false;     // the GPU has no images of three 32-bit numbers: theirs have a fourth (Adreno). Buffers have three
 
 struct Format {
     VkFormat color = VK_FORMAT_UNDEFINED;  // as a colour or vertex format
@@ -24,7 +25,7 @@ struct Format {
     uint8_t block = 1;
     uint8_t view = 0;                      // 1: alpha reads as one; 2: the depth, 3: the stencil of a depth buffer, 4: red is the alpha,
                                            // 5: red, green, blue and alpha are in green, red, alpha and blue
-    uint8_t decode = 0;                    // 1 to 7: from BC1 to BC7, unpacked on their way
+    uint8_t decode = 0;                    // 1 to 7: from BC1 to BC7, unpacked on their way; 8: of three 32-bit numbers, a fourth is added
 };
 
 inline Format format_of(uint32_t dxgi) {
@@ -75,6 +76,13 @@ inline Format format_of(uint32_t dxgi) {
 #undef F
 #undef D
     return {};
+}
+
+// The same for an image, where three 32-bit numbers may be four. The program sees nothing of the fourth.
+inline Format image_format(uint32_t dxgi) {
+    Format f = format_of(dxgi);
+    if (g_no_rgb32 && f.bytes == 12) f.color = format_of(dxgi - 4).color, f.view = 1, f.decode = 8;
+    return f;
 }
 
 // What views of an image may have for a format: those with the same typeless one, which is the first of them in DXGI's order.
