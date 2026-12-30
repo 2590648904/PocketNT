@@ -23,6 +23,15 @@
     id _awake;
 }
 
+// Tests (scripts/test_macos_app.sh) must not disturb who works at this Mac meanwhile: they have a clipboard of their own, and a window that
+// stays behind the others and does not see the mouse.
+static bool g_test;
+static NSPasteboard* clipboard(void) {
+    static NSPasteboard* own;
+    if (!g_test) return NSPasteboard.generalPasteboard;
+    return own = own ?: [NSPasteboard pasteboardWithUniqueName];
+}
+
 // ---- start ----
 
 static void failed(const char* text) {
@@ -50,7 +59,7 @@ static void failed(const char* text) {
     g_failed = failed;
     if ([NSFileManager.defaultManager fileExistsAtPath:_disk]) [self open];
     else install_windows(_home, _disk, ^{ [self open]; });
-    [NSApp activateIgnoringOtherApps:YES];
+    if (!g_test) [NSApp activateIgnoringOtherApps:YES];
 }
 
 - (void)open {
@@ -67,7 +76,8 @@ static void failed(const char* text) {
     [_window makeFirstResponder:_desk];
     [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(woken:) name:NSWorkspaceDidWakeNotification object:nil];
     [self say:@"Starting Windows…"];
-    [_window makeKeyAndOrderFront:nil];
+    if (g_test) _window.ignoresMouseEvents = YES, [_window orderBack:nil];
+    else [_window makeKeyAndOrderFront:nil];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         const bool ready = update_drivers(self->_home, self->_disk);
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -114,7 +124,7 @@ static void failed(const char* text) {
 - (void)pictureChanged:(NSRect)part { [_desk pictureChanged:part]; }
 
 - (void)sessionSays:(NSString*)line {
-    if (getenv("POCKETNT_APP_TEST")) printf("< %s\n", [line substringToIndex:MIN(line.length, 300)].UTF8String), fflush(stdout);
+    if (g_test) printf("< %s\n", [line substringToIndex:MIN(line.length, 300)].UTF8String), fflush(stdout);
     if ([_desk says:line]) return;
     if ([line hasPrefix:@"h "]) {
         _there = true;
@@ -164,13 +174,13 @@ static void failed(const char* text) {
 // ---- the clipboard ----
 
 - (void)take:(NSDictionary<NSPasteboardType, NSData*>*)what {
-    NSPasteboard* b = NSPasteboard.generalPasteboard;
+    NSPasteboard* b = clipboard();
     [b clearContents];
     for (NSPasteboardType t in what) [b setData:what[t] forType:t];
     _copied = b.changeCount;
 }
 - (void)giveClipboard {
-    NSPasteboard* b = NSPasteboard.generalPasteboard;
+    NSPasteboard* b = clipboard();
     if (!_there || b.changeCount == _copied) return;
     _copied = b.changeCount;
     NSString* s = [b stringForType:NSPasteboardTypeString];
@@ -214,7 +224,7 @@ static void failed(const char* text) {
 - (void)windowDidBecomeKey:(NSNotification*)n { [self toFront]; }
 - (void)toFront { [self giveClipboard], [_session send:@"f"]; }
 - (void)windowDidResignKey:(NSNotification*)n { [_desk letGo]; }
-- (void)windowDidChangeOcclusionState:(NSNotification*)n { _desk.seen = _window.occlusionState & NSWindowOcclusionStateVisible; }
+- (void)windowDidChangeOcclusionState:(NSNotification*)n { if (!g_test) _desk.seen = _window.occlusionState & NSWindowOcclusionStateVisible; }
 - (void)woken:(NSNotification*)n { [_session tellTime]; }
 - (BOOL)windowShouldClose:(NSWindow*)w { return [NSApp terminate:nil], NO; }
 
@@ -248,6 +258,7 @@ static void failed(const char* text) {
 - (void)showStart:(id)sender { [self strike:@[@0x5B]]; }
 - (void)taskManager:(id)sender { [self run:@[@"taskmgr.exe"]]; }
 - (void)explorer:(id)sender { [self run:@[@"explorer.exe"]]; }
+- (void)restart:(id)sender { [self run:@[@"pntshell.exe", @"restart"]]; }
 - (void)printScreen:(id)sender { [self strike:@[@0x2C]]; }
 - (void)help:(id)sender { [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/everettjf/PocketNT/blob/main/docs/macos.md"]]; }
 
@@ -270,6 +281,8 @@ static void failed(const char* text) {
     [m addItemWithTitle:@"File Explorer" action:@selector(explorer:) keyEquivalent:@""].target = self;
     [m addItemWithTitle:@"Task Manager" action:@selector(taskManager:) keyEquivalent:@""].target = self;
     [m addItemWithTitle:@"Print Screen" action:@selector(printScreen:) keyEquivalent:@""].target = self;
+    [m addItem:NSMenuItem.separatorItem];
+    [m addItemWithTitle:@"Restart Windows" action:@selector(restart:) keyEquivalent:@""].target = self;
     m = add(@"Window");
     [m addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [m addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
@@ -294,15 +307,23 @@ static void failed(const char* text) {
     else if ([verb isEqual:@"seen"]) _desk.seen = f[0].boolValue;
     else if ([verb isEqual:@"full"]) [_window toggleFullScreen:nil];
     else if ([verb isEqual:@"front"]) [self toFront];
+    else if ([verb isEqual:@"copy"]) [clipboard() clearContents], [clipboard() setString:[rest stringByReplacingOccurrencesOfString:@"|" withString:@"\n"] forType:NSPasteboardTypeString];
+    else if ([verb isEqual:@"paste"]) printf("clipboard %s\n", [[clipboard() stringForType:NSPasteboardTypeString] stringByReplacingOccurrencesOfString:@"\n" withString:@"|"].UTF8String);
     else if ([verb isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([verb isEqual:@"type"]) [_desk insertText:rest replacementRange:NSMakeRange(NSNotFound, 0)];
     else if ([verb isEqual:@"mark"]) [_desk setMarkedText:rest selectedRange:NSMakeRange(0, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
     else if ([verb isEqual:@"key"] && f.count == 3) {  // code, modifiers, character
+        void (^flags)(NSUInteger) = ^(NSUInteger m) {
+            [self->_window sendEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:m timestamp:t windowNumber:self->_window.windowNumber context:nil
+                characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:55]];
+        };
+        flags((NSUInteger)f[1].longLongValue);
         for (int i = 0; i < 2; i++) {
             NSEvent* e = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:(NSUInteger)f[1].longLongValue timestamp:t
                 windowNumber:_window.windowNumber context:nil characters:f[2] charactersIgnoringModifiers:f[2] isARepeat:NO keyCode:(unsigned short)f[0].intValue];
             if (i || ![_desk performKeyEquivalent:e]) [_window sendEvent:e];
         }
+        flags(0);
     } else if ([verb isEqual:@"click"]) {
         const NSPoint p = [_desk convertPoint:NSMakePoint(f[0].doubleValue, f[1].doubleValue) toView:nil];
         for (int i = 0; i < 3; i++)
@@ -319,8 +340,9 @@ int main(int argc, char** argv) {
         [NSApplication sharedApplication];
         static App* app;
         NSApp.delegate = app = [App new];
-        NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
-        if (getenv("POCKETNT_APP_TEST")) [NSThread detachNewThreadWithBlock:^{
+        g_test = getenv("POCKETNT_APP_TEST") != NULL;
+        NSApp.activationPolicy = g_test ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular;
+        if (g_test) [NSThread detachNewThreadWithBlock:^{
             char* line = NULL;
             size_t room = 0;
             for (ssize_t n; (n = getline(&line, &room, stdin)) > 0;) {
