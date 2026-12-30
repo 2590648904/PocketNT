@@ -1581,6 +1581,14 @@ void copy_missing(const std::filesystem::path& from, const std::filesystem::path
     }
 }
 
+std::u16string text_of(RegNode& n, const std::u16string& name) {
+    const RegValue* v = reg_value(n, name);
+    std::u16string s;
+    for (size_t i = 0; v && i + 1 < v->data.size() && (v->data[i] | v->data[i + 1]); i += 2)
+        s += static_cast<char16_t>(v->data[i] | v->data[i + 1] << 8);
+    return s;
+}
+
 // Versions up to 0.1.6 could not tell the profile service that the person's registry is loaded. It then made a temporary
 // profile each time a program loaded the profile, and left it registered as the person's. Programs have kept their settings
 // there since, and Windows the keys it encrypts passwords with: they go to the person's folder, and that is registered again.
@@ -1588,10 +1596,7 @@ void leave_temporary_profile(const std::string& root) {
     RegNode* n = nullptr;
     const auto parts = split(u"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + g_user_sid);
     if (!nt_success(walk(parts, parts.size(), false, n))) return;
-    const RegValue* v = reg_value(*n, u"ProfileImagePath");
-    std::u16string path;
-    for (size_t i = 0; v && i + 1 < v->data.size() && (v->data[i] | v->data[i + 1]); i += 2)
-        path += static_cast<char16_t>(v->data[i] | v->data[i + 1] << 8);
+    const std::u16string path = text_of(*n, u"ProfileImagePath");
     if (upcase(path) == upcase(kUserFolder)) return;
     PN_INFO("[registry] the profile was %s", narrow(path).c_str());
 
@@ -1614,7 +1619,31 @@ void leave_temporary_profile(const std::string& root) {
     reg_set_value(*n, u"State", reg::REG_DWORD, reinterpret_cast<const u8*>(&state), sizeof state);
 }
 
+// A new name for the computer counts from the next start on, when Windows' kernel copies it to where programs ask for it.
+void take_new_name() {
+    const std::u16string set = u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\";
+    static constexpr struct { const char16_t *from, *to, *value, *active; } kNames[] = {
+        {u"Control\\ComputerName\\ComputerName", u"Control\\ComputerName\\ActiveComputerName", u"ComputerName", u"ComputerName"},
+        {u"Services\\Tcpip\\Parameters", u"Services\\Tcpip\\Parameters", u"NV Hostname", u"Hostname"},
+    };
+    for (auto& k : kNames) {
+        RegNode *from = nullptr, *to = nullptr;
+        const auto a = split(set + k.from), b = split(set + k.to);
+        if (!nt_success(walk(a, a.size(), false, from)) || !nt_success(walk(b, b.size(), false, to))) continue;
+        const std::u16string name = text_of(*from, k.value);
+        if (!name.empty() && name != text_of(*to, k.active)) set_sz(*to, k.active, name);
+    }
+}
+
 }  // namespace
+
+std::u16string computer_name() {
+    RegistryLock lk;
+    RegNode* n = nullptr;
+    const auto parts = split(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName");
+    const std::u16string name = nt_success(walk(parts, parts.size(), false, n)) ? text_of(*n, u"ComputerName") : u"";
+    return name.empty() ? u"POCKETNT" : name;
+}
 
 // ---- hives of programs -------------------------------------------------------------------------
 //
@@ -2112,7 +2141,10 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     if (first) sh.session_start = sh.end = static_cast<u64>(lseek(g_journal, 0, SEEK_END));
     replay();
     sh.lock.unlock();
-    if (first) leave_temporary_profile(root);
+    if (first) {
+        leave_temporary_profile(root);
+        take_new_name();
+    }
 }
 
 u32 installed_build() {

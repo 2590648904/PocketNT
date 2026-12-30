@@ -518,14 +518,14 @@ static void registry_environment(std::vector<std::u16string>& env, const std::u1
 }
 
 static std::vector<std::u16string> default_environment() {
-    std::string cpus = std::to_string(g_config.cpus);
+    const std::string cpus = std::to_string(g_config.cpus), computer = narrow(computer_name());
     std::vector<std::string> e = {
         "ALLUSERSPROFILE=C:\\ProgramData",
         "APPDATA=C:\\Users\\user\\AppData\\Roaming",
         "CommonProgramFiles=C:\\Program Files\\Common Files",
         "CommonProgramFiles(x86)=C:\\Program Files (x86)\\Common Files",
         "CommonProgramW6432=C:\\Program Files\\Common Files",
-        "COMPUTERNAME=POCKETNT",
+        "COMPUTERNAME=" + computer,
         "ComSpec=C:\\Windows\\system32\\cmd.exe",
         "HOMEDRIVE=C:",
         "HOMEPATH=\\Users\\user",
@@ -544,7 +544,7 @@ static std::vector<std::u16string> default_environment() {
         "SystemRoot=C:\\Windows",
         "TEMP=C:\\Users\\user\\AppData\\Local\\Temp",
         "TMP=C:\\Users\\user\\AppData\\Local\\Temp",
-        "USERDOMAIN=POCKETNT",
+        "USERDOMAIN=" + computer,
         "USERNAME=user",
         "USERPROFILE=C:\\Users\\user",
         "windir=C:\\Windows",

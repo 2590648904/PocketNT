@@ -64,6 +64,7 @@ private:
 void registry_init(const std::string& root, const std::u16string& user_sid);
 // The build number of the installed Windows, 0 if its registry has none.
 u32 installed_build();
+std::u16string computer_name();  // the one of this session
 
 // Loads a node's children and values from its hive, once.
 void reg_load(RegNode& n);
