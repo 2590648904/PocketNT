@@ -708,7 +708,10 @@ static u64 map_system32_file(const std::string& name, u64* size_out) {
     int fd = ::open(rp.host.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     struct stat sb;
-    fstat(fd, &sb);
+    if (fstat(fd, &sb) != 0 || sb.st_size <= 0) {
+        ::close(fd);
+        return 0;
+    }
     u64 base = 0;
     NTSTATUS s = AddressSpace::get().map_view(base, sb.st_size, MEM_MAPPED, PAGE_READONLY, fd, 0, false, nullptr);
     ::close(fd);
@@ -718,6 +721,7 @@ static u64 map_system32_file(const std::string& name, u64* size_out) {
 }
 
 NTSYS(NtInitializeNlsFiles) {
+    if (!c.arg(0)) return st::INVALID_PARAMETER;
     u64 size = 0;
     u64 base = map_system32_file("locale.nls", &size);
     if (!base) return st::OBJECT_NAME_NOT_FOUND;
@@ -752,6 +756,7 @@ NTSYS(NtGetNlsSectionPtr) {
         PN_INFO("[nls] %s not found", name.c_str());
         return st::OBJECT_NAME_NOT_FOUND;
     }
+    if (!c.arg(3)) return st::INVALID_PARAMETER;
     *gp<u64>(c.arg(3)) = base;
     if (c.arg(4)) *gp<u64>(c.arg(4)) = size;
     return st::SUCCESS;
