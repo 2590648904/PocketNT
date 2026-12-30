@@ -8,6 +8,7 @@
 - **OpenGL** converts matrices of every size into each other, without which Godot showed nothing of its scenes.
 - **Folders with many files** are faster where a program asks for one file at a time, as `xcopy` and installers do.
 - **File Explorer opened right after the start** of Windows no longer says now and then that a token does not exist.
+- **A sentence or password that comes at once**, from an input method or a password manager, keeps its capitals and signs: `from Windows, 1!` could become `from WindoWs, 11`.
 
 ## 0.3.5
 
