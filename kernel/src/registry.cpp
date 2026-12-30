@@ -1209,7 +1209,7 @@ static void fix_tracker(RegNode& n) {
 static void add_text(RegNode& n, const std::vector<std::pair<const char16_t*, std::u16string>>& values) {
     for (const auto& [name, text] : values) {
         std::u16string all = text + u'\0';
-        const bool several = same_name(name, u"HardwareID");
+        const bool several = same_name(name, u"HardwareID") || same_name(name, u"CompatibleIDs");
         if (several) all += u'\0';
         auto* p = reinterpret_cast<const u8*>(all.data());
         n.values.push_back({name, several ? reg::REG_MULTI_SZ : reg::REG_SZ, std::vector<u8>(p, p + all.size() * 2)});

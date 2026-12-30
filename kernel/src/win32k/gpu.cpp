@@ -75,6 +75,7 @@ NTSTATUS connect(Escape& e) {
         logf(g_header->lost ? "[gpu] the Vulkan process has ended: see above" : "[gpu] the Vulkan process does not answer");
         return st::UNSUCCESSFUL;
     }
+    e.b = 1;  // Escape::Wait wakes a sleeping GPU process
     e.p = g_ring_at;
     return st::SUCCESS;
 }
@@ -119,6 +120,11 @@ NTSTATUS gpu_escape(Escape& e) {
         syscall(SYS_futex, &g_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
         return st::SUCCESS;
     case Escape::Wait: {  // for submission a, up to b milliseconds
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        if (g_header->sleeping) {
+            g_header->sleeping = 0;
+            syscall(SYS_futex, &g_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
+        }
         const u64 start_100ns = interrupt_time_100ns();
         __atomic_fetch_add(&g_header->waiting, 1, __ATOMIC_SEQ_CST);
         NTSTATUS s = st::SUCCESS;

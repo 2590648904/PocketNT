@@ -41,7 +41,7 @@ public:
     }
 
     u32 serial() const { return serial_; }  // of the submission that is being put together
-    u32 flush();                            // returns the number of the submission it has ended
+    u32 flush(bool wake_now = true);        // returns the number of the submission it has ended
     bool done(u32 serial) const { return int(header_->completed - serial) >= 0; }
     bool wait(u32 serial);                  // flushes if it has to
     bool known(u32 allocation) {  // to the kernel: Escape::Known
@@ -69,6 +69,7 @@ private:
     gpu::Header* header_ = nullptr;
     u8* ring_ = nullptr;
     u32 head_ = 0, pending_ = 0, serial_ = 1;
+    bool wait_wakes_ = false;
     std::vector<u8*> bases_{nullptr};
 
     struct Range { u32 arena, offset, size; };

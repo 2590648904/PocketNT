@@ -28,6 +28,7 @@
 #include "../spawn.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "blend.hpp"
 #include "dcomp.hpp"
 #include "dxgk.hpp"
 #include "gpu.hpp"
@@ -197,6 +198,36 @@ NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
     *gp<u32>(p + 0x14) = 0;
     return st::SUCCESS;
 }
+// D3DKMT_OPENADAPTERFROMDEVICENAME {pDeviceName, hAdapter out, AdapterLuid out}
+NTSYS(NtGdiDdDDIOpenAdapterFromDeviceName) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    const u64 name_ptr = g_wow ? *gp<u32>(p) : *gp<u64>(p);
+    if (!name_ptr) return st::INVALID_PARAMETER;
+    std::u16string name;
+    for (u32 i = 0; i < 260; ++i) {
+        const char16_t ch = gp<char16_t>(name_ptr)[i];
+        if (!ch) break;
+        name.push_back(ch);
+    }
+    const bool gpu = have_gpu() && upcase(name).find(u"BASICRENDER") == std::u16string::npos;
+    const u64 out_off = g_wow ? 4 : 8;
+    *gp<u32>(p + out_off) = gpu ? kGpu : kAdapter;
+    gp<u32>(p + out_off + 4)[0] = gpu ? kGpuLuidLow : kLuidLow;
+    gp<u32>(p + out_off + 4)[1] = kLuidHigh;
+    return st::SUCCESS;
+}
+// D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME {DeviceName[32], hAdapter@0x40 out, AdapterLuid@0x44 out, VidPnSourceId@0x4C out}
+NTSYS(NtGdiDdDDIOpenAdapterFromGdiDisplayName) {
+    u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    const bool gpu = have_gpu();
+    *gp<u32>(p + 0x40) = gpu ? kGpu : kAdapter;
+    gp<u32>(p + 0x44)[0] = gpu ? kGpuLuidLow : kLuidLow;
+    gp<u32>(p + 0x44)[1] = kLuidHigh;
+    *gp<u32>(p + 0x4C) = 0;
+    return st::SUCCESS;
+}
 NTSYS(NtGdiDdDDICloseAdapter) { return st::SUCCESS; }
 
 struct Mode {  // D3DKMT_DISPLAYMODE, which has grown by a word at the end
@@ -286,6 +317,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         gp<u32>(data)[2] = 0x20;
         return st::SUCCESS;
     case 18:  // UMD_DRIVER_VERSION: as a file version
+    case 49:  // KMD_DRIVER_VERSION: as a file version
         if (size < 8) return st::BUFFER_TOO_SMALL;
         *gp<u64>(data) = 10ull << 48 | u64(g_config.build) << 16 | 1;
         return st::SUCCESS;
@@ -322,8 +354,16 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
             if (want == u"PROVIDERNAME") return answer(u"PocketNT");
             if (want == u"DRIVERVERSION") return answer(driver_version);
             if (want == u"DRIVERDATE") return answer(u"1-1-2026");
-            if (want == u"MATCHINGDEVICEID")
-                return answer(gpu ? u"ROOT\\POCKETNT\\0000" : u"ROOT\\BASICRENDER\\0000");
+            if (want == u"MATCHINGDEVICEID") {
+                if (gpu) {
+                    u32 vid = 0, did = 0;
+                    adapter_ids(true, vid, did);
+                    char id_buf[96];
+                    std::snprintf(id_buf, sizeof id_buf, "PCI\\VEN_%04X&DEV_%04X&SUBSYS_00000000&REV_00", vid, did);
+                    return answer(widen(id_buf));
+                }
+                return answer(u"ROOT\\BASICRENDER\\0000");
+            }
             if (want == u"HARDWAREINFORMATION.BIOSSTRING") {
                 const HostGpuInfo& hw = host_gpu_info();
                 if (gpu && hw.valid)
@@ -374,7 +414,8 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         *gp<u8>(data + 0x4C) = 1;  // GpuMmuSupported
         return st::SUCCESS;
     }
-    case 29:                                // ADAPTERADDRESS: {BusNumber, DeviceNumber, FunctionNumber}
+    case 6:                                 // ADAPTERADDRESS: {BusNumber, DeviceNumber, FunctionNumber}
+    case 29:                                // PHYSICALADAPTERADDRESS
         if (size < 12) return st::BUFFER_TOO_SMALL;
         std::memset(gp<void>(data), 0, 12);
         return st::SUCCESS;
@@ -974,8 +1015,7 @@ static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>
             const u32* in = made.empty() ? gp<u32>(src->memory + u64(y) * a.pitch) : made.data() + size_t(y) * a.width;
             u32* out = f->pixels.data() + size_t(y) * a.width;
             if (!rgba) std::copy(in + r.left, in + std::max(r.left, r.right), out + r.left);
-            else
-                for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+            else swap_rb_row(out + r.left, in + r.left, std::max(0, r.right - r.left), 0);
         }
     }
     f->opaque = a.format == 88;
