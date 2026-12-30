@@ -17,7 +17,9 @@ It is the kernel of the Android app, the same program file, with a script that i
 The archive contains no Windows. The script gets it from Microsoft, whose license terms apply to it. Whether they allow what you have in mind
 is for you to find out. In particular, **it is not settled whether they cover use in CI**, on computers that are not yours.
 
-Do not run it in a virtual machine on a Mac: Windows reads the processor's cycle counter, at which some virtual machines there end as a whole.
+It also runs in a Linux container or virtual machine on a Mac with an Apple chip. Windows' code reads the processor's cycle counter, at which some
+virtual machines there end as a whole, with all that runs in them. PocketNT replaces that instruction in every program and DLL it loads, but not in
+code that a program makes or unpacks while it runs. None of what was tried does that.
 
 ## Install
 
@@ -49,7 +51,7 @@ To remove everything, delete the directory. Nothing is written anywhere else.
 ./pocketnt /home/me/build/test.exe --verbose
 ```
 
-A program is a name in Windows' own folders, a path of Windows (`C:\Tools\a.exe`) or a file of Linux. Options of `pocketnt` come before it, all after
+A program is a name in the folders of Windows' `PATH`, a path of Windows (`C:\Tools\a.exe`) or a file of Linux. Options of `pocketnt` come before it, all after
 it belongs to the program. The first start takes longer, since Windows creates its accounts then.
 
 - **Files.** `C:` is `rootfs`, and `Z:` is `/`, the whole Linux. Programs start in `C:\Users\user`; `--cwd 'Z:\home\me\build'` starts them elsewhere,
