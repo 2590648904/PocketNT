@@ -155,16 +155,17 @@ static void* new_signal_stack() {
     return at;
 }
 
+static std::atomic<bool> g_old_signal_stack{pretend_old_linux()};  // without SS_AUTODISARM: it stays in use while a handler runs
+
 static void set_signal_stack(void* p) {
-    static std::atomic<bool> old{pretend_old_linux()};
     stack_t ss{};
     ss.ss_sp = p;
     ss.ss_size = kAltStack - kAltStackTop;
     cpu_signal_stack(p);
     ss.ss_flags = SS_AUTODISARM;
-    if (!old && sigaltstack(&ss, nullptr) == 0) return;
-    if (!old && errno != EINVAL) fatal("sigaltstack: %s", strerror(errno));
-    old = true;
+    if (!g_old_signal_stack && sigaltstack(&ss, nullptr) == 0) return;
+    if (!g_old_signal_stack && errno != EINVAL) fatal("sigaltstack: %s", strerror(errno));
+    g_old_signal_stack = true;
     ss.ss_flags = 0;
     if (set_signal_stack_old(ss) != 0) fatal("sigaltstack: %s", strerror(errno));
 }
@@ -641,6 +642,12 @@ void exit_current_thread(u32 status) {
     Thread* th = t_self;
     if (!th) exit_process(status);
     th->exit_status = status;
+    if (g_old_signal_stack) {
+        // A signal from now on would be put over the registers that in_call leads to, and others may be looking at them.
+        stack_t ss{};
+        ss.ss_flags = SS_DISABLE;
+        set_signal_stack_old(ss);
+    }
     siglongjmp(th->exit_jmp, 1);
 }
 
