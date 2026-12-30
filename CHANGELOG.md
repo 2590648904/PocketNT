@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- **File Explorer opens again.** In 0.3.2 it ended at once in most cases: it asked how the battery is, and got an answer that was already gone ([#691](https://github.com/everettjf/PocketNT/issues/691)).
+
 ## 0.3.2
 
 - **Names in every alphabet.** `żółć.txt` and `ŻÓŁĆ.txt` are the same file, as on Windows. The same goes for the registry and other names. By VdanielVPL, [#567](https://github.com/everettjf/PocketNT/pull/567), and faster by BaranBey1331, [#560](https://github.com/everettjf/PocketNT/pull/560).
