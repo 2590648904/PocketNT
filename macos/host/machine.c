@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <libkrun.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -12,6 +13,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -132,8 +134,9 @@ _Noreturn void machine_run(const char* self, const char* disk, const char* folde
     if (pipe(alive) != 0) fail("pipe: %s", strerror(errno));
     if (fork() == 0) {
         for (int i = 0; i < 256; i++) if (i != alive[0]) close(i);
-        char c;
-        while (read(alive[0], &c, 1) != 0) {}
+        // macOS removes temporary files that nobody has touched for days. The sockets are among them.
+        struct pollfd p = {alive[0], POLLIN, 0};
+        while (poll(&p, 1, 3600 * 1000) <= 0) utimes(net, NULL), utimes(door, NULL), utimes(console, NULL), utimes(folder, NULL);
         kill(gvproxy, SIGTERM);
         _exit(0);
     }

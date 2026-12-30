@@ -43,6 +43,7 @@ if [ "${1:-}" = guest ]; then
             "$pnt" --linux /init copy "$work" /data/bin busybox
             "$pnt" --linux /data/bin/busybox --install -s /data/bin
             adb shell "ln -sf /pocketnt /data/pocketnt"
+            adb shell "nslookup localhost 192.168.127.1" >/dev/null || true  # the network card has been used, as that of a phone
             [ $j = 0 ] || sleep 3  # the first builds what is missing
             ./scripts/test_device.sh "${mine[@]}"
         ) >"$work/$j.log" 2>&1 &

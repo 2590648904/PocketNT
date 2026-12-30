@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs PocketNT for a Mac with an Apple chip (docs/macos.md): build/PocketNT-macos-arm64.tar.gz. The programs that run in
-# its virtual machine are those of the Android app. build_kernel.sh, build_shell.sh, build_driver.sh, macos/build_linux.sh
-# macos/build_guest.sh and macos/build_host.sh come first. There is no Windows in it: each user gets that from Microsoft with setup.sh.
+# its virtual machine are those of the Android app. Before it: build_kernel.sh, build_shell.sh and build_driver.sh, then
+# build_linux.sh, build_guest.sh and build_host.sh in macos/. There is no Windows in it: each user gets that with setup.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name=PocketNT-macos-arm64
