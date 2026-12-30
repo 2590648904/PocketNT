@@ -317,11 +317,13 @@ out may not help there.
 
 The same kernel on computers with Linux ([#247](https://github.com/everettjf/PocketNT/issues/247)) and on Macs with an Apple chip. The phone versions go on meanwhile.
 
-- **The command line** for [ARM64 Linux](linux.md) and for the [Mac](macos.md) is written and tested, and in the source. There are no downloads of it yet.
-- **The Windows desktop in a window on the Mac** is written and tested, too: a guided installation, input methods, the clipboard, the Mac's keys. Windows' own
-  programs and most of the [list](programs.md) were tried there. Before it is a download it needs Apple's notarization, and tests of sleeping and waking.
-- **x64 Linux**, first the command line.
-- **The desktop on Linux**, sound, and the GPU: on Linux through its Vulkan driver, on the Mac through Metal.
+All of it is written and in the source; there are no downloads yet.
+
+- **The command line** for [Linux](linux.md), on ARM64 and x64, and for the [Mac](macos.md).
+- **The Windows desktop in a window** on both: a guided installation, input methods, the clipboard, full screen, sound. Windows' own programs and
+  most of the [list](programs.md) were tried on the Mac.
+- **The GPU**: on Linux through its Vulkan driver, on the Mac through Metal. On Linux it has been tried with Mesa's software driver only; what
+  drivers of AMD, Intel and NVIDIA do, those who have them will have to tell.
 
 ## 0.3.x: More games
 
