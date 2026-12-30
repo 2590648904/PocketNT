@@ -114,7 +114,7 @@ bool update_drivers(NSString* home, NSString* disk) {
     int out[2];
     if (pipe(out) != 0) return;
     for (int i = 0; i < 2; i++) fcntl(out[i], F_SETFD, FD_CLOEXEC);
-    _script = start_script(_home, @[@"--accept-license", @"--language", _code, @"--disk", _disk], out[1]);
+    _script = start_script(_home, @[@"--accept-license", @"--edge", @"--language", _code, @"--disk", _disk], out[1]);
     close(out[1]);
     _language.enabled = _accept.enabled = NO, _bar.hidden = NO, _go.title = @"Cancel";
     _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* t) { [self look]; }];

@@ -366,7 +366,7 @@ void identify(u8* d, u64 bytes) {
     word(6, 63, 1);
     text(10, 10, disk_serial());
     text(23, 4, "1.0");
-    text(27, 20, "Android Storage");
+    text(27, 20, (host_name() + " Storage").c_str());
     word(49, 0x300, 1);
     word(60, std::min<u64>(sectors, 0xFFFFFFF), 2);
     word(83, 0x4400, 1);
@@ -437,7 +437,7 @@ NTSTATUS volume_ioctl(Call& c, const std::shared_ptr<File>& f, const Volume& v) 
                 const std::string serial = disk_serial();
                 std::memcpy(d + 0x38, serial.data(), std::min<size_t>(serial.size(), 0x17));
                 std::memcpy(d, head, sizeof head);
-                std::memcpy(d + 0x28, "Android", 8);
+                std::memcpy(d + 0x28, host_name().c_str(), host_name().size());
                 std::memcpy(d + 0x30, "Storage", 8);
                 const u32 n = std::min<u32>(c.arg32(9), sizeof d);
                 if (n < 8) return st::BUFFER_TOO_SMALL;

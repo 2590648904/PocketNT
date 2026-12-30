@@ -186,6 +186,7 @@ _Noreturn static void run_program(const struct pnt_run* r, char* const* strings,
     clearenv();
     setenv("PATH", "/", 1);
     setenv("HOME", "/", 1);
+    setenv("POCKETNT_HOST", "Mac", 1);
     for (uint32_t i = 0; i < r->variables; i++) putenv(strings[1 + r->arguments + i]);
     if (setgroups(0, NULL) != 0 || setresgid(r->gid, r->gid, r->gid) != 0 || setresuid(r->uid, r->uid, r->uid) != 0) _exit(126);
     if (chdir(strings[0]) != 0 && chdir("/") != 0) _exit(126);  // a directory that the Linux does not see

@@ -15,6 +15,14 @@
 
 namespace pn {
 
+const std::string& host_name() {
+    static const std::string name = [] {
+        const char* given = getenv("POCKETNT_HOST");  // on a Mac the Linux below is only a part of it (macos/guest/init.c)
+        return std::string(given && *given ? given : access("/system/build.prop", F_OK) == 0 ? "Android" : "Linux").substr(0, 7);
+    }();
+    return name;
+}
+
 static std::string g_root;
 static std::vector<Volume> g_volumes = {{u'C', 3, "", u"Windows", false, true}, {u'Z', 9, "", u"Android", false, true}};
 
@@ -22,6 +30,7 @@ void fs_init(const std::string& root) {
     g_root = root;
     while (g_root.size() > 1 && g_root.back() == '/') g_root.pop_back();
     g_volumes[0].host = g_root;
+    g_volumes.back().label = widen(host_name());
     if (!read_case_table(g_root + "/Windows/System32/l_intl.nls")) PN_INFO("[fs] no l_intl.nls: only a to z are the same in any case");
     if (access("/", R_OK) != 0) g_volumes.back().listed = false;  // an app may not look there
 }

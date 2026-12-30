@@ -16,6 +16,7 @@
 
 #include "../boot.hpp"
 #include "../file.hpp"
+#include "../fs.hpp"
 #include "../hardware.hpp"
 #include "../hostgpu.hpp"
 #include "../image.hpp"
@@ -102,11 +103,11 @@ std::vector<ListedDevice> find_devices() {
         disp.driver.push_back({u"HardwareInformation.DacType", u"Integrated"});
         disp.driver.push_back({u"HardwareInformation.BiosString", bios});
     }
-    add({u"DISK", kDisk, u"DiskDrive", u"Disk drive", u"Android Storage"});  // as nt/volume.cpp says
+    add({u"DISK", kDisk, u"DiskDrive", u"Disk drive", widen(host_name() + " Storage")});  // as nt/volume.cpp says
     for (const Interface& i : interfaces())
         if (i.type == 6 || i.type == 71 || i.type == 243)
             add({u"NET", kNet, u"Net", interface_description(i), u"", u"PocketNT", upcase(widen(i.name)), i.index}).driver.push_back({u"NetCfgInstanceId", i.guid});
-    add({u"MEDIA", kMedia, u"MEDIA", u"Android audio"});
+    add({u"MEDIA", kMedia, u"MEDIA", widen(host_name() + " audio")});
     const u32 pads = pads_there();  // once: one that goes meanwhile leaves no half behind
     for (int k = 0; pads >> k / 2; ++k) {  // game controllers are two devices each
         if (!(pads >> k / 2 & 1)) continue;

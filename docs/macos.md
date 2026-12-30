@@ -62,7 +62,7 @@ all after it belongs to the program.
 - **Terminal.** Programs learn its size when they start, not when it changes.
 - **Variables.** Programs get the environment of Windows, not that of the Mac. Set what they need in a command:
   `./pocketnt cmd.exe /c "set CI=1&& test.exe"`.
-- **x64 programs** run through Windows' own translator, Prism.
+- **x64 and 32-bit programs** run through Windows' own translator, Prism.
 - **Network.** Programs reach the internet and your network through the Mac. Servers that they start cannot be reached from the Mac.
 
 Time zone, `/etc/hosts` and trusted certificate authorities are those of the Mac. Certificates that you added in Keychain Access are not among them.
@@ -99,7 +99,6 @@ Unpack the new archive over the old one, then give Windows the new drivers:
 ## What does not work yet
 
 - Windows on your screen, sound and the GPU. Direct3D is drawn with the processor.
-- 32-bit programs: the script does not install the part of Windows they need.
 - Drivers, and what depends on them.
 - Macs with an Intel processor, and those that are virtual machines themselves, as in most CI services.
 
