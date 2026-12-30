@@ -1170,7 +1170,11 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
     bool first = !f->listed;
     if (!f->listed || restart) {
         f->entries.clear();
-        if (f->pipe_dir) {
+        f->mask = mask_ptr ? read_ustr(mask_ptr) : u"";
+        if (!f->pipe_dir && !f->mask.empty() && f->mask != u"." && f->mask != u".." && f->mask.find_first_of(u"*?<>\"") == f->mask.npos &&
+            entry_named(f->host_path, narrow(f->mask), f->entries)) {
+            // Programs ask for a single file more often than for all: that is known without reading the folder.
+        } else if (f->pipe_dir) {
             for (auto& p : pipe_list()) f->entries.push_back(narrow(p.first));
         } else {
             DIR* d = opendir(f->host_path.c_str());
@@ -1191,7 +1195,6 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
         });
         f->listed = true;
         f->next_entry = 0;
-        f->mask = mask_ptr ? read_ustr(mask_ptr) : u"";
         PN_TRACE("    list %s for '%s'", f->host_path.c_str(), narrow(f->mask).c_str());
     }
     u64 at = buf, prev = 0;

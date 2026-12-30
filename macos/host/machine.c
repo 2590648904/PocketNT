@@ -174,7 +174,8 @@ _Noreturn void machine_run(const char* self, const char* disk, const char* folde
         TRY(fs_device_set_fixed_owner, f, getuid(), getgid());
         // Others here change files while programs there run, and what is read has to be what is there now.
         TRY(fs_device_set_cache_policy, f, KRUN_CACHE_POLICY_KEEP_UNCHANGED);
-        TRY(fs_device_set_cache_timeouts, f, 0, 0);
+        // Names are remembered for a tenth of a second, which is long for a program that opens many files, one after the other.
+        TRY(fs_device_set_cache_timeouts, f, 100, 0);
         KRUN(device_manager_add, devices, f);
     }
 
