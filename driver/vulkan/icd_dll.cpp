@@ -1385,14 +1385,6 @@ struct VkWriteDescriptorSetAbi {
     const uint64_t* pTexelBufferView;
 };
 
-struct VkImageSubresourceRangeAbi {
-    VkFlags aspectMask;
-    uint32_t baseMipLevel;
-    uint32_t levelCount;
-    uint32_t baseArrayLayer;
-    uint32_t layerCount;
-};
-
 struct VkImageMemoryBarrierAbi {
     uint32_t sType;
     const void* pNext;
