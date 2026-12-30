@@ -97,6 +97,7 @@ if command -v zig >/dev/null; then
     guest msgwait -luser32
     guest threads -lgdi32 -luser32
     guest newapc
+    guest killed
     guest threadends -lntdll
     guest known -luser32 tests/guest/src/known.rc
     guest sharing

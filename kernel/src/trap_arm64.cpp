@@ -751,7 +751,9 @@ bool translating(const Thread& th, ucontext_t* uc) {
     if (!doorbell(th) || !ec_native(uc->uc_mcontext.pc)) return false;
     auto ours = [](u64 at) { return at >= g_translator && at < g_translator_end; };
     const bool entering = uc->uc_mcontext.pc - g_ntdll.KiUserEmulationDispatcher < 0x40;
-    return *gp<u8>(*gp<u64>(th.teb + kTebChpeV2CpuAreaInfo)) || entering || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
+    const u64 area = *gp<u64>(th.teb + kTebChpeV2CpuAreaInfo), sp = uc->uc_mcontext.sp;
+    const bool its_stack = sp >= *gp<u64>(area + 0x10) && sp < *gp<u64>(area + 8);  // in what it calls, too, such as a wait for a lock
+    return *gp<u8>(area) || entering || its_stack || ours(uc->uc_mcontext.pc) || ours(uc->uc_mcontext.regs[30]);
 }
 
 bool cpu_going_to_translator(ucontext_t* uc) {

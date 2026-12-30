@@ -232,6 +232,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
 | `newapc` | APCs for a thread that has just been made run before its own routine |
+| `killed` | Threads are terminated while their code is being translated, and new code still runs |
 | `threadends` | Threads leave no memory behind, whichever way they end, so that a 32-bit program does not run out of room for new ones |
 | `firsthand` | A program that hears of every exception first, as Java does, hears of none from Windows' own libraries |
 | `layered` | A window with a picture from `UpdateLayeredWindow` shows that picture, whatever is painted into it |
