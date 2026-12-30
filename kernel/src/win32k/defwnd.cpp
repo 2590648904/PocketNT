@@ -548,7 +548,7 @@ NTSYS(NtUserMessageCall) {
     u32 timeout = 0;
     bool unless_hung = false;
     if (type == 0x2B3 && result_info) {
-        timeout = std::max<u32>(*gp<u32>(result_info + 4), 1);
+        timeout = *gp<u32>(result_info + 4);  // 0: for as long as it takes
         unless_hung = *gp<u32>(result_info) & 2;  // SMTO_ABORTIFHUNG
         *gp<u64>(result_info + 8) = 0;
     }

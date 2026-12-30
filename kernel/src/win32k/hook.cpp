@@ -1,10 +1,14 @@
 // Window hooks: SetWindowsHookEx, the chains, and calling them. A hook is called on the thread
 // the thing happens to, through user32's dispatchers, which also build the CWPSTRUCTs.
 //
-// Hooks are only called on threads of the process that set them; no DLL is carried into other programs.
+// A hook for one thread of another program whose function is in a DLL is carried there: that thread loads the DLL when the
+// hook is first called, if both programs are for the same processor. This is how UI Automation gets into programs. Hooks for
+// all threads are only called in the process that set them.
 // WH_KEYBOARD_LL and WH_MOUSE_LL are called on the thread that set them, for what goes to every program.
 #include <algorithm>
 #include <cstring>
+#include <map>
+#include <mutex>
 
 #include "../boot.hpp"
 #include "../log.hpp"
@@ -20,7 +24,9 @@ struct WindowHook {
     u32 id, owner, tid, pid;  // tid 0: every thread of the process
     i32 type;
     bool ansi;
-    u64 proc;
+    u64 proc;             // from the DLL's start if there is one
+    u8 processor;         // of the process that set it
+    char16_t dll[260];    // for a thread of another process
 };
 struct WindowHooks {
     svector<WindowHook> v;  // the newest last
@@ -31,6 +37,31 @@ WindowHooks& hooks() { return shared_state<WindowHooks>(SLOT_WINDOW_HOOKS); }
 
 constexpr u32 bit(i32 type) { return 1u << (type + 1); }
 constexpr u64 handle_of(u32 id) { return 0x470000ull + id; }
+
+u8 own_processor() { return g_wow ? 1 : g_ec ? 2 : 0; }
+bool runs_here(const WindowHook& h) { return h.pid == current_pid() || (h.tid && h.dll[0] && h.processor == own_processor()); }
+
+// Where the hook's function is in this process; 0 if its DLL cannot be loaded.
+u64 function_of(Call& c, const WindowHook& h) {
+    if (!h.dll[0]) return h.proc;
+    static std::mutex lock;
+    static std::map<std::u16string, u64> loaded;  // for good
+    {
+        std::lock_guard lk(lock);
+        if (auto it = loaded.find(h.dll); it != loaded.end()) return it->second + h.proc;
+    }
+    thread_local bool busy = false;  // loading it may send messages, for which the hook would be called
+    if (busy) return 0;
+    busy = true;
+    const u64 module = client_load_library(c, h.dll, u"");
+    busy = false;
+    if (module) {
+        std::lock_guard lk(lock);
+        loaded[h.dll] = module;
+    }
+    if (!module) PN_INFO("[win32k] hook %d: %s did not load", h.type, narrow(h.dll).c_str());
+    return module ? module + h.proc : 0;
+}
 
 // The hook that comes after `after` in the thread's chain (0: the first). The thread's own come
 // first, then those for all threads; of each kind the newest first.
@@ -43,7 +74,7 @@ const WindowHook* next_in_chain(u32 tid, i32 type, u32 after) {
     for (int pass = global; pass < 2; ++pass)
         for (size_t i = v.size(); i--;) {
             const WindowHook& h = v[i];
-            if (h.type != type || (h.tid == 0) != (pass == 1) || (h.tid && h.tid != tid) || h.pid != current_pid()) continue;
+            if (h.type != type || (h.tid == 0) != (pass == 1) || (h.tid && h.tid != tid) || !runs_here(h)) continue;
             if (found || (pass > static_cast<int>(global)) || h.id < after) return &h;
         }
     return nullptr;
@@ -162,18 +193,27 @@ struct HookCall {
     u64 pwnd = 0, result = 0;
 };
 
+u64 call_next(Call& c, const HookCall& a, i32 only = -100);
+
 u64 call_one(Call& c, const WindowHook& h, const HookCall& a) {
     W32Thread& t = w32(c);
     const i32 type = h.type;
+    const u64 proc = function_of(c, h);
+    if (!proc) {
+        const u32 before = std::exchange(t.hook, h.id);
+        const u64 r = call_next(c, a, type);
+        t.hook = before;
+        return r;
+    }
     struct {
         u64 first;
         u32 second, pad;
         u64 third, fourth, extra, pfn;
     } in{};
     if (type == WH_CALLWNDPROC || type == WH_CALLWNDPROCRET)
-        in = {a.pwnd, a.code, 0, a.wp, a.lp, h.proc, client_pfn(c, type == WH_CALLWNDPROC ? PFN_HookCwp : PFN_HookCwpRet, h.ansi)};
+        in = {a.pwnd, a.code, 0, a.wp, a.lp, proc, client_pfn(c, type == WH_CALLWNDPROC ? PFN_HookCwp : PFN_HookCwpRet, h.ansi)};
     else
-        in = {(a.code & 0xFFFF) | u32(type) << 16, static_cast<u32>(a.wp), 0, a.lp, h.proc, 0, client_pfn(c, PFN_DispatchHook, h.ansi)};
+        in = {(a.code & 0xFFFF) | u32(type) << 16, static_cast<u32>(a.wp), 0, a.lp, proc, 0, client_pfn(c, PFN_DispatchHook, h.ansi)};
     std::unique_ptr<AnsiCreate> ansi;
     std::unique_ptr<AnsiCreate32> ansi32;
     if (g_wow && type == WH_CBT && a.code == HCBT_CREATEWND && h.ansi) {
@@ -217,7 +257,7 @@ u64 call_one(Call& c, const WindowHook& h, const HookCall& a) {
     return r;
 }
 
-u64 call_next(Call& c, const HookCall& a, i32 only = -100) {
+u64 call_next(Call& c, const HookCall& a, i32 only) {
     W32Thread& t = w32(c);
     auto& v = hooks().v;
     auto it = std::find_if(v.begin(), v.end(), [&](const WindowHook& h) { return h.id == t.hook; });
@@ -245,14 +285,21 @@ u64 first_hook(Call& c, i32 type, const HookCall& a) {
 
 void changed() { ++hooks().version; }
 
-u64 add_hook(Call& c, i32 type, u64 proc, u32 tid, bool ansi) {
+u64 add_hook(Call& c, i32 type, u64 proc, u32 tid, bool ansi, u64 module = 0, u64 name = 0) {
     if (type < WH_MSGFILTER || type > WH_MOUSE_LL || !proc) {
         set_last_error(c, proc ? 1426 /*ERROR_INVALID_HOOK_FILTER*/ : 1427 /*ERROR_INVALID_FILTER_PROC*/);
         return 0;
     }
     W32Thread& t = w32(c);
     WindowHooks& all = hooks();
-    all.v.push_back(WindowHook{all.next++, t.tid, tid, static_cast<u32>(current_pid()), type, ansi, proc});
+    all.v.push_back(WindowHook{all.next++, t.tid, tid, static_cast<u32>(current_pid()), type, ansi, proc, own_processor(), {}});
+    if (tid && module && name && proc > module && !find_thread(tid)) {
+        const std::u16string dll = read_ustr(name);
+        if (WindowHook& h = all.v.back(); !dll.empty() && dll.size() < std::size(h.dll)) {
+            std::memcpy(h.dll, dll.c_str(), (dll.size() + 1) * 2);
+            h.proc = proc - module;
+        }
+    }
     if (type == WH_KEYBOARD_LL) std::memcpy(queue_of(t.tid).keys, input_state().keys, sizeof(queue_of(t.tid).keys));
     changed();
     PN_TRACE("    hook %d for thread %u", type, tid);
@@ -270,7 +317,7 @@ void update_hooks(W32Thread& t) {
     t.hooks_seen = version;
     t.hooks = 0;
     for (const WindowHook& h : all.v)
-        if (h.pid == current_pid() && (!h.tid || h.tid == t.tid)) t.hooks |= bit(h.type);
+        if (runs_here(h) && (!h.tid || h.tid == t.tid)) t.hooks |= bit(h.type);
     // user32 sends messages past the kernel as long as no hook wants them.
     *gp<u32>(t.teb + ci::Teb + ci::fsHooks) = t.hooks;
 }
@@ -295,7 +342,7 @@ void window_hooks_gone(u32 tid) {
 }
 
 // NtUserSetWindowsHookEx(hmod, module's name, tid, type, proc, flags: 2 ANSI) -> hook
-NTSYS(NtUserSetWindowsHookEx) { return add_hook(c, static_cast<i32>(c.arg32(3)), c.arg(4), c.arg32(2), (c.arg32(5) & 2) != 0); }
+NTSYS(NtUserSetWindowsHookEx) { return add_hook(c, static_cast<i32>(c.arg32(3)), c.arg(4), c.arg32(2), (c.arg32(5) & 2) != 0, c.arg(0), c.arg(1)); }
 
 // NtUserSetWindowsHookAW(type, proc, flags): the old form, for the calling thread
 NTSYS(NtUserSetWindowsHookAW) { return add_hook(c, static_cast<i32>(c.arg32(0)), c.arg(1), w32(c).tid, (c.arg32(2) & 2) != 0); }

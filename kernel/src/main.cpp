@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         else if (a == "--system") as_system = true;
         else if (a == "--console") console = 1;
         else if (a == "--no-console") console = 0;
-        else if (a == "-v") g_verbose = 1;
+        else if (a == "-v") g_verbose = std::getenv("POCKETNT_VERBOSE") ? std::atoi(std::getenv("POCKETNT_VERBOSE")) : 1;
         else if (a == "-vv") g_verbose = 2;
         else if (a == "-vvv") g_verbose = 3;
         else if (a == "-h" || a == "--help") usage();

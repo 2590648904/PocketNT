@@ -237,7 +237,6 @@ Larger pieces, which would hold up the fixes:
 - **Recording the screen and what programs play**, as OBS does ([#352](https://github.com/everettjf/PocketNT/issues/352)).
 - **Tasks that run.** Since 0.2.12 the Task Scheduler keeps tasks, but does not start them: one of the system stays "Queued", and one of the user has "not run".
 - **Windows' feature configuration.** Windows ships with about 5000 switches for parts of its programs; the kernel does not hand them out yet, so each program goes by its built-in state. A first version works, on the branch `feature-configuration`, and has to be tried with many programs before it can be on.
-- **Translated code kept between runs** (`XtaCache`), so that x64 and 32-bit programs start faster. The service runs and answers, but has kept nothing yet.
 - **Debugging**: Visual Studio builds and starts programs, but *Start Debugging* (F5) fails with "Incorrect function", since the kernel has no debug objects yet.
 - **The rest of Windows.UI.Composition**, with which newer programs and desktops, such as Smooth and [PixelPerch](https://github.com/Rover1218/PixelPerch), draw their windows. PixelPerch starts and shows
   its text, but not the shapes and the glass behind it.
@@ -357,7 +356,7 @@ Goal: enough programs, well enough tested, to rely on.
 
 Apart from what the next versions are about:
 
-- Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
+- The firewall keeps the rules that programs add, but none has an effect. Task Scheduler and Print Management do not work, since their services do not run; Start
   leaves them out. Local Users and Groups and `net user`
   need services that are not started.
 - .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.

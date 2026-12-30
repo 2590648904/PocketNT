@@ -543,6 +543,7 @@ enum CbtCode : u32 {
     HCBT_SYSCOMMAND, HCBT_SETFOCUS,
 };
 void update_hooks(W32Thread& t);
+u64 client_load_library(Call& c, const char16_t* dll, const char16_t* init);  // theme.cpp
 bool hooked(Call& c, i32 type);
 // What the calling thread's hooks of this kind say, 0 without any.
 u64 call_hooks(Call& c, i32 type, u32 code, u64 wp, u64 lp);
@@ -586,6 +587,7 @@ struct Display {
     std::atomic<u32> reading{0};  // a program looks at the screen's pixels
     std::atomic<u32> event_log{0};  // the event log service: 1 when a program wants it, 2 when it was started
     std::atomic<u32> workstation{0};  // the same for the one that knows the names of the computer and its workgroup
+    std::atomic<u32> translations{0};  // the same for the one that keeps translated code
     std::atomic<u32> scheduler{0};    // the same for the Task Scheduler; 3 when that is done
     std::atomic<u32> sign_in{0};      // the same for the User Manager
     std::atomic<u32> user_manager{0};  // 1 when that service starts, 2 while it is told who is logged on, then 0

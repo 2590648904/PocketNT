@@ -25,6 +25,7 @@
 
 #include "blend.hpp"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -1072,6 +1073,16 @@ i64 now_us() {
             display().workstation = 2;
             run_program("r\t--no-console\t--system\tsc.exe\tstart\tLanmanWorkstation", true);
         }
+        // Who had such a program before most likely starts one again, and then it is to be there for the first one.
+        if (static bool looked = false; !looked && display().services == 3 && signalled(u"\\BaseNamedObjects\\SC_AutoStartComplete")) {
+            looked = true;
+            if (has_translations()) want_translations();
+        }
+        if (display().translations == 1 && display().services == 3 && signalled(u"\\BaseNamedObjects\\SC_AutoStartComplete")) {
+            display().translations = 2;
+            make_folders(u"\\??\\C:\\Windows\\XtaCache");  // it makes none, and ends without
+            run_program("r\t--no-console\t--system\tsc.exe\tstart\tXtaCache", true);
+        }
         if (display().scheduler == 1 && display().services == 3 && signalled(u"\\BaseNamedObjects\\SC_AutoStartComplete")) {
             display().scheduler = 2;
             scheduler = run_program("r\t--no-console\t--system\tnet.exe\tstart\tSchedule", true);  // ends when the service runs
@@ -1359,6 +1370,22 @@ bool want_user_manager() {
     u32 none = 0;
     if (display().sign_in.compare_exchange_strong(none, 1)) display().ev.notify_all();
     return display().sign_in == 3;
+}
+
+// Whether the translator kept anything of a program in an earlier session.
+bool has_translations() {
+    ResolvedPath at;
+    if (!nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\XtaCache", at)) || !at.exists) return false;
+    DIR* d = opendir(at.host.c_str());
+    bool any = false;
+    while (dirent* e = d && !any ? readdir(d) : nullptr) any = e->d_name[0] != '.';
+    if (d) closedir(d);
+    return any;
+}
+
+void want_translations() {
+    u32 none = 0;
+    if (display().translations.compare_exchange_strong(none, 1)) display().ev.notify_all();
 }
 
 void want_event_log() {

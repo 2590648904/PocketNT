@@ -146,7 +146,8 @@ Environment variables for debugging:
 | `POCKETNT_NTTRACE=errors` or `all` | with `-v`, record NT errors or entry and exit events for [offline analysis](user-boot.md) |
 | `POCKETNT_STACK=NtService` | who calls this service (needs `-vv`) |
 | `POCKETNT_SLOW=300` | every system call that takes this many milliseconds, and who called it |
-| `POCKETNT_COUNT=10` | every that many seconds, which services each process called most, and how long they took |
+| `POCKETNT_COUNT=10` | every that many seconds, which services each process called most, how long they took, and how many faults were dealt with |
+| `POCKETNT_VERBOSE=2` | the level that `-v` stands for, also in the app, which gives no other |
 | `POCKETNT_HRTRACE=a.dll,b.dll` | every failing result these modules' status checks see |
 | `POCKETNT_BREAK=a.dll+rva,...` | the registers whenever this code is reached |
 | `POCKETNT_BREAKMEM=1` | with `POCKETNT_BREAK`, also the memory around what `x2` points to |

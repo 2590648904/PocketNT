@@ -509,12 +509,13 @@ NTSYS(NtQuerySystemInformationEx) {
     u32* ret = out_ptr<u32>(c.arg(5));
     if (cls == 0xB5 || cls == 0xE6) {  // SystemSupportedProcessorArchitectures(2), for the process whose handle comes in
         // {Machine:16, KernelMode:1, UserMode:1, Native:1, Process:1, WoW64Container:1}, up to an empty entry. x64 programs are no
-        // WoW64 processes, but there have to be some: Roblox takes a system that does not know them for a 32-bit one.
-        bool wow = g_wow;
+        // WoW64 processes, but there have to be some: Roblox takes a system that does not know them for a 32-bit one. And UI
+        // Automation goes another way to a program for another processor.
+        bool wow = g_wow, x64 = g_ec;
         if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
             if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
-                wow = runs_x86(static_cast<Process*>(o.get())->image);
-        u32 all[4] = {wow ? 0x7AA64u : 0xFAA64u, 0x28664}, n = 3;
+                wow = runs_x86(static_cast<Process*>(o.get())->image), x64 = runs_x64(static_cast<Process*>(o.get())->image);
+        u32 all[4] = {wow || x64 ? 0x7AA64u : 0xFAA64u, x64 ? 0xA8664u : 0x28664u}, n = 3;
         if (x86_allowed()) all[2] = wow ? 0x1A014C : 0x12014C, n = 4;
         if (ret) *ret = n * 4;
         if (len < n * 4) return st::BUFFER_TOO_SMALL;
@@ -732,7 +733,7 @@ void ensure_namespace() {
     for (const char16_t* d : {u"\\", u"\\BaseNamedObjects", u"\\Sessions", u"\\Sessions\\0", u"\\Sessions\\1",
                               u"\\Sessions\\1\\BaseNamedObjects", u"\\Sessions\\1\\Windows", u"\\Device",
                               u"\\GLOBAL??", u"\\??", u"\\RPC Control", u"\\Windows", u"\\KernelObjects", u"\\Callback",
-                              u"\\Sessions\\BNOLINKS", u"\\KnownDlls", u"\\KnownDlls32",
+                              u"\\Sessions\\BNOLINKS", u"\\Sessions\\0\\AppContainerNamedObjects", u"\\Sessions\\1\\AppContainerNamedObjects", u"\\KnownDlls", u"\\KnownDlls32",
                               u"\\Security", u"\\Driver", u"\\FileSystem", u"\\DriverStore", u"\\DriverStore\\Nodes"})
         directory(d);
     std::shared_ptr<Object> ex;
@@ -740,7 +741,7 @@ void ensure_namespace() {
     // kernel drivers whose work PocketNT performs in-kernel.
     for (const char16_t* drv : {u"NSI", u"AFD", u"TDX", u"Tcpip", u"NDIS", u"NetBT", u"NetBIOS", u"BFE",
                                 u"Mup", u"rdbss", u"mrxsmb", u"mrxsmb20", u"bowser", u"nsiproxy", u"Npfs",
-                                u"KSecDD", u"CNG", u"HTTP"}) {
+                                u"KSecDD", u"CNG", u"HTTP", u"mpsdrv"}) {
         Namespace::get().insert(std::u16string(u"\\Driver\\") + drv, std::make_shared<Generic>(ObjType::Driver), ex);
     }
     for (const char16_t* fs : {u"Mup", u"rdbss", u"mrxsmb", u"mrxsmb20", u"Npfs"}) {
@@ -1185,15 +1186,20 @@ NTSYS(NtRaiseHardError) {
         params += text.empty() ? b : " \"" + text + "\"";
     }
     const char* name = hard_error_name(status);
-    logf("[hard error] status 0x%x%s%s%s%s", status, name ? " (" : "", name ? name : "", name ? ")" : "",
-         params.empty() ? "" : (std::string(", parameters") + params).c_str());
+    // A program can ask for the same missing DLL hundreds of times: the first tells all of it, and three more that it goes on.
+    static std::mutex lock;
+    static std::map<std::string, u32> seen;
+    u32 times = 0;
+    if (std::lock_guard hold(lock); seen.size() < 200) times = seen[std::to_string(status) + first]++;
+    if (times < 4) logf("[hard error] status 0x%x%s%s%s%s%s", status, name ? " (" : "", name ? name : "", name ? ")" : "",
+         params.empty() ? "" : (std::string(", parameters") + params).c_str(), times == 3 ? ", more of these are not logged" : "");
     // SEM_FAILCRITICALERRORS of the process, or of the thread in TEB.HardErrorMode: the program deals with it, and nobody is told.
     // The bit in the status, HARDERROR_OVERRIDE_ERRORMODE, is for what is told all the same.
     if ((!(process().error_mode & 1) || *gp<u32>(c.th->teb + 0x16B0) & 0x10) && !(status & 0x10000000)) {
         if (c.arg(5)) *gp<u32>(c.arg(5)) = 0;  // ResponseReturnToCaller
         return st::SUCCESS;
     }
-    if (g_verbose >= 1) {
+    if (g_verbose >= 1 && !times) {
         dump_state(c.uc, 0);
         // What was called before is still below the stack pointer: signed return addresses show where the error came from.
         std::string old;
@@ -1274,9 +1280,9 @@ NTSYS(NtLoadDriver) {
     const size_t slash = up.rfind(u'\\');
     const std::u16string drv = slash == std::u16string::npos ? up : up.substr(slash + 1);
     static const std::unordered_set<std::u16string> built_in = {
-        u"NSI", u"AFD", u"TDX", u"TCPIP", u"NDIS", u"NETBT", u"NETBIOS", u"BFE",
+        u"NSI", u"AFD", u"TDX", u"TCPIP", u"NDIS", u"NETBT", u"NETBIOS",
         u"MUP", u"RDBSS", u"MRXSMB", u"MRXSMB20", u"BOWSER", u"NSIPROXY", u"NPFS",
-        u"KSECDD", u"CNG", u"HTTP"};
+        u"KSECDD", u"CNG", u"HTTP", u"MPSDRV"};
     if (built_in.count(drv)) return st::SUCCESS;
     PN_INFO("[system] no driver %s", narrow(name).c_str());
     return st::OBJECT_NAME_NOT_FOUND;

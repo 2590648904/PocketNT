@@ -882,7 +882,10 @@ static u64 timer_wait(Queue& q, u64 max_ms, u64 after = 0) {
     return due <= t ? 0 : std::min(due - t, max_ms);
 }
 
-bool hung(const Queue& q) { return now_ms() - q.looked > 5000; }
+bool hung(const Queue& q) {
+    const u64 looked = q.looked;  // read once, before the time: its thread may look again just now
+    return now_ms() > looked + 5000;
+}
 
 void wait_for_message(Queue& q, u64 max_ms, u64 after) {
     q.looked = now_ms();

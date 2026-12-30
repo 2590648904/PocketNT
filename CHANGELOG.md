@@ -27,7 +27,15 @@
   default ([#622](https://github.com/everettjf/PocketNT/issues/622)).
 - **The mouse on the screen has a button for the keyboard** ([#629](https://github.com/everettjf/PocketNT/issues/629)).
 - **Programs made with Flutter no longer close after about 15 seconds**, FlClash among them ([#631](https://github.com/everettjf/PocketNT/issues/631)).
-- **Moving wallpapers**: programs that put a window behind the desktop's icons, such as Lume, no longer turn the desktop black
+- **x64 and 32-bit programs start faster from the second time on.** Windows keeps the translated code of a program when it ends, and now that works here:
+  a video player shows its first picture after 1.1 seconds instead of 2.7, on a Pixel 6. It needs some megabytes for each program, in `C:\Windows\XtaCache`.
+- **32-bit programs are faster on processors before ARMv8.4**, such as the Pixel 6's: a kind of memory access that stopped them up to 430,000 times a second no longer
+  does. Douyin is one of them ([#627](https://github.com/everettjf/PocketNT/issues/627)).
+- **Programs that read the windows of others** through UI Automation, as screen readers and many tools do, get an answer for each. Before, it failed about
+  every third time, and could close the program that asked: Soda Music was one ([#627](https://github.com/everettjf/PocketNT/issues/627)).
+- **x64 programs no longer close at their start** once in a while: a thread that began at the wrong moment got no place for its x64 state.
+- **Programs with many threads** lose less time where these wait for each other.
+- **Moving wallpapers** work, with Lume for example: programs that put a window behind the desktop's icons no longer turn the desktop black
   ([#508](https://github.com/everettjf/PocketNT/issues/508)).
 - **A program that puts a window into itself** gets an error. Before, it took all of Windows with it, and PocketNT closed
   ([#636](https://github.com/everettjf/PocketNT/issues/636), [#639](https://github.com/everettjf/PocketNT/issues/639)).
