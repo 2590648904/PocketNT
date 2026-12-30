@@ -261,16 +261,42 @@ Games are what people ask for most. It is collected in [#132](https://github.com
 
 A small one, for torn pictures in programs with Direct3D 11 ([#611](https://github.com/everettjf/PocketNT/issues/611)).
 
-## 0.3.2: What others have sent
+## 0.3.2: Many small things
 
-A short version with the pull requests that came in just before 0.3.0: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)),
-memory of threads that have ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](https://github.com/everettjf/PocketNT/pull/588)), menus and scrolling
-([#558](https://github.com/everettjf/PocketNT/pull/558), [#586](https://github.com/everettjf/PocketNT/pull/586), [#589](https://github.com/everettjf/PocketNT/pull/589)), a user whom programs
-can ask for ([#593](https://github.com/everettjf/PocketNT/pull/593)), a change of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), and sleep
-([#565](https://github.com/everettjf/PocketNT/pull/565)). Also names that are not found on a Huawei tablet ([#581](https://github.com/everettjf/PocketNT/issues/581)), the keyboard for a tap into the
-Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues/612)), and Direct3D's feature level 11.1 ([#609](https://github.com/everettjf/PocketNT/issues/609)).
+A longer version, made from what people reported. It has no date: it comes out when the lists below are done or a point has turned out to be
+too large for it.
 
-**Microsoft Paint** is looked at as well. It is a packaged program that Windows' own deployment service has to register, and that service gets a good way already.
+**There already**, most of it from 26 pull requests: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)), memory of threads that have
+ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](https://github.com/everettjf/PocketNT/pull/588)), menus and scrolling ([#558](https://github.com/everettjf/PocketNT/pull/558), [#586](https://github.com/everettjf/PocketNT/pull/586), [#589](https://github.com/everettjf/PocketNT/pull/589)), a user whom programs can ask for ([#593](https://github.com/everettjf/PocketNT/pull/593)), a change
+of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), sleep ([#565](https://github.com/everettjf/PocketNT/pull/565)), Device Manager with the computer's own devices ([#568](https://github.com/everettjf/PocketNT/issues/568)), the keyboard for a
+tap into the Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues/612)), a report that opens GitHub's form in the browser ([#566](https://github.com/everettjf/PocketNT/issues/566)), and a name for the computer that stays ([#618](https://github.com/everettjf/PocketNT/issues/618)).
+
+**Mouse, keyboard and windows**
+
+- Low-level mouse hooks are called, and a click arrives once ([#625](https://github.com/everettjf/PocketNT/issues/625)).
+- Games that turn the view with the mouse: movement without an edge, by raw input and DirectInput ([#621](https://github.com/everettjf/PocketNT/issues/621)).
+- Esc on a hardware keyboard is Esc only ([#620](https://github.com/everettjf/PocketNT/issues/620)).
+- Maximized windows and icons stay above the taskbar on every phone ([#624](https://github.com/everettjf/PocketNT/issues/624)).
+- An empty MDI child window ([#598](https://github.com/everettjf/PocketNT/issues/598)), and the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
+- As options: a small full-screen picture stretched over the display ([#622](https://github.com/everettjf/PocketNT/issues/622)), the taskbar's icons in the middle ([#606](https://github.com/everettjf/PocketNT/issues/606)).
+
+**Programs**
+
+- QQ's field for the password ([#626](https://github.com/everettjf/PocketNT/issues/626)), Douyin and Soda Music ([#627](https://github.com/everettjf/PocketNT/issues/627)), Lume's wallpaper ([#508](https://github.com/everettjf/PocketNT/issues/508)), Argus ([#533](https://github.com/everettjf/PocketNT/issues/533)), Steam's menus and the
+  border of its window ([#529](https://github.com/everettjf/PocketNT/issues/529)).
+- Two large pictures in an embedded browser, in 32-bit programs ([#610](https://github.com/everettjf/PocketNT/issues/610)); 32-bit programs that hang when they end ([#628](https://github.com/everettjf/PocketNT/issues/628)).
+- What packers find different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
+- System Protection's page ([#525](https://github.com/everettjf/PocketNT/issues/525)).
+
+**Graphics:** Direct3D's feature level 11.1, which newer Unity games ask for ([#609](https://github.com/everettjf/PocketNT/issues/609)); what a closed game leaves behind on Mali ([#510](https://github.com/everettjf/PocketNT/issues/510)).
+
+**Network and files:** programs that are open go on after a VPN was switched ([#546](https://github.com/everettjf/PocketNT/issues/546)); names that are not found on a Huawei tablet
+([#581](https://github.com/everettjf/PocketNT/issues/581)); a USB drive that Android has mounted as a drive of Windows ([#453](https://github.com/everettjf/PocketNT/issues/453)).
+
+**Microsoft Paint** ([#617](https://github.com/everettjf/PocketNT/issues/617)). It is a packaged program that Windows' own deployment service has to register. That service now checks and stages
+a package; it still has to finish, and the program has to start with the package's identity. If this takes longer than all the rest, it moves on.
+
+**Done when** each point is fixed or has a reason in its issue, all tests pass on both phones, and an installation from nothing works.
 
 ## 0.3.x: More games
 
