@@ -705,13 +705,14 @@ NTSYS(NtQueryObject) {
     };
     switch (cls) {
         case 0: {  // ObjectBasicInformation
+            if (ret) *ret = 0x38;
             if (len < 0x38) return st::INFO_LENGTH_MISMATCH;
+            if (!buf) return st::ACCESS_VIOLATION;
             std::memset(gp<void>(buf), 0, 0x38);
             *gp<u32>(buf + 0) = e.attributes;
             *gp<u32>(buf + 4) = obj->type == ObjType::File ? file_rights(e.access) : obj->type == ObjType::Key ? key_rights(e.access) : e.access;
             *gp<u32>(buf + 8) = 1;  // HandleCount
             *gp<u32>(buf + 12) = 2;  // PointerCount
-            if (ret) *ret = 0x38;
             return st::SUCCESS;
         }
         case 1: {  // ObjectNameInformation
@@ -729,10 +730,11 @@ NTSYS(NtQueryObject) {
             return put_name(tn, 0x58);
         }
         case 4: {  // ObjectHandleFlagInformation
+            if (ret) *ret = 2;
             if (len < 2) return st::INFO_LENGTH_MISMATCH;
+            if (!buf) return st::ACCESS_VIOLATION;
             gp<u8>(buf)[0] = (e.attributes & OBJ_INHERIT) != 0;
             gp<u8>(buf)[1] = (e.attributes & OBJ_PROTECT_CLOSE) != 0;
-            if (ret) *ret = 2;
             return st::SUCCESS;
         }
     }
