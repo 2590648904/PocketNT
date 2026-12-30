@@ -788,7 +788,7 @@ int only_one(const std::string& root, const Lines& files, bool& given) {
 int menu(const std::string& home, bool add) {
     const char *data = std::getenv("XDG_DATA_HOME"), *user = std::getenv("HOME");
     const std::string folder = (data && *data ? data : std::string(user ? user : "") + "/.local/share") + "/applications";
-    const std::string path = folder + "/dev.pocketnt.desktop";
+    const std::string path = folder + "/com.pocketnt.linux.desktop";
     if (!add) return unlink(path.c_str()) == 0 || errno == ENOENT ? 0 : (std::perror(path.c_str()), 1);
     for (size_t at = 1; at != std::string::npos; at = folder.find('/', at + 1)) mkdir(folder.substr(0, at).c_str(), 0755);
     mkdir(folder.c_str(), 0755);
@@ -796,7 +796,7 @@ int menu(const std::string& home, bool add) {
     std::string quoted;
     for (char c : home) quoted += std::strchr("\"`$\\", c) ? std::string("\\\\") + c : std::string(1, c);
     f << "[Desktop Entry]\nType=Application\nName=PocketNT\nComment=Programs of Windows\nExec=\"" << quoted << "/pocketnt-desktop\" %F\nIcon=" << home
-      << "/pocketnt.png\nCategories=System;Emulator;\nMimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msi;\nStartupWMClass=dev.pocketnt\n";
+      << "/pocketnt.png\nCategories=System;Emulator;\nMimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msi;\nStartupWMClass=com.pocketnt.linux\n";
     if (!f.flush()) return std::perror(path.c_str()), 1;
     std::printf("PocketNT is in the menu now (%s).\n", path.c_str());
     return 0;
@@ -835,7 +835,7 @@ int main(int argc, char** argv) {
     const int door = only_one(app.root, files, given);
     if (given) return 0;
 
-    SDL_SetAppMetadata("PocketNT", nullptr, "dev.pocketnt");
+    SDL_SetAppMetadata("PocketNT", nullptr, "com.pocketnt.linux");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) return std::fprintf(stderr, "pocketnt-desktop: there is no screen: %s\n", SDL_GetError()), 1;
