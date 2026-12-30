@@ -83,6 +83,7 @@ if command -v zig >/dev/null; then
     guest threads -lgdi32 -luser32
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
+    guest shorter
     guest assemblies
     guest regfree -lole32 -loleaut32 -luuid tests/guest/src/regfree.rc
     guest hotkeys -luser32
