@@ -173,9 +173,12 @@ Window* message_root();  // the parent of message-only windows
 // Whether the window and all its ancestors are visible.
 bool really_visible(Window* w);
 void destroy_window(Call& c, Window* w);
-// Moves or sizes a window: SetWindowPos with SWP_* flags. Returns false if it failed.
+// Moves or sizes a window: SetWindowPos with SWP_* flags. Returns false if it failed. With SWP_ASYNCWINDOWPOS a window of another
+// thread is left to that one. Windows does it itself where the input of the two is attached, which nobody notes here (AttachThreadInput).
+constexpr u32 SWP_ASYNCWINDOWPOS = 0x4000;
 bool set_window_pos(Call& c, Window* w, u64 after, i32 x, i32 y, i32 cx, i32 cy, u32 flags);
 bool show_window(Call& c, Window* w, u32 cmd);
+void show_window_async(Call& c, Window* w, u32 cmd);  // a window of another thread is left to that one
 // A window of the menu class at r (screen coordinates), shown, which the kernel draws.
 Window* popup_window(Call& c, Window* owner);  // a menu's, hidden
 void show_popup(Window* w, const Rect& r);
@@ -223,11 +226,12 @@ struct Timer {
 // A message sent to a window of another thread, or something that thread is to do.
 struct Sent {
     // Callback asks for a Reply, which calls the sender's function with the result.
-    enum Kind : u8 { Send, Notify, Callback, Reply, Activate, Deactivate, Fit } kind = Send;
+    enum Kind : u8 { Send, Notify, Callback, Reply, Activate, Deactivate, Fit, Show, Place } kind = Send;
     u64 hwnd = 0;
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
     u64 callback = 0, data = 0;
+    Rect at;  // Place: where to; msg has the flags, wp the window before it. Show has its command in msg
     u64 text = 0;  // what lp points to, where nobody waits: it goes with the message
     u32 from = 0;  // sender's thread
     bool done = false, orphan = false, replied = false;
@@ -283,11 +287,14 @@ u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms = 0
                  bool unless_hung = false);
 bool hung(const Queue& q);
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp);  // does not wait
+// Leaves it to the window's thread to show or place it, once that looks at its messages: who asks does not wait for a program that hangs.
+// False, and nothing done, for a window of the caller's own thread.
+bool leave_to_thread(Call& c, Window* w, Sent::Kind kind, u32 what, u64 after = 0, const Rect& at = {});
 void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data);  // SendMessageCallback
 void post_message(Window* w, u32 msg, u64 wp, u64 lp);
 void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp);
-// Answers the messages other threads sent to this one.
-void receive_sent(Call& c, Queue& q);
+// Answers the messages other threads sent to this one; true if there was one of a program's.
+bool receive_sent(Call& c, Queue& q);
 // Takes the next message (as PeekMessage does); with wait, only returns with one.
 bool next_message(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m);
 // Timers that ran out before `after` do not end the wait.
@@ -411,6 +418,7 @@ MinMaxInfo min_max_info(Call& c, Window* w);
 // Follows the menu bar of w from a click at a screen point, or from the keyboard (key 0 or a
 // letter).
 void track_menu_bar(Call& c, Window* w, bool mouse, i32 x, i32 y, u32 key);
+void cancel_menu(Call& c, Window* owner);  // ends the menu that this window has open
 u64 track_popup(Call& c, u64 hmenu, u32 flags, i32 x, i32 y, Window* owner, const Rect* exclude);
 u64 system_menu(Call& c, Window* w);
 
@@ -462,6 +470,8 @@ u64 mouse_keys();  // MK_* of the buttons and modifiers
 bool raw_move(i32 dx, i32 dy);
 bool raw_button(u32 flags, u32 data);  // RI_MOUSE_*
 bool raw_key(u8 vk, u32 scan, bool down);
+void raw_pad(int i, u32 seq);  // a game controller has another state (nt/pad.cpp)
+void raw_pad_came(int i, bool there);
 void raw_gone(u32 tid);
 // One line of input from outside (host.cpp): see the format there.
 void input_line(const std::string& line);
@@ -610,5 +620,6 @@ void fit_window(Call& c, Window* w);
 std::vector<u32> gui_processes();
 
 u32 process_dpi_context();  // misc.cpp
+void user32_loaded();
 
 }  // namespace pn::win32k
