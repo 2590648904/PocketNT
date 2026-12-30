@@ -271,14 +271,12 @@ ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](
 of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), sleep ([#565](https://github.com/everettjf/PocketNT/pull/565)), Device Manager with the computer's own devices ([#568](https://github.com/everettjf/PocketNT/issues/568)), the keyboard for a
 tap into the Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues/612)), a report that opens GitHub's form in the browser ([#566](https://github.com/everettjf/PocketNT/issues/566)), and a name for the computer that stays ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 
-**Mouse, keyboard and windows**
+**Done since, and tested on both phones:** low-level mouse hooks, Esc, the hidden pointer and movement without an edge ([#625](https://github.com/everettjf/PocketNT/issues/625), [#621](https://github.com/everettjf/PocketNT/issues/621), [#620](https://github.com/everettjf/PocketNT/issues/620)); maximized windows and icons above the
+taskbar ([#624](https://github.com/everettjf/PocketNT/issues/624)); MDI child windows ([#598](https://github.com/everettjf/PocketNT/issues/598)); Direct3D's feature level 11.1 ([#609](https://github.com/everettjf/PocketNT/issues/609)); programs that notice another network ([#546](https://github.com/everettjf/PocketNT/issues/546)); System Protection's page
+([#525](https://github.com/everettjf/PocketNT/issues/525)); Flutter programs that closed after 15 seconds ([#631](https://github.com/everettjf/PocketNT/issues/631)); and, as options, the taskbar's icons in the middle ([#606](https://github.com/everettjf/PocketNT/issues/606)), a small picture stretched over the
+display ([#622](https://github.com/everettjf/PocketNT/issues/622)), and a keyboard button on the screen mouse ([#629](https://github.com/everettjf/PocketNT/issues/629)).
 
-- Low-level mouse hooks are called, and a click arrives once ([#625](https://github.com/everettjf/PocketNT/issues/625)).
-- Games that turn the view with the mouse: movement without an edge, by raw input and DirectInput ([#621](https://github.com/everettjf/PocketNT/issues/621)).
-- Esc on a hardware keyboard is Esc only ([#620](https://github.com/everettjf/PocketNT/issues/620)).
-- Maximized windows and icons stay above the taskbar on every phone ([#624](https://github.com/everettjf/PocketNT/issues/624)).
-- An empty MDI child window ([#598](https://github.com/everettjf/PocketNT/issues/598)), and the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
-- As options: a small full-screen picture stretched over the display ([#622](https://github.com/everettjf/PocketNT/issues/622)), the taskbar's icons in the middle ([#606](https://github.com/everettjf/PocketNT/issues/606)).
+**Windows still to do:** the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
 
 **Programs**
 
@@ -286,11 +284,12 @@ tap into the Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues
   border of its window ([#529](https://github.com/everettjf/PocketNT/issues/529)).
 - Two large pictures in an embedded browser, in 32-bit programs ([#610](https://github.com/everettjf/PocketNT/issues/610)); 32-bit programs that hang when they end ([#628](https://github.com/everettjf/PocketNT/issues/628)).
 - What packers find different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
-- System Protection's page ([#525](https://github.com/everettjf/PocketNT/issues/525)).
+- Office's setup that ends with 30015-11 ([#634](https://github.com/everettjf/PocketNT/issues/634), [#637](https://github.com/everettjf/PocketNT/issues/637)): the same step that stops Paint, see below.
+- PocketNT itself stopping while an old Vector Magic loads ([#636](https://github.com/everettjf/PocketNT/issues/636)).
 
-**Graphics:** Direct3D's feature level 11.1, which newer Unity games ask for ([#609](https://github.com/everettjf/PocketNT/issues/609)); what a closed game leaves behind on Mali ([#510](https://github.com/everettjf/PocketNT/issues/510)).
+**Graphics:** what a closed game leaves behind on Mali ([#510](https://github.com/everettjf/PocketNT/issues/510)).
 
-**Network and files:** programs that are open go on after a VPN was switched ([#546](https://github.com/everettjf/PocketNT/issues/546)); names that are not found on a Huawei tablet
+**Network and files:** names that are not found on a Huawei tablet
 ([#581](https://github.com/everettjf/PocketNT/issues/581)); a USB drive that Android has mounted as a drive of Windows ([#453](https://github.com/everettjf/PocketNT/issues/453)).
 
 **Microsoft Paint** ([#617](https://github.com/everettjf/PocketNT/issues/617)). It is a packaged program that Windows' own deployment service has to register. That service now checks and stages
