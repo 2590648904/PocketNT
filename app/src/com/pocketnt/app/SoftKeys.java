@@ -117,6 +117,8 @@ final class SoftKeys extends FrameLayout {
         reset();
         clipboard.removePrimaryClipChangedListener(changed);
         setVisibility(GONE);
+        // Android reports its own IME inset. Never carry a hidden dock into landscape.
+        if (!portrait) reserve(0);
         host.softChanged();
         panel.requestFocus();
     }
@@ -163,8 +165,8 @@ final class SoftKeys extends FrameLayout {
                 "text/html", "UTF-8", null);
     }
 
-    // Keep a docked layout stable when hiding the keyboard or opening a menu.
-    // Floating mode and rotation release the reserved space.
+    // Portrait keeps its layout stable across an IME switch. Only the visible
+    // dock reserves space in landscape. Rotation drops the old orientation's inset.
     private void reserve(int height) {
         if (height == panel.getPaddingBottom() || !(host instanceof MainActivity)) return;
         panel.setPadding(0, 0, 0, height);
