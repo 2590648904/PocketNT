@@ -9,7 +9,7 @@
 namespace dxbc {
 namespace {
 
-bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false;
+bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false;
 u32 g_view_bits = 27;
 
 using namespace spv;
@@ -594,6 +594,7 @@ private:
         r.link_type = t;
         for (auto& s : r.system)
             if (s.name == N_CLIP) info_.clip[i & 31] |= s.mask;
+            else if (s.name == N_LAYER || s.name == N_VIEWPORT) info_.layers = true;
         if (inner_) {
             r.var = m_.global(Private, m_.f32(4), m_.null(m_.f32(4)));
             if (!draws_) return r;
@@ -765,6 +766,7 @@ private:
                 case N_POSITION: m_.put(OpStore, {builtin(BPosition, Output, m_.f32(4)), whole()}); break;
                 case N_LAYER:
                 case N_VIEWPORT: {
+                    if (s.name == N_VIEWPORT && g_one_viewport) break;
                     if (stage_ != Stage::Geometry || inner_) {
                         if (g_spirv >= 0x00010500) {
                             m_.cap(s.name == N_LAYER ? 69 : 70);  // ShaderLayer, ShaderViewportIndex
@@ -1606,6 +1608,7 @@ private:
                 if (op != EMIT_STREAM) m_.op(OpFunctionCall, m_.void_(), {cutter(s)});
                 return true;
             }
+            if (s && key_.so.empty()) return true;  // nobody takes it
             if (op != CUT_STREAM) store_outputs();
             if (s) m_.cap(54);  // GeometryStreams
             if (op != CUT_STREAM) s ? m_.put(OpEmitStreamVertex, {m_.cu(s)}) : m_.put(OpEmitVertex, {});
@@ -2455,6 +2458,7 @@ void kill_pixels() { g_kill = true; }
 void clip_in_pixels(bool clip, bool cull) { g_no_clip = clip, g_no_cull = cull; }
 void work_on_inputs() { g_work = true; }
 void no_geometry() { g_no_geometry = true; }
+void one_viewport() { g_one_viewport = true; }
 
 bool translate(const u32* code, u32 words, const Key& key, u32 set, std::vector<u32>& out, Info& info, std::string& error) {
     if (words < 2) {

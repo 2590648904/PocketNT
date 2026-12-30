@@ -71,6 +71,7 @@ struct Info {
     u32 gs_input = 0;             // vertices of an input primitive
     u32 control_points = 0;       // hull shader: output control points
     bool writes_depth = false, has_discard = false;
+    bool layers = false;          // it says into which layer or viewport
     u32 group[3] = {};
 };
 
@@ -125,6 +126,8 @@ void clip_in_pixels(bool clip, bool cull);
 void work_on_inputs();
 // The GPU has no geometry shaders: they are merged.
 void no_geometry();
+// The GPU has one viewport: what a shader says about another is left out.
+void one_viewport();
 
 // Finds the bytecode in a DXBC container, for tests.
 const u32* find_code(const void* container, size_t size, u32& words);

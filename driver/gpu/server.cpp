@@ -126,6 +126,8 @@ VkQueue g_queue;
 VkPhysicalDeviceMemoryProperties g_memory;
 bool g_custom_border = false, g_stream_queries = false;
 bool g_no_geometry = false, g_no_streams = false;  // geometry shaders and stream output are our own work: see Merged
+bool g_one_stream = false;    // the GPU's own stream output is good for one stream only
+bool g_strips_turn = false;   // every other triangle of a strip has another corner first than in Direct3D (Mali): strips are our own work too
 VkPhysicalDeviceProperties g_props;
 u32 g_view_bits;  // a view of a typed buffer holds 2 to the power of this texels
 PFN_vkGetMemoryFdKHR p_fd;
@@ -367,6 +369,7 @@ void init_device() {
     if (lacks("geometry")) f.features.geometryShader = VK_FALSE;
     g_no_geometry = !f.features.geometryShader;
     if (g_no_geometry) dxbc::no_geometry();
+    if (!f.features.multiViewport) dxbc::one_viewport();
     dxbc::clip_in_pixels(!f.features.shaderClipDistance, !f.features.shaderCullDistance);
     g_can = f.features;
     float priority = 1;
@@ -390,6 +393,8 @@ void init_device() {
         if (draws_streamed) proc(p_draw_xfb, "vkCmdDrawIndirectByteCountEXT");
     }
     g_no_streams = !p_begin_xfb;
+    g_one_stream = !xfb.geometryStreams || g_props.vendorID == 0x13B5;  // Mali says that it has more, and loses most of what goes to them
+    g_strips_turn = g_props.vendorID == 0x13B5;
     if (g_no_streams) g_stream_queries = false;
 #ifdef __ANDROID__
     proc(p_android, "vkGetAndroidHardwareBufferPropertiesANDROID");
@@ -2336,6 +2341,24 @@ bool two_passes() {
     return !x.targets.depth || (d && !d->is.stencil && (!d->is.enable || !d->is.write));
 }
 
+// Whether this draw's geometry shader is our own work.
+bool our_geometry() {
+    auto& x = *g_ctx;
+    Shader* s = g_shaders.get(x.stage[2].shader);
+    return s && s->stage == dxbc::Stage::Geometry && (g_no_geometry || (g_strips_turn && x.topology == 5));
+}
+
+// Whether what it streams out is.
+bool our_streams() {
+    auto& x = *g_ctx;
+    Shader* s = g_shaders.get(x.stage[2].shader);
+    if (!s || s->so.empty()) return false;
+    const bool geometry = s->stage == dxbc::Stage::Geometry;
+    if (g_no_streams || our_geometry()) return true;
+    if (x.topology >= 33) return false;  // tessellation: only the GPU can
+    return (g_one_stream && std::any_of(s->so.begin(), s->so.end(), [](auto& e) { return e.stream; })) || (g_strips_turn && !geometry && x.topology == 5);
+}
+
 bool prepare_pipeline() {
     auto& x = *g_ctx;
     static PipelineKey k;
@@ -2346,7 +2369,7 @@ bool prepare_pipeline() {
     for (u32 i = 0; i < 5; ++i) sh[i] = g_shaders.get(x.stage[i].shader);
     if (!sh[1]) return false;
     // Stream output comes with a geometry shader, or with what is only a copy of the shader before it.
-    u32 so = sh[2] && !sh[2]->so.empty() && !g_no_streams ? x.stage[2].shader : 0;
+    u32 so = sh[2] && !sh[2]->so.empty() && !our_streams() ? x.stage[2].shader : 0;
     if (sh[2] && sh[2]->stage != dxbc::Stage::Geometry) sh[2] = nullptr;
     bool tess = sh[3] && sh[4] && x.topology >= 33;
     if (!tess) sh[3] = sh[4] = nullptr;
@@ -2406,7 +2429,7 @@ bool prepare_pipeline() {
     key[sh[2] ? 2 : tess ? 4 : 1].so_id = so;
     key[3].patch = tess ? u8(x.topology - 32) : 0;
     g_merged = nullptr;
-    if (sh[2] && g_no_geometry) {
+    if (sh[2] && our_geometry()) {
         if (tess) {
             static bool told = false;
             if (!told) log("[gpu] a geometry shader after tessellation: this GPU has none, and ours is only for vertex shaders");
@@ -2417,6 +2440,9 @@ bool prepare_pipeline() {
         both[0].texels = x.stage[1].texels, both[1].texels = x.stage[2].texels;
         g_merged = merged(sh[1], sh[2], both, x.layout, x.topology, g_index_bits, 0);
         if (!g_merged) return false;
+        if (!g_no_geometry && g_merged->geometry.info.layers) g_merged = nullptr;  // Mali: only its geometry shaders can say which layer
+    }
+    if (g_merged) {
         k.stage[1] = g_vs[1] = &g_merged->vertex;
         k.stage[2] = g_vs[2] = &g_merged->geometry;
         k.topology = g_merged->is.corners == 1 ? 1 : g_merged->is.corners == 2 ? 2 : 4;
@@ -2444,7 +2470,7 @@ void set_state() {
     auto& x = *g_ctx;
     VkViewport v[16];
     VkRect2D r[16];
-    u32 n = std::clamp(x.viewports.count, 1u, 16u);
+    u32 n = std::clamp(x.viewports.count, 1u, g_can.multiViewport ? 16u : 1u);
     auto* raster = g_rasters.get(x.raster);
     for (u32 i = 0; i < n; ++i) {
         auto* f = x.viewports.v[i];  // x, y, width, height, near, far; y grows the other way
@@ -2564,7 +2590,7 @@ bool before_draw() {
     if (g_rec.vertices) set_vertices();
     Shader* so = g_shaders.get(x.stage[2].shader);
     g_streaming = false;
-    if (p_begin_xfb && so && !so->so.empty() && !g_first_pass) {
+    if (so && !so->so.empty() && !our_streams() && !g_first_pass) {
         VkBuffer b[4], c[4];
         VkDeviceSize o[4], z[4], co[4];
         u32 n = 0;
@@ -2838,7 +2864,7 @@ void stream_out(const DrawCmd& k) {
 // Whether a draw is our own work, for which its numbers have to be known.
 bool makes_geometry() {
     Shader* s = g_ctx ? g_shaders.get(g_ctx->stage[2].shader) : nullptr;
-    return s && ((g_no_geometry && s->stage == dxbc::Stage::Geometry) || (g_no_streams && !s->so.empty()));
+    return s && (our_geometry() || our_streams());
 }
 
 void draw_vertices(const DrawCmd& k, bool indexed) {
@@ -2848,22 +2874,22 @@ void draw_vertices(const DrawCmd& k, bool indexed) {
     };
     if (!makes_geometry()) return draw(plain, k.first_instance, k.instances);
     auto& x = *g_ctx;
-    Shader* s = g_shaders.get(x.stage[2].shader);
     const u32 bits = !indexed ? 0 : x.index_format == 42 ? 32 : 16;
     if (bits != g_index_bits) g_rec.pipeline_dirty = true;
     g_index_bits = bits;
-    if (g_no_streams && !s->so.empty()) {
+    if (our_streams()) {
         if (x.topology < 33) stream_out(k);
         else log("[gpu] stream output after tessellation: this GPU has none, and ours is only for vertex and geometry shaders");
     }
-    if (!g_no_geometry || s->stage != dxbc::Stage::Geometry) return draw(plain, k.first_instance, k.instances);
+    if (!our_geometry()) return draw(plain, k.first_instance, k.instances);
     const u32 primitives = primitives_of(x.topology, k.count);
     if (!primitives) return;
     draw([&] {
+        if (!g_merged) return plain();
         const u64 n = u64(primitives) * g_merged->is.vertices;
         bind_fetch(*g_merged, k, primitives, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pipe->layout);
         vkCmdDraw(g_cmd, u32(std::min<u64>(n, ~0u)), k.instances, 0, 0);
-    });
+    }, k.first_instance, k.instances);
 }
 
 bool before_dispatch() {

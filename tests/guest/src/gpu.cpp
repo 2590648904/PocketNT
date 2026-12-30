@@ -491,11 +491,14 @@ static void primitives(Dev& v, Out&) {
         else v.c->DrawIndexedInstanced(20, 2, 1, 2, 3);
     }
 }
-// Into the layers of a target and into other viewports, from one draw.
+// Into the layers of a target, or into other viewports, from one draw.
+template <int kViewports>
 static void layered(Dev& v, Out&) {
-    static const char x[] = "struct G { float4 p : SV_Position; float4 c : C; uint l : SV_RenderTargetArrayIndex; uint w : SV_ViewportArrayIndex; }; float4 each(G i) : SV_Target { return i.c * (i.l + 1) / 4; }\n"
+    static const char kShaders[] = "struct G { float4 p : SV_Position; float4 c : C; uint l : SV_RenderTargetArrayIndex; %s }; float4 each(G i) : SV_Target { return i.c * (i.l + 1) / 4; }\n"
         "V corner3(uint i : SV_VertexID) { V o; o.p = float4(i == 1 ? 0 : i ? .8 : -.8, i == 1 ? .8 : -.8, 0, 1); o.t = 0; o.c = float4(i == 0, i == 1, i == 2, 1); return o; }\n"
-        "[maxvertexcount(12)] void gs(triangle V i[3], inout TriangleStream<G> s) { for (uint l = 0; l < 4; ++l) { for (uint k = 0; k < 3; ++k) { G o; o.p = i[k].p * float4(1 - l * .2, 1, 1, 1); o.c = i[k].c; o.l = l; o.w = 3 - l; s.Append(o); } s.RestartStrip(); } }\n";
+        "[maxvertexcount(12)] void gs(triangle V i[3], inout TriangleStream<G> s) { for (uint l = 0; l < 4; ++l) { for (uint k = 0; k < 3; ++k) { G o; o.p = i[k].p * float4(1 - l * .2, 1, 1, 1); o.c = i[k].c; o.l = l; %s s.Append(o); } s.RestartStrip(); } }\n";
+    char x[2048];
+    snprintf(x, sizeof x, kShaders, kViewports > 1 ? "uint w : SV_ViewportArrayIndex;" : "", kViewports > 1 ? "o.w = 3 - l;" : "");
     ID3D11Texture2D* t = texture(v, S / 2, S / 2, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 4, D3D11_BIND_RENDER_TARGET, 0);
     ID3D11RenderTargetView* r = 0;
     CK(v.d->CreateRenderTargetView(t, 0, &r));
@@ -505,7 +508,7 @@ static void layered(Dev& v, Out&) {
     shaders(v, x, "corner3", "each");
     v.c->GSSetShader(makeGeometry(v, x, "gs", "gs_5_0"), 0, 0);
     D3D11_VIEWPORT p[4] = {{0, 0, 64, 64, 0, 1}, {8, 8, 40, 50, 0, 1}, {0, 20, 64, 30, 0, 1}, {30, 0, 30, 64, 0, 1}};
-    v.c->RSSetViewports(4, p);
+    v.c->RSSetViewports(kViewports, p);
     v.c->Draw(3, 0);
     for (UINT i = 0; i < 4; ++i) v.c->CopySubresourceRegion(v.target, 0, i % 2 * 64, i / 2 * 64, 0, t, i, 0);
 }
@@ -923,7 +926,7 @@ static const struct {
     {"BC1", blocks<DXGI_FORMAT_BC1_UNORM, 8>, 4, 0}, {"BC3", blocks<DXGI_FORMAT_BC3_UNORM, 16>, 4, 0}, {"BC5", blocks<DXGI_FORMAT_BC5_UNORM, 16>, 4, 0}, {"BC6H", blocks<DXGI_FORMAT_BC6H_UF16, 16>, 1, 0}, {"BC7", blocks<DXGI_FORMAT_BC7_UNORM, 16>, 1, 0},
     {"depth", depth, 2, 60}, {"stencil", stencil, 2, 60}, {"depth read", depth_read, 2, 60}, {"alpha", alpha, 2, 60}, {"factor", factor, 2, 60}, {"subtract", subtract, 2, 60}, {"mask", mask, 2, 60}, {"dual source", dual, 2, 0},
     {"multisample", multisample, 6, 200}, {"instances", instances, 1, 0}, {"raster", raster, 2, 60}, {"strip", strip, 2, 60}, {"geometry", geometry, 1, 60}, {"tessellation", tessellation, 4, 200},
-    {"compute", compute, 1, 0}, {"append", append, 1, 0}, {"indirect", indirect, 2, 60}, {"stream output", stream, 2, 60}, {"primitives", primitives, 2, 160}, {"layered", layered, 2, 60}, {"streamed", streamed, 1, 0}, {"queries", queries, 1, 0}, {"dynamic", dynamic, 1, 60}, {"copies", copies, 1, 0},
+    {"compute", compute, 1, 0}, {"append", append, 1, 0}, {"indirect", indirect, 2, 60}, {"stream output", stream, 2, 60}, {"primitives", primitives, 2, 160}, {"layered", layered<1>, 2, 60}, {"viewports", layered<4>, 2, 60}, {"streamed", streamed, 1, 0}, {"queries", queries, 1, 0}, {"dynamic", dynamic, 1, 60}, {"copies", copies, 1, 0},
     {"cube", cube, 1, 60}, {"volume", volume, 3, 0}, {"layers", layers, 1, 0}, {"targets", targets, 1, 0}, {"buffers", buffers, 1, 0}, {"large buffer", large_buffer, 1, 0}, {"arithmetic", arithmetic, 2, 40}, {"deferred", deferred, 2, 60}, {"again", again, 1, 0},
     {"passed on", passed, 1, 0}, {"cleared", cleared, 1, 0}, {"logic", logic, 0, 0}, {"no target", no_target, 1, 0}, {"vertex writes", vertex_writes, 1, 0}, {"alpha only", alpha_only, 1, 0},
 };
@@ -1044,7 +1047,7 @@ int main(int argc, char** argv) {
     int good = 0, all = 0;
     static Out o[2];
     for (auto& s : kScenes) {
-        if (only ? strcmp(only, s.name) : s.draw == vertex_writes) continue;
+        if (only ? strcmp(only, s.name) : s.draw == vertex_writes || s.draw == layered<4>) continue;  // not every phone has these
         if ((s.draw == logic || s.draw == no_target) && level < D3D_FEATURE_LEVEL_11_1) {
             printf("%s: not at the GPU's feature level\n", s.name);
             continue;
