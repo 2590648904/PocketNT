@@ -332,7 +332,8 @@ static bool emulate_sysreg(ucontext_t* uc) {
             asm volatile("mrs %0, cntvct_el0" : "=r"(value));
             break;
         case 0x5F00:  // CNTFRQ_EL0 (S3_3_C14_C0_0)
-            asm volatile("mrs %0, cntfrq_el0" : "=r"(value));
+        case 0x4708:  // CNTKCTL_EL1 (S3_0_C14_C1_0), which stands in its place where a core does not say it (counter.hpp)
+            value = counter_frequency();
             break;
         case 0x5CE0:  // PMCR_EL0 (S3_3_C9_C12_0)
         case 0x5CE1:  // PMCNTENSET_EL0 (S3_3_C9_C12_1)
@@ -560,7 +561,7 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
                 rec.ExceptionCode = st::INTEGER_DIVIDE_BY_ZERO;
                 uc->uc_mcontext.pc += 4;
                 // Windows' own libraries divide by what they learn of the processor (#461).
-                PN_INFO("[exception] divided by zero on processor %d, whose counter has %llu Hz", sched_getcpu(), (unsigned long long)counter_frequency());
+                PN_INFO("[exception] divided by zero on processor %d, whose counter has %llu Hz", sched_getcpu(), (unsigned long long)said_frequency());
             } else if (imm == 0xF002) {
                 rec.ExceptionCode = 0xC0000420;  // STATUS_ASSERTION_FAILURE
             } else if ((g_ec || g_wow) && imm >= 0xF800 && imm <= 0xF803) {

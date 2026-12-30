@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "counter.hpp"
 #include "file.hpp"
 #include "log.hpp"
 #include "linux.hpp"
@@ -432,10 +433,13 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
 #ifdef __x86_64__
     if (img.wide && upcase(sec.nt_path).ends_with(u"\\NTDLL.DLL")) keep_from_linux(image, img);
 #else
-    if (on_linux() && img.wide)
-        for (auto& sc : img.sections)
-            if (runs_code(sc) && sc.va < img.size_of_image)
-                linux_replace_counters(image + sc.va, std::min(std::max(sc.vsize, sc.raw_size), img.size_of_image - sc.va));
+    if ((on_linux() || counter_silent()) && img.wide)
+        for (auto& sc : img.sections) {
+            if (!runs_code(sc) || sc.va >= img.size_of_image) continue;
+            const u32 bytes = std::min(std::max(sc.vsize, sc.raw_size), img.size_of_image - sc.va);
+            if (on_linux()) linux_replace_counters(image + sc.va, bytes);
+            if (counter_silent()) replace_frequency_reads(image + sc.va, bytes);
+        }
     if (no_atomics() && img.wide) {
         const auto code = arm64_code(image, img);
         pieces = replace_atomics(image, img.size_of_image, code.functions, code.starts,
@@ -498,6 +502,7 @@ bool origin_of(int fd, const std::string& path, Origin& o) {
     if (fstat(fd, &sb) != 0) return false;
     std::memset(&o, 0, sizeof o);
     std::memcpy(o.magic, no_atomics() ? kOriginMagicPieces : kOriginMagic, 8);
+    if (counter_silent()) o.magic[6] = 'F';  // without reads of the counter's frequency
     if (on_linux()) o.magic[7] = '2';  // without reads of the cycle counter
     o.device = sb.st_dev, o.inode = sb.st_ino, o.size = static_cast<u64>(sb.st_size);
     o.changed_s = sb.st_ctim.tv_sec, o.changed_ns = sb.st_ctim.tv_nsec;

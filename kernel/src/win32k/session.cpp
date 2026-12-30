@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "../../../driver/common/sound.hpp"
+#include "../counter.hpp"
 #include "../log.hpp"
 #include "../oldlinux.hpp"
 #include "../spawn.hpp"
@@ -43,6 +44,7 @@ struct Root {
     ShmLock heap;
     u64 id;
     u64 bump;
+    Counter counter;
     u64 bins[kBins];  // free blocks by size class, linked through their first word
     u64 slots[SLOT_COUNT];
 };
@@ -423,7 +425,7 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     const char* joined = getenv("POCKETNT_SESSION");
     if (joined && fcntl(kSessionFd, F_GETFD) >= 0) {
         join_session(joined);
-        if (root()->magic == kMagic) return;
+        if (root()->magic == kMagic) return check_counter(root()->counter, false);
         fatal("the session's memory is not ours");
     }
     int fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-session", 0));
@@ -444,6 +446,7 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     Root* r = root();
     r->bump = align_up(g_session_base + sizeof(Root), kPage);
     getentropy(&r->id, sizeof r->id);
+    check_counter(r->counter, true);
     r->magic = kMagic;
     char at[24];
     snprintf(at, sizeof at, "%llx", static_cast<unsigned long long>(g_session_base));
