@@ -15,6 +15,7 @@ struct ListedDevice {
     std::u16string cls;                                     // its class, a GUID in braces; none for the root of the tree
     std::vector<std::pair<const char16_t*, std::u16string>> values, driver;  // of its key and of its driver's, all text
     std::u16string driver_key;                              // {class}\0000
+    std::u16string parent;                                  // the id of what it is below in the tree; none for the root
     bool operator==(const ListedDevice& d) const { return id == d.id && driver_key == d.driver_key; }
 };
 using Devices = std::shared_ptr<const std::vector<ListedDevice>>;

@@ -1,8 +1,9 @@
 // The Plug and Play manager: which devices there are, and what is known of each.
 //
 // The devices are few, and those that PocketNT gives programs anyway: the computer, the processors, the display adapter, the disk,
-// the network and the sound. They have no hardware identity that a driver would be looked for by. The registry has their keys
-// (Enum\ROOT\... and Control\Class\{...}\0000), as programs read these, too; they are made when somebody first looks there.
+// the network and the sound; game controllers join them while they are there (nt/pad.cpp). They have no hardware identity that a driver
+// would be looked for by. The registry has their keys (Enum\ROOT\... and Control\Class\{...}\0000), as programs read these, too; they
+// are made when somebody first looks there.
 //
 // cfgmgr32.dll asks \Device\DeviceApi\CMApi. A request begins with its size, and names an object (a device, a class) by its kind and
 // text. It always succeeds; how it went is in the answer.
@@ -22,6 +23,7 @@
 #include "../win32k/dxgk.hpp"
 #include "../win32k/session.hpp"
 #include "nsi.hpp"
+#include "pad.hpp"
 
 namespace pn {
 
@@ -29,7 +31,8 @@ namespace {
 
 constexpr const char16_t *kComputer = u"{4d36e966-e325-11ce-bfc1-08002be10318}", *kProcessor = u"{50127dc3-0f36-415e-a6cc-4cb3be910b65}",
                          *kDisplay = u"{4d36e968-e325-11ce-bfc1-08002be10318}", *kDisk = u"{4d36e967-e325-11ce-bfc1-08002be10318}",
-                         *kNet = u"{4d36e972-e325-11ce-bfc1-08002be10318}", *kMedia = u"{4d36e96c-e325-11ce-bfc1-08002be10318}";
+                         *kNet = u"{4d36e972-e325-11ce-bfc1-08002be10318}", *kMedia = u"{4d36e96c-e325-11ce-bfc1-08002be10318}",
+                         *kXbox = u"{d61ca365-5af4-4486-998b-9db734c6ca3e}", *kHid = u"{745a17a0-74d3-11d0-b6fe-00a0c90f57da}";
 constexpr const char16_t *kRoot = u"HTREE\\ROOT\\0", *kControlSet = u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\";
 
 std::u16string number(size_t n) {
@@ -49,10 +52,11 @@ bool is_removed(const std::u16string& id) {
     return std::any_of(std::begin(removed().names), std::end(removed().names), [h = hash_of(id)](auto& n) { return n == h; });
 }
 struct Found {
-    std::u16string kind;  // ROOT\\kind is what programs know it by
+    std::u16string kind;  // ROOT\\kind is what programs know it by, or this itself with a \\ in it
     const char16_t *cls, *class_name;
     std::u16string name, friendly, maker = u"PocketNT", instance;  // instance: its number if it has none
     u32 index = 0;  // of one that comes and goes, so that the others keep their numbers
+    std::u16string parent = kRoot;
 };
 
 std::vector<ListedDevice> find_devices() {
@@ -60,8 +64,8 @@ std::vector<ListedDevice> find_devices() {
     all.push_back({kRoot, u"", {}, {}, u""});
     auto add = [&](const Found& f) -> ListedDevice& {
         const std::u16string of_class = number(f.index ? f.index : std::count_if(all.begin(), all.end(), [&](auto& d) { return d.cls == f.cls; }));
-        const std::u16string hardware = u"ROOT\\" + f.kind;
-        ListedDevice d{hardware + u"\\" + (f.instance.empty() ? of_class : f.instance), f.cls, {}, {}, f.cls + (u"\\" + of_class)};
+        const std::u16string hardware = (f.kind.find(u'\\') == f.kind.npos ? u"ROOT\\" : u"") + f.kind;
+        ListedDevice d{hardware + u"\\" + (f.instance.empty() ? of_class : f.instance), f.cls, {}, {}, f.cls + (u"\\" + of_class), f.parent};
         d.values = {{u"HardwareID", hardware}, {u"DeviceDesc", f.name}, {u"ClassGUID", f.cls}, {u"Class", f.class_name}, {u"Driver", d.driver_key}};
         if (!f.maker.empty()) d.values.push_back({u"Mfg", f.maker});
         if (!f.friendly.empty()) d.values.push_back({u"FriendlyName", f.friendly});
@@ -81,7 +85,15 @@ std::vector<ListedDevice> find_devices() {
         if (i.type == 6 || i.type == 71 || i.type == 243)
             add({u"NET", kNet, u"Net", interface_description(i), u"", u"PocketNT", upcase(widen(i.name)), i.index}).driver.push_back({u"NetCfgInstanceId", i.guid});
     add({u"MEDIA", kMedia, u"MEDIA", u"Android audio"});
-    std::erase_if(all, [](auto& d) { return is_removed(d.id); });  // last, so that the others keep their numbers
+    for (int k = 0; pads_there() >> k / 2; ++k) {  // game controllers are two devices each
+        if (!pad_there(k / 2)) continue;
+        const bool hid = k & 1;
+        const std::u16string id = pad_id(k / 2, hid);
+        const size_t end = id.rfind(u'\\');
+        add({id.substr(0, end), hid ? kHid : kXbox, hid ? u"HIDClass" : u"XnaComposite", hid ? u"HID-compliant game controller" : u"Xbox 360 Controller for Windows", u"",
+             u"Microsoft", id.substr(end + 1), k / 2 + 1u, hid ? pad_id(k / 2, false) : kRoot});
+    }
+    std::erase_if(all, [](auto& d) { return is_removed(d.id) || is_removed(d.parent); });  // last, so that the others keep their numbers
     return all;
 }
 
@@ -261,13 +273,13 @@ Answer device_property(const ListedDevice& d, const Guid& set, u32 pid) {
         case 2: return value(kUint32, status_of(d));
         case 3: return value(kUint32, 0u);  // no problem
         case 8:  // Parent
-            if (!d.cls.empty()) return text(kRoot);
+            if (!d.parent.empty()) return text(d.parent);
             break;
         case 9: {  // Children
-            if (!d.cls.empty()) break;
             std::vector<std::u16string> all;
             for (const ListedDevice& c : *listed_devices())
-                if (!c.cls.empty()) all.push_back(c.id);
+                if (c.parent == d.id) all.push_back(c.id);
+            if (all.empty()) break;
             return list(all);
         }
     }
@@ -296,7 +308,7 @@ Answer class_property(const std::u16string& id, const Guid& set, u32 pid) {
 }  // namespace
 
 bool has_devices(const std::u16string& cls) {
-    for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia})
+    for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia, kXbox, kHid})
         if (upcase(cls) == upcase(c)) return true;
     return false;
 }
@@ -319,14 +331,17 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     f.word();  // its size
     const u32 options = f.word();
     Answer a = failed(st::NOT_FOUND);
+    static std::atomic<u32> pads;  // the controllers that were there last time
+    if (const u32 now = pads_there(); pads.exchange(now) != now) look_again();
     if (code == 0x470803) {  // a list of devices: options are those of CM_Get_Device_ID_List; filter
         const std::u16string filter = upcase(f.text());
         std::vector<std::u16string> all;
         for (const ListedDevice& d : *look_again())
             if (options & 0x80 ? upcase(d.cls) == filter : options & 1 ? upcase(d.id).starts_with(filter + u"\\") : !(options & 0x7E)) all.push_back(d.id);
         a = list(all);
-    } else if (code == 0x470807) {  // the interfaces of devices, of which there are none
-        a = list({});
+    } else if (code == 0x470807) {  // the interfaces of a class: only controllers have any
+        const Guid cls = f.guid();
+        a = text(pad_interfaces(reinterpret_cast<const u8*>(&cls)), kStrings);
     } else if (code == 0x47080B) {  // the names of all of a kind: options, kind, index
         const u32 kind = f.word(), index = f.word();
         RegistryLock lk;
@@ -342,11 +357,19 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         const std::u16string name = f.text();
         if (code == 0x47084F) look_and_tell(f.word() == 2 && forget_removed());  // 1 sets a device up, 2 looks for those below it
         const Devices listed = listed_devices();
-        const std::vector<ListedDevice>& all = *listed;  // the first is the root, and all others are its children
+        const std::vector<ListedDevice>& all = *listed;  // the first is the root, and parents come before their children
         const ListedDevice* d = kind == kDevice ? find_device(all, name) : nullptr;
         const std::u16string key = d ? u"Enum\\" + d->id : u"Control\\Class\\" + name;
         if (code == 0x47084B && d != &all[0] && (d || is_removed(name)))  // uninstall: most have removed it before
             return words({8, remove_device(name) ? 0 : static_cast<u32>(st::UNSUCCESSFUL)});
+        if (kind != kClass && (code == 0x470813 || code == 0x47081B) && out_len >= 20) {  // of a controller or its interface: what is not known there may be here
+            Fields more = f;
+            const Guid set = code == 0x470813 ? more.guid() : Guid{};
+            std::memset(gp<void>(out), 0, out_len);
+            u32* head = gp<u32>(out);
+            if (pad_property(name, code == 0x470813 ? reinterpret_cast<const u8*>(&set) : nullptr, more.word(), head, out_len) && (!d || head[1] != static_cast<u32>(st::NOT_FOUND)))
+                return info = out_len, st::SUCCESS;
+        }
         if (!d && kind != kClass) return words({8, kNoDevice});
         if (!d && code != 0x470813 && code != 0x47081B && code != 0x470863) return st::INVALID_DEVICE_REQUEST;
         const bool root = d == &all[0];
@@ -354,7 +377,11 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         case 0x470843: return words({8, 0});  // whether it is there
         case 0x470827: return words({20, 0, status_of(*d), 0, 0});  // its state: DN_*, CM_PROB_*
         case 0x47084F: return words({8, 0});  // done above
-        case 0x47082B: return words({12, 0, root ? 0u : 1u});  // how deep in the tree
+        case 0x47082B: {  // how deep in the tree
+            u32 depth = 0;
+            for (const ListedDevice* up = d; up && !up->parent.empty(); up = find_device(all, up->parent)) ++depth;
+            return words({12, 0, depth});
+        }
         case 0x470813: {  // a property: DEVPROPKEY
             const Guid set = f.guid();
             const u32 pid = f.word();
@@ -376,7 +403,9 @@ NTSTATUS cmapi_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& in
         }
         case 0x470823: {  // a relative: 1 its parent, 2 its first child, 3 its next sibling
             const u32 which = f.word();
-            const ListedDevice* to = which == 1 && !root ? &all[0] : which == 2 && root && all.size() > 1 ? &all[1] : which == 3 && !root && d != &all.back() ? d + 1 : nullptr;
+            const ListedDevice* to = which == 1 && !root ? find_device(all, d->parent) : nullptr;
+            for (const ListedDevice* o = which == 2 ? &all[0] : which == 3 ? d + 1 : all.data() + all.size(); !to && o != all.data() + all.size(); ++o)
+                if (o->parent == (which == 2 ? d->id : d->parent)) to = o;
             a = to ? text(to->id) : failed(kNoDevice);
             break;
         }
