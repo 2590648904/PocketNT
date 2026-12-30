@@ -55,15 +55,31 @@ static RECT bar() {
     return r;
 }
 
+// Where Windows keeps whether its own taskbar has the icons at the left (0, ours unless told otherwise) or in the middle (1).
+static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kAlign[] = L"TaskbarAl";
+static bool g_middle;
+
+bool in_the_middle() { return g_middle; }
+
+static void read_align() {
+    DWORD v = 0, size = sizeof v;
+    g_middle = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
+}
+
 static RECT rect_of(Place p) {
     RECT all = bar();
     int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::count() * icon;
     all.right -= g_edge;
-    int right = all.right - end - clock - tray - px(4);
+    int right = all.right - end - clock - tray - px(4), first = g_edge;
+    const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
+    if (g_middle) {
+        const int wide = 3 * button + (n ? px(4) + n * each : 0);
+        first = std::max(first, std::min<int>((all.right + g_edge - wide) / 2, right - wide));
+    }
     switch (p.part) {
-        case Part::Start: return {g_edge, 0, g_edge + button, all.bottom};
-        case Part::Tasks: return {g_edge + button, 0, g_edge + 2 * button, all.bottom};
-        case Part::Menu: return {g_edge + 2 * button, 0, g_edge + 3 * button, all.bottom};
+        case Part::Start: return {first, 0, first + button, all.bottom};
+        case Part::Tasks: return {first + button, 0, first + 2 * button, all.bottom};
+        case Part::Menu: return {first + 2 * button, 0, first + 3 * button, all.bottom};
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Tray: {
@@ -71,8 +87,7 @@ static RECT rect_of(Place p) {
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
-            int n = static_cast<int>(g_buttons.size()), left = g_edge + 3 * button + px(4), room = right - left;
-            int each = std::min(px(172), n ? room / n : room);
+            const int left = first + 3 * button + px(4);
             return {left + p.index * each, 0, left + (p.index + 1) * each, all.bottom};
         }
         default: return {};
@@ -413,12 +428,14 @@ static void snap(int key) {
 static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
-    enum { kExplorer = 1, kTasks, kRun, kDesktop, kOff, kRestart };
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart };
     HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
     AppendMenuW(m, MF_STRING, kRun, ui::word(ui::Word::Run));
     AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING | (g_middle ? MF_CHECKED : 0), kMiddle, text_of(Text::Middle));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, kOff, ui::word(ui::Word::ShutDown));
     AppendMenuW(m, MF_STRING, kRestart, ui::word(ui::Word::Restart));
@@ -430,6 +447,14 @@ static void menu(POINT at) {
         case kTasks: ui::open(L"taskmgr.exe"); break;
         case kRun: ui::run_dialog(g_window); break;
         case kDesktop: show_desktop(); break;
+        case kMiddle: {
+            const DWORD v = !g_middle;
+            RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, REG_DWORD, &v, sizeof v);
+            read_align();
+            changed();
+            tell_reach();
+            break;
+        }
         case kOff: ui::end_session(false); break;
         case kRestart: ui::end_session(true); break;
     }
@@ -644,6 +669,7 @@ static DWORD WINAPI run(void *) {
     cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     cls.lpszClassName = L"Shell_TrayWnd";
     RegisterClassExW(&cls);
+    read_align();
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.lpszClassName, L"", WS_POPUP | WS_CLIPCHILDREN, 0,
                                0, 0, 0, nullptr, nullptr, cls.hInstance, nullptr);
     if (g_window) {

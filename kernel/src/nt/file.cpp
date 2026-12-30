@@ -1380,6 +1380,21 @@ NTSYS(NtDeviceIoControlFile) {
         complete_io(c, c.arg(1), c.arg(4), s, fits ? bytes + 2 : 4);
         return s;
     }
+    if (c.arg32(5) == 0x4D0000 && !f->host_path.empty()) {  // IOCTL_MOUNTDEV_QUERY_UNIQUE_ID {bytes, the disk's signature, where on it}
+        const std::u16string dos = host_to_dos(f->host_path);
+        if (dos.size() > 3) return st::INVALID_PARAMETER;
+        const std::string serial = disk_serial();
+        u16 id[7] = {12};
+        const u64 from = (1ull << 20) * (1 + ((dos[0] | 32) - u'a'));
+        std::memcpy(id + 1, serial.data(), 4), std::memcpy(id + 3, &from, 8);
+        const u32 len = c.arg32(9);
+        if (len < 4) return st::INVALID_PARAMETER;
+        const bool fits = len >= sizeof id;
+        std::memcpy(gp<void>(c.arg(8)), id, fits ? sizeof id : 2);
+        s = fits ? st::SUCCESS : st::BUFFER_OVERFLOW;
+        complete_io(c, c.arg(1), c.arg(4), s, fits ? sizeof id : 4);
+        return s;
+    }
     if (f->dev == Device::Disk && on_disc(f->host_path)) {
         const u32 code = c.arg32(5);
         u64 info = 0;

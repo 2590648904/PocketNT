@@ -685,7 +685,14 @@ void network_changed(u64 network) {
             }
             was = std::move(is);
         }
-    if (first || (same && !other)) return;
+    if (same && !other && !first) return;
+    // For the logs that people send: what there is, without an address.
+    for (const Interface& i : interfaces()) {
+        const auto six = std::count_if(i.addresses.begin(), i.addresses.end(), [](auto& a) { return a.a.sin6_family == AF_INET6; });
+        PN_INFO("[nsi] %s is %u, type %u, %s, %d and %d addresses%s", i.name.c_str(), i.index, i.type, i.up ? "up" : "down",
+                static_cast<int>(i.addresses.size()) - static_cast<int>(six), static_cast<int>(six), i.gateway ? ", the way out" : "");
+    }
+    if (first) return;
     PN_INFO("[nsi] the phone has another network: told of %d rows", told);
     std::atomic<u32>& count = win32k::display().networks;
     ++count;
