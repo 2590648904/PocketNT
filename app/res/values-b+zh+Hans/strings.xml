@@ -146,6 +146,7 @@
     <string name="usb_denied">未授予 USB 访问权限。</string>
     <string name="usb_connected">USB 光驱已挂载为 E:（%1$s）。</string>
     <string name="usb_no_disc">已找到光驱（%1$s），正在等待可读光盘…</string>
+    <string name="usb_again">需要重新启动 Windows 才能看到光驱。请先保存您的工作。</string>
     <string name="usb_failed">无法打开 USB 光驱。</string>
     <string name="bar_again">重新安装 Windows</string>
     <string name="bar_log">日志</string>

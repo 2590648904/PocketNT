@@ -288,7 +288,7 @@ public final class MainActivity extends PanelActivity {
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
         if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, R.drawable.ic_menu_chip, () -> Programs32.show(this));
-        barButton(R.string.bar_usb_optical, R.drawable.ic_menu_features, this::connectUsbOptical);
+        usbLine = barButton(R.string.bar_usb_optical, R.drawable.ic_menu_features, this::connectUsbOptical);
         addCaptureButton();
         if (Language.canChoose()) barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
         barButton(R.string.bar_clean, R.drawable.ic_menu_clean, () -> Cleanup.show(this));
@@ -305,6 +305,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void showBar(boolean on) {
         if (on) matchUpdate();
+        if (on && usbLine != null) usbLine.setVisibility(UsbOptical.findDrives(this).isEmpty() ? View.GONE : View.VISIBLE);
         super.showBar(on);
     }
 
@@ -636,6 +637,7 @@ public final class MainActivity extends PanelActivity {
     }
 
     private boolean usbReceiverRegistered;
+    private View usbLine;  // only while a drive is there
     private UsbOptical.Drive pendingUsbDrive;
 
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
@@ -688,10 +690,12 @@ public final class MainActivity extends PanelActivity {
                     Toast.makeText(this,
                             getString(ready ? R.string.usb_connected : R.string.usb_no_disc, bridge.label()),
                             Toast.LENGTH_LONG).show();
-                    if (panel != null && session.running()) {
-                        session.stop();
-                        launch(null);
-                    }
+                    if (panel == null || !session.running() || isFinishing()) return;
+                    new AlertDialog.Builder(this).setTitle(R.string.bar_usb_optical).setMessage(R.string.usb_again)
+                            .setPositiveButton(R.string.drive_restart, (d, w) -> {
+                                session.stop();
+                                launch(null);
+                            }).setNegativeButton(R.string.later, null).show();
                 });
             } catch (IOException e) {
                 bridge.close();
@@ -770,7 +774,7 @@ public final class MainActivity extends PanelActivity {
     private static final String TYPING_HEIGHT = "typing height";
 
     private int typingHeight() {
-        return displayValue(TYPING_HEIGHT, 100);
+        return displayValue(TYPING_HEIGHT, 0);
     }
 
     @Override
@@ -1094,7 +1098,7 @@ public final class MainActivity extends PanelActivity {
             heightChoice[0] = fit.isChecked() ? height.getProgress() : 0;
             refreshRes.run();
             height.setEnabled(fit.isChecked());
-            heightLabel.setText(!portrait() && (heightChoice[0] == 0 || heightChoice[0] == 100)
+            heightLabel.setText(!portrait() && heightChoice[0] == 100
                     ? getString(R.string.typing_overlay)
                     : !fit.isChecked() ? getString(R.string.typing_pan)
                     : height.getProgress() == 100 ? getString(R.string.typing_auto)

@@ -505,7 +505,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private int beside;                  // and what it leaves free at the left and the right for another reason
 
     protected boolean staysClear() {
-        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("stay clear", true);
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("stay clear", false);
     }
 
     protected void keepClear(WindowInsets in) {

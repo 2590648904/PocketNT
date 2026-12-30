@@ -310,14 +310,15 @@ final class PanelView extends View {
             dst.set(left, top, left + w, top + h);
             return scale;
         }
-        // In landscape the keyboard and its key row overlay the desktop. Keep
+        // With a height of its own the desktop in landscape lies under the keyboard and its key row. Keep
         // its scale, pan and touch mapping, including an explicit height cap.
         boolean upright = portrait();
-        int covered = upright ? keyboardHeight : 0;
-        if (typingHeight > 0 && (typingHeight < 100 || covered > 0 || (upright && getPaddingBottom() > 0))) {
+        int covered = upright || typingHeight == 0 ? keyboardHeight : 0;
+        boolean docked = upright && getPaddingBottom() > 0;
+        if (docked || (typingHeight > 0 && (typingHeight < 100 || covered > 0))) {
             // Fixed heights stay at the top even as the IME animates. Only Auto tracks its inset.
             int available = desktopHeight(typingHeight);
-            if (typingHeight == 100 && covered > 0)
+            if (typingHeight % 100 == 0 && covered > 0)
                 available = Math.max(1, Math.min(available, getHeight() - covered));
             float scale = Math.min(getWidth() / (float) bw, available / (float) bh);
             float left = (getWidth() - bw * scale) / 2;
@@ -1635,8 +1636,8 @@ final class PanelView extends View {
     // Ignore any pending portrait padding during a turn to landscape. IME
     // insets are transient and never change the resolution Windows sees.
     int desktopHeight(int percent) {
-        if (percent == 100) return portrait() ? Math.max(1, getHeight() - getPaddingBottom()) : getHeight();
-        return percent > 0 ? Math.max(1, getHeight() * percent / 100) : getHeight();
+        if (percent % 100 == 0) return portrait() ? Math.max(1, getHeight() - getPaddingBottom()) : getHeight();
+        return Math.max(1, getHeight() * percent / 100);
     }
 
     /** A percentage of the panel in the current orientation. Zero keeps the usual pan to the caret. */

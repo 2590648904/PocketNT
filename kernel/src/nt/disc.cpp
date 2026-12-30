@@ -79,9 +79,10 @@ ssize_t read_device_bytes(optical::BlockDevice& dev, u8* to, size_t len, u64 at)
         const u64 pos = at + done;
         const u64 lba = pos / bs;
         const size_t off = static_cast<size_t>(pos % bs);
-        const size_t n = std::min<size_t>(len - done, bs - off);
-        if (off == 0 && n == bs) {
-            if (!dev.read_blocks(lba, 1, to + done)) return errno = EIO, -1;
+        const size_t whole = off ? 0 : (len - done) / bs;  // these in one go
+        const size_t n = whole ? whole * bs : std::min<size_t>(len - done, bs - off);
+        if (whole) {
+            if (!dev.read_blocks(lba, static_cast<u32>(whole), to + done)) return errno = EIO, -1;
         } else {
             if (!dev.read_blocks(lba, 1, sector.data())) return errno = EIO, -1;
             std::memcpy(to + done, sector.data() + off, n);
