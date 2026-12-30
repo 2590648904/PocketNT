@@ -230,11 +230,19 @@ jobs:
           is "a name of /etc/hosts" 0 '127\.0\.0\.1|::1' ./pocketnt powershell.exe -NoProfile -Command '[Net.Dns]::GetHostAddresses("localhost").IPAddressToString'
           out=$(printf 'b\r\na\r\n' | timeout 60 ./pocketnt sort.exe | tr -d '\r' | tr '\n' ' ')
           [ "$out" = "a b " ] && echo "ok    standard input" || { echo "WRONG standard input: $out"; bad=1; }
-          python3 ../scripts/test_ctrl_c.py ./pocketnt || bad=1
-          ./pocketnt ping.exe -n 50 127.0.0.1 > /dev/null & sleep 3; kill $!  # nothing of it may stay, either
           sleep 5
           if pgrep -a pocketnt; then echo "WRONG something still runs"; bad=1; fi
           exit $bad
+      - uses: actions/checkout@v4  # only now: the steps before have what a new user has
+        with: {path: source}
+      - name: Ctrl+C, and an end from outside
+        working-directory: PocketNT-linux-arm64
+        run: |
+          python3 ../source/scripts/test_ctrl_c.py ./pocketnt
+          ./pocketnt ping.exe -n 50 127.0.0.1 > /dev/null & sleep 3
+          kill $!
+          sleep 5
+          if pgrep -a pocketnt; then echo "WRONG something still runs"; exit 1; fi
       - name: On other distributions
         working-directory: PocketNT-linux-arm64
         run: |
