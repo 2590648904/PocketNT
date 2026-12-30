@@ -160,6 +160,11 @@ static void keep_places(HWND list) {
 static void put_back(HWND list) {
     RECT all;
     GetClientRect(list, &all);
+    RECT work;  // the list goes on under the taskbar, and a place kept on another display may be there
+    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
+        MapWindowPoints(nullptr, list, reinterpret_cast<POINT *>(&work), 2);
+        all.right = std::min(all.right, work.right), all.bottom = std::min(all.bottom, work.bottom);
+    }
     const int count = static_cast<int>(DefSubclassProc(list, LVM_GETITEMCOUNT, 0, 0));
     for (int i = 0; i < count; i++) {
         LONG kept[2];

@@ -408,9 +408,12 @@ static void calc_client(Call& c, Window* w, bool params = false) {
 MinMaxInfo min_max_info(Call& c, Window* w) {
     MinMaxInfo mm{};
     i32 b = (w->style() & WS_THICKFRAME) ? frame_width(w) : 0;  // a maximized window's frame is off the screen
-    // A window without a caption covers the taskbar when it is maximized.
+    // A maximized window covers the taskbar if it has no caption, unless it could have one by its kind and has a maximize box:
+    // that is a program that draws its own frame, as many made with Electron do.
     Rect full = screen_for(w);
-    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area() : full;
+    const u32 style = w->style();
+    const bool framed = (style & WS_CAPTION) == WS_CAPTION || ((style & WS_MAXIMIZEBOX) && !(style & (WS_POPUP | WS_CHILD)));
+    const Rect& area = framed && !w->view_w ? work_area() : full;
     mm.max_size[0] = area.width() + 2 * b;
     mm.max_size[1] = area.height() + 2 * b;
     mm.max_pos[0] = area.left - b;
