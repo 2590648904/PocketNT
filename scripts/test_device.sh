@@ -121,6 +121,8 @@ if command -v zig >/dev/null; then
     guest terminal -Wl,--subsystem,windows
     guest openmsi -lshell32
     guest closing -luser32
+    guest classmodule -luser32
+    guest unmoved -luser32
     guest menubox -luser32 -lgdi32
     guest framecaption -luser32 -lgdi32
     guest look -lgdi32 -luser32

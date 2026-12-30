@@ -1121,7 +1121,9 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
     }
     if (now_visible && !(flags & 0x2000 /*SWP_DEFERERASE*/)) erase_now(c, w);
     if (w->dead) return false;
-    send_struct(c, w, 0x47 /*WM_WINDOWPOSCHANGED*/, 0, wp);
+    // Not if all is as it was: AnyDesk's window sets its size again each time that it is told.
+    if (moved || sized || frame || reordered || (flags & 0xC0 /*SWP_SHOWWINDOW, SWP_HIDEWINDOW*/))
+        send_struct(c, w, 0x47 /*WM_WINDOWPOSCHANGED*/, 0, wp);
     if (w->dead) return false;
     if (top && was_visible && !now_visible && queue_of(w->tid).active == h) activate_next(&c, w);
     return !w->dead;
