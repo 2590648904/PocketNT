@@ -403,6 +403,21 @@ static Arm64Code arm64_code(const u8* image, const ImageInfo& img) {
 
 #endif
 
+#ifdef __x86_64__
+// Two of Windows' numbers are calls of Linux that no filter keeps from it: uretprobe (335, since 6.11) and uprobe (336, since 6.18). With
+// one more bit, which cpu_service does not look at, they are none of Linux'.
+static void keep_from_linux(u8* image, const ImageInfo& img) {
+    static constexpr u8 kStart[] = {0x4C, 0x8B, 0xD1, 0xB8};  // mov r10, rcx; mov eax, number
+    for (auto& s : img.sections) {
+        if (!runs_code(s) || s.va >= img.size_of_image) continue;
+        u8 *at = image + s.va, *end = at + std::min(s.vsize, img.size_of_image - s.va);
+        for (; (at = std::search(at, end, std::begin(kStart), std::end(kStart))) != end; ++at)
+            if (end - at >= 8)
+                if (const u32 number = rd<u32>(at + 4); number == 335 || number == 336) at[6] = 1;
+    }
+}
+#endif
+
 // The image as it is in memory, into writable zeros, but for the address it is at. `pieces` is what has to follow it
 // (oldcpu.hpp), from its last page on.
 static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
@@ -414,7 +429,9 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
         if (raw && sc.raw_off && !full_pread(sec.fd, image + sc.va, raw, sc.raw_off)) return false;
     }
     make_changes(image, img.size_of_image, img.changes);
-#ifndef __x86_64__
+#ifdef __x86_64__
+    if (img.wide && upcase(sec.nt_path).ends_with(u"\\NTDLL.DLL")) keep_from_linux(image, img);
+#else
     if (on_linux() && img.wide)
         for (auto& sc : img.sections)
             if (runs_code(sc) && sc.va < img.size_of_image)

@@ -424,7 +424,7 @@ void spawn_init(const std::vector<std::string>& kernel_args) {
 }
 
 bool gpu_available() {
-    static const bool yes = !gpu_program().empty();
+    static const bool yes = !gpu_program().empty() || std::getenv("POCKETNT_GPU_HOST");  // on the Mac around this Linux
     return yes;
 }
 

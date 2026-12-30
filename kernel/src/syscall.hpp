@@ -34,6 +34,7 @@ inline bool service_stub(u64 at, u32& number) {
     static constexpr u8 kStart[] = {0x4C, 0x8B, 0xD1, 0xB8};  // mov r10, rcx; mov eax, number
     if (std::memcmp(gp<void>(at), kStart, sizeof kStart) != 0) return false;
     std::memcpy(&number, gp<void>(at + 4), 4);
+    if (number >> 16 == 1) number &= 0xFFFF;  // two have this bit (keep_from_linux in image.cpp)
     return number < 0x2000;
 #else
     const u32 insn = *gp<u32>(at);

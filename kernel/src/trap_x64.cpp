@@ -440,6 +440,12 @@ void cpu_describe(int sig, const siginfo_t* si, ucontext_t* uc, Fault& f) {
 }
 
 bool cpu_service_fault(int sig, ucontext_t* uc) {
+    // 335 is a call of Linux' own since 6.11, uretprobe, which no filter sees and which is a SIGILL for whoever is no probe. ntdll.dll has
+    // other numbers in its place (image.cpp); this is for programs that call Windows themselves.
+    if (sig == SIGILL && !host_pc(uc_pc(uc)) && trap_number(uc) != 6) {
+        const u8* p = gp<u8>(uc_pc(uc) - 2);
+        if (p[0] == 0x0F && p[1] == 0x05) return greg(uc, REG_RAX) = 335, true;
+    }
     if (sig != SIGSEGV || host_pc(uc_pc(uc)) || interrupt_number(uc) != 0x2E) return false;
     uc_pc(uc) += 2;
     return true;

@@ -6,18 +6,25 @@
 //   descriptor 4: the shared memory with the ring (common/protocol.hpp)
 //   descriptors 1 and 2: the log. Vulkan drivers print there too, some to standard output
 //
+// On a Mac (macos/) it is outside of the machine that Windows is in: `pntgpu --serve FOLDER` has a stream as descriptor 3, and
+// the memory is in files of that folder (Remote in common/protocol.hpp).
+//
 // `pntgpu --probe` only finds out whether the driver has what this takes, and draws a little to be sure. It prints
 // what it is, and in the end "ok" or "no" and the reason; a driver that crashes ends it before that.
 #include <fcntl.h>
-#include <linux/futex.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
-#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#ifdef __APPLE__
+#include <dispatch/dispatch.h>
+#else
+#include <linux/futex.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #include <vulkan/vulkan.h>
 #ifdef __ANDROID__
@@ -68,11 +75,26 @@ void log(const char* f, ...) {
     (void)!write(2, s, size_t(n));
 }
 bool g_verbose = false, g_probe = false;
+#ifdef __APPLE__
+const char* g_self;
+#else
+constexpr const char* g_self = "/proc/self/exe";
+#endif
 
 Header* g_header;
 u8* g_ring;
 
+#ifdef __APPLE__
+std::string g_folder;  // with the files
+const char* g_file;    // the one for the next arena
+dispatch_semaphore_t g_woken = dispatch_semaphore_create(0);
+void wake(volatile u32*) { (void)!write(kSocketFd, "", 1); }
+void sleep_while_one(volatile u32*) { dispatch_semaphore_wait(g_woken, DISPATCH_TIME_FOREVER); }
+int open_shared(const char* name) { return open((g_folder + "/" + name).c_str(), O_RDWR | O_CLOEXEC); }
+#else
 void wake(volatile u32* at) { syscall(SYS_futex, at, FUTEX_WAKE, INT32_MAX, nullptr, nullptr, 0); }
+void sleep_while_one(volatile u32* at) { syscall(SYS_futex, at, FUTEX_WAIT, 1, nullptr, nullptr, 0); }
+#endif
 
 [[noreturn]] void die(const char* why, int code = 0) {
     if (g_probe) {
@@ -426,6 +448,10 @@ std::mutex g_arena_mu;
 Arena g_arenas[1024];
 std::atomic<u32> g_arena_count{0};
 
+#ifdef __APPLE__
+constexpr int MAP_POPULATE = 0;
+int linux_memory(u64, bool&) { return -1; }
+#else
 // Linux' own memory, for drivers that import memory but export none (Mali). What is not cached needs no flushing,
 // although Vulkan may have only a cached type for it. Since Linux 5.10 there is a file for each kind of memory, before
 // it was all /dev/ion (this interface of it is that of Linux 4.12). Says whether what it got is cached.
@@ -468,6 +494,7 @@ int linux_memory(u64 size, bool& cached) {
     if (!system_heaps || ioctl(ion, _IOWR('I', 0, Request), &r) != 0) return -1;
     return int(r.fd);
 }
+#endif
 
 #ifdef __ANDROID__
 // Android's own memory, which every driver has to take. Its file comes out where Android passes such memory to another process.
@@ -576,8 +603,15 @@ int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
     }
     VkImportMemoryHostPointerInfoEXT hi{VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT, nullptr, handle, nullptr};
     if (way == Host) {
+#ifdef __APPLE__
+        char own_name[] = "/tmp/pntgpu.XXXXXX";  // of a probe, which shares nothing
+        fd = g_file ? open_shared(g_file) : mkstemp(own_name);
+        if (!g_file) unlink(own_name);
+        if (fd < 0 || (!g_file && ftruncate(fd, off_t(given_size)))) return fail("there is no such file");
+#else
         fd = static_cast<int>(syscall(SYS_memfd_create, "pntgpu-arena", 1 /*MFD_CLOEXEC*/));
         if (fd < 0 || ftruncate(fd, off_t(given_size))) return fail("Linux gives no memory");
+#endif
         given_at = mmap(nullptr, given_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0);
         if (given_at == MAP_FAILED) return fail("the file cannot be mapped");
         VkMemoryHostPointerPropertiesEXT hp{VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT};
@@ -703,6 +737,42 @@ int make_arena(const ArenaRequest& q) {
     return fd;
 }
 
+#ifdef __APPLE__
+std::vector<std::string> g_files;
+
+[[noreturn]] void end() {
+    for (auto& f : g_files) unlink((g_folder + "/" + f).c_str());
+    _exit(0);
+}
+
+bool next(Remote& r) {
+    for (size_t got = 0; got < sizeof r;) {
+        const ssize_t n = read(kSocketFd, reinterpret_cast<char*>(&r) + got, sizeof r - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        got += size_t(n);
+    }
+    r.file[sizeof r.file - 1] = 0;
+    return !strchr(r.file, '/');
+}
+
+void socket_thread() {
+    for (Remote r; next(r);) {
+        if (r.what == Remote::Wake) {
+            dispatch_semaphore_signal(g_woken);
+        } else {
+            g_files.push_back(r.file);
+            g_file = r.file;
+            const int fd = make_arena({r.kind, 0, r.size});
+            if (fd >= 0) close(fd);
+            g_header->answer = fd < 0 ? 0 : g_arena_count.load();
+            __atomic_fetch_add(&g_header->answers, 1, __ATOMIC_SEQ_CST);
+            wake(nullptr);
+        }
+    }
+    end();
+}
+#else
 // The kernel's requests, on a thread of their own: whoever asks is about to write to that memory.
 void socket_thread() {
     for (;;) {
@@ -731,6 +801,7 @@ void socket_thread() {
         if (fd >= 0) close(fd);
     }
 }
+#endif
 
 // Memory for images: pieces of large blocks.
 struct Piece {
@@ -3199,7 +3270,7 @@ void run(const Command* c) {
                 __atomic_thread_fence(__ATOMIC_SEQ_CST);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
                 if (head != tail) break;
-                syscall(SYS_futex, &g_header->sleeping, FUTEX_WAIT, 1, nullptr, nullptr, 0);
+                sleep_while_one(&g_header->sleeping);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
             g_header->sleeping = 0;
@@ -3641,7 +3712,7 @@ static DeviceInfo query_device_info() {
         if (g_old) die("nothing is drawn right");
         // Once more without the newer ways to draw. The app has Windows' programs do the same when it reads this.
         setenv("POCKETNT_GPU_OLD", "1", 1);
-        execl("/proc/self/exe", "pntgpu", "--probe", nullptr);
+        execl(g_self, "pntgpu", "--probe", nullptr);
         die("cannot try again", errno);
     }
     if (getenv("POCKETNT_GPU_OLD")) printf("[gpu] draws the older way\n");
@@ -3653,18 +3724,37 @@ static DeviceInfo query_device_info() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    prctl(PR_SET_NAME, "pntgpu");
     g_verbose = getenv("POCKETNT_GPU_LOG") != nullptr;
+#ifdef __APPLE__
+    g_self = argv[0];
+    setenv("MVK_CONFIG_LOG_LEVEL", g_verbose ? "3" : "1", 0);  // MoltenVK tells of itself otherwise
+#else
+    prctl(PR_SET_NAME, "pntgpu");
+#endif
     if (argc > 1 && !strcmp(argv[1], "--probe")) {
         g_probe = true;
         probe();
     }
-    if (argc > 1 && !strcmp(argv[1], "--info")) {
+    int ring = kRingFd, answer = argc > 1 && !strcmp(argv[1], "--info") ? 1 : -1;
+#ifdef __APPLE__
+    if (argc == 3 && !strcmp(argv[1], "--serve")) {
+        g_folder = argv[2];
+        Remote first;
+        if (!next(first)) return 1;
+        if (first.what == Remote::Info) {
+            answer = kSocketFd;
+        } else {
+            g_files.push_back(first.file);
+            if ((ring = open_shared(first.file)) < 0) return log("[gpu] %s: %s", first.file, strerror(errno)), 1;
+        }
+    }
+#endif
+    if (answer >= 0) {
         DeviceInfo info = query_device_info();
         const u8* p = reinterpret_cast<const u8*>(&info);
         size_t left = sizeof info;
         while (left) {
-            ssize_t n = write(1, p, left);
+            ssize_t n = write(answer, p, left);
             if (n <= 0) break;
             p += n;
             left -= static_cast<size_t>(n);
@@ -3672,7 +3762,7 @@ int main(int argc, char** argv) {
         _exit(0);
     }
     signal(SIGPIPE, SIG_IGN);
-    void* m = mmap(nullptr, kHeader + kRingSize, PROT_READ | PROT_WRITE, MAP_SHARED, kRingFd, 0);
+    void* m = mmap(nullptr, kHeader + kRingSize, PROT_READ | PROT_WRITE, MAP_SHARED, ring, 0);
     if (m == MAP_FAILED) return 1;
     g_header = static_cast<Header*>(m);
     g_ring = static_cast<u8*>(m) + kHeader;

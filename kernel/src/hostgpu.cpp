@@ -15,6 +15,7 @@
 #include "hostinfo.hpp"
 #include "log.hpp"
 #include "spawn.hpp"
+#include "win32k/gpu.hpp"
 #include "win32k/session.hpp"
 
 namespace pn {
@@ -30,6 +31,8 @@ struct Known {
 // The first process of a session that wants to know asks the driver, in a process of its own; the others read it here.
 bool ask(::gpu::DeviceInfo& info) {
     if (!gpu_available()) return false;
+    if (std::getenv("POCKETNT_GPU_HOST"))
+        return win32k::gpu_remote_info(info) && info.magic == ::gpu::DeviceInfo::kMagic && info.version == ::gpu::DeviceInfo::kVersion && info.valid;
     int sv[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return false;
     int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
