@@ -536,8 +536,26 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
     return st::SUCCESS;
 }
 
-// Who has the screen for itself: there is one, and it is shown as any window.
-NTSYS(NtGdiDdDDISetVidPnSourceOwner) { return st::SUCCESS; }
+// Who has the screen for itself: there is one, and it is shown as any window. D3DKMT_SETVIDPNSOURCEOWNER {hDevice, types*@8, sources*, count@0x18}
+static std::atomic<bool> g_has_screen{false};
+static std::atomic<u32> g_put_there{0};
+NTSYS(NtGdiDdDDISetVidPnSourceOwner) {
+    const u64 p = c.arg(0), types = p ? *gp<u64>(p + 8) : 0;
+    const u32 n = types ? *gp<u32>(p + 0x18) : 0;
+    const bool has = n && *gp<u32>(types) >= 2;  // exclusive, for GDI, or emulated, which is Direct3D 9's; not shared
+    PN_TRACE("    %u owners, the first %u", n, n ? *gp<u32>(types) : 0);
+    if (g_has_screen.exchange(has) != has) g_put_there = 0;  // Direct3D 9 says so before every frame
+    return st::SUCCESS;
+}
+
+// On Windows the frames of who has the screen for itself fill it, wherever the window is: PES 2011 puts its own where the middle of the
+// desktop was, before it changes the resolution. Here the window goes where they are to be seen. Not again and again, if the program objects.
+static void put_on_screen(Call& c, Window* w) {
+    const Rect& r = w->rect();
+    if (!g_has_screen || !w->top_level() || !w->visible() || (w->style() & WS_MINIMIZE) || (!r.left && !r.top)) return;
+    if (r.width() < screen_w() || r.height() < screen_h() || (w->style() & WS_CAPTION) == WS_CAPTION || ++g_put_there > 10) return;
+    set_window_pos(c, w, 0, 0, 0, 0, 0, 0x15 | SWP_ASYNCWINDOWPOS);  // no size, order, activation
+}
 
 // NtUserDisplayConfigGetDeviceInfo(header {type, size, LUID, id})
 NTSYS(NtUserDisplayConfigGetDeviceInfo) {
@@ -1118,6 +1136,11 @@ NTSYS(NtGdiDdDDIPresent) {
         return st::SUCCESS;
     };
     if (!w) return done();  // minimized: nobody sees it
+    if (!whole) {
+        const u64 hwnd = w->hwnd;
+        put_on_screen(c, w);
+        if (!(w = window(hwnd))) return done();
+    }
     if (!(flags & 0x40)) to = Rect{0, 0, w->client().width(), w->client().height()};  // DstRectValid
     if (!(flags & 0x80)) from = Rect{0, 0, static_cast<i32>(a.width), static_cast<i32>(a.height)};  // SrcRectValid
     // The token of a swap chain that flips: the colour beside the frame {r, g, b, a}@0x1E4, which is there only where the frame

@@ -141,6 +141,7 @@ if command -v zig >/dev/null; then
     guest apphive -ladvapi32
     guest pipenames
     guest pipewhole
+    guest screen9 -ld3d9 -luser32 -lgdi32
     guest pipenowait
     guest extendview
     guest handedpipe -municode
