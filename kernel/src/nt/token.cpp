@@ -426,7 +426,20 @@ NTSYS(NtQueryInformationToken) {
             *gp<u16>(buf) = 1;
             return st::SUCCESS;
         }
-        case 31: case 41: {  // TokenAppContainerSid, TokenProcessTrustLevel: none
+        case 41: {  // TokenProcessTrustLevel: who may write trust labels. Services that ask for protection have one.
+            struct { u8 revision = 1, count = 2, authority[6] = {0, 0, 0, 0, 0, 19}; u32 type, level; } sid;
+            // PS_PROTECTION: the type in the low three bits, in the high four who has signed the program
+            static constexpr u16 kLevels[] = {0, 1024, 1536, 1536, 4096, 4096, 8192, 8192, 2048};
+            const u8 p = process().protection, signer = p >> 4;
+            const bool has = (p & 7) && signer < std::size(kLevels);
+            sid.type = (p & 7) == 1 ? 512 : 1024;
+            sid.level = has ? kLevels[signer] : 0;
+            if (!need(has ? 8 + sizeof sid : 8)) return st::BUFFER_TOO_SMALL;
+            *gp<u64>(buf) = has ? buf + 8 : 0;
+            if (has) std::memcpy(gp<void>(buf + 8), &sid, sizeof sid);
+            return st::SUCCESS;
+        }
+        case 31: {  // TokenAppContainerSid: none
             if (!need(8)) return st::BUFFER_TOO_SMALL;
             *gp<u64>(buf) = 0;
             return st::SUCCESS;
