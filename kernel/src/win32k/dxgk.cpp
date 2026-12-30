@@ -693,27 +693,32 @@ static void frame_done(u64 p) {
 }
 
 // Memory for a frame, of an earlier one of the same size if there is one: new memory for each has to be cleared by
-// Linux first, a page at a time.
-static std::shared_ptr<Frame> new_frame(size_t pixels) {
+// Linux first, a page at a time. Best one of the same surface: `has` is which picture is still in it.
+static std::shared_ptr<Frame> new_frame(size_t pixels, u64 surface, Stamp& has) {
+    struct Spare {
+        std::vector<u32> pixels;
+        Stamp stamp;
+    };
     static auto& mu = *new std::mutex;  // never destroyed: frames may outlive everything
-    static auto& spare = *new std::vector<std::vector<u32>>;
+    static auto& spare = *new std::vector<Spare>;
     auto f = std::shared_ptr<Frame>(new Frame, [](Frame* old) {
         if (!old->pixels.empty()) {
             std::lock_guard lk(mu);
             if (spare.size() >= 4) spare.erase(spare.begin());
-            spare.push_back(std::move(old->pixels));
+            spare.push_back({std::move(old->pixels), old->stamp()});
         }
         delete old;
     });
     {
         std::lock_guard lk(mu);
-        for (auto& s : spare)
-            if (s.size() == pixels) {
-                f->pixels = std::move(s);
-                std::swap(s, spare.back());
-                spare.pop_back();
-                break;
-            }
+        auto best = spare.end();
+        for (auto s = spare.begin(); s != spare.end(); ++s)
+            if (s->pixels.size() == pixels && (best == spare.end() || (s->stamp.surface == surface && (best->stamp.surface != surface || s->stamp.serial > best->stamp.serial)))) best = s;
+        if (best != spare.end()) {
+            f->pixels = std::move(best->pixels);
+            has = best->stamp;
+            spare.erase(best);
+        }
     }
     f->pixels.resize(pixels);
     return f;
@@ -766,20 +771,28 @@ static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>
         return st::NOT_SUPPORTED;
     }
     auto& a = src->what;
-    auto f = new_frame(size_t(a.width) * a.height);
+    const auto last = shown_frame(*gp<u64>(p + 0x180));
+    Stamp has;
+    auto f = new_frame(size_t(a.width) * a.height, last ? last->surface : 0, has);
     f->width = static_cast<i32>(a.width);
     f->height = static_cast<i32>(a.height);
     // The program may have drawn only some rectangles {count@0x494, up to 16 of them}; the rest stays as it was.
     std::vector<Rect> parts{{0, 0, f->width, f->height}};
     if (u32 n = *gp<u32>(p + 0x494); n && n <= 16) {
-        auto last = shown_frame(*gp<u64>(p + 0x180));
         if (last && last->width == f->width && last->height == f->height && !last->pixels.empty()) {
-            f->pixels = last->pixels;
             parts.assign(gp<Rect>(p + 0x498), gp<Rect>(p + 0x498) + n);
+            // What the memory has of the last one is not to be copied, nor what is drawn now, as all of a page that scrolls.
+            Rect old = last->changed_since(has);
+            for (auto& r : parts)
+                if (r.left <= old.left && r.top <= old.top && r.right >= old.right && r.bottom >= old.bottom) old = Rect{};
+            for (i32 y = old.top; y < old.bottom; ++y)
+                std::copy_n(last->pixels.data() + size_t(y) * a.width + old.left, old.width(), f->pixels.data() + size_t(y) * a.width + old.left);
         }
     }
+    Rect changed;
     for (Rect r : parts) {
         r = intersect(r, {0, 0, f->width, f->height});
+        changed = unite(changed, r);
         for (i32 y = r.top; y < r.bottom; ++y) {
             const u32* in = made.empty() ? gp<u32>(src->memory + u64(y) * a.pitch) : made.data() + size_t(y) * a.width;
             u32* out = f->pixels.data() + size_t(y) * a.width;
@@ -789,7 +802,7 @@ static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>
         }
     }
     f->opaque = a.format == 88;
-    if (!show_frame(*gp<u64>(p + 0x180), f)) return st::INVALID_HANDLE;
+    if (!show_frame(*gp<u64>(p + 0x180), f, changed)) return st::INVALID_HANDLE;
     frame_done(p);
     return st::SUCCESS;
 }
