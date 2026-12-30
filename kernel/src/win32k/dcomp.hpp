@@ -39,7 +39,7 @@ struct Frame {
 
 // A swap chain without a window presented to the surface with that handle. changed: where it is not like the one before.
 bool show_frame(u64 surface, std::shared_ptr<Frame> f, const Rect& changed);
-void frame_shown(u64 surface);  // the swap chain of this surface may draw the next one
+std::shared_ptr<Semaphore> frame_slot_of(u64 surface);  // what the swap chain of this surface waits for before the next one
 std::shared_ptr<Frame> shown_frame(u64 surface);  // the last one, or null
 // The display shows 60 pictures a second, by the clock: there is no other sign of the real one here (dxgk.cpp).
 constexpr u64 kPicture = 1'000'000'000 / 60;

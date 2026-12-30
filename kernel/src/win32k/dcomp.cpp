@@ -93,7 +93,7 @@ struct Surface : pn::Object {
     Surface() : pn::Object(pn::ObjType::Other) { kind = kKind; }
     std::mutex mu;
     std::shared_ptr<Frame> frame;
-    std::shared_ptr<Semaphore> slot;  // of the swap chain, see frame_shown
+    std::shared_ptr<Semaphore> slot;  // of the swap chain, see frame_slot_of
     const u64 id = [] {
         static std::atomic<u64> last{0};
         return ++last;
@@ -1007,11 +1007,9 @@ bool show_frame(u64 surface, std::shared_ptr<Frame> f, const Rect& changed) {
 }
 // A program may wait until its swap chain takes another frame (IDXGISwapChain2::GetFrameLatencyWaitableObject): for a semaphore,
 // up to 40, that DXGI makes just before the chain's surface, on the same thread. No present names it.
-void frame_shown(u64 surface) {
+std::shared_ptr<Semaphore> frame_slot_of(u64 surface) {
     auto s = object_as<Surface>(surface);
-    if (!s || !s->slot) return;
-    std::lock_guard lk(wait_mutex());
-    s->slot->add(1, nullptr);
+    return s ? s->slot : nullptr;
 }
 
 // ---- the services -------------------------------------------------------------------------
