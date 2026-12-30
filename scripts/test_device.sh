@@ -170,6 +170,7 @@ if command -v zig >/dev/null; then
     guest owners -ladvapi32
     guest contexts -luser32
     guest packet -luser32
+    guest typing -luser32
     guest scrolling -luser32
     guest repaint -luser32
     guest siblings -luser32 -lgdi32
@@ -208,7 +209,7 @@ for n in "${names[@]}"; do
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
-        [ "$n" = powersettings ] && env+=" POCKETNT_INPUT=rootfs/t/input.txt"
+        [[ $n == powersettings || $n == typing ]] && env+=" POCKETNT_INPUT=rootfs/t/input.txt"
         [ "$n" = gamepad ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/pad.in" && adb shell ": > $PNT_DIR/rootfs/t/pad.in" </dev/null
         if [ "$n" = live_dpi ]; then
             adb shell "cd $PNT_DIR && : >rootfs/t/live_dpi.in"
