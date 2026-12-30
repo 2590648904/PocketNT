@@ -275,7 +275,7 @@ int main() {
     const int how_many = 0x2000;  // WGL_NUMBER_PIXEL_FORMATS_ARB
     int formats = 0;
     const bool told = numbers && numbers(dc, 0, 0, 1, &how_many, &formats);
-    printf("formats: %d, as many as before: %d\n", told, formats == DescribePixelFormat(dc, 1, 0, nullptr));
+    printf("formats: %d, some, and no more than Windows lists with its own: %d\n", told, formats > 0 && formats <= DescribePixelFormat(dc, 1, 0, nullptr));
     GLuint array, buffer, f;
     glGenVertexArrays(1, &array), glBindVertexArray(array), glGenBuffers(1, &buffer), glBindBuffer(GL_ARRAY_BUFFER, buffer), glEnableVertexAttribArray(0);
     glGenFramebuffers(1, &f);

@@ -533,9 +533,9 @@ static LRESULT app_bar(const COPYDATASTRUCT &data) {
         UINT callback, edge;
         RECT rect;
         LONGLONG param;
-        ULONGLONG message;
-        HANDLE shared;
-        ULONGLONG process;
+        DWORD message, above_message;  // a 32-bit program leaves what it had in memory above each of the three
+        DWORD shared, above_shared;
+        DWORD process, above_process;
     };
     if (data.cbData < sizeof(Request)) return FALSE;
     const auto &q = *static_cast<const Request *>(data.lpData);
@@ -547,7 +547,7 @@ static LRESULT app_bar(const COPYDATASTRUCT &data) {
     auto lock = m ? reinterpret_cast<Lock>(reinterpret_cast<void *>(GetProcAddress(m, MAKEINTRESOURCEA(8)))) : nullptr;
     auto unlock = m ? reinterpret_cast<Unlock>(reinterpret_cast<void *>(GetProcAddress(m, MAKEINTRESOURCEA(9)))) : nullptr;
     if (!lock || !unlock) return FALSE;
-    auto *out = static_cast<Request *>(lock(q.shared, static_cast<DWORD>(q.process)));
+    auto *out = static_cast<Request *>(lock(reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(q.shared)), q.process));
     if (!out) return FALSE;
     GetWindowRect(g_window, &out->rect);
     out->edge = ABE_BOTTOM;
