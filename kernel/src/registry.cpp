@@ -1468,7 +1468,6 @@ static void load_roots(const std::u16string& path) {
 // Lazily applies HKLM\SOFTWARE\Classes and shell association fixups on first access so
 // processes that never touch file associations skip loading ~6000 subkeys at startup.
 static bool g_classes_fixed = false;
-static bool g_vulkan_icd_loaded = false;
 static bool g_display_keys_loaded = false;
 
 static void fix_software_classes() {
@@ -1648,30 +1647,6 @@ static void fix_software_classes() {
     g_replaying = prev_replaying;
 }
 
-// Registers the PocketNT Vulkan ICD manifest on first access so vulkan-1.dll discovers the host GPU.
-static void load_vulkan_icd() {
-    if (g_vulkan_icd_loaded || !g_root) return;
-    g_vulkan_icd_loaded = true;
-    if (!vulkan_available()) return;
-    ResolvedPath vkdll;
-    if (!nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\pntvk.dll", vkdll)) || !vkdll.exists) return;
-    const std::string manifest = fs_root() + "/Windows/System32/pntvk_icd.json";
-    if (access(manifest.c_str(), F_OK) != 0) {
-        if (FILE* f = std::fopen(manifest.c_str(), "we")) {
-            std::fputs("{\"file_format_version\":\"1.0.0\",\"ICD\":{\"library_path\":\"C:\\\\Windows\\\\System32\\\\pntvk.dll\",\"api_version\":\"1.3.0\"}}\n", f);
-            std::fclose(f);
-        }
-    }
-    const bool prev = g_replaying;
-    g_replaying = true;
-    if (RegNode* machine = reg_child(*g_root, u"MACHINE")) {
-        RegNode* drivers = machine;
-        for (const char16_t* k : {u"SOFTWARE", u"Khronos", u"Vulkan", u"Drivers"}) drivers = &ensure(*drivers, k, true);
-        set_dword(*drivers, u"C:\\Windows\\System32\\pntvk_icd.json", 0);
-    }
-    g_replaying = prev;
-}
-
 // Exposes display adapter metadata under DEVICEMAP\VIDEO and Control\Video on first access.
 static void load_display_keys() {
     if (g_display_keys_loaded || !g_root) return;
@@ -1724,14 +1699,14 @@ static void load_display_keys() {
 }
 
 static void load_lazy_keys(const std::u16string& path) {
-    if (!g_classes_fixed || !g_vulkan_icd_loaded || !g_display_keys_loaded) {
+    if (!g_classes_fixed || !g_display_keys_loaded) {
         const std::u16string up = upcase(path);
         if (!g_classes_fixed && (up.find(u"\\CLASSES") != std::u16string::npos ||
                                  up.find(u"\\REGISTEREDAPPLICATIONS") != std::u16string::npos ||
                                  up.find(u"\\APP PATHS") != std::u16string::npos))
             fix_software_classes();
-        if (!g_vulkan_icd_loaded && !g_replaying && up.find(u"\\KHRONOS\\VULKAN") != std::u16string::npos)
-            load_vulkan_icd();
+        // The Vulkan driver (pntvk.dll) is not registered for programs yet: it cannot show a picture in a window, and a program that finds
+        // it would not go on to what works.
         if (!g_display_keys_loaded && !g_replaying &&
             (up.find(u"\\DEVICEMAP") != std::u16string::npos ||
              up.find(u"\\CONTROL\\VIDEO") != std::u16string::npos))
