@@ -214,7 +214,10 @@ static u64 load_file_readonly(const std::string& host, u64* size_out = nullptr) 
     int fd = ::open(host.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     struct stat sb;
-    fstat(fd, &sb);
+    if (fstat(fd, &sb) != 0 || sb.st_size < 0) {
+        close(fd);
+        return 0;
+    }
     u64 base = alloc_guest(std::max<u64>(sb.st_size, 1));
     u64 off = 0;
     while (off < static_cast<u64>(sb.st_size)) {
