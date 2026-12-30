@@ -18,6 +18,7 @@ kinds=(
     "mali:POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=clip,divisor,streamed,bc,rgtc,bptc,compression"
     "mali-null:POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=null,divisor,streamed,bc,rgtc,bptc,compression"
     "dmabuf:POCKETNT_GPU_MEMORY=dmabuf POCKETNT_GPU_LACKS=demote"
+    "no-geometry:POCKETNT_GPU_LACKS=geometry,streams"
     "vulkan11:POCKETNT_GPU_OLD=1"
     "vulkan11-mali:POCKETNT_GPU_OLD=1 POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=null,divisor,streamed,bc,rgtc,bptc"
     "vulkan11-bare:POCKETNT_GPU_OLD=1 POCKETNT_GPU_LACKS=null,divisor,d24,demote,texels"
@@ -27,7 +28,7 @@ trap 'rm -rf "$tmp"' EXIT
 one() {  # directory, name:environment
     local name=${2%%:*} env=${2#*:}
     adb shell "cd $1 && $env timeout 120 ./pocketnt --root rootfs C:\\\\t\\\\gpu.exe 2>&1" </dev/null | tr -d '\r' >"$tmp/$name.out" || true
-    if grep -q "^48 of 48 scenes are the same" "$tmp/$name.out"; then
+    if grep -q "^\([0-9]*\) of \1 scenes are the same" "$tmp/$name.out"; then
         echo "ok   $name"
     else
         echo "FAIL $name"

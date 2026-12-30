@@ -244,6 +244,7 @@ for n in "${names[@]}"; do
             tr -d '\r' | LC_ALL=C sed -e '/^<[0-9]*> \[hard error\]/d' -e '/^\[gpu\] a transfer of a depth/d' >"$tmp/$n.out"
         expected=tests/guest/$n.expected  # tests/guest/on_x64 has what a Windows for x64 says otherwise
         [ "$machine" = x86_64 ] && [ -f "tests/guest/on_x64/$n.expected" ] && expected=tests/guest/on_x64/$n.expected
+        [ -n "${EXPECTED:-}" ] && [ -f "$EXPECTED/$n.expected" ] && expected=$EXPECTED/$n.expected
         if [ $update = 1 ]; then
             cp "$tmp/$n.out" "$expected"
             echo "recorded $n"

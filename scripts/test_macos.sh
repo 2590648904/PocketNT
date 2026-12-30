@@ -37,6 +37,7 @@ if [ "${1:-}" = guest ]; then
     [ ${#names[@]} -ge "$jobs" ] || jobs=${#names[@]}
     cp "${BUSYBOX:?a static BusyBox for ARM64}" "$work/busybox"
     [ "${NO_BUILD:-0}" = 1 ] || ./scripts/build_driver.sh >/dev/null
+    export EXPECTED=tests/guest/on_macos  # what the Mac's GPU has not got
     export NO_BUILD=1 PNT_DIR=/data PATH="$here/scripts/local/macos:$PATH"
     export POCKETNT_CPUS=$(($(sysctl -n hw.ncpu) / jobs > 2 ? $(sysctl -n hw.ncpu) / jobs : 2)) POCKETNT_MEMORY=${POCKETNT_MEMORY:-4}
     for ((j = 0; j < jobs; j++)); do
