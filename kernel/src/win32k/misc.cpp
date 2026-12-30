@@ -1021,6 +1021,12 @@ NTSYS(NtUserCreateActivationObject) {
     return 1;
 }
 NTSYS(NtUserEnableMouseInPointerForWindow) { return 1; }
+NTSYS(NtUserDisableThreadIme) { return 1; }
+NTSYS(NtUserGetWindowDisplayAffinity) {
+    if (!window(c.arg(0)) || !c.arg(1)) return 0;
+    *gp<u32>(c.arg(1)) = 0;  // WDA_NONE
+    return 1;
+}
 
 // NtUserGetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE*): what the message came from that the thread took last. A finger
 // is a mouse here, as in the messages themselves.
