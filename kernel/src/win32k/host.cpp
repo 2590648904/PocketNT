@@ -60,6 +60,7 @@
 #include "../log.hpp"
 #include "../oldlinux.hpp"
 #include "../nls.hpp"
+#include "../nt/nsi.hpp"
 #include "../nt/pad.hpp"
 #include "../nt/power.hpp"
 #include "draw.hpp"
@@ -1142,6 +1143,10 @@ void take_line(const std::string& line, Client* from = nullptr) {
         return;
     }
     if (line[0] == 'j') return input_line(line);  // a controller is there before the desktop is
+    if (line[0] == 'N') {
+        std::thread([network = std::strtoull(line.c_str() + 1, nullptr, 10)] { network_changed(network); }).detach();  // it waits for a service
+        return;
+    }
     if (line[0] == 'B') {
         unsigned state;
         if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100) {

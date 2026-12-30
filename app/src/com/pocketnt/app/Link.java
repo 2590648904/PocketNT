@@ -482,6 +482,11 @@ final class Link {
         send("t " + s.replace("\n", ""));
     }
 
+    /** The phone has another network now, or a VPN has come or gone. */
+    void networkChanged(long network) {
+        send("N " + network);
+    }
+
     void battery(int state) {
         send("B " + state);
     }

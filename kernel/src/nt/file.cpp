@@ -1289,7 +1289,10 @@ NTSYS(NtDeviceIoControlFile) {
         return afd_ioctl(c, f, c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9));
     if (f->dev == Device::Nsi) {
         // A wait for a table to change (NotifyAddrChange, NotifyRouteChange). To refuse it makes programs ask again and again (Steam).
-        if (c.arg32(5) == 0x12003F) return submit_io(c, f, 0, [](NTSTATUS& rs, u64&, NTSTATUS end) { return end && (rs = end, true); });
+        if (c.arg32(5) == 0x12003F) return submit_io(c, f, 0, [seen = networks_seen()](NTSTATUS& rs, u64&, NTSTATUS end) {
+            rs = end;
+            return end || networks_seen() != seen;
+        });
         if (c.arg32(5) == 0x120040 && c.arg32(7) >= (g_wow ? 4 : 8)) {  // no longer: {the waiting request's status block}
             u64 which = g_wow ? *gp<u32>(c.arg(6)) : *gp<u64>(c.arg(6));
             s = which && afd_cancel(f, which, nullptr) ? st::SUCCESS : st::NOT_FOUND;

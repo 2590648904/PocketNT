@@ -153,6 +153,7 @@ if command -v zig >/dev/null; then
     guest addresses
     guest unanswered -lrpcrt4
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
+    guest networks -lws2_32 -liphlpapi
     guest devices -lsetupapi -lcfgmgr32 -ladvapi32 -luser32
     guest devquery -lcfgmgr32 -ladvapi32
     guest opening -lshlwapi -luser32 -ladvapi32
@@ -207,6 +208,7 @@ for n in "${names[@]}"; do
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         [ "$n" = powersettings ] && env+=" POCKETNT_INPUT=rootfs/t/input.txt"
+        [ "$n" = networks ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/net.in" && adb shell ": > $PNT_DIR/rootfs/t/net.in" </dev/null
         [ "$n" = gamepad ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/pad.in" && adb shell ": > $PNT_DIR/rootfs/t/pad.in" </dev/null
         if [ "$n" = live_dpi ]; then
             adb shell "cd $PNT_DIR && : >rootfs/t/live_dpi.in"

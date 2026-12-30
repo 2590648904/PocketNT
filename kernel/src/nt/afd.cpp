@@ -1480,6 +1480,11 @@ void drain_watch(File& f) {
 
 int watch_fd(const File& f) { return f.sock->fd; }
 
+void retry_io() {
+    std::lock_guard lk(net().mu);
+    wake_net();
+}
+
 NTSTATUS submit_io(Call& c, const std::shared_ptr<File>& f, short events, IoAttempt attempt) {
     Io io{c, f, c.arg(1), c.arg(2), c.arg(3), c.arg(4)};
     auto r = io.make();
