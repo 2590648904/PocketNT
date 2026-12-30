@@ -274,19 +274,23 @@ tap into the Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues
 **Done since, and tested on both phones:** low-level mouse hooks, Esc, the hidden pointer and movement without an edge ([#625](https://github.com/everettjf/PocketNT/issues/625), [#621](https://github.com/everettjf/PocketNT/issues/621), [#620](https://github.com/everettjf/PocketNT/issues/620)); maximized windows and icons above the
 taskbar ([#624](https://github.com/everettjf/PocketNT/issues/624)); MDI child windows ([#598](https://github.com/everettjf/PocketNT/issues/598)); Direct3D's feature level 11.1 ([#609](https://github.com/everettjf/PocketNT/issues/609)); programs that notice another network ([#546](https://github.com/everettjf/PocketNT/issues/546)); System Protection's page
 ([#525](https://github.com/everettjf/PocketNT/issues/525)); Flutter programs that closed after 15 seconds ([#631](https://github.com/everettjf/PocketNT/issues/631)); and, as options, the taskbar's icons in the middle ([#606](https://github.com/everettjf/PocketNT/issues/606)), a small picture stretched over the
-display ([#622](https://github.com/everettjf/PocketNT/issues/622)), and a keyboard button on the screen mouse ([#629](https://github.com/everettjf/PocketNT/issues/629)).
+display ([#622](https://github.com/everettjf/PocketNT/issues/622)), and a keyboard button on the screen mouse ([#629](https://github.com/everettjf/PocketNT/issues/629)). Windows behind the desktop's icons, for moving wallpapers
+([#508](https://github.com/everettjf/PocketNT/issues/508)).
 
 **Windows still to do:** the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
 
 **Programs**
 
-- QQ's field for the password ([#626](https://github.com/everettjf/PocketNT/issues/626)), Douyin and Soda Music ([#627](https://github.com/everettjf/PocketNT/issues/627)), Lume's wallpaper ([#508](https://github.com/everettjf/PocketNT/issues/508)), Argus ([#533](https://github.com/everettjf/PocketNT/issues/533)), Steam's menus and the
+- Douyin and Soda Music ([#627](https://github.com/everettjf/PocketNT/issues/627)), Argus ([#533](https://github.com/everettjf/PocketNT/issues/533)), Steam's menus and the
   border of its window ([#529](https://github.com/everettjf/PocketNT/issues/529)).
 - Two large pictures in an embedded browser, in 32-bit programs ([#610](https://github.com/everettjf/PocketNT/issues/610)); 32-bit programs that hang when they end ([#628](https://github.com/everettjf/PocketNT/issues/628)).
 - What packers find different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
 - Office's setup that ends with 30015-11 ([#634](https://github.com/everettjf/PocketNT/issues/634), [#637](https://github.com/everettjf/PocketNT/issues/637)): the same step that stops Paint, see below.
 - Pictures in the phone's camera folder that Paint.NET does not open ([#644](https://github.com/everettjf/PocketNT/issues/644)); Kontakt's window ([#645](https://github.com/everettjf/PocketNT/issues/645)).
-- PocketNT itself stopping while an old Vector Magic loads ([#636](https://github.com/everettjf/PocketNT/issues/636)).
+- PocketNT itself stopping while an old Vector Magic loads ([#636](https://github.com/everettjf/PocketNT/issues/636)). A fault that ends in the same way is fixed, a window put into itself;
+  whether it was this one, those who reported it have to say.
+- QQ's field for the password ([#626](https://github.com/everettjf/PocketNT/issues/626)) stays as it is: it belongs to a protection of Tencent's, which gets the keys and turns them down.
+  Signing in with the QR code works.
 
 **Input:** clicks of a mouse or touchpad that come several times ([#625](https://github.com/everettjf/PocketNT/issues/625)). They come once on our phones, with a simulated USB mouse and with
 the touchpad on the screen; the log now says which event of Android brought each click, and we need one from a phone where it happens.

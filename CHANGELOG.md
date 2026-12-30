@@ -27,6 +27,11 @@
   default ([#622](https://github.com/everettjf/PocketNT/issues/622)).
 - **The mouse on the screen has a button for the keyboard** ([#629](https://github.com/everettjf/PocketNT/issues/629)).
 - **Programs made with Flutter no longer close after about 15 seconds**, FlClash among them ([#631](https://github.com/everettjf/PocketNT/issues/631)).
+- **Moving wallpapers**: programs that put a window behind the desktop's icons, such as Lume, no longer turn the desktop black
+  ([#508](https://github.com/everettjf/PocketNT/issues/508)).
+- **A program that puts a window into itself** gets an error. Before, it took all of Windows with it, and PocketNT closed
+  ([#636](https://github.com/everettjf/PocketNT/issues/636), [#639](https://github.com/everettjf/PocketNT/issues/639)).
+- **Letters from the on-screen keyboard** are the keys of the layout to programs that look at keys, and not only characters.
 - **Esc on a keyboard** does not count as Android's Back ([#620](https://github.com/everettjf/PocketNT/issues/620)).
 - **The computer's name** can be changed, for example by `Rename-Computer` in PowerShell. It counts from the next start on ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 - **The form for a report** opens in the browser, since GitHub's app leaves its questions out ([#566](https://github.com/everettjf/PocketNT/issues/566)).

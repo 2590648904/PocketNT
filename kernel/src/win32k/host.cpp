@@ -260,13 +260,28 @@ bool see_through(Window* w) { return (w->exstyle() & 0x200000) && !w->overlays &
 // caption would have a backdrop by DWM (Mica) under its visuals, and has its surface instead.
 bool visuals_alone(Window* w) { return (w->exstyle() & 0x200000) && w->overlays && (w->style() & WS_CAPTION) != WS_CAPTION; }
 
+// A child of the shell's that it has made itself.
+bool shells_own(Window* w) {
+    const Window* p = w->parent();
+    return w->pid == p->pid && p->cls && str(p->cls->name) == u"Progman";
+}
+
+// Whether the window has children with pictures of their own (Window::layer).
+bool has_layers(Window* w) {
+    if (w->exstyle() & 0x200000)
+        for (Window* k = w->first_child(); k; k = k->next())
+            if (k->layer() && k->visible()) return true;
+    return false;
+}
+
 void blend_window(Window* w, const Rect& r0) {
     const Rect wr = w->rect();
     Rect r = intersect(r0, Rect{wr.left, wr.top, wr.left + w->surf_w, wr.top + w->surf_h});
     if (r.empty()) return;
     u32* out = frame_pixels();
     const bool colorkey = (w->layered & 1) != 0;
-    const bool premul = (w->layered & 4) || see_through(w);
+    // The desktop's icons are drawn with alpha. Any other layer is as solid as it was made.
+    const bool premul = (w->layered & 4) || see_through(w) || (w->layer() && shells_own(w));
     const u32 alpha = w->alpha;
     for (i32 y = r.top; y < r.bottom; ++y) {
         const u32* from = w->surf + size_t(y - wr.top) * w->surf_w - wr.left;
@@ -331,6 +346,24 @@ void lay_over(Window* w, const Rect& r0) {
     std::vector<Window*> kids;
     for (Window* k = w->first_child(); k; k = k->next()) kids.push_back(k);
     for (size_t i = kids.size(); i-- > 0;) lay_over(kids[i], r);
+}
+
+// A window without a bitmap of its own that has layers: from the lowest child to the highest, each with its picture and its visuals.
+void show_layers(Window* w, const Rect& r0) {
+    const Rect r = intersect(r0, w->client());
+    std::vector<Window*> kids;
+    for (Window* k = w->first_child(); k; k = k->next())
+        if (k->visible() && !k->destroying) kids.push_back(k);
+    for (size_t i = kids.size(); i-- > 0;) {
+        Window* k = kids[i];
+        // The shell's own layer for the wallpaper is black: ours is below all windows, and shows through.
+        if (shells_own(k) && k->cls && str(k->cls->name) == u"WorkerW") continue;
+        if (k->layer()) {
+            if (!(k->layered & 8) && !shells_own(k)) continue;  // not told how to look yet
+            if (k->surf) blend_window(k, r);
+        }
+        lay_over(k, r);
+    }
 }
 
 // The resize margins belong to the window for input and layout, but only
@@ -440,7 +473,7 @@ u64 g_waits = 0;  // when a window below is shown however it looks, 0 without on
 // ShareX's and PotPlayer's. One that takes longer than a second is shown without.
 bool awaits_picture(Window* w) {
     constexpr u64 kDrawn = 1, kLongest = 1000;
-    if (w->blank_until == kDrawn || w->layered || w->overlays || w->own_picture || (w->style() & WS_CAPTION) == WS_CAPTION) return false;
+    if (w->blank_until == kDrawn || w->layered || w->overlays || has_layers(w) || w->own_picture || (w->style() & WS_CAPTION) == WS_CAPTION) return false;
     const u64 now = now_ms();
     // One without a surface of its own (WS_EX_NOREDIRECTIONBITMAP) has nothing to show before that, however long it takes.
     if (!w->blank_until) w->blank_until = w->exstyle() & 0x00200000 ? ~0ull : now + kLongest;
@@ -502,6 +535,10 @@ void compose(const Rect& dirty) {
         for (const Rect& r : later[i].r) {
             if (!later[i].frame.empty()) {
                 compose_frame(later[i].w, later[i].frame, r);
+                continue;
+            }
+            if (has_layers(later[i].w)) {
+                show_layers(later[i].w, r);
                 continue;
             }
             if (!visuals_alone(later[i].w)) blend_window(later[i].w, r);
@@ -920,7 +957,7 @@ i64 now_us() {
                     if (ready()) {
                         Queue* q = find_queue(foreground_thread());
                         Window* w = q && !display().front ? window(q->active) : nullptr;
-                        while (w && !main_window(w) && w->owner()) w = w->owner()->top();
+                        for (int guard = 0; w && !main_window(w) && w->owner() && guard < 64; ++guard) w = w->owner()->top();
                         u64 v = w && main_window(w) ? w->hwnd : 0;
                         if (v != front) lines.push_back(numbers(w && w->view_w ? 'u' : 'w', {static_cast<i32>(v)}));
                         front = v;

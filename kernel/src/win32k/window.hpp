@@ -150,6 +150,8 @@ struct Window {
     Window* prev() const;
     bool top_level() const;    // a child of the desktop
     Window* top();             // the top-level window this one is in
+    bool layer() const;        // a layered child of a window that has no bitmap of its own: it has its own picture
+    Window* canvas();          // whose picture this one draws into: such a layer's, else the top-level window's
     std::u16string title() const { return str(text); }
 };
 // WS_EX_LAYOUTRTL: x counts from the right edge of its client area, for what it draws and where its children are.
