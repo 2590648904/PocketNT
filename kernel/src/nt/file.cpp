@@ -664,6 +664,16 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
             return st::SUCCESS;
         }
         case 43: if (!need(4)) return st::INFO_LENGTH_MISMATCH; *gp<u32>(buf) = 2; return st::SUCCESS;  // FileIoPriorityHintInformation
+        case 54: {  // FileStandardLinkInformation (12 bytes)
+            if (!need(12)) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, 12);
+            const u32 links = have && f->dev == Device::Disk ? static_cast<u32>(sb.st_nlink) : 1u;
+            *gp<u32>(buf) = links;
+            *gp<u32>(buf + 4) = links;
+            gp<u8>(buf)[8] = f->delete_on_close;
+            gp<u8>(buf)[9] = 1;  // AccessibleIfMarkedForDelete
+            return st::SUCCESS;
+        }
         case 55: return st::INVALID_PARAMETER;  // FileRemoteProtocolInformation: all files here are local
         case 59: {  // FileIdInformation
             if (!need(24)) return st::INFO_LENGTH_MISMATCH;
