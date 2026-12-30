@@ -490,6 +490,10 @@ NTSYS(NtQueryInformationThread) {
             constexpr u32 kSize = 0x2CC;  // WOW64_CONTEXT
             if (!g_wow || th->remote) return st::NOT_SUPPORTED;
             if (len != kSize) return st::INFO_LENGTH_MISMATCH;
+            if (th.get() != t_self && AddressSpace::get().writable(buf, kSize) && cpu_x86_context(*th, gp<u8>(buf))) {
+                if (ret) *ret = kSize;
+                return st::SUCCESS;
+            }
             std::lock_guard lk(wait_mutex());
             if (!th->teb) return st::THREAD_IS_TERMINATING;
             const u64 cpu = *gp<u64>(th->teb + 0x1488);  // TlsSlots[WOW64_TLS_CPURESERVED]
@@ -605,6 +609,7 @@ NTSYS(NtSetInformationThread) {
         constexpr u32 kSize = 0x2CC;
         if (!g_wow || th->remote) return st::NOT_SUPPORTED;
         if (c.arg32(3) != kSize) return st::INFO_LENGTH_MISMATCH;
+        if (th.get() != t_self && AddressSpace::get().readable(c.arg(2), kSize) && cpu_set_x86_context(*th, gp<u8>(c.arg(2)))) return st::SUCCESS;
         std::lock_guard lk(wait_mutex());
         if (!th->teb) return st::THREAD_IS_TERMINATING;
         const u64 cpu = *gp<u64>(th->teb + 0x1488), from = c.arg(2);

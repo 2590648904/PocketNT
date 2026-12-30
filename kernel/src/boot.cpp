@@ -2,6 +2,7 @@
 // ntdll!LdrInitializeThunk runs.
 #include "boot.hpp"
 #include "console.hpp"
+#include "cpu.hpp"
 #include "cpu_x64.hpp"
 #include "registry.hpp"
 #include "oldcpu.hpp"
@@ -319,7 +320,12 @@ static bool wow_thread(Thread* th, u64 reserve) {
     *gp<i32>(t + 0x180C) = kWowTeb;
     *gp<u64>(t) = w;
     // WOW64_CPURESERVED {Flags, Machine}, then a CONTEXT of x86 and room for the state of XSAVE.
-    const u64 area = align_down(th->stack_base - 0x1000, 16), ctx = area + 4;
+#ifdef __x86_64__
+    const u64 room = std::max<u64>(0x1000, align_up(0x340 + cpu_x64().xstate_size, 0x100));
+#else
+    constexpr u64 room = 0x1000;
+#endif
+    const u64 area = align_down(th->stack_base - room, 16), ctx = area + 4;
     *gp<u16>(area) = 1, *gp<u16>(area + 2) = IMAGE_FILE_MACHINE_I386;
     auto reg = [&](u32 at, u64 v) { *gp<u32>(ctx + at) = static_cast<u32>(v); };
     reg(0x0, 0x1003F);  // CONTEXT_ALL
@@ -328,6 +334,14 @@ static bool wow_thread(Thread* th, u64 reserve) {
     reg(0xA4, th->param), reg(0xB0, th->start);     // ebx eax
     reg(0xB8, g_start32), reg(0xBC, 0x23), reg(0xC0, 0x202), reg(0xC4, sb + ss - 16), reg(0xC8, 0x2B);  // eip cs flags esp ss
     *gp<u16>(ctx + 0xCC) = 0x27F, *gp<u32>(ctx + 0xCC + 24) = 0x1F80;  // FXSAVE: control word, MXCSR
+#ifdef __x86_64__
+    // A CONTEXT_EX, and the registers after SSE's as XSAVE has them, which wow64cpu.dll loads from here.
+    if (const u32 more = cpu_x64().xstate_size; cpu_x64().xstate) {
+        const u64 ex = ctx + 0x2CC, state = align_up(ex + 0x18, 64);
+        const i32 fields[6] = {-0x2CC, static_cast<i32>(state + more - ctx), -0x2CC, 0x2CC, static_cast<i32>(state - ex), static_cast<i32>(more)};
+        std::memcpy(gp<void>(ex), fields, sizeof fields);
+    }
+#endif
     *gp<u64>(t + 0x1480 + 8 * 1) = area;            // TlsSlots: WOW64_TLS_CPURESERVED
     *gp<u64>(t + 0x1480 + 8 * 10) = peb32 + 0x800;  // WOW64_TLS_WOW64INFO
     th->stack_base = area;
@@ -652,6 +666,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     }
 #endif
     if (exe && x86_allowed()) g_wow = exe->img.x86();
+    if (g_wow) cpu_runs_x86();
     // A program that cannot be moved has its place before anything else takes some of it.
     u64 eb = 0;
     if (exe && exe->img.runs() && !exe->img.reloc_rva && !nt_success(map_image(exe, eb))) eb = 0;

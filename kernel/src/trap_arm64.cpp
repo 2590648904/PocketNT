@@ -803,5 +803,18 @@ bool cpu_misses_calls() {
     return missed;
 }
 
+void handle_signal(int sig, void (*handler)(int, siginfo_t*, void*), int flags) {
+    struct sigaction sa{};
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER | flags;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_sigaction = handler;
+    sigaction(sig, &sa, nullptr);
+}
+void cpu_runs_x86() {}
+void cpu_signal_stack(void*) {}
+bool cpu_lost_segment(int, ucontext_t*) { return false; }
+bool cpu_x86_context(Thread&, u8*) { return false; }
+bool cpu_set_x86_context(Thread&, const u8*) { return false; }
+
 }  // namespace pn
 #endif

@@ -19,7 +19,13 @@
 #include "thread.hpp"
 #include "vm.hpp"
 
-extern "C" [[noreturn]] void pn_enter(const uint64_t* regs);
+extern "C" {
+[[noreturn]] void pn_enter(const uint64_t* regs);
+void pn_signal_entry(int, siginfo_t*, void*);
+void (*pn_handlers[65])(int, siginfo_t*, void*);
+uint64_t pn_vdso[2];
+uint32_t pn_fsgsbase;
+}
 
 namespace pn {
 
@@ -299,6 +305,119 @@ void dump_state(ucontext_t* uc, u64 addr) {
     dump_registers(uc);
 }
 
+// ---- 32-bit programs ------------------------------------------------------------------------
+//
+// wow64cpu.dll runs their code on the processor itself, whose FS then has the 32-bit TEB for its base, and keeps it in the 64-bit code
+// between. The C library here has the thread's own data there. So each signal first gives FS its base for the kernel, and at the end the
+// program's (enter_x64.S). At the top of a signal stack are: the kernel's base, the program's, and another one that it is to have.
+namespace {
+enum { kHostFs, kProgramFs, kNewFs };
+u64* stack_top(u64 on = reinterpret_cast<u64>(__builtin_frame_address(0))) {
+    return reinterpret_cast<u64*>(align_down(on, kAltStack) + kAltStack - kAltStackTop);
+}
+bool g_through_entry = false;
+int g_signal_flags[65];
+bool in_x86(const ucontext_t* uc) { return static_cast<u16>(uc->uc_mcontext.gregs[REG_CSGSFS]) == 0x23; }
+}  // namespace
+
+void handle_signal(int sig, void (*handler)(int, siginfo_t*, void*), int flags) {
+    pn_handlers[sig] = handler;
+    g_signal_flags[sig] = SA_SIGINFO | SA_ONSTACK | SA_NODEFER | flags;
+    struct sigaction sa{};
+    sa.sa_flags = g_signal_flags[sig];
+    sigemptyset(&sa.sa_mask);
+    sa.sa_sigaction = g_through_entry ? pn_signal_entry : handler;
+    sigaction(sig, &sa, nullptr);
+}
+
+void cpu_runs_x86() {
+    if (g_through_entry) return;
+    pn_fsgsbase = can_write_fs();
+    if (FILE* f = std::fopen("/proc/self/maps", "re")) {
+        char line[512];
+        unsigned long long a, b;
+        while (std::fgets(line, sizeof line, f))
+            if (std::strstr(line, "[vdso]") && std::sscanf(line, "%llx-%llx", &a, &b) == 2) pn_vdso[0] = a, pn_vdso[1] = b;
+        std::fclose(f);
+    }
+    g_through_entry = true;
+    for (int s = 1; s < 65; ++s)
+        if (pn_handlers[s]) handle_signal(s, pn_handlers[s], g_signal_flags[s]);
+}
+
+void cpu_signal_stack(void* stack) {
+    u64* top = stack_top(reinterpret_cast<u64>(stack));
+    __asm__("movq %%fs:0, %0" : "=r"(top[kHostFs]));  // the C library's first word is its own address
+    top[kProgramFs] = top[kNewFs] = 0;
+}
+
+bool cpu_lost_segment(int sig, ucontext_t* uc) {
+    if (sig != SIGSEGV || !t_self || !t_self->teb || host_pc(uc_pc(uc))) return false;
+    u64 gs = 0;
+    if (!in_x86(uc) && syscall(SYS_arch_prctl, ARCH_GET_GS, &gs) == 0 && gs != t_self->teb) {
+        syscall(SYS_arch_prctl, ARCH_SET_GS, t_self->teb);
+        return true;
+    }
+    if (!g_through_entry) return false;
+    u64* top = stack_top();
+    const u64 fs = t_self->teb + kWowTeb;
+    if (in_x86(uc)) {
+        if (top[kProgramFs] == fs) return false;
+        top[kNewFs] = fs;
+        return true;
+    }
+    // mov fs, r8d in wow64cpu.dll, with a selector that Linux does not have
+    const u8* p = gp<u8>(uc_pc(uc));
+    if (greg(uc, REG_TRAPNO) != 13 || !AddressSpace::get().readable(uc_pc(uc), 3) || p[0] != 0x41 || p[1] != 0x8E || p[2] != 0xE0) return false;
+    uc_pc(uc) += 3;
+    top[kNewFs] = fs;
+    return true;
+}
+
+// Between a CONTEXT of x86 and the registers of 32-bit code, which are the lower halves of the others.
+namespace {
+constexpr struct { u32 at; u64 Context::*to; } kX86Regs[] = {
+    {0x9C, &Context::Rdi}, {0xA0, &Context::Rsi}, {0xA4, &Context::Rbx}, {0xA8, &Context::Rdx}, {0xAC, &Context::Rcx},
+    {0xB0, &Context::Rax}, {0xB4, &Context::Rbp}, {0xB8, &Context::Rip}, {0xC4, &Context::Rsp}};
+constexpr u32 kX86Eflags = 0xC0, kX86Save = 0x1C, kX86Extended = 0xCC, kX86Integer = 0xB4;
+}  // namespace
+
+bool cpu_x86_context(Thread& th, u8* to) {
+    Context c;
+    if (!nt_success(thread_context(th, c)) || c.SegCs != 0x23) return false;
+    auto put = [&](u32 at, u32 v) { std::memcpy(to + at, &v, 4); };
+    for (auto& r : kX86Regs) put(r.at, static_cast<u32>(c.*r.to));
+    put(kX86Eflags, c.EFlags);
+    put(0x8C, 0x2B), put(0x90, 0x53), put(0x94, 0x2B), put(0x98, 0x2B), put(0xBC, 0x23), put(0xC8, 0x2B);
+    std::memcpy(to + kX86Extended, c.FltSave, sizeof c.FltSave);
+    std::memcpy(to + kX86Extended + 24, &c.MxCsr, 4);
+    // FSAVE's form of the same x87 registers.
+    const u8* f = c.FltSave;
+    u16 cw, sw;
+    std::memcpy(&cw, f, 2), std::memcpy(&sw, f + 2, 2);
+    u32 tags = 0;
+    for (int i = 0; i < 8; ++i)
+        if (!(f[4] >> i & 1)) tags |= 3u << 2 * i;  // empty; the others count as numbers
+    put(kX86Save, 0xFFFF0000 | cw), put(kX86Save + 4, 0xFFFF0000 | sw), put(kX86Save + 8, 0xFFFF0000 | tags);
+    std::memcpy(to + kX86Save + 12, f + 8, 16);
+    for (int i = 0; i < 8; ++i) std::memcpy(to + kX86Save + 28 + 10 * i, f + 32 + 16 * i, 10);
+    return true;
+}
+
+bool cpu_set_x86_context(Thread& th, const u8* from) {
+    Context c;
+    if (!nt_success(thread_context(th, c)) || c.SegCs != 0x23) return false;
+    u32 flags;
+    std::memcpy(&flags, from, 4);
+    auto get = [&](u32 at) { u32 v; std::memcpy(&v, from + at, 4); return v; };
+    for (auto& r : kX86Regs)
+        if (flags & (r.at < kX86Integer ? 2 : 1)) c.*r.to = get(r.at);
+    if (flags & 1) c.EFlags = get(kX86Eflags);
+    if (flags & 0x20) std::memcpy(c.FltSave, from + kX86Extended, sizeof c.FltSave), c.MxCsr = get(kX86Extended + 24);
+    c.ContextFlags = CONTEXT_FULL;
+    return nt_success(set_thread_context(th, c));
+}
+
 // ---- faults -------------------------------------------------------------------------------
 
 namespace {
@@ -437,6 +556,7 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
             }
             break;
         case SIGTRAP:
+            if (debug_breakpoint(uc)) return;
             if (trap_number(uc) == kDebug) {
                 rec.ExceptionCode = 0x80000004;  // STATUS_SINGLE_STEP
                 break;
@@ -482,7 +602,7 @@ void cpu_first_context(Context& c, const Thread& th) {
 }
 
 namespace {
-enum { kRcx, kRdx, kR8, kR9, kRbp, kRsp, kRip, kEntryRegs };
+enum { kRcx, kRdx, kR8, kR9, kRbp, kRsp, kRip, kFs, kEntryRegs };
 }
 
 // The arguments for KiUserCallbackDispatcher are behind the room for its callee's four, and then a machine frame.
@@ -504,6 +624,7 @@ void cpu_enter_callback(Call& c, u64 sp) {
     regs[kRbp] = greg(c.uc, REG_RBP);
     regs[kRsp] = sp;
     regs[kRip] = g_ntdll.KiUserCallbackDispatcher;
+    if (g_wow) regs[kFs] = stack_top()[kProgramFs];
     pn_enter(regs);
 }
 
@@ -543,6 +664,7 @@ void cpu_enter_function(Call& c, u64 fn, std::initializer_list<u64> args) {
     regs[kRbp] = greg(c.uc, REG_RBP);
     regs[kRsp] = sp;
     regs[kRip] = fn;
+    if (g_wow) regs[kFs] = stack_top()[kProgramFs];
     pn_enter(regs);
 }
 

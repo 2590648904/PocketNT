@@ -1,7 +1,100 @@
 #ifdef __x86_64__
-// void pn_enter(const uint64_t regs[7]);  rcx, rdx, r8, r9, rbp, rsp, rip
-// Loads what Windows' code begins with and jumps to it. The processor's control words are those of a new thread on Windows.
+// Between Windows' code and the kernel's. In the process of a 32-bit program FS has another base in each (trap_x64.cpp).
+#define ALT_STACK 0x80000
+#define TOP       0x40
+
+// From here to pn_signal_end FS may have either.
     .text
+    .p2align 4
+pn_signal_begin:
+
+// rax = the base of FS; needs 8 bytes at (%rsp) and changes rcx, r11, rdi, rsi
+.macro get_fs
+    testl   $1, pn_fsgsbase(%rip)
+    jz      1f
+    rdfsbase %rax
+    jmp     2f
+1:  movl    $0x1003, %edi               // ARCH_GET_FS
+    movq    %rsp, %rsi
+    movl    $158, %eax                  // arch_prctl
+    syscall
+    movq    (%rsp), %rax
+2:
+.endm
+// The base of FS = rsi; changes rax, rcx, r11, rdi
+.macro set_fs
+    testl   $1, pn_fsgsbase(%rip)
+    jz      1f
+    wrfsbase %rsi
+    jmp     2f
+1:  movl    $0x1002, %edi               // ARCH_SET_FS
+    movl    $158, %eax
+    syscall
+2:
+.endm
+
+// A signal's handler: the real one is in pn_handlers.
+    .global pn_signal_entry
+    .type pn_signal_entry, @function
+pn_signal_entry:
+    movq    168(%rdx), %rax             // where the thread was: uc_mcontext.gregs[REG_RIP]
+    leaq    pn_signal_begin(%rip), %rcx
+    cmpq    %rcx, %rax
+    jb      3f
+    leaq    pn_signal_end(%rip), %rcx
+    cmpq    %rcx, %rax
+    jb      .Lprogram
+3:  leaq    __executable_start(%rip), %rcx
+    cmpq    %rcx, %rax
+    jb      4f
+    leaq    etext(%rip), %rcx
+    cmpq    %rcx, %rax
+    jb      .Lkernel
+4:  cmpq    pn_vdso(%rip), %rax
+    jb      .Lprogram
+    cmpq    pn_vdso+8(%rip), %rax
+    jae     .Lprogram
+.Lkernel:                               // FS is the kernel's already
+    leaq    pn_handlers(%rip), %rax
+    jmpq    *(%rax,%rdi,8)
+
+.Lprogram:
+    subq    $24, %rsp
+    movq    %rdi, %r8
+    movq    %rsi, %r9
+    movq    %rsp, %r10
+    andq    $-ALT_STACK, %r10
+    addq    $(ALT_STACK - TOP), %r10
+    get_fs
+    movq    %rax, 8(%rsp)
+    movq    (%r10), %rsi
+    cmpq    %rax, %rsi
+    je      5f
+    movq    %rax, 8(%r10)
+    set_fs
+5:  movq    %r8, %rdi
+    movq    %r9, %rsi
+    leaq    pn_handlers(%rip), %rax
+    callq   *(%rax,%rdi,8)
+    movq    %rsp, %r10
+    andq    $-ALT_STACK, %r10
+    addq    $(ALT_STACK - TOP), %r10
+    movq    8(%rsp), %rsi
+    movq    16(%r10), %rcx              // another one that it is to have
+    testq   %rcx, %rcx
+    cmovneq %rcx, %rsi
+    movq    $0, 16(%r10)
+    cmpq    (%r10), %rsi
+    je      6f
+    set_fs
+6:  addq    $32, %rsp                   // and the return address: the way back is sigreturn, from here
+    movl    $15, %eax
+    syscall
+    ud2
+    .size pn_signal_entry, .-pn_signal_entry
+
+// void pn_enter(const uint64_t regs[8]);  rcx, rdx, r8, r9, rbp, rsp, rip, the base of FS or 0
+// Loads what Windows' code begins with and jumps to it. The processor's control words are those of a new thread on Windows.
     .global pn_enter
     .type pn_enter, @function
     .p2align 4
@@ -12,7 +105,12 @@ pn_enter:
     movl    $0x1F80, (%rsp)
     ldmxcsr (%rsp)
     cld
-    movq    %rdi, %rax
+    movq    %rdi, %rdx
+    movq    56(%rdi), %rsi
+    testq   %rsi, %rsi
+    jz      7f
+    set_fs
+7:  movq    %rdx, %rax
     movq    0(%rax), %rcx
     movq    8(%rax), %rdx
     movq    16(%rax), %r8
@@ -29,6 +127,7 @@ pn_enter:
     xorl    %r15d, %r15d
     jmpq    *%rax
     .size pn_enter, .-pn_enter
+pn_signal_end:
 
     .section .note.GNU-stack,"",@progbits
 #endif

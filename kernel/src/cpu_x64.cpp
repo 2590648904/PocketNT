@@ -2,6 +2,7 @@
 #include "cpu_x64.hpp"
 
 #include <cpuid.h>
+#include <sys/auxv.h>
 
 #include <algorithm>
 #include <cstring>
@@ -67,6 +68,8 @@ const ProcessorX64& cpu_x64() {
     return cpu;
 }
 
+bool can_write_fs() { return getauxval(AT_HWCAP2) & 2; }  // HWCAP2_FSGSBASE
+
 void setup_processor(u8* k) {
     constexpr u32 kFeatures = 0x274, kXState = 0x3D8;
     const ProcessorX64& p = cpu_x64();
@@ -82,6 +85,7 @@ void setup_processor(u8* k) {
     feature(14, p.ecx1 & bit_CMPXCHG16B);
     feature(17, p.xstate != 0);
     feature(20, true);
+    feature(22, can_write_fs());
     feature(23, true);  // __fastfail
     feature(28, p.ecx1 & bit_RDRND);
     feature(32, p.edx81 >> 27 & 1);  // RDTSCP
@@ -129,6 +133,7 @@ struct Decoded {
     u32 immediate = 0;  // its length
     i64 value = 0;
     bool fs = false, gs = false;
+    bool x86 = false;  // 32-bit code
 };
 
 bool one_byte_modrm(u8 op) {
@@ -152,7 +157,7 @@ u32 one_byte_immediate(const Decoded& d) {
     if (op == 0x68 || op == 0x69 || op == 0x81 || op == 0xA9 || op == 0xC7) return z;
     if (op == 0xE8 || op == 0xE9) return 4;
     if (op >= 0xB8 && op <= 0xBF) return d.wide ? 8 : z;
-    if (op >= 0xA0 && op <= 0xA3) return 8;
+    if (op >= 0xA0 && op <= 0xA3) return d.x86 ? 4 : 8;
     if (op == 0xC2 || op == 0xCA) return 2;
     if (op == 0xC8) return 3;
     if (op == 0xF6 && (d.modrm >> 3 & 7) < 2) return 1;
@@ -179,17 +184,18 @@ bool parse(const u8* code, Decoded& d) {
             default: more = false;
         }
     }
-    if ((*d.p & 0xF0) == 0x40) d.rex = *d.p++;
+    if (!d.x86 && (*d.p & 0xF0) == 0x40) d.rex = *d.p++;
+    const bool vector = !d.x86 || d.p[1] >= 0xC0;  // the same bytes are LES, LDS and BOUND in 32-bit code
     auto prefix = [&](int pp) { d.half = pp == 1, d.rep = pp == 2 ? 0xF3 : pp == 3 ? 0xF2 : 0; };
-    if (*d.p == 0xC5) {
+    if (vector && *d.p == 0xC5) {
         const u8 b = d.p[1];
         d.vex = true, d.map = 1, d.rex = b & 0x80 ? 0 : 4, d.vvvv = ~b >> 3 & 15, prefix(b & 3), d.p += 2;
         d.op = *d.p++;
-    } else if (*d.p == 0xC4) {
+    } else if (vector && *d.p == 0xC4) {
         const u8 b = d.p[1], e = d.p[2];
         d.vex = true, d.map = b & 31, d.rex = static_cast<u8>((~b >> 5 & 7) | (e >> 7 << 3)), d.vvvv = ~e >> 3 & 15, prefix(e & 3), d.p += 3;
         d.op = *d.p++;
-    } else if (*d.p == 0x62) {
+    } else if (vector && *d.p == 0x62) {
         const u8 b = d.p[1], e = d.p[2];
         d.vex = d.evex = true, d.map = b & 7, d.rex = static_cast<u8>((~b >> 5 & 7) | (e >> 7 << 3)), d.vvvv = ~e >> 3 & 15, prefix(e & 3), d.p += 4;
         d.op = *d.p++;
@@ -220,7 +226,7 @@ bool parse(const u8* code, Decoded& d) {
                 if (d.index == 4) d.index = -1;
                 if ((sib & 7) == 5 && mod == 0) d.base = -1, bytes = 4;
             } else if ((d.modrm & 7) == 5 && mod == 0) {
-                d.base = 16, bytes = 4;
+                d.base = d.x86 ? -1 : 16, bytes = 4;
             } else {
                 d.base = d.rm;
             }
@@ -246,8 +252,9 @@ constexpr int kRegs[] = {REG_RAX, REG_RCX, REG_RDX, REG_RBX, REG_RSP, REG_RBP, R
 
 }  // namespace
 
-bool decode_x64(const u8* code, Instruction& o) {
+bool decode_x64(const u8* code, Instruction& o, bool x86) {
     Decoded d;
+    d.x86 = x86;
     if (!parse(code, d) || d.lock) return false;
     o.length = static_cast<u32>(d.p - d.start);
     o.vex = d.vex;
@@ -318,6 +325,7 @@ bool privileged_x64(const u8* code) {
 bool divides_by_zero(ucontext_t* uc) {
     const u64 pc = uc_pc(uc);
     Decoded d;
+    d.x86 = static_cast<u16>(greg(uc, REG_CSGSFS)) == 0x23;
     if (!AddressSpace::get().readable(pc, 1) || !parse(gp<u8>(pc), d) || d.map || (d.op != 0xF6 && d.op != 0xF7)) return true;
     const u32 size = d.op == 0xF6 ? 1 : d.wide ? 8 : d.half ? 2 : 4;
     u64 v = 0;

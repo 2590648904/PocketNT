@@ -112,6 +112,7 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
     ENTER_HOST();
     auto* uc = static_cast<ucontext_t*>(ucv);
     if (cpu_service_fault(sig, uc)) return on_sigsys(sig, si, ucv);
+    if (cpu_lost_segment(sig, uc)) return;
     const u64 pc = uc_pc(uc);
     Fault f{sig, si->si_code, 0, false, false, StackGrowth::None, false};
     cpu_describe(sig, si, uc, f);
@@ -144,13 +145,22 @@ struct Thread::Callout {
     NTSTATUS status = 0;
 };
 
-constexpr size_t kAltStack = 512 * 1024;
+// Aligned, so that a handler finds the top of the one it runs on.
+static void* new_signal_stack() {
+    auto* p = static_cast<u8*>(mmap(nullptr, 2 * kAltStack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0));
+    if (p == MAP_FAILED) return nullptr;
+    auto* at = reinterpret_cast<u8*>(align_up(reinterpret_cast<u64>(p), kAltStack));
+    if (at != p) munmap(p, at - p);
+    if (const size_t rest = p + kAltStack - at; rest) munmap(at + kAltStack, rest);
+    return at;
+}
 
 static void set_signal_stack(void* p) {
     static std::atomic<bool> old{pretend_old_linux()};
     stack_t ss{};
     ss.ss_sp = p;
-    ss.ss_size = kAltStack;
+    ss.ss_size = kAltStack - kAltStackTop;
+    cpu_signal_stack(p);
     ss.ss_flags = SS_AUTODISARM;
     if (!old && sigaltstack(&ss, nullptr) == 0) return;
     if (!old && errno != EINVAL) fatal("sigaltstack: %s", strerror(errno));
@@ -168,8 +178,8 @@ NTSTATUS user_callback(Call& c, u32 api, const void* in, u32 len, std::vector<u8
     // that is running now was entered with its stack disarmed (SS_AUTODISARM), which is
     // what lets us register another; its sigreturn brings its own back.
     while (th->callout_stacks.size() <= depth) {
-        void* p = mmap(nullptr, kAltStack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p == MAP_FAILED) return st::NO_MEMORY;
+        void* p = new_signal_stack();
+        if (!p) return st::NO_MEMORY;
         th->callout_stacks.push_back(p);
     }
     const u64 sp = cpu_callback_stack(c, api, in, len);
@@ -197,8 +207,8 @@ u64 guest_call(Call& c, u64 fn, std::initializer_list<u64> args) {
     size_t depth = th->callouts.size();
     if (depth >= 64) return 0;
     while (th->callout_stacks.size() <= depth) {
-        void* p = mmap(nullptr, kAltStack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p == MAP_FAILED) return 0;
+        void* p = new_signal_stack();
+        if (!p) return 0;
         th->callout_stacks.push_back(p);
     }
     Thread::Callout co;
@@ -514,36 +524,24 @@ static void install_seccomp() {
 
 // Without the handler the question where a thread is would end its process.
 void trap_report_init() {
-    struct sigaction sa{};
-    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER | SA_RESTART;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_sigaction = [](int, siginfo_t*, void* uc) {
+    handle_signal(SIGUSR2, [](int, siginfo_t*, void* uc) {
         int e = errno;
         log_own_stack(static_cast<ucontext_t*>(uc));
         errno = e;
-    };
-    sigaction(SIGUSR2, &sa, nullptr);
+    }, SA_RESTART);
 }
 
 void trap_init() {
-    struct sigaction sa{};
-    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_sigaction = on_sigsys;
-    sigaction(SIGSYS, &sa, nullptr);
+    handle_signal(SIGSYS, on_sigsys, 0);
     trap_report_init();
-    sa.sa_sigaction = on_stop;
-    sa.sa_flags |= SA_RESTART;
-    sigaction(SIGUSR1, &sa, nullptr);
-    sa.sa_flags &= ~SA_RESTART;
-    sa.sa_sigaction = on_fault;
-    for (int s : {SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE}) sigaction(s, &sa, nullptr);
+    handle_signal(SIGUSR1, on_stop, SA_RESTART);
+    for (int s : {SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE}) handle_signal(s, on_fault, 0);
     install_seccomp();
 }
 
 void trap_thread_init(Thread* th) {
-    void* p = mmap(nullptr, kAltStack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p == MAP_FAILED) fatal("no memory for a signal stack");
+    void* p = new_signal_stack();
+    if (!p) fatal("no memory for a signal stack");
     set_signal_stack(p);
     th->altstack = p;
     sigset_t all;

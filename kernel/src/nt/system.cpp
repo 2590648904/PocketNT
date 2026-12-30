@@ -564,8 +564,10 @@ NTSYS(NtQuerySystemInformationEx) {
         if (const u64 h = c.arg(1) ? *gp<u64>(c.arg(1)) : 0; h && h != kCurrentProcess)
             if (auto o = handles().get(h); o && o->type == ObjType::Process && o.get() != &process())
                 wow = runs_x86(static_cast<Process*>(o.get())->image), x64 = runs_x64(static_cast<Process*>(o.get())->image);
-        u32 all[4] = {wow || x64 ? 0x7AA64u : 0xFAA64u, x64 ? 0xA8664u : 0x28664u}, n = 3;
-        if (x86_allowed()) all[2] = wow ? 0x1A014C : 0x12014C, n = 4;
+        u32 all[4] = {(wow || x64 ? 0x70000u : 0xF0000u) | kMachine}, n = 1;
+        if constexpr (!kX64) all[n++] = x64 ? 0xA8664 : 0x28664;
+        if (kX64 || x86_allowed()) all[n++] = wow ? 0x1A014C : 0x12014C;
+        ++n;  // the empty entry
         if (ret) *ret = n * 4;
         if (len < n * 4) return st::BUFFER_TOO_SMALL;
         std::memset(gp<void>(buf), 0, std::min<u32>(len, 0x14));

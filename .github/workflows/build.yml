@@ -4,9 +4,9 @@
 #   apk      builds everything there is, up to the APK, which can be downloaded from the run and tried
 #   site     builds the website, where it or the docs change
 #   windows  installs Windows as the app does, from Microsoft's server, and runs the guest tests (tests/guest) on it, on
-#            an ARM64 computer with Linux (scripts/test_local.sh). Windows is gone with the computer when the run ends:
+#            computers with Linux, ARM64 and x64 (scripts/test_local.sh). Windows is gone with the computer when the run ends:
 #            it is never kept, neither as an artifact nor in a cache.
-#   linux    takes the archive for ARM64 Linux as somebody who has just downloaded it, and follows docs/linux.md
+#   linux    takes the archives for Linux, ARM64 and x64, as somebody who has just downloaded it, and follows docs/linux.md
 #
 # What needs Android itself is left for a phone: the GPU, sound, the app (docs/development.md).
 # Code of pull requests runs here, so the token can only read, and there are no secrets.
@@ -82,13 +82,26 @@ jobs:
           path: build-apk/PocketNT.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: kernel
+          name: kernel-arm64
           path: |
             build/android/pocketnt
             build/android/pntsetup
           retention-days: 3
+      - name: The kernel for x64
+        run: CPU=x64 ./scripts/build_kernel.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-x64
+          path: |
+            build/android-x64/pocketnt
+            build/android-x64/pntsetup
+          retention-days: 3
       - name: Pack it for Linux
-        run: ./scripts/pack_linux.sh
+        run: ./scripts/pack_linux.sh && ./scripts/pack_linux.sh x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketNT-linux-x64
+          path: build/PocketNT-linux-x64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: PocketNT-linux-arm64
@@ -116,7 +129,14 @@ jobs:
   windows:
     needs: [checks, apk]
     if: ${{ needs.checks.outputs.windows == 'true' }}
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cpu: arm64, computer: ubuntu-24.04-arm, number: 12}
+          - {cpu: x64, computer: ubuntu-24.04, number: 9, images: --x64}
+    name: windows (${{ matrix.cpu }})
+    runs-on: ${{ matrix.computer }}
     timeout-minutes: 40
     env:
       PNT_DIR: ${{ github.workspace }}/pnt
@@ -124,7 +144,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: kernel
+          name: kernel-${{ matrix.cpu }}
           path: pnt
       - name: Make the computer more like a phone
         run: |
@@ -139,14 +159,19 @@ jobs:
           ./scripts/build_driver.sh
           ./scripts/build_shell.sh
       - name: Get Windows from Microsoft
-        run: python3 scripts/get_windows.py en windows.esd
+        run: python3 scripts/get_windows.py ${{ matrix.images }} en windows.esd
       - name: Install it
         run: |
           chmod +x pnt/pocketnt pnt/pntsetup
-          edition=$(pnt/pntsetup list windows.esd | awk -F'\t' '$2 == "Professional" && $5 == "12" && $7 == "Client" { print $1; exit }')
+          edition=$(pnt/pntsetup list windows.esd | awk -F'\t' '$2 == "Professional" && $5 == "${{ matrix.number }}" && $7 == "Client" { print $1; exit }')
           pnt/pntsetup install windows.esd "$edition" pnt/rootfs | tail -1
           rm windows.esd
-          cp build/guest/pntshell.exe build/guest/pntd3d.dll build/guest/pntaudio.dll build/guest/pntsxs.dll pnt/rootfs/Windows/System32/
+          if [ ${{ matrix.cpu }} = x64 ]; then
+            cp build/guest/pntshell64.exe pnt/rootfs/Windows/System32/pntshell.exe
+            for d in d3d audio sxs; do cp build/guest/pnt${d}64.dll pnt/rootfs/Windows/System32/pnt$d.dll; done
+          else
+            cp build/guest/pntshell.exe build/guest/pntd3d.dll build/guest/pntaudio.dll build/guest/pntsxs.dll pnt/rootfs/Windows/System32/
+          fi
           df -h .
       - name: It starts
         run: cd pnt && timeout 120 ./pocketnt --root rootfs cmd.exe /c ver
@@ -154,13 +179,18 @@ jobs:
         run: |
           sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
           ./scripts/test_local.sh
+      - name: Guest tests, 32-bit
+        if: ${{ !cancelled() && matrix.cpu == 'x64' }}
+        run: |
+          sudo prlimit --pid $$ --nice=40
+          X86=1 ./scripts/test_local.sh
       - name: As on an ARMv8.0 processor
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.cpu == 'arm64' }}
         run: |
           sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
           OLD_CPU=1 ./scripts/test_local.sh
       - name: As on Linux 4.14
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.cpu == 'arm64' }}
         run: |
           sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
           OLD_LINUX=1 ./scripts/test_local.sh
@@ -169,14 +199,21 @@ jobs:
   linux:
     needs: [checks, apk]
     if: ${{ needs.checks.outputs.windows == 'true' }}
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cpu: arm64, computer: ubuntu-24.04-arm}
+          - {cpu: x64, computer: ubuntu-24.04}
+    name: linux (${{ matrix.cpu }})
+    runs-on: ${{ matrix.computer }}
     timeout-minutes: 30
     env:
       POCKETNT_NO_COUNTER: 1  # a read of the cycle counter that was not replaced ends the program
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PocketNT-linux-arm64
+          name: PocketNT-linux-${{ matrix.cpu }}
       - name: What this computer is
         run: |
           uname -a; getconf PAGESIZE; id; ulimit -e
@@ -184,24 +221,24 @@ jobs:
           test ! -e /system
       - name: Unpack it
         run: |
-          tar -xzf PocketNT-linux-arm64.tar.gz
-          ls -l PocketNT-linux-arm64
-          ! find PocketNT-linux-arm64 -iname '*.esd' -o -iname 'ntdll.dll' | grep .
+          tar -xzf PocketNT-linux-${{ matrix.cpu }}.tar.gz
+          ls -l PocketNT-linux-${{ matrix.cpu }}
+          ! find PocketNT-linux-${{ matrix.cpu }} -iname '*.esd' -o -iname 'ntdll.dll' | grep .
       - name: It says what is missing
-        working-directory: PocketNT-linux-arm64
+        working-directory: PocketNT-linux-${{ matrix.cpu }}
         run: |
           code=0; ./pocketnt cmd.exe /c ver 2> said || code=$?
           cat said; [ $code = 2 ]; grep -q 'There is no Windows' said
           code=0; ./setup.sh < /dev/null 2> said || code=$?
           cat said; [ $code = 1 ]; grep -q -- --accept-license said
       - name: Install Windows
-        working-directory: PocketNT-linux-arm64
+        working-directory: PocketNT-linux-${{ matrix.cpu }}
         run: |
           ./setup.sh --accept-license
           test ! -e windows-en.esd
           du -sh rootfs
       - name: Programs run
-        working-directory: PocketNT-linux-arm64
+        working-directory: PocketNT-linux-${{ matrix.cpu }}
         run: |
           # is NAME EXPECTED-CODE EXPECTED-TEXT COMMAND...: what a command prints has the text (a regular expression), and its code is this.
           bad=0
@@ -236,7 +273,7 @@ jobs:
       - uses: actions/checkout@v4  # only now: the steps before have what a new user has
         with: {path: source}
       - name: Ctrl+C, and an end from outside
-        working-directory: PocketNT-linux-arm64
+        working-directory: PocketNT-linux-${{ matrix.cpu }}
         run: |
           python3 ../source/scripts/test_ctrl_c.py ./pocketnt
           ./pocketnt ping.exe -n 50 127.0.0.1 > /dev/null & sleep 3
@@ -244,7 +281,7 @@ jobs:
           sleep 5
           if pgrep -a pocketnt; then echo "WRONG something still runs"; exit 1; fi
       - name: On other distributions
-        working-directory: PocketNT-linux-arm64
+        working-directory: PocketNT-linux-${{ matrix.cpu }}
         run: |
           bad=0
           for image in debian:stable-slim fedora:latest alpine:latest; do

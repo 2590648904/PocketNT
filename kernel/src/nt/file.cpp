@@ -1832,7 +1832,8 @@ NTSTATUS map_section(const std::shared_ptr<Section>& sec, u64& base, u64 zero_bi
     if (sec->image) {
         // The translator of 32-bit programs keeps the address of a page of its own in 32 bits. Above 4 GB they were also those of a page
         // that the program can have, and its code there was run as ARM64 code, untranslated. The end is out of the program's way.
-        if (g_wow && !base && !zero_bits && sec->nt_path.find(u"\\xtajit") != std::u16string::npos)
+        // An x64 processor needs none: wow64cpu.dll goes to the program's code and back, which has an address of its in 32 bits.
+        if (g_wow && !base && !zero_bits && (sec->nt_path.find(u"\\xtajit") != std::u16string::npos || upcase(sec->nt_path).ends_with(u"\\WOW64CPU.DLL")))
             zero_bits = 0xFFFFFFFF, sec->last = true;
         s = map_image(sec, base, zero_bits);
         if (!nt_success(s)) return s;

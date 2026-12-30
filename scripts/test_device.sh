@@ -9,7 +9,7 @@
 #   OLD_LINUX=1 scripts/test_device.sh   as on a phone with Android 12 and Linux 4.14 (kernel/src/oldlinux.hpp)
 #   OLD_CPU=1 scripts/test_device.sh     as with a processor of ARMv8.0 (kernel/src/oldcpu.hpp)
 #   X86=1 scripts/test_device.sh         for x86; the root needs Windows/SysWOW64 (pntsetup add)
-#   X64=1 scripts/test_device.sh         with the programs of the tests built for x64
+#   X64=1 scripts/test_device.sh         with the programs of the tests built for x64; always so on a computer that is x64
 #
 # The device needs the kernel's directory with a root filesystem (scripts/make_rootfs.py):
 # PNT_DIR (default /data/local/tmp/pnt) holding pocketnt and rootfs/.
@@ -30,12 +30,13 @@ if [ ${#names[@]} -eq 0 ]; then
     for f in tests/guest/*.cmd; do
         n=$(basename "$f" .cmd)
         [[ $n == _* ]] && continue  # helpers that tests call
-        [[ -n "${X86:-}" && ( $n == atomics || $n == answers ) ]] && continue  # both know 64-bit processors and structures only
+        [[ -n "${X86:-}" && ( $n == atomics || $n == answers || $n == consoleio ) ]] && continue  # these know 64-bit processors and structures only
         [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
         names+=("$n")
     done
 fi
 
+machine=$(adb shell uname -m </dev/null | tr -d '\r')
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
     adb push -q build/android/{pocketnt,pntgpu,pntvk,pntsound} "$PNT_DIR/"
@@ -46,8 +47,15 @@ adb shell "TZ=UTC touch -t 202601150000 $PNT_DIR/rootfs/t/_helper.cmd"
 # Programs in tests/guest/src are built with zig, which has the Windows headers and libraries.
 if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || { ./scripts/build_driver.sh && ./scripts/build_shell.sh; } >/dev/null
-    [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
-    [ -f build/guest/pntshell.exe ] && adb push -q build/guest/pntshell.exe "$PNT_DIR/rootfs/Windows/System32/"
+    if [ "$machine" = x86_64 ]; then  # a Windows for x64
+        [ -n "${X86:-}" ] || X64=1
+        for f in pnt{d3d,audio,vk,gl,sxs,ui}64.dll pntshell64.exe; do
+            [ -f build/guest/$f ] && adb push -q build/guest/$f "$PNT_DIR/rootfs/Windows/System32/${f/64/}"
+        done
+    else
+        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/pntshell.exe ] && adb push -q build/guest/pntshell.exe "$PNT_DIR/rootfs/Windows/System32/"
+    fi
     if [ -n "${X86:-}" ]; then
         for d in d3d audio vk gl sxs ui; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
     fi
@@ -234,12 +242,14 @@ for n in "${names[@]}"; do
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
         adb shell "cd $PNT_DIR && TZ=Asia/Kolkata $env timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
             tr -d '\r' | LC_ALL=C sed -e '/^<[0-9]*> \[hard error\]/d' -e '/^\[gpu\] a transfer of a depth/d' >"$tmp/$n.out"
+        expected=tests/guest/$n.expected  # tests/guest/on_x64 has what a Windows for x64 says otherwise
+        [ "$machine" = x86_64 ] && [ -f "tests/guest/on_x64/$n.expected" ] && expected=tests/guest/on_x64/$n.expected
         if [ $update = 1 ]; then
-            cp "$tmp/$n.out" "tests/guest/$n.expected"
+            cp "$tmp/$n.out" "$expected"
             echo "recorded $n"
             break
         fi
-        if diff -a -u "tests/guest/$n.expected" "$tmp/$n.out" >"$tmp/$n.diff"; then
+        if diff -a -u "$expected" "$tmp/$n.out" >"$tmp/$n.diff"; then
             pass=$((pass + 1))
             echo "ok   $n${REPEAT:+ #$r}"
         else

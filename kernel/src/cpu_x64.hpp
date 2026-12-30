@@ -24,6 +24,7 @@ const ProcessorX64& cpu_x64();
 
 // KUSER_SHARED_DATA's part about the processor.
 void setup_processor(u8* kusd);
+bool can_write_fs();  // WRFSBASE and the like: the processor has them and Linux has turned them on
 
 struct Instruction {
     u32 length = 0;
@@ -38,7 +39,7 @@ struct Instruction {
 };
 // Whether it is one that can be passed over: what it reads is taken for zeros, what it writes is lost. Those that jump, divide or
 // are atomic are not.
-bool decode_x64(const u8* code, Instruction& out);
+bool decode_x64(const u8* code, Instruction& out, bool x86 = false);  // x86: it is 32-bit code
 bool privileged_x64(const u8* code);
 bool divides_by_zero(ucontext_t* uc);  // of a DIV or IDIV that failed
 

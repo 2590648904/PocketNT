@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the guest tests without a phone, on an ARM64 computer with Linux: the kernel is one static program that needs
+# Runs the guest tests without a phone, on a computer with Linux, ARM64 or x64: the kernel is one static program that needs
 # nothing of Android. GitHub does this for every pull request (.github/workflows/build.yml).
 #
 #   PNT_DIR=DIR scripts/test_local.sh [tests]     DIR holds pocketnt and rootfs/, which pntsetup makes
@@ -17,6 +17,7 @@ if [ ${#names[@]} -eq 0 ]; then
         n=$(basename "$f" .expected)
         case $n in
             gpu | pace_gpu | graphics | direct3d | video | sound | network | vk_smoke | vk_triangle | vk_objects | vk_draw) ;;
+            atomics | answers | consoleio) [ -n "${X86:-}" ] || names+=("$n") ;;  # these know 64-bit processors and structures only
             *) names+=("$n") ;;
         esac
     done

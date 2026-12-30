@@ -790,9 +790,31 @@ static void replace_calls(const Section& sec, u64 base) {
     PN_INFO("[image] %d system calls of %s replaced", changed, path.c_str());
 }
 
+#ifdef __x86_64__
+// wow64cpu.dll loads GS with a selector before it goes to 32-bit code. On Windows the TEB stays its base; on Linux it would be 0.
+// 32-bit code does not use GS: it is left alone.
+static void keep_gs(const Section& sec, u64 base) {
+    static constexpr u8 kLoads[] = {0x8E, 0xD9, 0x8E, 0xC1, 0x8E, 0xE9};  // mov ds, ecx; mov es, ecx; mov gs, ecx
+    for (auto& s : sec.img.sections) {
+        if (!(s.chars & 0x20000000)) continue;  // IMAGE_SCN_MEM_EXECUTE
+        const u8 *from = gp<u8>(base + s.va), *to = from + std::min(s.vsize, s.raw_size);
+        const u8* at = std::search(from, to, std::begin(kLoads), std::end(kLoads));
+        if (at == to) continue;
+        auto* page = gp<u8>(align_down(reinterpret_cast<u64>(at), kPage));
+        if (mprotect(page, 2 * kPage, PROT_READ | PROT_WRITE) != 0) return;  // cpu_lost_segment does it, then, more slowly
+        const_cast<u8*>(at)[4] = 0x66, const_cast<u8*>(at)[5] = 0x90;
+        mprotect(page, 2 * kPage, PROT_READ | PROT_EXEC);
+        return;
+    }
+}
+#endif
+
 static NTSTATUS map_and_prepare(const std::shared_ptr<Section>& sec, u64& base, u64 zero_bits) {
     const NTSTATUS s = map_image_impl(sec, base, zero_bits);
     if (g_untrapped && nt_success(s)) replace_calls(*sec, base);
+#ifdef __x86_64__
+    if (g_wow && nt_success(s) && upcase(sec->nt_path).ends_with(u"\\WOW64CPU.DLL")) keep_gs(*sec, base);
+#endif
     return s;
 }
 

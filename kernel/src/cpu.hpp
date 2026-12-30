@@ -81,6 +81,16 @@ u64* host_x18();
 
 bool host_pc(u64 pc);  // code of the kernel's, or Linux's
 
+// Signals' handlers. In a process of a 32-bit program each begins with a piece of assembly on x64 (enter_x64.S).
+void handle_signal(int sig, void (*handler)(int, siginfo_t*, void*), int flags);
+void cpu_runs_x86();                          // this process does; before the program's first instruction
+void cpu_signal_stack(void* stack);           // what the piece of assembly finds at its top
+bool cpu_lost_segment(int sig, ucontext_t* uc);  // a fault only because FS or GS had lost its base: it has it again
+// The registers of a thread that is in its 32-bit code, as a CONTEXT of x86 (its parts that ContextFlags names, for the second).
+bool cpu_x86_context(Thread& th, u8* context);
+bool cpu_set_x86_context(Thread& th, const u8* context);
+constexpr size_t kAltStack = 512 * 1024, kAltStackTop = 64;  // a signal stack, aligned to its size, and what is kept at its top
+
 void cpu_thread_init(Thread& th);                 // before it runs Windows' code
 void cpu_describe(int sig, const siginfo_t* si, ucontext_t* uc, Fault& f);  // at, write and execute
 bool cpu_service_fault(int sig, ucontext_t* uc);  // a system call that arrives as a fault: uc is then as after a call
