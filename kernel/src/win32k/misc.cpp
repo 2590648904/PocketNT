@@ -908,8 +908,10 @@ u32 thread_dpi_context() {
 static void tell_threads(u32 before) {
     const u32 now = thread_dpi_context();
     if (now == before) return;
-    for (auto& t : live_threads())
+    for (auto& t : live_threads()) {
+        std::lock_guard lk(wait_mutex());  // for the TEB
         if (u32* at = gp<u32>(t->teb + ci::Teb + ci::dpiContext); t->teb && *at == before) *at = now;
+    }
 }
 // A program may free user32 and load it again, as Steam's web helper does. What it said before still holds and it cannot say it
 // again, but the new user32 has it for unaware.
