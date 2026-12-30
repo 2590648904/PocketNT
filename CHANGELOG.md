@@ -13,6 +13,8 @@
   anew. Before, a browser stayed without a network until PocketNT was started again ([#546](https://github.com/everettjf/PocketNT/issues/546)).
 - **Windows within a window** open in older programs, such as those made with Visual Basic 6: they stopped with "Out of memory"
   ([#598](https://github.com/everettjf/PocketNT/issues/598)).
+- **Direct3D feature level 11.1**, which games made with Unity 2022.3 and later ask for: logic operations, and pixel shaders that draw to no target with several samples
+  ([#609](https://github.com/everettjf/PocketNT/issues/609)). On Mali GPUs that cannot write to buffers from a vertex shader such writes are left out.
 - **Esc on a keyboard** does not count as Android's Back ([#620](https://github.com/everettjf/PocketNT/issues/620)).
 - **The computer's name** can be changed, for example by `Rename-Computer` in PowerShell. It counts from the next start on ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 - **The form for a report** opens in the browser, since GitHub's app leaves its questions out ([#566](https://github.com/everettjf/PocketNT/issues/566)).
