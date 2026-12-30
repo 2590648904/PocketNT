@@ -16,6 +16,7 @@
 #include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #ifdef __APPLE__
@@ -3935,10 +3936,27 @@ static void copy_name(char* to, size_t cap, const char* from) {
     snprintf(to, cap, "%s", from ? from : "");
 }
 
+[[noreturn]] void probe();
+
 // What Windows programs ask about the phone's GPU. Only the instance and the physical device
 // are used: this runs before any device is made, and never creates resources on the GPU.
 static DeviceInfo query_device_info() {
     DeviceInfo out;
+#if !defined(__ANDROID__) && !defined(__APPLE__)
+    // On a phone the app has tried the driver before it gave this program to Windows; on a computer with Linux this is where it is
+    // tried, in a process of its own, since a driver may crash. Without one that is good enough Windows draws with WARP.
+    const pid_t child = fork();
+    if (!child) {
+        const int null = open("/dev/null", O_WRONLY);
+        dup2(null, 1);
+        dup2(null, 2);
+        g_probe = true;
+        probe();
+    }
+    int status = 0;
+    while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) return out;
+#endif
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};

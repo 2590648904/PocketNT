@@ -21,10 +21,14 @@ pn_signal_begin:
     movq    (%rsp), %rax
 2:
 .endm
-// The base of FS = rsi; changes rax, rcx, r11, rdi
+// The base of FS = rsi; changes rax, rcx, r11, rdi. WRFSBASE changes nothing but the base, and 32-bit code cannot use a segment
+// without a selector, whatever its base is: that of Linux' data segment goes into it first. ARCH_SET_FS takes it away again: 32-bit
+// programs need a processor and a Linux with WRFSBASE. (QEMU's own processor does not mind; real ones do.)
 .macro set_fs
     testl   $1, pn_fsgsbase(%rip)
     jz      1f
+    movl    $0x2B, %eax
+    movl    %eax, %fs
     wrfsbase %rsi
     jmp     2f
 1:  movl    $0x1002, %edi               // ARCH_SET_FS

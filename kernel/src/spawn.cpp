@@ -428,6 +428,8 @@ bool gpu_available() {
     return yes;
 }
 
+bool gpu_tried() { return std::getenv("POCKETNT_GPU_HOST") || gpu_program().ends_with("/libpntgpu.so"); }
+
 static int request(decltype(Request::what) what, const std::vector<int>& fds) {
     if (fds.size() + 3 > kMaxFds) return -1;
     Request r;

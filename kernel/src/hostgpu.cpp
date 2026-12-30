@@ -50,7 +50,7 @@ bool ask(::gpu::DeviceInfo& info) {
         return false;
     }
     pollfd p{sv[0], POLLIN, 0};
-    const int ready = poll(&p, 1, 5000);
+    const int ready = poll(&p, 1, 20000);
     ssize_t got = -1;
     if (ready > 0) {
         do got = recv(sv[0], &info, sizeof info, 0);
@@ -114,6 +114,11 @@ HostGpuInfo probe() {
 const HostGpuInfo& host_gpu_info() {
     static const HostGpuInfo info = probe();
     return info;
+}
+
+bool gpu_usable() {
+    static const bool yes = gpu_available() && (gpu_tried() || host_gpu_info().valid);
+    return yes;
 }
 
 std::u16string host_gpu_name() {
