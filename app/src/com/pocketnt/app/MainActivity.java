@@ -4,9 +4,11 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -14,6 +16,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -176,6 +179,13 @@ public final class MainActivity extends PanelActivity {
         super.onDestroy();
         main.removeCallbacks(tooLong);
         if (setup != null) setup.cancel();
+        if (usbReceiverRegistered) {
+            try {
+                unregisterReceiver(usbReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            usbReceiverRegistered = false;
+        }
         session.detach(this);
     }
 
@@ -278,6 +288,7 @@ public final class MainActivity extends PanelActivity {
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
         if (Programs32.missing(session.kernel)) barButton(R.string.bar_32, R.drawable.ic_menu_chip, () -> Programs32.show(this));
+        barButton(R.string.bar_usb_optical, R.drawable.ic_menu_features, this::connectUsbOptical);
         addCaptureButton();
         if (Language.canChoose()) barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
         barButton(R.string.bar_clean, R.drawable.ic_menu_clean, () -> Cleanup.show(this));
@@ -622,6 +633,71 @@ public final class MainActivity extends PanelActivity {
                 main.post(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }, "pocketnt-files").start();
+    }
+
+    private boolean usbReceiverRegistered;
+    private UsbOptical.Drive pendingUsbDrive;
+
+    private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!UsbOptical.ACTION_PERMISSION.equals(intent.getAction())) return;
+            UsbOptical.Drive drive = pendingUsbDrive;
+            pendingUsbDrive = null;
+            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && drive != null) {
+                openUsbOptical(drive);
+            } else {
+                Toast.makeText(MainActivity.this, R.string.usb_denied, Toast.LENGTH_SHORT).show();
+            }
+        }
+    };
+
+    private void connectUsbOptical() {
+        List<UsbOptical.Drive> drives = UsbOptical.findDrives(this);
+        if (drives.isEmpty()) {
+            Toast.makeText(this, R.string.usb_none, Toast.LENGTH_LONG).show();
+            return;
+        }
+        UsbOptical.Drive drive = drives.get(0);
+        if (UsbOptical.hasPermission(this, drive)) {
+            openUsbOptical(drive);
+            return;
+        }
+        if (!usbReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(UsbOptical.ACTION_PERMISSION);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(usbReceiver, filter);
+            usbReceiverRegistered = true;
+        }
+        pendingUsbDrive = drive;
+        UsbOptical.requestPermission(this, drive);
+    }
+
+    private void openUsbOptical(UsbOptical.Drive drive) {
+        new Thread(() -> {
+            UsbOptical.OpenDrive opened = UsbOptical.open(this, drive);
+            if (opened == null) {
+                main.post(() -> Toast.makeText(this, R.string.usb_failed, Toast.LENGTH_LONG).show());
+                return;
+            }
+            UsbOpticalBridge bridge = new UsbOpticalBridge(opened);
+            try {
+                boolean ready = bridge.start();
+                session.kernel.setUsbBridge(bridge);
+                main.post(() -> {
+                    Toast.makeText(this,
+                            getString(ready ? R.string.usb_connected : R.string.usb_no_disc, bridge.label()),
+                            Toast.LENGTH_LONG).show();
+                    if (panel != null && session.running()) {
+                        session.stop();
+                        launch(null);
+                    }
+                });
+            } catch (IOException e) {
+                bridge.close();
+                main.post(() -> Toast.makeText(this, R.string.usb_failed, Toast.LENGTH_LONG).show());
+            }
+        }, "pocketnt-usb-open").start();
     }
 
     private boolean askedForStorage;
