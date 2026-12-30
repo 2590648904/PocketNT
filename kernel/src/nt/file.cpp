@@ -26,6 +26,7 @@
 #include "../vm.hpp"
 #include "../win32k/session.hpp"
 #include "../win32k/win32k.hpp"
+#include "devices.hpp"
 #include "disc.hpp"
 #include "afd.hpp"
 #include "alpc.hpp"
@@ -33,6 +34,7 @@
 #include "android.hpp"
 #include "mount.hpp"
 #include "nsi.hpp"
+#include "pad.hpp"
 #include "pcw.hpp"
 #include "mmcss.hpp"
 #include "sound.hpp"
@@ -94,7 +96,8 @@ std::u16string file_device_path(Object* o) {
 // ---- time and attributes --------------------------------------------------------------------
 
 constexpr u32 FILE_ATTRIBUTE_READONLY = 0x1, FILE_ATTRIBUTE_HIDDEN = 0x2, FILE_ATTRIBUTE_SYSTEM = 0x4, FILE_ATTRIBUTE_DIRECTORY = 0x10,
-              FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
+              FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_ATTRIBUTE_SPARSE_FILE = 0x200,
+              FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
 
 static std::string base_name(const std::string& p) {
     auto s = p.find_last_of('/');
@@ -130,6 +133,8 @@ static u32 tag_of(const struct stat& sb, const std::string& path) {
 
 static bool set_attributes(const std::string& path, u32 a) {
     a &= kKeptAttributes;
+    // Only FSCTL_SET_SPARSE changes this one.
+    if (u32 was = 0; getxattr(path.c_str(), kAttributes, &was, sizeof was) == sizeof was) a |= was & FILE_ATTRIBUTE_SPARSE_FILE;
     return setxattr(path.c_str(), kAttributes, &a, sizeof a, 0) == 0;
 }
 
@@ -212,11 +217,12 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         std::shared_ptr<File> f;
         u64 opened = FILE_OPENED;
         if (d == u"NULL" || d == u"NUL") f = make_fd_file(::open("/dev/null", O_RDWR | O_CLOEXEC), true, Device::Null);
-        // The Plug and Play manager, which cfgmgr32 connects to when it loads: there are no
-        // devices to report.
-        else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::Null);
+        // The Plug and Play manager, which cfgmgr32 connects to when it loads.
+        else if (d == u"DEVICEAPI\\CMAPI") f = make_fd_file(-1, false, Device::CmApi);
         // Where it asks to hear of devices that come and go.
         else if (d == u"DEVICEAPI\\CMNOTIFY") attach_endpoint(*(f = make_fd_file(-1, false, Device::CmNotify)), -1);
+        // ... and for lists of them (DevGetObjects).
+        else if (d == u"DEVICEAPI\\DEV\\QUERY") attach_endpoint(*(f = make_fd_file(-1, false, Device::DevQuery)), -1);
         else if (d == u"PCWDRV") attach_endpoint(*(f = make_fd_file(-1, false, Device::Pcw)), -1);
         // The kernel crypto driver: bcryptprimitives seeds its generator from it.
         else if (d == u"CNG") f = make_fd_file(-1, false, Device::Random);
@@ -251,6 +257,10 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         }
         else if (d == u"MOUNTPOINTMANAGER") f = make_fd_file(-1, false, Device::Mount);
         else if (d == u"PNTSOUND") sound_open(*(f = make_fd_file(-1, false, Device::Sound)));
+        else if (d.compare(0, 8, u"USB#VID_") == 0 || d.compare(0, 8, u"HID#VID_") == 0) {
+            f = make_fd_file(-1, false, Device::Pad);
+            if (!pad_open(rp.device, *f)) return st::OBJECT_NAME_NOT_FOUND;
+        }
         else if (d == u"PNTANDROID") f = make_fd_file(-1, false, Device::Android);
         else if (d == u"MMCSS\\MMTHREAD" || d == u"MMCSS\\TASKINDEX")
             opened = mmcss_open(*(f = make_fd_file(-1, false, Device::Mmcss)), d == u"MMCSS\\MMTHREAD", ea, ea_len);
@@ -389,6 +399,7 @@ NTSYS(NtReadFile) {
     ssize_t n;
     if (f->dev == Device::Afd) return afd_read_write(c, f, false);
     about_to_write(buf, len);
+    if (f->dev == Device::Pad) return pad_read(c, f, buf, len);
     if (f->dev == Device::Pipe && f->sock) return pipe_read(c, f, buf, len);
     if (f->dev == Device::ConDrv) {
         u64 done = 0;
@@ -655,6 +666,16 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
             return st::SUCCESS;
         }
         case 43: if (!need(4)) return st::INFO_LENGTH_MISMATCH; *gp<u32>(buf) = 2; return st::SUCCESS;  // FileIoPriorityHintInformation
+        case 54: {  // FileStandardLinkInformation (12 bytes)
+            if (!need(12)) return st::INFO_LENGTH_MISMATCH;
+            std::memset(gp<void>(buf), 0, 12);
+            const u32 links = have && f->dev == Device::Disk ? static_cast<u32>(sb.st_nlink) : 1u;
+            *gp<u32>(buf) = links;
+            *gp<u32>(buf + 4) = links;
+            gp<u8>(buf)[8] = f->delete_on_close;
+            gp<u8>(buf)[9] = 1;  // AccessibleIfMarkedForDelete
+            return st::SUCCESS;
+        }
         case 55: return st::INVALID_PARAMETER;  // FileRemoteProtocolInformation: all files here are local
         case 59: {  // FileIdInformation
             if (!need(24)) return st::INFO_LENGTH_MISMATCH;
@@ -721,6 +742,33 @@ NTSYS(NtQueryInformationFile) {
     s = fill_file_info(f.get(), c.arg32(4), c.arg(2), c.arg32(3), written);
     if (nt_success(s) || s == st::BUFFER_OVERFLOW) put_iosb(c.arg(1), s, written);
     return s;
+}
+
+// Whether both paths are one entry of one directory, to which a link may lead.
+static bool same_entry(const std::string& a, const std::string& b) {
+    struct stat x, y;
+    auto same = [&] { return x.st_dev == y.st_dev && x.st_ino == y.st_ino; };
+    if (lstat(a.c_str(), &x) != 0 || lstat(b.c_str(), &y) != 0 || !same()) return false;
+    const std::string in_a = a.substr(0, a.rfind('/') + 1), in_b = b.substr(0, b.rfind('/') + 1);
+    return stat(in_a.c_str(), &x) == 0 && stat(in_b.c_str(), &y) == 0 && same();
+}
+
+// Gives a file its own name in another case. In Android's shared storage both are one name, and it takes a third one in between.
+static int respell(const std::string& from, const std::string& to) {
+    struct stat sb;
+    if (from == to || lstat(to.c_str(), &sb) != 0) return rename(from.c_str(), to.c_str());
+    std::string via = to;
+    do via.insert(to.rfind('/') + 1, "~");
+    while (lstat(via.c_str(), &sb) == 0);
+    if (rename(from.c_str(), via.c_str()) != 0) return -1;
+    if (rename(via.c_str(), to.c_str()) == 0) {
+        unlink(via.c_str());  // renaming one name of a file to another does nothing
+        return 0;
+    }
+    const int e = errno;
+    rename(via.c_str(), from.c_str());
+    errno = e;
+    return -1;
 }
 
 // A second name for a file. Android does not let apps have hard links, so there it becomes a copy.
@@ -845,8 +893,14 @@ NTSYS(NtSetInformationFile) {
             ResolvedPath rp;
             s = resolve_nt_path(name, rp);
             if (!nt_success(s)) return s;
-            if ((rp.exists || rp.link) && !replace) return st::OBJECT_NAME_COLLISION;
-            if (rp.exists && !rp.link && rp.host != f->host_path && !file_can_be_replaced(rp.host)) return st::ACCESS_DENIED;
+            // The file itself is not in the way of its own name in another case. The new name is spelled as it is asked for.
+            while (name.ends_with(u'\\')) name.pop_back();
+            const std::u16string asked = name.substr(name.find_last_of(u"\\/") + 1);
+            auto is_asked = [&](const std::string& host) { return fold(widen(base_name(host))) == fold(asked); };
+            const bool itself = !link && (rp.exists || rp.link) && is_asked(f->host_path) && same_entry(rp.host, f->host_path);
+            std::string named = is_asked(rp.host) ? rp.host.substr(0, rp.host.rfind('/') + 1) + narrow(asked) : rp.host;
+            if ((rp.exists || rp.link) && !replace && !itself) return st::OBJECT_NAME_COLLISION;
+            if (rp.exists && !rp.link && !itself && rp.host != f->host_path && !file_can_be_replaced(rp.host)) return st::ACCESS_DENIED;
             if (link) {
                 s = rp.exists && rp.host == f->host_path ? st::SUCCESS : another_name(f->host_path, rp.host);
                 if (!nt_success(s)) return s;
@@ -854,9 +908,14 @@ NTSYS(NtSetInformationFile) {
                 break;
             }
             journal(f->host_path, kOldName);
-            if (rename(f->host_path.c_str(), rp.host.c_str()) != 0) return errno_status(errno);
-            journal(rp.host, kNewName);
-            f->host_path = rp.host;
+            if (itself) {
+                if (respell(f->host_path, named) != 0) return errno_status(errno);
+            } else {
+                if (rename(f->host_path.c_str(), rp.host.c_str()) != 0) return errno_status(errno);
+                if (named != rp.host && rename(rp.host.c_str(), named.c_str()) != 0) named = rp.host;
+            }
+            journal(named, kNewName);
+            f->host_path = named;
             f->nt_path = name;
             break;
         }
@@ -1024,7 +1083,7 @@ NTSYS(NtQueryVolumeInformationFile) {
 //   "  a period, or nothing at the end of the name ("cmd.exe.*" finds cmd.exe)
 static bool mask_match(const std::u16string& mask, const std::u16string& name) {
     if (mask.empty() || mask == u"*" || mask == u"*.*") return true;
-    const std::u16string m = upcase(mask), n = upcase(name);
+    const std::u16string m = fold(mask), n = fold(name);
     const size_t last_period = n.rfind(u'.');
     std::vector<bool> at(m.size() + 1), next;  // the places in the mask that the name so far can have led to
     at[0] = true;
@@ -1119,7 +1178,7 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
         std::sort(f->entries.begin(), f->entries.end(), [](const std::string& a, const std::string& b) {
             auto rank = [](const std::string& n) { return n == "." ? 0 : n == ".." ? 1 : 2; };  // programs count on these coming first
             if (rank(a) != rank(b)) return rank(a) < rank(b);
-            return upcase(widen(a)) < upcase(widen(b));
+            return fold(widen(a)) < fold(widen(b));
         });
         f->listed = true;
         f->next_entry = 0;
@@ -1243,18 +1302,42 @@ NTSYS(NtDeviceIoControlFile) {
         return s;
     }
     if (f->dev == Device::Pcw) return pcw_ioctl(c, f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9));
-    if (f->dev == Device::CmNotify) {  // 0x470800 and 0x47080c register, 0x470804 stops; the others wait for news
-        u32 code = c.arg32(5);
+    if (f->dev == Device::CmApi) {
+        u64 info = 0;
+        s = cmapi_ioctl(c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
+    if (f->dev == Device::DevQuery) {
+        u64 info = 0;
+        {
+            std::lock_guard lk(f->mu);
+            s = devquery_ioctl(f->state, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        }
+        if (s == st::PENDING) return submit_io(c, f, 0, [](NTSTATUS& rs, u64&, NTSTATUS end) { return end && (rs = end, true); });
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
+    if (f->dev == Device::CmNotify) {
+        const u32 code = c.arg32(5);
         PN_TRACE("    device notification request %x", code);
-        if (code != 0x470800 && code != 0x470804 && code != 0x47080C)
+        if (code != 0x470800 && code != 0x470804 && code != 0x47080C)  // the others wait for news
             return submit_io(c, f, 0, [](NTSTATUS& rs, u64&, NTSTATUS end) { return end && (rs = end, true); });
-        complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
-        return st::SUCCESS;
+        u64 info = 0;
+        s = code == 0x47080C ? st::SUCCESS : cm_notify(*f, code, c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
     }
     if (f->dev == Device::Sound) {
         u64 info = 0;
         s = sound_ioctl(*f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
         complete_io(c, c.arg(1), c.arg(4), s, info);
+        return s;
+    }
+    if (f->dev == Device::Pad) {
+        u64 info = 0;
+        s = pad_ioctl(*f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
+        if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
         return s;
     }
     if (f->dev == Device::Android) {
@@ -1314,19 +1397,6 @@ NTSYS(NtDeviceIoControlFile) {
     if (const Volume* v = whole_volume(*f)) {
         s = volume_ioctl(c, f, *v);
         if (s != st::INVALID_DEVICE_REQUEST) return s;
-    }
-    // The Plug and Play manager. The request succeeds; how it went is in the answer: {ULONG; NTSTATUS; ULONG size in bytes; ...}.
-    // There are no devices: the lists of their names (0x470803) and interfaces (0x470807) are empty, that is one zero character.
-    // The classes of devices (0x47080b, by number) are over at once: programs count on until they are, whatever else goes wrong.
-    if (u32 code = c.arg32(5); f->dev == Device::Null && (code == 0x470803 || code == 0x470807 || code == 0x47080B)) {
-        const u32 room = c.arg32(9);
-        if (room < 20 || !c.arg(8)) return st::INVALID_PARAMETER;
-        std::memset(gp<void>(c.arg(8)), 0, room);
-        u32* head = gp<u32>(c.arg(8));
-        if (code == 0x47080B) head[1] = static_cast<u32>(st::NO_MORE_ENTRIES);
-        else head[1] = static_cast<u32>(room < 22 ? st::BUFFER_TOO_SMALL : st::SUCCESS), head[2] = 2;
-        complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, room);
-        return st::SUCCESS;
     }
     PN_INFO("[file] NtDeviceIoControlFile code 0x%x not supported", c.arg32(5));
     return st::INVALID_DEVICE_REQUEST;
@@ -1432,6 +1502,36 @@ static NTSTATUS delete_link(Call& c, File& f) {
     return st::SUCCESS;
 }
 
+// A folder of the host's that cannot do it answers as a FAT volume does.
+static NTSTATUS not_sparse_status() { return errno == EOPNOTSUPP ? st::INVALID_DEVICE_REQUEST : errno_status(errno); }
+
+// FSCTL_SET_SPARSE. The host's files have holes in any case: what is never written takes no room and reads as zeros. So only the mark is left.
+static NTSTATUS set_sparse(Call& c, const File& f) {
+    struct stat sb;
+    if (::stat(f.host_path.c_str(), &sb) != 0) return errno_status(errno);
+    if (S_ISDIR(sb.st_mode)) return st::INVALID_PARAMETER;
+    if (!(file_rights(f.access) & 0x102)) return st::ACCESS_DENIED;  // FILE_WRITE_DATA, FILE_WRITE_ATTRIBUTES
+    const bool sparse = !c.arg(6) || !c.arg32(7) || *gp<u8>(c.arg(6));
+    const u32 a = (attributes_of(sb, f.host_path) & kKeptAttributes) | (sparse ? FILE_ATTRIBUTE_SPARSE_FILE : 0);
+    if (setxattr(f.host_path.c_str(), kAttributes, &a, sizeof a, 0) != 0) return not_sparse_status();
+    complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
+    return st::SUCCESS;
+}
+
+// FSCTL_SET_ZERO_DATA {FileOffset, BeyondFinalZero}: zeros in a part of the file, which gives its room back. The file gets no longer by it.
+static NTSTATUS set_zeros(Call& c, const File& f) {
+    if (!c.arg(6) || c.arg32(7) < 16) return st::INVALID_PARAMETER;
+    const i64 from = *gp<i64>(c.arg(6)), to = *gp<i64>(c.arg(6) + 8);
+    if (from < 0 || to < from) return st::INVALID_PARAMETER;
+    if (!(file_rights(f.access) & 0x2)) return st::ACCESS_DENIED;  // FILE_WRITE_DATA
+    struct stat sb;
+    if (::fstat(f.fd, &sb) != 0) return errno_status(errno);
+    const i64 end = std::min<i64>(to, sb.st_size);
+    if (from < end && ::fallocate(f.fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, from, end - from) != 0) return not_sparse_status();
+    complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 0);
+    return st::SUCCESS;
+}
+
 NTSYS(NtFsControlFile) {
     NTSTATUS s;
     auto f = file_of(c.arg(0), s);
@@ -1479,6 +1579,8 @@ NTSYS(NtFsControlFile) {
             complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, 16);
             return st::SUCCESS;
         }
+        case 0x900C4: return set_sparse(c, *f);
+        case 0x980C8: return set_zeros(c, *f);
         case 0x900A4: return set_link(c, *f);
         case 0x900A8: return get_link(c, *f);
         case 0x900AC: return delete_link(c, *f);
@@ -1597,6 +1699,8 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         std::u16string up = upcase(sec->nt_path);
         if (up.ends_with(u"\\EVENTVIEWER.DLL")) alpc_event_log();
         else if (up.ends_with(u"\\TASKSCHD.DLL")) alpc_task_scheduler();
+        else if (up.ends_with(u"\\USERMGR.DLL")) alpc_user_manager(true);
+        else if (up.ends_with(u"\\USERMGRCLI.DLL")) alpc_user_manager(false);
         else if (up.ends_with(u"\\WEVTAPI.DLL") || up.ends_with(u"\\CLR.DLL")) alpc_reads_events();
     } else {
         sec = std::make_shared<Section>();

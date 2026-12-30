@@ -71,7 +71,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     Entry idle{u"", 0, 0, {}};
     u32 cpus = 0;
     for (const CpuTimes& t : cpu_times()) {
-        idle.host.kernel += t.idle;
+        idle.host.kernel = idle.host.cpu += t.idle;
         idle.host.threads.push_back({cpus++ * 8ull, 0, t.idle, 0, true});
     }
     all.push_back(std::move(idle));
@@ -120,8 +120,11 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
         return st::SUCCESS;
     }
     const u32 per_thread = kind == ProcessList::Extended ? 0x88 : 0x50;
+    // What follows the threads in the full list (SYSTEM_PROCESS_INFORMATION_EXTENSION). Task Manager gives up on the whole list
+    // when a process is of a kind that it does not know, so the name cannot be in its place.
+    const u32 extension = kind == ProcessList::Full ? 0x170 : 0;
     auto size_of = [&](const Entry& e) {
-        return static_cast<u32>((0x100 + e.host.threads.size() * per_thread + (e.name.size() + 1) * 2 + 7) & ~7ull);
+        return static_cast<u32>((0x100 + e.host.threads.size() * per_thread + extension + (e.name.size() + 1) * 2 + 7) & ~7ull);
     };
     u32 need = 0;
     for (const Entry& e : all) need += size_of(e);
@@ -137,12 +140,12 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
         *gp<u32>(p) = i + 1 < all.size() ? size : 0;
         *gp<u32>(p + 4) = *gp<u32>(p + 0x14) = static_cast<u32>(h.threads.size());
         *gp<u64>(p + 8) = h.private_size;                    // WorkingSetPrivateSize
-        *gp<u64>(p + 0x18) = (h.user + h.kernel) * 200;      // CycleTime, at 2 GHz
+        *gp<u64>(p + 0x18) = h.cpu * 200;                    // CycleTime, at 2 GHz
         *gp<u64>(p + 0x20) = h.created;
         *gp<u64>(p + 0x28) = h.user;
         *gp<u64>(p + 0x30) = h.kernel;
         if (!e.name.empty()) {
-            u64 text = p + 0x100 + h.threads.size() * per_thread;
+            u64 text = p + 0x100 + h.threads.size() * per_thread + extension;
             std::memcpy(gp<void>(text), e.name.c_str(), (e.name.size() + 1) * 2);
             auto* us = gp<UnicodeString>(p + 0x38);
             us->Length = static_cast<u16>(e.name.size() * 2);
@@ -173,6 +176,14 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
             *gp<u32>(t + 0x44) = th.running ? 2 : 5;  // running, waiting
             *gp<u32>(t + 0x48) = th.running ? 0 : 6;  // for a user request
             t += per_thread;
+        }
+        if (extension) {
+            *gp<u64>(t) = h.read_bytes;  // of disks
+            *gp<u64>(t + 8) = h.write_bytes;
+            *gp<u64>(t + 0x10) = h.read_ops;
+            *gp<u64>(t + 0x18) = h.write_ops;
+            *gp<u32>(t + 0x30) = e.pid == 4 ? 1 << 1 : 0;  // from bit 1 what kind of process it is: 1 for System
+            *gp<u64>(t + 0x168) = h.created + e.pid;       // a number no other process had
         }
         p += size;
     }
@@ -219,7 +230,7 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
         case 0x3E:    // SystemEmulationBasicInformation
         {
             SystemBasicInformation b = basic_info();
-            if (cls == 0x3E && g_wow) b.MaximumUserModeAddress = process().image.ImageCharacteristics & 0x20 ? 0xFFFEFFFF : 0x7FFEFFFF;
+            if (cls == 0x3E && g_wow) b.MaximumUserModeAddress = highest_x86_address(process().image);
             return put_fixed(buf, len, ret, b);
         }
         case 0x01:    // SystemProcessorInformation
@@ -419,6 +430,14 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             return put_fixed<u32>(buf, len, ret, 64);
         case 0x23:   // SystemKernelDebuggerInformation {Enabled, NotPresent}
             return put_fixed<u16>(buf, len, ret, 0x0100);
+        case 0x95: {  // SystemKernelDebuggerInformationEx {DebuggerAllowed, DebuggerEnabled, DebuggerPresent}
+            const u8 kdbg[3] = {0, 0, 0};
+            return put_fixed(buf, len, ret, kdbg);
+        }
+        case 0x73: {  // SystemErrorPortTimeouts {StartTimeout, CommTimeout}
+            const u32 timeouts[2] = {0, 0};
+            return put_fixed(buf, len, ret, timeouts);
+        }
         case 0x5A: {  // SystemBootEnvironmentInformation {BootIdentifier, FirmwareType, BootFlags}
             struct {
                 u8 id[16];
@@ -672,6 +691,8 @@ NTSYS(NtGetNlsSectionPtr) {
         if (id == 5) name = "normnfkc.nls";
         if (id == 6) name = "normnfkd.nls";
         if (id == 13) name = "normidna.nls";
+    } else if (type == 14) {
+        name = "l_intl.nls";
     } else {
         PN_INFO("[nls] section type %u id %u not supported", type, id);
         return st::OBJECT_NAME_NOT_FOUND;
@@ -1163,6 +1184,12 @@ NTSYS(NtRaiseHardError) {
     const char* name = hard_error_name(status);
     logf("[hard error] status 0x%x%s%s%s%s", status, name ? " (" : "", name ? name : "", name ? ")" : "",
          params.empty() ? "" : (std::string(", parameters") + params).c_str());
+    // SEM_FAILCRITICALERRORS of the process, or of the thread in TEB.HardErrorMode: the program deals with it, and nobody is told.
+    // The bit in the status, HARDERROR_OVERRIDE_ERRORMODE, is for what is told all the same.
+    if ((!(process().error_mode & 1) || *gp<u32>(c.th->teb + 0x16B0) & 0x10) && !(status & 0x10000000)) {
+        if (c.arg(5)) *gp<u32>(c.arg(5)) = 0;  // ResponseReturnToCaller
+        return st::SUCCESS;
+    }
     if (g_verbose >= 1) {
         dump_state(c.uc, 0);
         // What was called before is still below the stack pointer: signed return addresses show where the error came from.
@@ -1179,7 +1206,7 @@ NTSYS(NtRaiseHardError) {
         log_recent_syscalls(400);
     }
     if (status == st::DLL_NOT_FOUND) missing_dll(first);
-    if (c.arg(5)) *gp<u32>(c.arg(5)) = 1;  // OptionOk... ResponseReturnToCaller
+    if (c.arg(5)) *gp<u32>(c.arg(5)) = 1;  // ResponseNotHandled
     return st::SUCCESS;
 }
 

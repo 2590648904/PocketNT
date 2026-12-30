@@ -130,9 +130,14 @@ SectionImageInformation image_information(const ImageInfo& img);
 // Of a process that runs 32-bit code. .NET code for any CPU has the same machine in its header, but runs as ours; that for 32-bit
 // processes alone does not.
 inline bool runs_x86(const SectionImageInformation& i) { return i.Machine == IMAGE_FILE_MACHINE_I386 && !(i.ImageFlags & 1); }
+// The last address of a 32-bit program: below 2 GB, or below 4 GB if it says that it can take that (LARGE_ADDRESS_AWARE).
+inline u32 highest_x86_address(const SectionImageInformation& i) { return i.ImageCharacteristics & 0x20 ? 0xFFFEFFFF : 0x7FFEFFFF; }
 
 u64 pe_export(u64 base, const char* name);
+u64 pe_export(u64 base, u32 ordinal);  // 0: it has none, or that of another DLL
 void pe_exports(u64 base, const std::function<void(const char* name, u64 va)>& fn);
+// Where the program's loader has a DLL, by the name of its file in capitals; 0: nowhere. In a 32-bit program one of its 32-bit ones.
+u64 loaded_dll(const char16_t* name);
 // The raw bytes of a named section of a file on disk, e.g. ".apiset".
 std::vector<u8> pe_section_bytes(const std::string& host_path, const char* section);
 

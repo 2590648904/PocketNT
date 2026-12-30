@@ -149,6 +149,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         more.addView(back);
         more.addView(rule());
         fillBar();
+        barTile(R.string.sleep_label, R.drawable.ic_menu_sleep, 0xFF4656A1, () -> session.sleep.show(this));
         front.addView(rule());
         front.addView(line(R.string.more, R.drawable.ic_menu_more, () -> showMore(true)));
         View card = card();
@@ -193,6 +194,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         getSystemService(InputManager.class).registerInputDeviceListener(devices, null);
         matchCapture();
         shown = true;
+        session.sleep.visibilityChanged();
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
             panel.setZoomable(savedZoom());
@@ -207,6 +209,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         super.onStop();
         shown = false;
         onSize();
+        session.sleep.visibilityChanged();
     }
 
     /** The panel has another size, or is seen again or no more. */
@@ -225,6 +228,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             screenKeys.release();
             if (soft != null) soft.reset();
             panel.releaseKeys();
+            if (session.gamepads() != null) session.gamepads().release();
             return;
         }
         session.sendClipboard();
@@ -300,9 +304,22 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchCapture();
     }
 
+    /** Game controllers are for Windows, but for while a menu of the app is open, which they can walk through. */
+    private Gamepads gamepads() {
+        return panel != null && panel.isShown() && bar.getVisibility() != View.VISIBLE ? session.gamepads() : null;
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        Gamepads pads = gamepads();
+        return (pads != null && pads.motion(e)) || super.dispatchGenericMotionEvent(e);
+    }
+
     /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        Gamepads pads = gamepads();
+        if (pads != null && pads.key(e)) return true;
         if (panel != null && panel.isShown() && !panel.hasFocus() && bar.getVisibility() != View.VISIBLE && PanelView.fromKeyboard(e))
             panel.requestFocus();
         return super.dispatchKeyEvent(e);
@@ -323,12 +340,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected static final String PREF_RES_H = "display_res_h";
     protected static final int MIN_SCALE_PERCENT = 100;
     protected static final int MAX_SCALE_PERCENT = 350;
-    private static volatile boolean sessionCustomScale;
-
-    protected boolean sessionUsedCustomScale() {
-        return sessionCustomScale;
-    }
-
     /** Saved display scale percent (0 = Auto, or 100..350). */
     protected int savedDisplayScale() {
         int pct = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_DISPLAY_SCALE, 0);
@@ -379,7 +390,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return Math.min(480, 24 * (int) (4 * scale() + 0.25f));
     }
 
-    /** The DPI that will be used for the next (or new) Windows session. */
+    /** The DPI for the current display, including automatic scaling at reduced resolutions. */
     protected int configuredDpi() {
         int pct = savedDisplayScale();
         if (pct > 0) return Math.max(96, Math.min(480, Math.round(96f * pct / 100f)));
@@ -400,7 +411,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         int running = session.dpi();
         if (running > 0) return running;
         Gpu.decide(this);
-        sessionCustomScale = savedDisplayScale() > 0;
         return configuredDpi();
     }
 
@@ -411,7 +421,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (w <= 0 || h <= 0) return new int[] {0, 0};
         int resPct = savedResScale();
         if (resPct == 0) resPct = 100;  // Custom WxH applies to the main desktop, not popped-out windows
-        boolean custom = session.running() ? sessionCustomScale : savedDisplayScale() > 0;
+        boolean custom = savedDisplayScale() > 0;
         if (custom) {
             int rw = Math.round(w * resPct / 100f), rh = Math.round(h * resPct / 100f);
             return new int[] {Math.max(320, rw), Math.max(240, rh)};

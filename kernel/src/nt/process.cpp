@@ -62,13 +62,16 @@ static NTSTATUS put_fixed(u64 buf, u32 len, u32* ret, const T& v) {
 
 // What a parent can ask about a child process.
 // What the phone accounts for a process: the same for this one and others.
-static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
-    HostProcess h;
-    if (host_pid) {
-        u32 fields = cls == 2 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
-        if (fields) host_process(host_pid, h, false, fields);
-    } else {
-        h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
+static NTSTATUS query_usage(const Process& p, u32 cls, u64 buf, u32 len, u32* ret) {
+    HostUsage h;
+    u64 ended = 0;
+    const u32 fields = cls == 2 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
+    const int host_pid = &p == &process() ? getpid() : p.host_pid;
+    if (!host_pid) h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
+    else if (fields) h = host_usage(host_pid, fields);
+    if (p.cell) {  // looked at last: it may have ended just now
+        ke::Guard g;
+        if ((ended = p.cell->ended)) h = p.cell->used;
     }
     switch (cls) {
         case 1: {  // ProcessQuotaLimits: no limits, and the working set every program starts with, which nothing enforces
@@ -97,7 +100,7 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
             return st::SUCCESS;
         }
         case 4: {  // ProcessTimes {created, exited, kernel, user}
-            u64 v[4] = {h.created, 0, h.kernel, h.user};
+            u64 v[4] = {h.created, ended, h.kernel, h.user};
             return put_fixed(buf, len, ret, v);
         }
         case 0x13: return put_fixed<u32>(buf, len, ret, 0);  // ProcessWx86Information
@@ -106,7 +109,7 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
             return put_fixed(buf, len, ret, v);
         }
         case 0x26: {  // ProcessCycleTime {accumulated, current}
-            u64 v[2] = {(h.user + h.kernel) * 200, interrupt_time_100ns() * 200};
+            u64 v[2] = {h.cpu * 200, interrupt_time_100ns() * 200};
             return put_fixed(buf, len, ret, v);
         }
     }
@@ -131,7 +134,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
     std::unique_lock lk(wait_mutex());
     u32 status = p.status();
     lk.unlock();
-    if (is_usage(cls)) return query_usage(p.host_pid, cls, buf, len, ret);
+    if (is_usage(cls)) return query_usage(p, cls, buf, len, ret);
     switch (cls) {
         case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
@@ -168,10 +171,15 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
         case 0x15: return put_fixed<u64>(buf, len, ret, affinity_mask());  // ProcessAffinityMask
         case 0x16: return put_fixed<u32>(buf, len, ret, 0);                // ProcessPriorityBoost (enabled)
         case 0x18: return put_fixed<u32>(buf, len, ret, p.session);  // ProcessSessionInformation
+        case 0x0C: return put_fixed<u32>(buf, len, ret, 0);  // ProcessDefaultHardErrorMode
         case 0x14: return put_fixed<u32>(buf, len, ret, 32);
         case 0x1D: return put_fixed<u32>(buf, len, ret, 0);  // ProcessBreakOnTermination
         case 0x21: return put_fixed<u32>(buf, len, ret, 2);  // ProcessIoPriority: normal
+        case 0x22: return put_fixed<u32>(buf, len, ret, 0x0A);  // ProcessExecuteFlags: NX enabled, permanent
         case 0x27: return put_fixed<u32>(buf, len, ret, 5);  // ProcessPagePriority: normal
+        case 0x31: return put_fixed<u64>(buf, len, ret, 0);  // ProcessConsoleHostProcess
+        case 0x4B: return put_fixed<u32>(buf, len, ret, 0);  // ProcessSubsystemInformation: SubsystemInformationTypeWin32
+        case 0x5C: return put_fixed<u32>(buf, len, ret, 0);  // ProcessUptimeInformation-ish (matches self)
         case 0x3D: return put_fixed<u8>(buf, len, ret, p.cell ? p.cell->protection : 0);
         case 0x34: {
             if (len < 8) return st::INFO_LENGTH_MISMATCH;
@@ -247,7 +255,7 @@ NTSYS(NtQueryInformationProcess) {
     u32 len = c.arg32(3);
     u32* ret = out_ptr<u32>(c.arg(4));
     auto& p = process();
-    if (is_usage(cls)) return query_usage(getpid(), cls, buf, len, ret);
+    if (is_usage(cls)) return query_usage(p, cls, buf, len, ret);
     switch (cls) {
         case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
@@ -279,7 +287,7 @@ NTSYS(NtQueryInformationProcess) {
             }
             return put_fixed(buf, len, ret, dm);
         }
-        case 0x0C: return put_fixed<u32>(buf, len, ret, 0);         // ProcessDefaultHardErrorMode
+        case 0x0C: return put_fixed<u32>(buf, len, ret, process().error_mode);  // ProcessDefaultHardErrorMode
         case 0x14: return put_fixed<u32>(buf, len, ret, static_cast<u32>(handles().count()));  // ProcessHandleCount
         case 0x33: {  // ProcessHandleInformation
             auto all = handles().snapshot();
@@ -372,6 +380,7 @@ static NTSTATUS replace_tls(u64 buf, u32 len) {
     u32 used = 0;
     for (auto& th : live_threads()) {
         if (used == count) break;
+        std::lock_guard lk(wait_mutex());  // for the TEB
         // ThreadLocalStoragePointer. With 32-bit programs it is their loader that asks: ARM64 code has no DLLs with TLS there.
         const u64 at = th->teb ? th->teb + (g_wow ? kWowTeb + 0x2C : 0x58) : 0, word = g_wow ? 4 : 8;
         u64 vec = !at ? 0 : g_wow ? *gp<u32>(at) : *gp<u64>(at);
@@ -397,8 +406,24 @@ static NTSTATUS replace_tls(u64 buf, u32 len) {
     return st::SUCCESS;
 }
 
+// ProcessThreadStackAllocation {ReserveSize, ZeroBits, StackBase}, in its longer form behind {PreferredNode, Reserved[3]}: room for a
+// stack, which the caller makes usable itself. StackBase is what it gets.
+static NTSTATUS reserve_stack(u64 buf, u32 len) {
+    if (len != 0x18 && len != 0x28) return st::INFO_LENGTH_MISMATCH;
+    const u64 info = buf + len - 0x18;
+    u64 base = 0, size = *gp<u64>(info);
+    AddressSpace::Placement where;
+    where.zero_bits = *gp<u64>(info + 8);
+    if (g_wow) where.highest = highest_x86_address(process().image);  // wow64.dll cuts what it hands on to 32 bits
+    const NTSTATUS s = AddressSpace::get().allocate(base, size, MEM_RESERVE, PAGE_READWRITE, where);
+    PN_TRACE("    stack %llx, %llx bytes", static_cast<unsigned long long>(base), static_cast<unsigned long long>(size));
+    if (nt_success(s)) *gp<u64>(info + 16) = base;
+    return s;
+}
+
 NTSYS(NtSetInformationProcess) {
     if (c.arg32(1) == 0x23 && is_self_process(c.arg(0))) return replace_tls(c.arg(2), c.arg32(3));
+    if (c.arg32(1) == 0x29 && is_self_process(c.arg(0))) return reserve_stack(c.arg(2), c.arg32(3));
     // ProcessPriorityClass {Foreground u8, PriorityClass u8} and ProcessPriorityClassEx {valid u16: 2 the class,
     // PriorityClass u8, Foreground u8}
     if (const bool ex = c.arg32(1) == 0x6C; (ex && c.arg32(3) >= 4) || (c.arg32(1) == 0x12 && c.arg32(3) >= 2)) {
@@ -408,9 +433,13 @@ NTSYS(NtSetInformationProcess) {
         set_priority_class(rp ? rp->host_pid : getpid(), gp<u8>(c.arg(2))[ex ? 2 : 1]);
         return st::SUCCESS;
     }
+    if (c.arg32(1) == 0x0C) {  // ProcessDefaultHardErrorMode
+        if (c.arg32(3) < 4) return st::INFO_LENGTH_MISMATCH;
+        if (is_self_process(c.arg(0))) process().error_mode = *gp<u32>(c.arg(2));
+        return st::SUCCESS;
+    }
     // Routine classes accepted without log spam so .NET/Electron startups do not flood POCKETNT_LOG_LIMIT.
     switch (c.arg32(1)) {
-        case 0x0C:  // ProcessDefaultHardErrorMode
         case 0x31:  // ProcessConsoleHostProcess
         case 0x70:  // ProcessPowerThrottlingState / ActivityThrottleState
             PN_TRACE("[process] NtSetInformationProcess class 0x%x accepted", c.arg32(1));
@@ -421,6 +450,20 @@ NTSYS(NtSetInformationProcess) {
 }
 
 // ---- thread information ---------------------------------------------------------------------
+
+// What the phone accounts for a thread, also for one that has ended. Of another process there is only the first thread.
+static HostThread thread_usage(Thread& th, u64& ended) {
+    HostThread t;
+    host_thread(th.remote ? th.remote->host_pid : getpid(), th.tid, t);
+    if (ke::Cell* p = th.remote ? th.remote->cell : nullptr) {  // looked at last: it may have ended just now
+        ke::Guard g;
+        if ((ended = p->ended)) return p->main_used;
+    } else {
+        std::lock_guard lk(wait_mutex());
+        if ((ended = th.ended)) return th.used;
+    }
+    return t;
+}
 
 NTSYS(NtQueryInformationThread) {
     NTSTATUS s;
@@ -445,8 +488,10 @@ NTSYS(NtQueryInformationThread) {
         }
         case 0x1D: {  // ThreadWow64Context: wow64.dll keeps what the 32-bit code had when it last called, behind a machine word
             constexpr u32 kSize = 0x2CC;  // WOW64_CONTEXT
-            if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+            if (!g_wow || th->remote) return st::NOT_SUPPORTED;
             if (len != kSize) return st::INFO_LENGTH_MISMATCH;
+            std::lock_guard lk(wait_mutex());
+            if (!th->teb) return st::THREAD_IS_TERMINATING;
             const u64 cpu = *gp<u64>(th->teb + 0x1488);  // TlsSlots[WOW64_TLS_CPURESERVED]
             if (!cpu || !AddressSpace::get().readable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
             const u32 flags = *gp<u32>(buf);
@@ -456,17 +501,14 @@ NTSYS(NtQueryInformationThread) {
             return st::SUCCESS;
         }
         case 1: {  // ThreadTimes {created, exited, kernel, user}
-            u64 v[4] = {};
-            HostThread t;
-            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
-                v[0] = t.created, v[2] = t.kernel, v[3] = t.user;
+            u64 ended;
+            const HostThread t = thread_usage(*th, ended);
+            const u64 v[4] = {t.created, ended, t.kernel, t.user};
             return put_fixed(buf, len, ret, v);
         }
         case 0x17: {  // ThreadCycleTime {accumulated, the processor's counter now}: 2 GHz. By the second, time has passed.
-            u64 v[2] = {0, interrupt_time_100ns() * 200};
-            HostThread t;
-            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
-                v[0] = (t.kernel + t.user) * 200;
+            u64 ended;
+            const u64 v[2] = {thread_usage(*th, ended).cpu * 200, interrupt_time_100ns() * 200};
             return put_fixed(buf, len, ret, v);
         }
         case 9: return put_fixed<u64>(buf, len, ret, th->start);  // ThreadQuerySetWin32StartAddress
@@ -481,6 +523,7 @@ NTSYS(NtQueryInformationThread) {
             if (len != 16) return st::INFO_LENGTH_MISMATCH;
             const u64 to = *gp<u64>(buf), at = *gp<u32>(buf + 8), n = *gp<u32>(buf + 12);
             if (th->remote || at + n > (g_wow ? 0x3000 : 0x2000)) return st::INVALID_PARAMETER;
+            std::lock_guard lk(wait_mutex());
             if (!AddressSpace::get().writable(to, n) || !AddressSpace::get().readable(th->teb + at, n)) return st::ACCESS_VIOLATION;
             std::memcpy(gp<void>(to), gp<void>(th->teb + at), n);
             if (ret) *ret = 16;
@@ -524,7 +567,7 @@ NTSYS(NtQueryInformationThread) {
 
 void impersonate_as(Thread& th, std::shared_ptr<Object> token) {
     // Some look at TEB.IsImpersonating instead of asking for the token.
-    if (th.teb && AddressSpace::get().readable(th.teb, 0x17A0)) {
+    if (std::lock_guard lk(wait_mutex()); th.teb && AddressSpace::get().readable(th.teb, 0x17A0)) {
         *gp<u32>(th.teb + 0x179C) = token != nullptr;
         if (g_wow) *gp<u32>(th.teb + kWowTeb + 0xF9C) = token != nullptr;
     }
@@ -545,6 +588,7 @@ NTSYS(NtSetInformationThread) {
     if (c.arg32(1) == 10) {  // ThreadZeroTlsCell: a slot is given to somebody new, who expects 0 in every thread
         u32 i = *gp<u32>(c.arg(2));
         for (auto& t : live_threads()) {
+            std::lock_guard lk(wait_mutex());
             if (!t->teb || !AddressSpace::get().readable(t->teb, 0x1788)) continue;
             if (g_wow) {
                 const u64 w = t->teb + kWowTeb;
@@ -559,8 +603,10 @@ NTSYS(NtSetInformationThread) {
     }
     if (c.arg32(1) == 0x1D) {  // ThreadWow64Context: the registers its 32-bit code goes on with
         constexpr u32 kSize = 0x2CC;
-        if (!g_wow || th->remote || !th->teb) return st::NOT_SUPPORTED;
+        if (!g_wow || th->remote) return st::NOT_SUPPORTED;
         if (c.arg32(3) != kSize) return st::INFO_LENGTH_MISMATCH;
+        std::lock_guard lk(wait_mutex());
+        if (!th->teb) return st::THREAD_IS_TERMINATING;
         const u64 cpu = *gp<u64>(th->teb + 0x1488), from = c.arg(2);
         if (!cpu || !AddressSpace::get().writable(cpu, 4 + kSize)) return st::NOT_SUPPORTED;
         static constexpr struct { u32 flag, at, end; } kParts[] = {
@@ -599,7 +645,7 @@ NTSYS(NtContinue) {
     std::memcpy(&ctx, gp<void>(c.arg(0)), sizeof(ctx));
     bool test_alert = c.arg(1) & 1;
     load_context(c, ctx);
-    if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
+    if (test_alert) deliver_apc(c.uc, ctx.X[0]);
     return st::SUCCESS;
 }
 
@@ -610,7 +656,7 @@ NTSYS(NtContinueEx) {
     // A small value is a BOOLEAN TestAlert; otherwise a KCONTINUE_ARGUMENT {Type, Flags}.
     bool test_alert = arg < 0x10000 ? (arg & 1) : (*gp<u32>(arg + 4) & 1);
     load_context(c, ctx);
-    if (test_alert) deliver_apc(c.uc, static_cast<u32>(ctx.X[0]));
+    if (test_alert) deliver_apc(c.uc, ctx.X[0]);
     return st::SUCCESS;
 }
 
@@ -720,6 +766,7 @@ NTSYS(NtTerminateProcess) {
             rp->exit_status = status;  // the reaper sees the socket close and keeps this status
             ke::Guard g;
             if (rp->cell && rp->cell->exit_status == st::PENDING) rp->cell->exit_status = status;
+            if (rp->cell) ke::keep_usage(rp->cell);
             win32k::kill_process(rp->host_pid);
         }
         return st::SUCCESS;
@@ -765,7 +812,7 @@ NTSYS(NtCreateThreadEx) {
                 *gp<u64>(val) = process().pid;
                 *gp<u64>(val + 8) = th->tid;
             } else if ((attr & 0xFFFF) == 4 && size >= 8) {  // PsAttributeTebAddress
-                *gp<u64>(val) = th->teb;
+                *gp<u64>(val) = th->first.X[18];  // it may have ended already
             }
         }
     }
@@ -778,14 +825,44 @@ NTSYS(NtResumeThread) {
     auto th = thread_of(c, c.arg(0), s);
     if (!th) return s;
     if (th->remote) {
-        if (c.arg(1)) *gp<u32>(c.arg(1)) = th->remote_started ? 0 : 1;
-        resume_remote(*th);
+        const bool woke = resume_remote(*th->remote);
+        if (c.arg(1)) *gp<u32>(c.arg(1)) = woke ? 1 : 0;
         return st::SUCCESS;
     }
     u32 previous = 0;
     s = resume_thread(*th, previous);
     if (c.arg(1)) *gp<u32>(c.arg(1)) = previous;
     return s;
+}
+
+NTSYS(NtResumeProcess) {
+    if (is_self_process(c.arg(0))) {
+        for (auto& th : live_threads()) {
+            u32 previous = 0;
+            resume_thread(*th, previous);
+        }
+        return st::SUCCESS;
+    }
+    NTSTATUS s;
+    auto p = ref_as<Process>(c.arg(0), ObjType::Process, s);
+    if (!p) return s;
+    if (p->remote) resume_remote(*p);
+    return st::SUCCESS;
+}
+
+NTSYS(NtSuspendProcess) {
+    if (is_self_process(c.arg(0))) {
+        for (auto& th : live_threads()) {
+            if (th.get() == c.th) continue;
+            u32 previous = 0;
+            suspend_thread(*th, previous);
+        }
+        return st::SUCCESS;
+    }
+    NTSTATUS s;
+    auto p = ref_as<Process>(c.arg(0), ObjType::Process, s);
+    if (!p) return s;
+    return st::NOT_SUPPORTED;
 }
 
 NTSYS(NtAlertResumeThread) { return sys_NtResumeThread(c); }

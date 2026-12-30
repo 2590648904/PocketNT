@@ -1,4 +1,5 @@
 #include <unordered_set>
+#include "nt/devices.hpp"
 #include "nt/nsi.hpp"
 #include "fs.hpp"
 #include "registry.hpp"
@@ -95,6 +96,8 @@ private:
     u32 root_ = 0;
     u32 minor_ = 0;
 };
+
+static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out, int depth = 0);
 
 namespace {
 
@@ -203,24 +206,71 @@ std::vector<std::unique_ptr<Hive>> g_hives;
 int g_journal = -1;
 bool g_replaying = false;
 
-// Names in the order of their upcased form. Some keys have tens of thousands below them, which every process sorts and
-// searches: no upcased copies are made for it.
-int compare_names(std::u16string_view a, std::u16string_view b) {
-    auto up = [](char16_t c) { return c >= u'a' && c <= u'z' ? c - 32 : c + 0; };
+// A name where it is, in a node or in a hive.
+struct NameRef {
+    const u8* p;
+    size_t n;
+    bool narrow;  // Latin-1
+    NameRef(std::u16string_view s) : p(reinterpret_cast<const u8*>(s.data())), n(s.size()), narrow(false) {}
+    NameRef(const std::u16string& s) : NameRef(std::u16string_view(s)) {}
+    NameRef(const char16_t* s) : NameRef(std::u16string_view(s)) {}
+    NameRef(const u8* at, size_t bytes, bool compressed) : p(at), n(compressed ? bytes : bytes / 2), narrow(compressed) {}
+    size_t size() const { return n; }
+    char16_t operator[](size_t i) const {
+        if (narrow) return p[i];
+        char16_t c;
+        std::memcpy(&c, p + i * 2, 2);
+        return c;
+    }
+};
+
+// Names in the order of their folded form. Some keys have tens of thousands below them, which every process sorts and
+// searches: no folded copies are made for it.
+int compare_names(const NameRef& a, const NameRef& b) {
     const size_t n = std::min(a.size(), b.size());
     for (size_t i = 0; i < n; ++i)
-        if (a[i] != b[i] && up(a[i]) != up(b[i])) return up(a[i]) - up(b[i]);
+        if (a[i] != b[i] && fold(a[i]) != fold(b[i])) return fold(a[i]) - fold(b[i]);
     return a.size() == b.size() ? 0 : a.size() < b.size() ? -1 : 1;
 }
 
-bool same_name(std::u16string_view a, std::u16string_view b) { return a.size() == b.size() && !compare_names(a, b); }
+bool same_name(const NameRef& a, const NameRef& b) { return a.size() == b.size() && !compare_names(a, b); }
 
-bool name_less(const std::shared_ptr<RegNode>& a, std::u16string_view name) { return compare_names(a->name, name) < 0; }
+// The name in a key's cell, which load_hive has checked.
+NameRef cell_name_at(const Hive& h, u32 cell) {
+    const u8* p = h.cell(cell);
+    return {p + nk::Name, rd<u16>(p, nk::NameLength), (rd<u16>(p, nk::Flags) & nk::CompName) != 0};
+}
+
+NameRef kid_name(const RegNode& n, u32 kid) { return kid & 1 ? NameRef(n.made[kid >> 1]->name) : cell_name_at(*n.hive, kid); }
+
+// The place of the first that does not come before `name`.
+size_t find_kid(const RegNode& n, const NameRef& name) {
+    return std::lower_bound(n.kids.begin(), n.kids.end(), name, [&](u32 kid, const NameRef& s) { return compare_names(kid_name(n, kid), s) < 0; }) -
+           n.kids.begin();
+}
 
 void insert_kid(RegNode& parent, std::shared_ptr<RegNode> kid) {
     kid->parent = &parent;
-    auto it = std::lower_bound(parent.kids.begin(), parent.kids.end(), std::u16string_view(kid->name), name_less);
-    parent.kids.insert(it, std::move(kid));
+    const size_t at = find_kid(parent, kid->name);
+    parent.made.push_back(std::move(kid));
+    parent.kids.insert(parent.kids.begin() + at, u32(parent.made.size() - 1) << 1 | 1);
+}
+
+void erase_kid(RegNode& n, size_t i) {
+    const u32 kid = n.kids[i];
+    n.kids.erase(n.kids.begin() + i);
+    if (!(kid & 1)) return;
+    // The last one gets its place.
+    const u32 last = u32(n.made.size() - 1) << 1 | 1;
+    if (kid != last) {
+        *std::find(n.kids.begin(), n.kids.end(), last) = kid;
+        n.made[kid >> 1] = std::move(n.made.back());
+    }
+    n.made.pop_back();
+}
+
+void erase_kids_named(RegNode& n, std::u16string_view name) {
+    for (size_t i = find_kid(n, name); i < n.kids.size() && same_name(kid_name(n, n.kids[i]), name);) erase_kid(n, i);
 }
 
 std::shared_ptr<RegNode> make_node(const std::u16string& name, bool is_volatile) {
@@ -316,6 +366,10 @@ void replay();
 void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, const u8* data, size_t size) {
     if (g_replaying || g_journal < 0) return;
     if (!persistent(n)) op |= kVolatile;
+    // The host's roots (load_roots): each process that looks at them has made them itself, and crypt32 writes all of them again.
+    if (op == (kSetValue | kVolatile) && n.parent && n.parent->parent && same_name(n.parent->name, u"Certificates") &&
+        same_name(n.parent->parent->name, u"AuthRoot"))
+        return;
     std::u16string path = reg_path(n);
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
@@ -532,7 +586,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     if (got != in.size() || got < 24) return;
     auto num = [&](size_t at) { return rd<u32>(in.data(), static_cast<u32>(at)); };
     // Again when it has doubled, and then some.
-    const bool with_later = num(0) == kCompacted && num(16) == 4;  // from 0.2.7 on
+    const bool with_later = num(0) == kCompacted && num(16) == 4 && num(20) == 2;  // 1 up to 0.2.12
     if (with_later && got < 2ull * num(4) + (1u << 20)) return;
     if (!with_later && got < (1u << 20)) return;
 
@@ -541,6 +595,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         u32 op;
         std::u16string key, name;
         bool keep = true;
+        std::u16string path = {};  // in place of the one in the journal
     };
     std::vector<Record> all;
     for (size_t at = 0; at + 20 <= in.size();) {
@@ -562,11 +617,52 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         if (!whole || p + 4 > in.size() || p + 4 + u64{num(p)} > in.size()) break;
         at = p + 4 + (r.op == kLater ? 0 : num(p));  // those in it are next
         r.size = at - r.at;
+        // For a to z only: what was two names before the table was used stays two.
         r.key = upcase(r.key);
         if (r.key.starts_with(link) && (r.key.size() == link.size() || r.key[link.size()] == u'\\')) r.key = tree + u"_CLASSES" + r.key.substr(link.size());
         if (r.op != kRenameKey && r.op != kCreateKey) r.name = upcase(r.name);
         r.keep = !(r.op & kVolatile) && r.op != kCompacted && r.op != kLater;
         all.push_back(std::move(r));
+    }
+    // What a hive has, before any of the records.
+    auto in_hive = [](const std::u16string& key) {
+        RegNode* n;
+        const auto parts = split(key);
+        return nt_success(walk(parts, parts.size(), true, n));
+    };
+    // A key that is not from a hive has the name from the start that it is given later (Office does that with thousands of keys):
+    // all there is of it moves to where that happens.
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (!all[i].keep || all[i].op != kRenameKey || in_hive(all[i].key)) continue;
+        const std::u16string old = all[i].key;
+        const size_t dir = old.rfind(u'\\') + 1;
+        auto path_of = [&](const Record& r) {
+            if (!r.path.empty()) return r.path;
+            std::u16string s(num(r.at + 8) / 2, 0);
+            std::memcpy(s.data(), &in[r.at + 12], s.size() * 2);
+            return s;
+        };
+        const std::u16string now = path_of(all[i]).substr(0, dir) + all[i].name;
+        auto of_it = [&](const Record& r) {
+            return r.keep && r.key.starts_with(old) && (r.key.size() == old.size() || r.key[old.size()] == u'\\');
+        };
+        if (path_of(all[i]).size() != old.size()) continue;  // written by the way of the link
+        if (std::any_of(all.begin(), all.begin() + static_cast<long>(i), [&](const Record& r) { return of_it(r) && path_of(r).size() != r.key.size(); })) continue;
+        std::vector<Record> rest, moved;
+        for (size_t k = 0; k < i; ++k) {
+            Record& r = all[k];
+            if (of_it(r)) {
+                r.path = now + path_of(r).substr(old.size());
+                r.key = upcase(r.path);
+                moved.push_back(std::move(r));
+            } else {
+                rest.push_back(std::move(r));
+            }
+        }
+        all[i].keep = false;
+        rest.push_back(std::move(all[i]));
+        std::move(moved.begin(), moved.end(), std::back_inserter(rest));
+        std::move(rest.begin(), rest.end(), all.begin());
     }
     // From the end: what is set or deleted again later.
     std::set<std::u16string> values, gone;  // "KEY\0VALUE"; keys that are deleted later
@@ -603,6 +699,16 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         else if (r.op == kDeleteKey) made.erase(r.key);
         else if (r.op == kRenameKey) made.clear();
     }
+    // Keys that are neither from a hive nor made before: they are gone without being deleted, once what made them is left out.
+    made.clear();
+    std::vector<std::u16string> others;  // what is below these has had, or will have, another name
+    for (const Record& r : all)
+        if (r.keep && r.op == kRenameKey) others.push_back(r.key), others.push_back(r.key.substr(0, r.key.rfind(u'\\') + 1) + upcase(r.name));
+    for (Record& r : all) {
+        if (!r.keep || std::any_of(others.begin(), others.end(), [&](auto& k) { return within(r.key, k) || within(k, r.key); })) continue;
+        if (r.op == kCreateKey) made.insert(r.key);
+        else if (r.op == kDeleteKey) r.keep = made.erase(r.key) || in_hive(r.key);
+    }
     // Which keys have much of it. Of one with others in it, those, unless it is the many small ones that make it large.
     constexpr size_t kMuch = 128 << 10;
     std::map<std::u16string, size_t> much;
@@ -630,7 +736,17 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     if (auto top = much.find(u"\\REGISTRY"); top != much.end()) look(look, top->first, top->second);
 
     std::vector<u8> out(24);
-    auto add = [&](const Record& r) { out.insert(out.end(), in.begin() + static_cast<long>(r.at), in.begin() + static_cast<long>(r.at + r.size)); };
+    auto add = [&](const Record& r) {
+        size_t from = r.at;
+        if (!r.path.empty()) {
+            const u32 bytes = static_cast<u32>(r.path.size() * 2);
+            out.insert(out.end(), &in[from], &in[from] + 8);
+            out.insert(out.end(), reinterpret_cast<const u8*>(&bytes), reinterpret_cast<const u8*>(&bytes) + 4);
+            out.insert(out.end(), reinterpret_cast<const u8*>(r.path.data()), reinterpret_cast<const u8*>(r.path.data()) + bytes);
+            from += 12 + num(r.at + 8);
+        }
+        out.insert(out.end(), in.begin() + static_cast<long>(from), in.begin() + static_cast<long>(r.at + r.size));
+    };
     std::vector<std::vector<const Record*>> waiting(later.size());
     std::vector<const Record*> after(later.size());  // where the key itself was deleted last, to be made again
     for (const Record& r : all)
@@ -645,7 +761,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     }
     for (size_t i = 0; i < later.size(); ++i) {
         size_t size = 0;
-        for (const Record* r : waiting[i]) size += r->size;
+        for (const Record* r : waiting[i]) size += r->size + (r->path.empty() ? 0 : r->path.size() * 2 - num(r->at + 8));
         const u32 bytes = static_cast<u32>(later[i].size() * 2);
         auto put32 = [&](size_t v) {
             const u32 n = static_cast<u32>(v);
@@ -657,7 +773,7 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
         for (const Record* r : waiting[i]) add(*r);
         PN_INFO("[registry] journal: %zu bytes of %s wait until they are needed", size, narrow(later[i]).c_str());
     }
-    const u32 head[6] = {kCompacted, static_cast<u32>(out.size()), 0, 0, 4, 1};
+    const u32 head[6] = {kCompacted, static_cast<u32>(out.size()), 0, 0, 4, 2};
     std::memcpy(out.data(), head, sizeof head);
     const std::string temp = path + ".new";
     fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -677,12 +793,12 @@ void set_sz(RegNode& n, const std::u16string& name, const std::u16string& s, u32
 
 void drop_value(RegNode& n, const std::u16string& name) {
     reg_load(n);
-    std::erase_if(n.values, [&](auto& v) { return upcase(v.name) == upcase(name); });
+    std::erase_if(n.values, [&](auto& v) { return same_name(v.name, name); });
 }
 
 void drop_key(RegNode& n, const std::u16string& name) {
     reg_load(n);
-    std::erase_if(n.kids, [&](auto& k) { return upcase(k->name) == upcase(name); });
+    erase_kids_named(n, name);
 }
 
 std::u16string sz_of(RegNode& n, const std::u16string& name) {
@@ -864,7 +980,7 @@ RegistryLock::RegistryLock() : lk_(registry_mutex()) {
 // The local session manager waits for a sign of life from the session's csrss, which is this kernel, so
 // it never says that it has started, though it answers. It may not keep the others: it starts after them.
 static void set_dword(RegNode& n, const char16_t* name, u32 value) {
-    std::erase_if(n.values, [&](auto& v) { return upcase(v.name) == upcase(name); });
+    std::erase_if(n.values, [&](auto& v) { return same_name(v.name, name); });
     auto* p = reinterpret_cast<const u8*>(&value);
     n.values.push_back({name, reg::REG_DWORD, std::vector<u8>(p, p + 4)});
 }
@@ -1001,14 +1117,14 @@ static void fix_service(RegNode& n) {
         // These end without the resource policies and the events that others give out, which always run on Windows or start when
         // somebody looks for their interface. Here they run only when they are needed.
         const std::u16string who = upcase(n.name);
-        const std::u16string_view more = who == u"BITS"       ? std::u16string_view(u"BrokerInfrastructure\0", 21)
+        const std::u16string_view more = who == u"BITS"       ? std::u16string_view(u"BrokerInfrastructure\0UserManager\0", 33)
                                          : who == u"SCHEDULE" ? std::u16string_view(u"BrokerInfrastructure\0SystemEventsBroker\0TimeBrokerSvc\0", 54)
                                                               : std::u16string_view();
         auto* p = reinterpret_cast<const u8*>(more.data());
         v.data.insert(v.data.begin(), p, p + more.size() * 2);
     }
     // Without its triggers a service no longer starts because of a device, a network, a policy...
-    std::erase_if(n.kids, [](auto& k) { return upcase(k->name) == u"TRIGGERINFO"; });
+    erase_kids_named(n, u"TRIGGERINFO");
     u32 value;
     std::memcpy(&value, start->data.data(), 4);
     value = clamped_service_start(n, value);
@@ -1031,11 +1147,102 @@ static void fix_tracker(RegNode& n) {
     }
 }
 
+// The devices that there are (nt/devices.cpp): their keys, and those of their drivers. Not in the journal, as every process makes them.
+static void add_text(RegNode& n, const std::vector<std::pair<const char16_t*, std::u16string>>& values) {
+    for (const auto& [name, text] : values) {
+        std::u16string all = text + u'\0';
+        const bool several = same_name(name, u"HardwareID");
+        if (several) all += u'\0';
+        auto* p = reinterpret_cast<const u8*>(all.data());
+        n.values.push_back({name, several ? reg::REG_MULTI_SZ : reg::REG_SZ, std::vector<u8>(p, p + all.size() * 2)});
+    }
+}
+static void add_devices(RegNode& n) {
+    if (!n.parent) return;
+    if (same_name(n.name, u"Enum") && upcase(n.parent->name).starts_with(u"CONTROLSET")) {
+        const Devices all = listed_devices();
+        for (const ListedDevice& d : *all) {
+            RegNode* k = &n;
+            for (const std::u16string& part : split(d.id)) k = &ensure(*k, part, true);
+            if (!k->values.empty()) continue;  // it was there before
+            add_text(*k, d.values);
+            ensure(*k, u"Device Parameters", true);
+        }
+    } else if (same_name(n.parent->name, u"Class") && n.parent->parent && same_name(n.parent->parent->name, u"Control") && has_devices(n.name)) {
+        const Devices all = listed_devices();
+        for (const ListedDevice& d : *all)
+            if (RegNode* k = same_name(d.cls, n.name) ? &ensure(n, d.driver_key.substr(d.cls.size() + 1), true) : nullptr; k && k->values.empty()) add_text(*k, d.driver);
+    }
+}
+
+void reg_devices_changed(const std::vector<ListedDevice>& before) {
+    RegistryLock lk;
+    const Devices now = listed_devices();
+    auto listed = [](const std::vector<ListedDevice>& all, const ListedDevice& d) { return std::find(all.begin(), all.end(), d) != all.end(); };
+    auto at = [](const std::u16string& path) {
+        std::shared_ptr<RegNode> n;
+        return nt_success(reg_open(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\" + path, false, n)) ? n : nullptr;
+    };
+    for (const ListedDevice& d : before) {
+        if (listed(*now, d)) continue;
+        for (const std::u16string& path : {u"Enum\\" + d.id, u"Control\\Class\\" + d.driver_key})
+            if (const auto k = at(path)) k->deleted = true, drop_key(*k->parent, k->name);
+    }
+    if (const auto k = at(u"Enum")) add_devices(*k);
+    for (const ListedDevice& d : *now)
+        if (const auto k = listed(before, d) ? nullptr : at(u"Control\\Class\\" + d.cls)) add_devices(*k);
+}
+
 static void load_hive(RegNode& n);
 
 void reg_load(RegNode& n) {
     if (!n.loaded) load_hive(n);
     if (!n.later.empty()) apply_later(n);
+}
+
+// The time and the class of the key whose cell is at p.
+static void load_head(const Hive& h, const u8* p, RegNode& n) {
+    n.last_write = rd<u64>(p, nk::LastWrite);
+    u16 clen = rd<u16>(p, nk::ClassLength);
+    if (clen) {
+        u32 cl;
+        if (const u8* cp = h.cell(rd<u32>(p, nk::ClassName), &cl)) n.cls = cell_name(cp, std::min<u32>(clen, cl), false);
+    }
+}
+
+static std::u16string name_in_cell(const Hive& h, u32 cell) {
+    const u8* p = h.cell(cell);
+    return cell_name(p + nk::Name, rd<u16>(p, nk::NameLength), rd<u16>(p, nk::Flags) & nk::CompName);
+}
+
+std::shared_ptr<RegNode> reg_kid(RegNode& n, size_t i) {
+    const u32 kid = n.kids[i];
+    if (kid & 1) return n.made[kid >> 1];
+    auto k = std::make_shared<RegNode>();
+    k->name = name_in_cell(*n.hive, kid);
+    k->hive = n.hive;
+    k->nk = kid;
+    k->parent = &n;
+    n.made.push_back(k);
+    n.kids[i] = u32(n.made.size() - 1) << 1 | 1;
+    return k;
+}
+
+std::vector<std::shared_ptr<RegNode>> reg_kids(RegNode& n) {
+    std::vector<std::shared_ptr<RegNode>> all;
+    all.reserve(n.kids.size());
+    for (size_t i = 0; i < n.kids.size(); ++i) all.push_back(reg_kid(n, i));
+    return all;
+}
+
+size_t reg_kid_name_size(const RegNode& n, size_t i) { return kid_name(n, n.kids[i]).size(); }
+
+bool reg_peek_kid(const RegNode& n, size_t i, RegNode& out) {
+    const u32 kid = n.kids[i];
+    if (kid & 1) return false;
+    out.name = name_in_cell(*n.hive, kid);
+    load_head(*n.hive, n.hive->cell(kid), out);
+    return true;
 }
 
 static void load_hive(RegNode& n) {
@@ -1046,14 +1253,8 @@ static void load_hive(RegNode& n) {
     const u8* p = h.cell(n.nk, &len);
     if (!p || len < nk::Name || p[0] != 'n' || p[1] != 'k') return;
     u16 flags = rd<u16>(p, nk::Flags);
-    n.last_write = rd<u64>(p, nk::LastWrite);
-    // Class name.
-    u16 clen = rd<u16>(p, nk::ClassLength);
-    if (clen) {
-        u32 cl;
-        if (const u8* cp = h.cell(rd<u32>(p, nk::ClassName), &cl)) n.cls = cell_name(cp, std::min<u32>(clen, cl), false);
-    }
-    // Subkeys: stubs that load themselves when touched.
+    load_head(h, p, n);
+    // Subkeys: their cells. reg_kid makes nodes of those that are opened.
     if (rd<u32>(p, nk::SubKeyCount)) {
         std::vector<u32> subs;
         collect_subkeys(h, rd<u32>(p, nk::SubKeyList), subs);
@@ -1063,16 +1264,11 @@ static void load_hive(RegNode& n) {
             const u8* sp = h.cell(s, &sl);
             if (!sp || sl < nk::Name || sp[0] != 'n' || sp[1] != 'k') continue;
             u16 nl = rd<u16>(sp, nk::NameLength);
-            if (nk::Name + nl > sl) continue;
-            auto kid = std::make_shared<RegNode>();
-            kid->name = cell_name(sp + nk::Name, nl, rd<u16>(sp, nk::Flags) & nk::CompName);
-            kid->hive = n.hive;
-            kid->nk = s;
-            kid->parent = &n;
-            n.kids.push_back(std::move(kid));
+            if (nk::Name + nl > sl || (s & 1)) continue;  // cells begin at multiples of 8
+            n.kids.push_back(s);
         }
-        // Windows keeps them sorted, too, but by its own table of capital letters.
-        auto less = [](const auto& a, const auto& b) { return compare_names(a->name, b->name) < 0; };
+        // Windows keeps them sorted, too, maybe by an older table of capital letters.
+        auto less = [&](u32 a, u32 b) { return compare_names(cell_name_at(h, a), cell_name_at(h, b)) < 0; };
         if (!std::is_sorted(n.kids.begin(), n.kids.end(), less)) std::sort(n.kids.begin(), n.kids.end(), less);
     }
     // Values.
@@ -1089,6 +1285,7 @@ static void load_hive(RegNode& n) {
     }
     if (is_service_node(n))
         fix_service(n);
+    add_devices(n);
     if (n.parent && upcase(n.name) == u"CONTROL" && upcase(n.parent->name).compare(0, 10, u"CONTROLSET") == 0) {
         set_dword(n, u"AutostartDelay", 1);  // seconds, for services with DelayedAutostart
         // With this much memory each service would get a process of its own. No phone has 64 GB.
@@ -1127,18 +1324,22 @@ RegNode* reg_child(RegNode& n, const std::u16string& name) {
         }
         return cur;
     }
-    auto it = std::lower_bound(n.kids.begin(), n.kids.end(), std::u16string_view(name), name_less);
-    if (it != n.kids.end() && same_name((*it)->name, name)) return it->get();
-    return nullptr;
+    const size_t i = find_kid(n, name);
+    return i < n.kids.size() && same_name(kid_name(n, n.kids[i]), name) ? reg_kid(n, i).get() : nullptr;
+}
+
+// Where a node is among its parent's, or past their end.
+static size_t place_of(const RegNode& n) {
+    const RegNode& p = *n.parent;
+    size_t i = find_kid(p, n.name);
+    while (i < p.kids.size() && !((p.kids[i] & 1) && p.made[p.kids[i] >> 1].get() == &n)) ++i;
+    return i;
 }
 
 static std::shared_ptr<RegNode> shared_of(RegNode* n) {
     if (!n->parent) return g_root;
-    auto& kids = n->parent->kids;
-    for (auto it = std::lower_bound(kids.begin(), kids.end(), std::u16string_view(n->name), name_less);
-         it != kids.end() && same_name((*it)->name, n->name); ++it)
-        if (it->get() == n) return *it;
-    return nullptr;
+    const size_t i = place_of(*n);
+    return i < n->parent->kids.size() ? reg_kid(*n->parent, i) : nullptr;
 }
 
 // Whether parts[at..], a path below SOFTWARE\WOW6432Node, is one that 32-bit programs share with the others: the list is
@@ -1179,7 +1380,7 @@ static bool shared_with_wow(const std::vector<std::u16string>& parts, size_t at,
 
 // Walks parts[0..count) from the root. Links are followed except, when open_link, at the end.
 static NTSTATUS walk(const std::vector<std::u16string>& parts, size_t count, bool open_link, RegNode*& out,
-                     int depth = 0) {
+                     int depth) {
     if (depth > 16) return 0xC0000034;
     if (parts.empty() || upcase(parts[0]) != u"REGISTRY") return 0xC0000033;  // OBJECT_NAME_INVALID
     RegNode* cur = g_root.get();
@@ -1267,17 +1468,11 @@ NTSTATUS reg_delete(RegNode& n) {
     reg_load(n);
     if (n.deleted) return reg::KEY_DELETED;
     if (!n.parent) return st::ACCESS_DENIED;
-    for (auto& k : n.kids)
-        if (!k->deleted) return st::CANNOT_DELETE;
+    for (u32 k : n.kids)
+        if (!(k & 1) || !n.made[k >> 1]->deleted) return st::CANNOT_DELETE;
     journal(kDeleteKey, n, u"", 0, nullptr, 0);
     n.deleted = true;
-    auto& sib = n.parent->kids;
-    for (auto it = sib.begin(); it != sib.end(); ++it) {
-        if (it->get() == &n) {
-            sib.erase(it);  // open handles keep the node itself alive
-            break;
-        }
-    }
+    if (const size_t i = place_of(n); i < n.parent->kids.size()) erase_kid(*n.parent, i);  // open handles keep the node itself alive
     return st::SUCCESS;
 }
 
@@ -1300,8 +1495,7 @@ NTSTATUS reg_rename(RegNode& n, const std::u16string& name) {
     }
     journal(kRenameKey, n, name, 0, nullptr, 0);
     auto self = shared_of(&n);
-    auto& sib = n.parent->kids;
-    sib.erase(std::find(sib.begin(), sib.end(), self));
+    erase_kid(*n.parent, place_of(n));
     n.name = name;
     insert_kid(*n.parent, self);
     return st::SUCCESS;
@@ -1367,11 +1561,11 @@ void copy_missing(const std::filesystem::path& from, const std::filesystem::path
     namespace fs = std::filesystem;
     std::error_code ec;
     std::map<std::u16string, fs::path> have;
-    for (fs::directory_iterator i(to, ec), end; !ec && i != end; i.increment(ec)) have[upcase(widen(i->path().filename().string()))] = i->path();
+    for (fs::directory_iterator i(to, ec), end; !ec && i != end; i.increment(ec)) have[fold(widen(i->path().filename().string()))] = i->path();
     ec.clear();
     for (fs::directory_iterator i(from, ec), end; !ec && i != end; i.increment(ec)) {
         const std::string name = i->path().filename().string();
-        const std::u16string up = upcase(widen(name));
+        const std::u16string up = fold(widen(name));
         if (top && up.starts_with(u"NTUSER")) continue;
         std::error_code e;
         const fs::file_status kind = i->symlink_status(e);
@@ -1387,6 +1581,14 @@ void copy_missing(const std::filesystem::path& from, const std::filesystem::path
     }
 }
 
+std::u16string text_of(RegNode& n, const std::u16string& name) {
+    const RegValue* v = reg_value(n, name);
+    std::u16string s;
+    for (size_t i = 0; v && i + 1 < v->data.size() && (v->data[i] | v->data[i + 1]); i += 2)
+        s += static_cast<char16_t>(v->data[i] | v->data[i + 1] << 8);
+    return s;
+}
+
 // Versions up to 0.1.6 could not tell the profile service that the person's registry is loaded. It then made a temporary
 // profile each time a program loaded the profile, and left it registered as the person's. Programs have kept their settings
 // there since, and Windows the keys it encrypts passwords with: they go to the person's folder, and that is registered again.
@@ -1394,10 +1596,7 @@ void leave_temporary_profile(const std::string& root) {
     RegNode* n = nullptr;
     const auto parts = split(u"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + g_user_sid);
     if (!nt_success(walk(parts, parts.size(), false, n))) return;
-    const RegValue* v = reg_value(*n, u"ProfileImagePath");
-    std::u16string path;
-    for (size_t i = 0; v && i + 1 < v->data.size() && (v->data[i] | v->data[i + 1]); i += 2)
-        path += static_cast<char16_t>(v->data[i] | v->data[i + 1] << 8);
+    const std::u16string path = text_of(*n, u"ProfileImagePath");
     if (upcase(path) == upcase(kUserFolder)) return;
     PN_INFO("[registry] the profile was %s", narrow(path).c_str());
 
@@ -1420,7 +1619,31 @@ void leave_temporary_profile(const std::string& root) {
     reg_set_value(*n, u"State", reg::REG_DWORD, reinterpret_cast<const u8*>(&state), sizeof state);
 }
 
+// A new name for the computer counts from the next start on, when Windows' kernel copies it to where programs ask for it.
+void take_new_name() {
+    const std::u16string set = u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\";
+    static constexpr struct { const char16_t *from, *to, *value, *active; } kNames[] = {
+        {u"Control\\ComputerName\\ComputerName", u"Control\\ComputerName\\ActiveComputerName", u"ComputerName", u"ComputerName"},
+        {u"Services\\Tcpip\\Parameters", u"Services\\Tcpip\\Parameters", u"NV Hostname", u"Hostname"},
+    };
+    for (auto& k : kNames) {
+        RegNode *from = nullptr, *to = nullptr;
+        const auto a = split(set + k.from), b = split(set + k.to);
+        if (!nt_success(walk(a, a.size(), false, from)) || !nt_success(walk(b, b.size(), false, to))) continue;
+        const std::u16string name = text_of(*from, k.value);
+        if (!name.empty() && name != text_of(*to, k.active)) set_sz(*to, k.active, name);
+    }
+}
+
 }  // namespace
+
+std::u16string computer_name() {
+    RegistryLock lk;
+    RegNode* n = nullptr;
+    const auto parts = split(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName");
+    const std::u16string name = nt_success(walk(parts, parts.size(), false, n)) ? text_of(*n, u"ComputerName") : u"";
+    return name.empty() ? u"POCKETNT" : name;
+}
 
 // ---- hives of programs -------------------------------------------------------------------------
 //
@@ -1463,7 +1686,7 @@ static void copy_keys(RegNode& from, const std::u16string& to) {
     bool created;
     if (!nt_success(reg_create(to, 0, from.cls, n, created))) return;
     for (auto& v : from.values) reg_set_value(*n, v.name, v.type, v.data.data(), v.data.size());
-    for (auto& k : from.kids) copy_keys(*k, to + u"\\" + k->name);
+    for (auto& k : reg_kids(from)) copy_keys(*k, to + u"\\" + k->name);
 }
 
 NTSTATUS reg_app_hive(const std::string& file, std::shared_ptr<RegNode>& out) {
@@ -1918,7 +2141,10 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     if (first) sh.session_start = sh.end = static_cast<u64>(lseek(g_journal, 0, SEEK_END));
     replay();
     sh.lock.unlock();
-    if (first) leave_temporary_profile(root);
+    if (first) {
+        leave_temporary_profile(root);
+        take_new_name();
+    }
 }
 
 u32 installed_build() {

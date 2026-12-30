@@ -359,9 +359,10 @@ NTSYS(NtQueryInformationToken) {
             std::memset(gp<void>(buf), 0, 0x38);
             *gp<u64>(buf) = t->id;
             // If the user could not be logged on, lsass knows of no session of theirs: for it and the other
-            // services the user's credentials are then those of the system's session.
-            static const bool service = fcntl(win32k::kLivenessFd, F_GETFD) < 0;
-            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User && !logons().user ? 0x3E7 : logon_id(*t);
+            // services the user's credentials are then those of the system's session. The loader of the visual style needs
+            // that session's always: with the user's it gives up, and Task Manager doesn't start without the style.
+            static const bool service = fcntl(win32k::kLivenessFd, F_GETFD) < 0, loader = win32k::theme_loader();
+            *gp<u64>(buf + 8) = service && !t->logon && t->account == Account::User && (loader || !logons().user) ? 0x3E7 : logon_id(*t);
             *gp<u64>(buf + 0x10) = 0x7FFFFFFFFFFFFFFFull;  // ExpirationTime
             *gp<u32>(buf + 0x18) = t->impersonation ? 2 : 1;
             *gp<u32>(buf + 0x1C) = t->impersonation ? t->level : 0;
@@ -444,18 +445,28 @@ u32 generic_rights(u32 m, const u32* gm) {
     return r;
 }
 
+static u32 rights_given(u32 mask, const u32* gm) { return mask & 0x02000000 /*MAXIMUM_ALLOWED*/ ? gm[3] : generic_rights(mask, gm); }
+
 u32 file_rights(u32 mask) {
     static constexpr u32 kFile[] = {0x120089, 0x120116, 0x1200A0, 0x1F01FF};
-    return mask & 0x02000000 /*MAXIMUM_ALLOWED*/ ? kFile[3] : generic_rights(mask, kFile);
+    return rights_given(mask, kFile);
+}
+
+u32 key_rights(u32 mask) {
+    static constexpr u32 kKey[] = {0x20019, 0x20006, 0x20019, 0xF003F};
+    return rights_given(mask, kKey) | (mask & 0x300);  // KEY_WOW64_64KEY, KEY_WOW64_32KEY
 }
 
 // ~0 is anything.
-u32 allowed_access(u64 sd, const Token& who, const u32* gm) {
+// self: whom PRINCIPAL_SELF, S-1-5-10, stands for in this descriptor.
+u32 allowed_access(u64 sd, const Token& who, const u32* gm, u64 self) {
     auto mine = groups_of(who);
     u8 user[28];
     write_account_sid(reinterpret_cast<u64>(user), who.account);
     auto is_mine = [&](u64 sid, u32 counts = 4 /*SE_GROUP_ENABLED*/) {
         if (!sid) return false;
+        static constexpr u8 principal_self[12] = {1, 1, 0, 0, 0, 0, 0, 5, 10};
+        if (self && !std::memcmp(gp<void>(sid), principal_self, sizeof principal_self)) sid = self;
         if (user[1] == *gp<u8>(sid + 1) && std::memcmp(user, gp<void>(sid), 8 + 4 * user[1]) == 0) return true;
         for (auto& g : mine)
             if (g.attributes & counts && g.authority == *gp<u8>(sid + 7) && g.count == *gp<u8>(sid + 1) &&
@@ -491,7 +502,7 @@ u32 allowed_access(u64 sd, const Token& who, const u32* gm) {
 // NtAccessCheck(SecurityDescriptor, Token, DesiredAccess, GenericMapping, PrivilegeSet,
 //               PrivilegeSetLength, GrantedAccess, AccessStatus)
 // Programs use it to ask what a token may do, and whether it is in a group (CheckTokenMembership).
-static NTSTATUS access_check(Call& c, u64 sd, u64 token, u32 desired, u64 map, u64 granted, u64 status) {
+static NTSTATUS access_check(Call& c, u64 sd, u64 token, u32 desired, u64 map, u64 granted, u64 status, u64 self = 0) {
     if (!sd || !map || !granted || !status) return st::ACCESS_VIOLATION;
     std::shared_ptr<Token> who;
     if (token) {
@@ -502,7 +513,7 @@ static NTSTATUS access_check(Call& c, u64 sd, u64 token, u32 desired, u64 map, u
         who = effective_token();
     }
     const u32* gm = gp<u32>(map);  // GenericRead, Write, Execute, All
-    u32 asked = generic_rights(desired, gm), allowed = allowed_access(sd, *who, gm);
+    u32 asked = generic_rights(desired, gm), allowed = allowed_access(sd, *who, gm, self);
     bool maximum = asked & 0x02000000;
     asked &= ~0x02000000u;
     u32 got = maximum ? (allowed == ~0u ? gm[3] | asked : allowed) : asked;
@@ -528,7 +539,18 @@ NTSYS(NtAccessCheck) {
 //                     ListLength, GenericMapping, PrivilegeSet, Length, GrantedAccess, AccessStatus)
 NTSYS(NtAccessCheckByType) {
     no_privileges(c.arg(7), c.arg(8));
-    return access_check(c, c.arg(0), c.arg(2), c.arg32(3), c.arg(6), c.arg(9), c.arg(10));
+    return access_check(c, c.arg(0), c.arg(2), c.arg32(3), c.arg(6), c.arg(9), c.arg(10), c.arg(1));
+}
+
+// NtAccessCheckByTypeResultList: the same, with an answer for each of the list. Rights for single objects of it are not told apart.
+NTSYS(NtAccessCheckByTypeResultList) {
+    no_privileges(c.arg(7), c.arg(8));
+    NTSTATUS s = access_check(c, c.arg(0), c.arg(2), c.arg32(3), c.arg(6), c.arg(9), c.arg(10), c.arg(1));
+    for (u32 i = 1; nt_success(s) && i < c.arg32(5); ++i) {
+        gp<u32>(c.arg(9))[i] = *gp<u32>(c.arg(9));
+        gp<u32>(c.arg(10))[i] = *gp<u32>(c.arg(10));
+    }
+    return s;
 }
 
 // The versions that also write to the security log, of which there is none.
@@ -544,7 +566,7 @@ NTSYS(NtAccessCheckAndAuditAlarm) {
 //                                  GenericMapping, ObjectCreation, GrantedAccess, AccessStatus, GenerateOnClose)
 NTSYS(NtAccessCheckByTypeAndAuditAlarm) {
     if (c.arg(15)) *gp<u8>(c.arg(15)) = 0;
-    return access_check(c, c.arg(4), 0, c.arg32(6), c.arg(11), c.arg(13), c.arg(14));
+    return access_check(c, c.arg(4), 0, c.arg32(6), c.arg(11), c.arg(13), c.arg(14), c.arg(5));
 }
 NTSYS(NtOpenObjectAuditAlarm) { return st::SUCCESS; }
 NTSYS(NtCloseObjectAuditAlarm) { return st::SUCCESS; }

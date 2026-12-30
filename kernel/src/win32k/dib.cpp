@@ -26,6 +26,7 @@ struct Dib {
     u64 colors = 0;  // the colour table
     u32 ncolors = 0, color_size = 4;
     u32 masks[3] = {0x7C00, 0x3E0, 0x1F};
+    i32 per_meter[2] = {};
     std::vector<u32> palette;  // as pixels
 };
 
@@ -44,6 +45,7 @@ bool parse(u64 info, u32 usage, Dib& d) {
         d.height = *gp<i32>(info + 8);
         d.bpp = *gp<u16>(info + 14);
         d.compression = *gp<u32>(info + 16);
+        std::memcpy(d.per_meter, gp<void>(info + 24), sizeof d.per_meter);
         d.colors = info + size;
         if (d.compression == 3) {  // BI_BITFIELDS
             std::memcpy(d.masks, gp<void>(info + 40), 12);
@@ -94,27 +96,42 @@ u32 to_channel(u32 v, u32 mask) {
 
 // One row of a DIB to pixels, and back.
 void read_row(const u8* r, i32 w, u32 bpp, const std::vector<u32>& pal, const u32* masks, u32* out) {
+    if (w <= 0) return;
     auto color = [&](u32 i) { return i < pal.size() ? pal[i] : 0; };
     bool plain = masks[0] == 0xFF0000 && masks[1] == 0xFF00 && masks[2] == 0xFF;
-    for (i32 x = 0; x < w; ++x) {
-        switch (bpp) {
-        case 1: out[x] = color(r[x >> 3] >> (7 - (x & 7)) & 1); break;
-        case 4: out[x] = color(x & 1 ? r[x >> 1] & 15 : r[x >> 1] >> 4); break;
-        case 8: out[x] = color(r[x]); break;
-        case 16: {
+    switch (bpp) {
+    case 1:
+        for (i32 x = 0; x < w; ++x) out[x] = color(r[x >> 3] >> (7 - (x & 7)) & 1);
+        break;
+    case 4:
+        for (i32 x = 0; x < w; ++x) out[x] = color(x & 1 ? r[x >> 1] & 15 : r[x >> 1] >> 4);
+        break;
+    case 8:
+        for (i32 x = 0; x < w; ++x) out[x] = color(r[x]);
+        break;
+    case 16:
+        for (i32 x = 0; x < w; ++x) {
             u32 v = r[2 * x] | r[2 * x + 1] << 8;
             out[x] = channel(v, masks[0]) << 16 | channel(v, masks[1]) << 8 | channel(v, masks[2]);
-            break;
         }
-        case 24: out[x] = r[3 * x] | r[3 * x + 1] << 8 | r[3 * x + 2] << 16; break;
-        case 32: {
-            u32 v;
-            std::memcpy(&v, r + 4 * x, 4);
-            out[x] = plain ? v : channel(v, masks[0]) << 16 | channel(v, masks[1]) << 8 | channel(v, masks[2]);
-            break;
+        break;
+    case 24:
+        for (i32 x = 0; x < w; ++x) out[x] = r[3 * x] | r[3 * x + 1] << 8 | r[3 * x + 2] << 16;
+        break;
+    case 32:
+        if (plain) {
+            std::memcpy(out, r, size_t(w) * 4);
+        } else {
+            for (i32 x = 0; x < w; ++x) {
+                u32 v;
+                std::memcpy(&v, r + 4 * x, 4);
+                out[x] = channel(v, masks[0]) << 16 | channel(v, masks[1]) << 8 | channel(v, masks[2]);
+            }
         }
-        default: out[x] = 0;
-        }
+        break;
+    default:
+        std::memset(out, 0, size_t(w) * 4);
+        break;
     }
 }
 
@@ -134,6 +151,38 @@ u32 nearest(const std::vector<u32>& pal, u32 px) {
 }
 
 void write_row(u8* r, i32 w, u32 bpp, const std::vector<u32>& pal, const u32* masks, const u32* in) {
+    if (w <= 0) return;
+    bool plain = masks[0] == 0xFF0000 && masks[1] == 0xFF00 && masks[2] == 0xFF;
+    if (bpp == 32) {
+        if (plain) {
+            std::memcpy(r, in, size_t(w) * 4);
+        } else {
+            for (i32 x = 0; x < w; ++x) {
+                u32 v = in[x];
+                v = to_channel(v >> 16 & 255, masks[0]) | to_channel(v >> 8 & 255, masks[1]) | to_channel(v & 255, masks[2]);
+                std::memcpy(r + 4 * x, &v, 4);
+            }
+        }
+        return;
+    }
+    if (bpp == 24) {
+        for (i32 x = 0; x < w; ++x) {
+            u32 v = in[x];
+            r[3 * x] = static_cast<u8>(v);
+            r[3 * x + 1] = static_cast<u8>(v >> 8);
+            r[3 * x + 2] = static_cast<u8>(v >> 16);
+        }
+        return;
+    }
+    if (bpp == 16) {
+        for (i32 x = 0; x < w; ++x) {
+            u32 v = in[x];
+            u32 p = to_channel(v >> 16 & 255, masks[0]) | to_channel(v >> 8 & 255, masks[1]) | to_channel(v & 255, masks[2]);
+            r[2 * x] = static_cast<u8>(p);
+            r[2 * x + 1] = static_cast<u8>(p >> 8);
+        }
+        return;
+    }
     u32 last = 0, index = pal.empty() ? 0 : nearest(pal, 0);
     auto find = [&](u32 px) {
         px &= 0xFFFFFF;
@@ -143,33 +192,20 @@ void write_row(u8* r, i32 w, u32 bpp, const std::vector<u32>& pal, const u32* ma
         }
         return index;
     };
-    bool plain = masks[0] == 0xFF0000 && masks[1] == 0xFF00 && masks[2] == 0xFF;
-    for (i32 x = 0; x < w; ++x) {
-        u32 v = in[x];
-        switch (bpp) {
-        case 1: {
+    switch (bpp) {
+    case 1:
+        for (i32 x = 0; x < w; ++x) {
             u8 bit = static_cast<u8>(0x80 >> (x & 7));
-            r[x >> 3] = static_cast<u8>(find(v) ? r[x >> 3] | bit : r[x >> 3] & ~bit);
-            break;
+            r[x >> 3] = static_cast<u8>(find(in[x]) ? r[x >> 3] | bit : r[x >> 3] & ~bit);
         }
-        case 4: r[x >> 1] = static_cast<u8>(x & 1 ? (r[x >> 1] & 0xF0) | (find(v) & 15) : (r[x >> 1] & 15) | find(v) << 4); break;
-        case 8: r[x] = static_cast<u8>(find(v)); break;
-        case 16: {
-            u32 p = to_channel(v >> 16 & 255, masks[0]) | to_channel(v >> 8 & 255, masks[1]) | to_channel(v & 255, masks[2]);
-            r[2 * x] = static_cast<u8>(p);
-            r[2 * x + 1] = static_cast<u8>(p >> 8);
-            break;
-        }
-        case 24:
-            r[3 * x] = static_cast<u8>(v);
-            r[3 * x + 1] = static_cast<u8>(v >> 8);
-            r[3 * x + 2] = static_cast<u8>(v >> 16);
-            break;
-        case 32:
-            if (!plain) v = to_channel(v >> 16 & 255, masks[0]) | to_channel(v >> 8 & 255, masks[1]) | to_channel(v & 255, masks[2]);
-            std::memcpy(r + 4 * x, &v, 4);
-            break;
-        }
+        break;
+    case 4:
+        for (i32 x = 0; x < w; ++x)
+            r[x >> 1] = static_cast<u8>(x & 1 ? (r[x >> 1] & 0xF0) | (find(in[x]) & 15) : (r[x >> 1] & 15) | find(in[x]) << 4);
+        break;
+    case 8:
+        for (i32 x = 0; x < w; ++x) r[x] = static_cast<u8>(find(in[x]));
+        break;
     }
 }
 
@@ -243,14 +279,12 @@ std::shared_ptr<Bitmap> dib_decode(u64 info, u64 bits, u32 usage, i32 rows) {
 
 void Bitmap::load() {
     for (i32 y = 0; y < height; ++y)
-        read_row(gp<u8>(dib_bits + u64(bottom_up ? height - 1 - y : y) * dib_stride), width, bpp, colors, masks,
-                 pixels.data() + size_t(y) * width);
+        read_row(dib_row(y), width, bpp, colors, masks, pixels.data() + size_t(y) * width);
 }
 
 void Bitmap::store(i32 top, i32 bottom) {
     for (i32 y = std::max(top, 0); y < std::min(bottom, height); ++y)
-        write_row(gp<u8>(dib_bits + u64(bottom_up ? height - 1 - y : y) * dib_stride), width, bpp, colors, masks,
-                  pixels.data() + size_t(y) * width);
+        write_row(dib_row(y), width, bpp, colors, masks, pixels.data() + size_t(y) * width);
 }
 
 namespace {
@@ -277,6 +311,7 @@ std::shared_ptr<Bitmap> dib_like(const Bitmap& from, i32 width, i32 height) {
     b->bottom_up = true;
     b->colors = from.colors;
     std::memcpy(b->masks, from.masks, sizeof b->masks);
+    b->compression = from.compression;
     b->shadow = from.shadow;
     if (b->shadow) b->pixels.assign(size_t(width) * height, 0);
     return b;
@@ -298,6 +333,8 @@ NTSYS(NtGdiCreateDIBSection) {
                                                      sec->fd_base + from, true, sec)))
             return 0;
         base = b->view + (offset - from);
+        b->section = c.arg(1);
+        b->section_offset = static_cast<u32>(offset);
     } else if (!nt_success(AddressSpace::get().allocate(base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE))) {
         return 0;
     }
@@ -309,6 +346,8 @@ NTSYS(NtGdiCreateDIBSection) {
     b->bottom_up = d.bottom_up;
     b->colors = d.palette;
     std::memcpy(b->masks, d.masks, sizeof b->masks);
+    b->compression = d.compression;
+    std::memcpy(b->per_meter, d.per_meter, sizeof b->per_meter);
     b->shadow = !(d.bpp == 32 && d.masks[0] == 0xFF0000 && d.masks[1] == 0xFF00 && d.masks[2] == 0xFF);
     if (b->shadow) b->pixels.assign(size_t(d.width) * d.height, 0);
     if (u64 out = c.arg(8)) *gp<u64>(out) = base;
@@ -321,7 +360,7 @@ namespace {
 struct SessionDib {
     u64 handle, bits;
     i32 width, height;
-    u32 bpp, stride, masks[3];
+    u32 bpp, stride, masks[3], compression;
     bool bottom_up;
     svector<u32> colors;
 };
@@ -355,6 +394,7 @@ void session_dib(u64 h) {
     b->bottom_up = d.bottom_up;
     b->colors.assign(d.colors.begin(), d.colors.end());
     std::memcpy(b->masks, d.masks, sizeof b->masks);
+    b->compression = d.compression;
     b->shadow = !(d.bpp == 32 && d.masks[0] == 0xFF0000 && d.masks[1] == 0xFF00 && d.masks[2] == 0xFF);
     if (b->shadow) b->pixels.assign(size_t(d.width) * d.height, 0);
     busy = true;
@@ -397,6 +437,7 @@ NTSYS(NtGdiCreateSessionMappedDIBSection) {
     e.stride = d.stride;
     e.bottom_up = d.bottom_up;
     std::memcpy(e.masks, d.masks, sizeof e.masks);
+    e.compression = d.compression;
     e.colors.assign(d.palette.begin(), d.palette.end());
     u64 h = e.handle;
     t.all.emplace(i, std::move(e));
@@ -513,31 +554,29 @@ NTSYS(NtGdiGetDIBitsInternal) {
     return n;
 }
 
-// NtGdiGetBitmapBits(hbm, size, buffer) and NtGdiSetBitmapBits: rows padded to 16 bits.
+// NtGdiGetBitmapBits(hbm, size, buffer) and NtGdiSetBitmapBits: rows from the top, padded to 16 bits. A size that ends within a row
+// is as good: GDI+ writes one pixel, to see from where it lands in memory which way up a DIB section is.
 static u64 raw_bits(Call& c, bool set) {
     auto b = gdi_get_as<Bitmap>(c.arg(0), GDI_BITMAP);
     if (!b) return 0;
     u32 stride = (u32(b->width) * b->bpp + 15) / 16 * 2, size = stride * u32(b->height);
     u64 p = c.arg(2);
     if (!p) return size;
-    if (b->shadow) b->load();
     static const std::vector<u32> two = {0, 0xFFFFFF};
+    static constexpr u32 k555[3] = {0x7C00, 0x3E0, 0x1F}, k888[3] = {0xFF0000, 0xFF00, 0xFF};
     std::vector<u8> line(stride);
     u32 n = std::min(size, c.arg32(1));
-    const u32 masks[3] = {b->bpp == 16 ? 0x7C00u : 0xFF0000u, b->bpp == 16 ? 0x3E0u : 0xFF00u, b->bpp == 16 ? 0x1Fu : 0xFFu};
+    const u32* masks = b->bpp == 16 ? k555 : k888;
     const auto& pal = b->bpp == 1 && b->colors.empty() ? two : b->colors;
     for (u32 at = 0; at < n; at += stride) {
-        i32 y = i32(at / stride);
-        u32 k = std::min(stride, n - at);
-        if (set) {
-            if (k < stride) break;
-            read_row(gp<u8>(p + at), b->width, b->bpp, pal, masks, b->row(y));
-        } else {
-            write_row(line.data(), b->width, b->bpp, pal, masks, b->row(y));
-            std::memcpy(gp<void>(p + at), line.data(), k);
-        }
+        const i32 y = i32(at / stride);
+        const u32 k = std::min(stride, n - at);
+        u8* raw = b->dib_bits ? b->dib_row(y) : line.data();  // a DIB section has them as they are
+        if (!b->dib_bits && (!set || k < stride)) write_row(raw, b->width, b->bpp, pal, masks, b->row(y));
+        if (set) std::memcpy(raw, gp<void>(p + at), k);
+        else std::memcpy(gp<void>(p + at), raw, k);
+        if (!b->dib_bits && set) read_row(raw, b->width, b->bpp, pal, masks, b->row(y));
     }
-    if (set && b->shadow) b->store(0, b->height);
     return n;
 }
 NTSYS(NtGdiGetBitmapBits) { return raw_bits(c, false); }

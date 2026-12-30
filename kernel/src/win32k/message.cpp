@@ -286,12 +286,12 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
         u64 pwnd;
         u32 msg, pad;
         u64 wParam, lParam, xParam, xpfnProc;
-    } in{w->pwnd, msg, 0, wp, lp, proc, pfn};
+    } in{w ? w->pwnd : 0, msg, 0, wp, lp, proc, pfn};
     u64 cinfo = c.th->teb + ci::Teb;
     u64 saved_h = *gp<u64>(cinfo + ci::CallbackWnd), saved_p = *gp<u64>(cinfo + ci::CallbackWnd + 8), saved_c = *gp<u64>(cinfo + ci::CallbackWnd + 16);
-    *gp<u64>(cinfo + ci::CallbackWnd) = w->hwnd;
-    *gp<u64>(cinfo + ci::CallbackWnd + 8) = w->pwnd;
-    *gp<u64>(cinfo + ci::CallbackWnd + 16) = w->f<u64>(wnd::actctx);
+    *gp<u64>(cinfo + ci::CallbackWnd) = w ? w->hwnd : 0;
+    *gp<u64>(cinfo + ci::CallbackWnd + 8) = in.pwnd;
+    *gp<u64>(cinfo + ci::CallbackWnd + 16) = w ? w->f<u64>(wnd::actctx) : 0;
     std::vector<u8> out;
     NTSTATUS s = user_callback(c, CB_fnDWORD, &in, sizeof(in), &out);
     *gp<u64>(cinfo + ci::CallbackWnd) = saved_h;
@@ -303,7 +303,8 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
     return r;
 }
 
-void receive_sent(Call& c, Queue& q) {
+bool receive_sent(Call& c, Queue& q) {
+    bool any = false;
     q.looked = now_ms();
     if (!q.ll_keys.empty()) deliver_ll_keys(c, q);
     while (!q.sent.empty()) {
@@ -319,6 +320,7 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Notify:
         case Sent::Callback:
             if (w) {
+                any = true;
                 u64 r = call_proc(c, w, s->msg, s->wp, s->lp);
                 s = q.handling[depth];  // ReplyMessage puts another one here
                 s->result = r;
@@ -333,6 +335,15 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Fit:
             if (w) fit_window(c, w);
             break;
+        case Sent::Show:
+            show_window(c, w, s->msg);
+            break;
+        case Sent::Place: {
+            const i32 after = static_cast<i32>(s->wp);
+            const bool lost = (after < -2 || after > 1) && !window(s->wp);  // the window to go behind is no more: the order stays
+            set_window_pos(c, w, s->wp, s->at.left, s->at.top, s->at.width(), s->at.height(), s->msg | (lost ? 0x4 /*SWP_NOZORDER*/ : 0));
+            break;
+        }
         case Sent::Deactivate:
             deactivate(c, q, s->wp);
             break;
@@ -358,6 +369,7 @@ void receive_sent(Call& c, Queue& q) {
             if (Queue* f = find_queue(s->from)) f->ev.notify_all();
         }
     }
+    return any;
 }
 
 namespace {
@@ -492,8 +504,9 @@ static bool carry(Window* w, u32 msg, u64 wp, u64& lp, u64& text) {
     return true;
 }
 
-static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 text = 0) {
+static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 text = 0, const Rect& at = {}) {
     auto* s = shm_new<Sent>();
+    s->at = at;
     s->text = text;
     s->kind = kind;
     s->hwnd = hwnd;
@@ -506,6 +519,12 @@ static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64
 
 void fit_later(Window* w) {
     if (Queue* q = w->tid ? find_queue(w->tid) : nullptr) push_sent(*q, Sent::Fit, w->hwnd, 0, 0, 0);
+}
+
+bool leave_to_thread(Call& c, Window* w, Sent::Kind kind, u32 what, u64 after, const Rect& at) {
+    Queue* q = w->tid != self(c) ? find_queue(w->tid) : nullptr;
+    if (q) push_sent(*q, kind, w->hwnd, what, after, 0, 0, at);
+    return q != nullptr;
 }
 
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp) {
@@ -1049,10 +1068,13 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
     std::optional<ObjectWakeup> listen;
     if (n || alertable) listen.emplace(&q.ev.seq, n ? &objs : nullptr, alertable ? c.th : nullptr);
     static const std::vector<std::shared_ptr<Object>> kNone;
+    // A message that another thread sends ends the wait, too, though it is answered here. The shell's thread that is told which
+    // folders the desktop and Explorer show starts to watch them only then.
+    u32 sent = 0;
     for (;;) {
         u32 seen = q.ev.seq.load();
-        receive_sent(c, q);
-        u32 have = (flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q);
+        if (receive_sent(c, q)) sent = QS_SENDMESSAGE;
+        u32 have = ((flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q)) | sent;
         bool input = (have & mask) != 0;
         if (n && !(wait_all && !input)) {
             NTSTATUS r = poll_objects(c, objs, wait_all, alertable);
@@ -1082,12 +1104,21 @@ static bool points(Window* w, u32 msg, u64 lp) {
     return lp && !in_session(lp) && w->pid != current_pid() && (msg == 0x0C || msg == 0x0D || msg == 0x1A || msg == 0x4A);
 }
 
+static void post_to_all(u32 msg, u64 wp, u64 lp) {
+    for (Window* w = desktop()->first_child(); w; w = w->next())
+        if (!points(w, msg, lp)) post_message(w, msg, wp, lp);
+}
+void tell_of_devices() {
+    if (!session_has(SLOT_WINDOWS)) return;
+    UserGuard g;
+    post_to_all(0x219 /*WM_DEVICECHANGE*/, 7 /*DBT_DEVNODES_CHANGED*/, 0);
+}
+
 // NtUserPostMessage(hwnd, msg, wParam, lParam)
 NTSYS(NtUserPostMessage) {
     u64 h = c.arg(0);
     if (h == 0xFFFF) {  // HWND_BROADCAST
-        for (Window* w = desktop()->first_child(); w; w = w->next())
-            if (!points(w, c.arg32(1), c.arg(3))) post_message(w, c.arg32(1), c.arg(2), c.arg(3));
+        post_to_all(c.arg32(1), c.arg(2), c.arg(3));
         return 1;
     }
     if (!h) {
@@ -1229,18 +1260,24 @@ void set_capture(Queue& q, u64 hwnd) {
     if (hwnd) in.capture = hwnd;
 }
 
-static u64 change_capture(Call& c, u64 hwnd) {
-    Queue& q = queue_of(w32(c).tid);
-    Window* w = hwnd ? window(hwnd) : nullptr;
-    if (hwnd && (!w || w->tid != q.tid)) return 0;
-    u64 old = q.capture;
-    set_capture(q, w ? w->hwnd : 0);
+// Windows tells the window that loses the mouse, also when Windows itself takes it: to move the window, for a menu, or because the
+// window is disabled. A program that does not hear of it believes that it still has the mouse. Edge gave none of it to its pages then.
+void change_capture(Call& c, Queue& q, u64 hwnd) {
+    const u64 old = q.capture;
+    set_capture(q, hwnd);
     if (Window* o = window(old); o && old != q.capture) send_message(c, o, 0x215 /*WM_CAPTURECHANGED*/, 0, q.capture);
+}
+
+NTSYS(NtUserSetCapture) {
+    Queue& q = queue_of(w32(c).tid);
+    Window* w = c.arg(0) ? window(c.arg(0)) : nullptr;
+    if (c.arg(0) && (!w || w->tid != q.tid)) return 0;
+    const u64 old = q.capture;
+    change_capture(c, q, w ? w->hwnd : 0);
     return old;
 }
-NTSYS(NtUserSetCapture) { return change_capture(c, c.arg(0)); }
 NTSYS(NtUserReleaseCapture) {
-    change_capture(c, 0);
+    change_capture(c, queue_of(w32(c).tid), 0);
     return 1;
 }
 
@@ -1436,6 +1473,9 @@ NTSYS(NtUserGetMessagePos) {
 
 u64 dispatch(Call& c, const Msg& m) {
     Window* w = window(m.hwnd);
+    // A TIMERPROC is called instead of the window's procedure, and needs no window. In a program's own loop user32 does this,
+    // but not in ours, while a menu is open or a window is moved.
+    if (m.message == WM_TIMER && m.lParam && (w || !m.hwnd)) return call_client_proc(c, w, m.lParam, false, WM_TIMER, m.wParam, tick_count());
     if (!w) return 0;
     u64 r = send_message(c, w, m.message, m.wParam, m.lParam);
     if (m.message == WM_PAINT && !w->dead) {

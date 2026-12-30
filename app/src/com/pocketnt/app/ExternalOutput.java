@@ -499,7 +499,15 @@ final class ExternalOutput {
         }
 
         @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent e) {
+            Gamepads pads = session.gamepads();
+            return (pads != null && pads.motion(e)) || super.dispatchGenericMotionEvent(e);
+        }
+
+        @Override
         public boolean dispatchKeyEvent(KeyEvent e) {
+            Gamepads pads = session.gamepads();
+            if (pads != null && pads.key(e)) return true;
             if (displayView != null && PanelView.fromKeyboard(e) && !displayView.hasFocus()) {
                 displayView.requestFocus();
             }
@@ -596,9 +604,7 @@ final class ExternalOutput {
             if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
             float scale = updateDst();
             if (dst.isEmpty()) return;
-            synchronized (b) {
-                canvas.drawBitmap(b, null, dst, paint);
-            }
+            Link.draw(canvas, b, dst, paint);
             if (!composing.isEmpty()) drawComposing(canvas, scale);
             drawCursor(canvas, b);
         }
