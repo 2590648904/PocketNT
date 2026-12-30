@@ -528,6 +528,19 @@ final class Session implements Link.Listener {
     // ---- The screen ----
 
     private boolean needed;  // by a program
+    private Toast keyboardNotice;
+
+    @Override
+    public void onKeyboardLayout(int klid, boolean only) {
+        main.post(() -> {
+            if (link == null) return;
+            String name = KeyboardLayouts.name(klid);
+            if (keyboardNotice != null) keyboardNotice.cancel();
+            keyboardNotice = Toast.makeText(app, only ? app.getString(R.string.keyboard_only, name) : name,
+                    only ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
+            keyboardNotice.show();
+        });
+    }
 
     @Override
     public void onStayAwake(boolean on) {
