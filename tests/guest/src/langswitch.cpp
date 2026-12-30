@@ -114,9 +114,13 @@ int main(int argc, char** argv) {
     show("after alt+shift", name);
     typed();
 
-    press(VK_CONTROL, VK_SHIFT);
+    // Ctrl+Right Shift goes to the next keyboard and Ctrl+Left Shift to the previous one, as on Windows.
+    send_keys("k 162 1\nk 161 1\nk 161 0\nk 162 0\nk 65 1 97\nk 65 0\n");
     GetKeyboardLayoutNameW(name);
-    show("after ctrl+shift", name);
+    show("after ctrl+right shift", name);
+    send_keys("k 163 1\nk 160 1\nk 160 0\nk 163 0\nk 65 1 97\nk 65 0\n");
+    GetKeyboardLayoutNameW(name);
+    show("after ctrl+left shift", name);
 
     // Android's key lines, with the US layout on the phone. Test both orders of the modifiers.
     send_keys("k 18 1\nk 16 1\nk 16 0\nk 18 0\nk 65 1 97\nk 65 0\n");
@@ -125,7 +129,7 @@ int main(int argc, char** argv) {
     typed();
     // Both Hebrew layouts type the same letters. Right Alt+E distinguishes them even when Android supplies 'e'.
     send_keys("k 165 1\nk 69 1 101\nk 69 0\nk 165 0\n");
-    send_keys("k 17 1\nk 16 1\nk 17 0\nk 16 0\nk 65 1 97\nk 65 0\n");
+    send_keys("k 17 1\nk 161 1\nk 17 0\nk 161 0\nk 65 1 97\nk 65 0\n");
     GetKeyboardLayoutNameW(name);
     show("Hebrew Standard", name);
     send_keys("k 165 1\nk 69 1 101\nk 69 0\nk 165 0\n");

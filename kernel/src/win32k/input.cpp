@@ -356,12 +356,13 @@ void post_input(Window* w, u32 msg, u64 wp, u64 lp) {
 }
 
 // Switch only on release so a third key can still make this a shortcut, such as Ctrl+Shift+S.
-void switch_language(bool same_language, bool injected) {
+void switch_language(bool with_ctrl, bool right_shift, bool injected) {
     Window* target = keyboard_target();
     if (!target || !target->tid) return;
     const u32 cur = thread_layout(target->tid);
-    const u32 next = same_language ? layout_next_same_language(cur) : layout_next_language(cur);
-    if (!injected && (same_language || next != cur)) {
+    // Alt+Shift changes the input language; Ctrl+Right Shift goes to the next layout and Ctrl+Left Shift to the previous, as on Windows.
+    const u32 next = with_ctrl ? (right_shift ? layout_next(cur) : layout_prev(cur)) : layout_next_language(cur);
+    if (!injected && (with_ctrl || next != cur)) {
         Display& d = display();
         d.keyboard_notice = next;
         d.only_keyboard = next == cur;
@@ -417,7 +418,7 @@ void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injec
     bool alt = mods & 4, ctrl = mods & 2, is_alt = vk == 0x12 || vk == 0xA4 || vk == 0xA5;
     const bool is_shift = vk == 0x10 || vk == 0xA0 || vk == 0xA1, is_ctrl = vk == 0x11 || vk == 0xA2 || vk == 0xA3;
     if (down && (!was_down || !(is_shift || is_ctrl || is_alt))) {
-        // Ctrl with either Shift belongs to editors for paragraph direction. Cycling is opt-in.
+        // Ctrl+Shift switches keyboards as on Windows; the app's option turns it off for editors that use the chord.
         static const bool cycle = [] {
             const char* v = std::getenv("POCKETNT_CTRL_SHIFT_LAYOUT");
             return v && !std::strcmp(v, "1");
@@ -426,7 +427,9 @@ void key(u8 vk, bool down, bool extended = false, char16_t types = 0, bool injec
         if (mods == 5 && (is_alt || is_shift)) in.lang_pending = 1;
         if (mods == 3 && (is_ctrl || is_shift) && cycle) in.lang_pending = 2;
     } else if (!down && in.lang_pending && (is_shift || (in.lang_pending == 1 ? is_alt : is_ctrl))) {
-        switch_language(in.lang_pending == 2, injected);
+        // Ctrl+Right Shift goes to the next keyboard, Ctrl+Left Shift to the previous; either Shift if it is the one held.
+        const bool right = vk == 0xA1 || (vk != 0xA0 && vk != 0x10 && (in.keys[0xA1] & 0x80));
+        switch_language(in.lang_pending == 2, right, injected);
         in.lang_pending = 0;
     }
     bool is_win = vk == 0x5B || vk == 0x5C;

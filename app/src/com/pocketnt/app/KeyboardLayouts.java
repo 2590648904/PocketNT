@@ -3,6 +3,7 @@ package com.pocketnt.app;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.LocaleList;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,7 +43,32 @@ final class KeyboardLayouts {
     }
 
     static boolean switchWithCtrlShift(Context ctx) {
-        return prefs(ctx).getBoolean(CTRL_SHIFT, false);
+        return prefs(ctx).getBoolean(CTRL_SHIFT, true);
+    }
+
+    /** The keyboard of a language, one for each language the phone has. */
+    private static final String[][] LANGUAGES = {
+        {"en", "00000409"}, {"he", "0000040D"}, {"iw", "0000040D"}, {"ar", "00000401"},
+        {"cs", "00000405"}, {"de", "00000407"}, {"es", "0000040A"}, {"fr", "0000040C"},
+        {"it", "00000410"}, {"pl", "00000415"}, {"pt", "00000416"}, {"ro", "00010418"},
+        {"ru", "00000419"}, {"th", "0000041E"}, {"tr", "0000041F"}, {"uk", "00020422"},
+    };
+
+    /** The first time the app runs, the Windows keyboard of each language the phone has. */
+    static void ensureDefaults(Context ctx) {
+        if (prefs(ctx).contains(PREF)) return;
+        List<String> out = new ArrayList<>();
+        LocaleList system = LocaleList.getDefault();
+        for (int i = 0; i < system.size(); ++i) addLanguage(out, system.get(i).getLanguage());
+        LocaleList own = ctx.getResources().getConfiguration().getLocales();
+        for (int i = 0; i < own.size(); ++i) addLanguage(out, own.get(i).getLanguage());
+        if (out.isEmpty()) out.add("00000409");
+        prefs(ctx).edit().putString(PREF, String.join(",", out)).apply();
+    }
+
+    private static void addLanguage(List<String> out, String language) {
+        for (String[] l : LANGUAGES)
+            if (l[0].equals(language) && !out.contains(l[1])) out.add(l[1]);
     }
 
     static String name(int klid) {

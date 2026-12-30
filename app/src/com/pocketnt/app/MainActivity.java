@@ -56,6 +56,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        KeyboardLayouts.ensureDefaults(this);
         turn();
         boolean fresh = state == null && !session.running();
         session.attach(this);
