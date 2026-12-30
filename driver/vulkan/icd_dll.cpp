@@ -269,11 +269,8 @@ void VKAPI_CALL pnt_vkGetPhysicalDeviceProperties(VkPhysicalDevice pd, VkPhysica
     pProps->deviceType = p.device_type;
     std::strncpy(pProps->deviceName, p.device_name, sizeof(pProps->deviceName) - 1);
     std::memcpy(pProps->pipelineCacheUUID, p.pipeline_cache_uuid, sizeof(pProps->pipelineCacheUUID));
-    pProps->limits.maxImageDimension2D = p.max_image_dimension_2d;
-    pProps->limits.maxBoundDescriptorSets = p.max_bound_descriptor_sets;
-    pProps->limits.maxPushConstantsSize = p.max_push_constants_size;
-    pProps->limits.minUniformBufferOffsetAlignment = p.min_uniform_buffer_offset_alignment;
-    pProps->limits.minStorageBufferOffsetAlignment = p.min_storage_buffer_offset_alignment;
+    static_assert(sizeof(pProps->limits) == sizeof(p.limits));
+    std::memcpy(&pProps->limits, p.limits, sizeof(pProps->limits));
 }
 
 void VKAPI_CALL pnt_vkGetPhysicalDeviceFeatures(VkPhysicalDevice pd, VkPhysicalDeviceFeatures* pFeatures) {

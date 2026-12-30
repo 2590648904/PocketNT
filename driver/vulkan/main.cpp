@@ -185,8 +185,9 @@ struct VulkanDaemon final : ControlHandler, Backend {
     u32 next_mem_id = 1;
 
     bool init(bool probe) {
-        if (vkEnumerateInstanceVersion) {
-            if (vkEnumerateInstanceVersion(&api_version) != VK_SUCCESS) api_version = VK_API_VERSION_1_0;
+        if (auto enum_ver = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+                vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"))) {
+            if (enum_ver(&api_version) != VK_SUCCESS) api_version = VK_API_VERSION_1_0;
         }
         u32 ext_count = 0;
         if (vkEnumerateInstanceExtensionProperties(nullptr, &ext_count, nullptr) == VK_SUCCESS && ext_count) {
@@ -308,6 +309,8 @@ struct VulkanDaemon final : ControlHandler, Backend {
             p.min_storage_buffer_offset_alignment = st->props.limits.minStorageBufferOffsetAlignment;
             std::strncpy(p.device_name, st->props.deviceName, sizeof(p.device_name) - 1);
             std::memcpy(p.pipeline_cache_uuid, st->props.pipelineCacheUUID, sizeof(p.pipeline_cache_uuid));
+            static_assert(sizeof(st->props.limits) == sizeof(p.limits));
+            std::memcpy(p.limits, &st->props.limits, sizeof(p.limits));
             out.resize(sizeof(p));
             std::memcpy(out.data(), &p, sizeof(p));
             return 0;
@@ -405,6 +408,11 @@ struct VulkanDaemon final : ControlHandler, Backend {
                 vkDeviceWaitIdle(st->device);
                 auto owned = [dh](const auto& o) { return o.owner_device == dh; };
                 (void)command_buffers.take_if(owned);
+                (void)descriptor_sets.take_if(owned);
+                for (auto& dp : descriptor_pools.take_if(owned)) vkDestroyDescriptorPool(dp->device, dp->pool, nullptr);
+                for (auto& dsl : descriptor_set_layouts.take_if(owned))
+                    vkDestroyDescriptorSetLayout(dsl->device, dsl->layout, nullptr);
+                for (auto& smp : samplers.take_if(owned)) vkDestroySampler(smp->device, smp->sampler, nullptr);
                 for (auto& p : command_pools.take_if(owned)) vkDestroyCommandPool(p->device, p->pool, nullptr);
                 for (auto& pl : pipelines.take_if(owned)) vkDestroyPipeline(pl->device, pl->pipeline, nullptr);
                 for (auto& lo : pipeline_layouts.take_if(owned)) vkDestroyPipelineLayout(lo->device, lo->layout, nullptr);
@@ -1418,6 +1426,9 @@ struct VulkanDaemon final : ControlHandler, Backend {
             std::memcpy(&req, in, sizeof(req));
             auto st = descriptor_pools.get(req.handle);
             if (!st || st->owner_device != req.device) return -1;
+            (void)descriptor_sets.take_if([&](const auto& o) {
+                return o.owner_device == req.device && o.owner_pool == req.handle;
+            });
             descriptor_pools.erase(req.handle);
             vkDestroyDescriptorPool(st->device, st->pool, nullptr);
             return 0;
@@ -1428,7 +1439,12 @@ struct VulkanDaemon final : ControlHandler, Backend {
             std::memcpy(&req, in, sizeof(req));
             auto st = descriptor_pools.get(req.pool);
             if (!st || st->owner_device != req.device) return -1;
-            return vkResetDescriptorPool(st->device, st->pool, req.flags) == VK_SUCCESS ? 0 : -1;
+            const VkResult res = vkResetDescriptorPool(st->device, st->pool, req.flags);
+            if (res != VK_SUCCESS) return -1;
+            (void)descriptor_sets.take_if([&](const auto& o) {
+                return o.owner_device == req.device && o.owner_pool == req.pool;
+            });
+            return 0;
         }
         case Op::AllocateDescriptorSet: {
             if (in_size < sizeof(AllocateDescriptorSetReq)) return -1;
@@ -1484,6 +1500,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
             VkDescriptorBufferInfo bi{};
             VkDescriptorImageInfo ii{};
             if (!req.is_image) {
+                if (req.range == 0) return -1;
                 auto buf = buffers.get(req.buffer);
                 if (!buf || buf->owner_device != req.device) return -1;
                 bi.buffer = buf->buffer;
@@ -1491,6 +1508,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
                 bi.range = req.range;
                 w.pBufferInfo = &bi;
             } else {
+                if (!req.sampler && !req.image_view) return -1;
                 VkSampler smp = VK_NULL_HANDLE;
                 VkImageView iv = VK_NULL_HANDLE;
                 if (req.sampler) {
@@ -1539,7 +1557,8 @@ struct VulkanDaemon final : ControlHandler, Backend {
             auto buf = buffers.get(req.src_buffer);
             auto img = images.get(req.dst_image);
             if (!cs || !buf || !img || cs->owner_device != req.device ||
-                buf->owner_device != req.device || img->owner_device != req.device) return -1;
+                buf->owner_device != req.device || img->owner_device != req.device ||
+                req.extent_w == 0 || req.extent_h == 0 || req.extent_d == 0 || req.layer_count == 0) return -1;
             VkBufferImageCopy region{};
             region.bufferOffset = req.buffer_offset;
             region.bufferRowLength = req.buffer_row_length;
@@ -1560,7 +1579,8 @@ struct VulkanDaemon final : ControlHandler, Backend {
             std::memcpy(&req, in, sizeof(req));
             auto cs = command_buffers.get(req.cmd);
             auto img = images.get(req.image);
-            if (!cs || !img || cs->owner_device != req.device || img->owner_device != req.device) return -1;
+            if (!cs || !img || cs->owner_device != req.device || img->owner_device != req.device ||
+                req.level_count == 0 || req.layer_count == 0) return -1;
             VkImageMemoryBarrier barrier{};
             barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
             barrier.srcAccessMask = static_cast<VkAccessFlags>(req.src_access_mask);

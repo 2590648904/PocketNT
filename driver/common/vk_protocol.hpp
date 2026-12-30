@@ -916,8 +916,9 @@ struct PhysicalDevicePropsPayload {
     u64 min_storage_buffer_offset_alignment;
     char device_name[kMaxNameBytes];
     u8 pipeline_cache_uuid[16];
+    u8 limits[504];  // exact Khronos VkPhysicalDeviceLimits ABI layout (Vulkan 1.0–1.4)
 };
-static_assert(sizeof(PhysicalDevicePropsPayload) == 320);
+static_assert(sizeof(PhysicalDevicePropsPayload) == 824);
 
 struct QueueFamilyPropsPayload {
     u32 queue_flags;
