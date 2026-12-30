@@ -30,7 +30,7 @@ if [ ${#names[@]} -eq 0 ]; then
     for f in tests/guest/*.cmd; do
         n=$(basename "$f" .cmd)
         [[ $n == _* ]] && continue  # helpers that tests call
-        [[ -n "${X86:-}" && ( $n == atomics || $n == answers || $n == consoleio ) ]] && continue  # these know 64-bit processors and structures only
+        [[ -n "${X86:-}" && ( $n == atomics || $n == answers ) ]] && continue  # these know 64-bit processors and structures only
         [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
         names+=("$n")
     done

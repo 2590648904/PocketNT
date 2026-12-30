@@ -20,6 +20,16 @@ cp macos/COPYING.linux "$out/licenses/linux.txt"
 cp build/macos/linux.config "$out/licenses/linux.config"
 
 chmod 755 "$out/pocketnt" "$out/setup.sh" "$out"/lib/{gvproxy,pntgpu,libkrun.dylib,libMoltenVK.dylib}
+# With SIGN_AS, the name of a "Developer ID Application" certificate, both are as Apple's notary wants them (notarize_macos.sh). Each file
+# is signed once and is the same in the archive and in the app: what the notary says of one goes for the other.
+sign() {
+    local how=(-f -s "${SIGN_AS:--}")
+    [ -z "${SIGN_AS:-}" ] || how+=(--timestamp --options runtime)
+    local said
+    said=$(codesign "${how[@]}" "$@" 2>&1) || { echo "$said" >&2; return 1; }
+}
+for f in libkrun.dylib gvproxy libMoltenVK.dylib pntgpu; do sign -i "com.pocketnt.${f%.dylib}" "$out/lib/$f"; done
+sign -i com.pocketnt.command --entitlements macos/pocketnt.entitlements "$out/pocketnt"
 # Who has a Windows with the drivers of another version gets these (macos/app/setup.m).
 cat "$out"/windows/* | shasum -a 256 | cut -c1-64 > "$out/version"
 tar --no-xattrs --no-mac-metadata -czf "$out.tar.gz" -C build "$name"
@@ -29,9 +39,7 @@ app=$PWD/build/PocketNT.app
 rm -rf "$app" build/PocketNT-macos-app-arm64.zip
 cp -R build/macos/PocketNT.app "$app"
 cp -R "$out" "$app/Contents/Resources/pocketnt"
-for f in lib/libkrun.dylib lib/gvproxy lib/libMoltenVK.dylib lib/pntgpu; do codesign -f -s "${SIGN_AS:--}" "$app/Contents/Resources/pocketnt/$f" 2>/dev/null; done
-codesign -f -s "${SIGN_AS:--}" --entitlements macos/pocketnt.entitlements "$app/Contents/Resources/pocketnt/pocketnt" 2>/dev/null
-codesign -f -s "${SIGN_AS:--}" "$app" 2>/dev/null
+sign --entitlements macos/app/PocketNT.entitlements "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" build/PocketNT-macos-app-arm64.zip
 echo "[macos] $app, $PWD/build/PocketNT-macos-app-arm64.zip"
