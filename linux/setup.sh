@@ -123,7 +123,7 @@ else
     # An earlier try goes on where it ended. A file that is whole already is not asked for again.
     [ "$(bytes_of "$image")" -eq "$size" ] ||
         curl -fL $show --retry 5 --retry-delay 2 -C - -o "$image" "$url" || fail "the download failed. Start this again to go on with it."
-    echo "Checking it"
+    echo "Checking the download"
     if [ "$(sha256 <"$image" | cut -d' ' -f1)" != "$want" ]; then
         rm -f "$image"
         fail "the downloaded file is damaged, and was removed. Start this again."

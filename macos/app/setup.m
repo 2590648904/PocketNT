@@ -96,8 +96,26 @@ bool update_drivers(NSString* home, NSString* disk) {
     [_bar.widthAnchor constraintEqualToConstant:440].active = YES;
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 496, 330) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     _window.releasedWhenClosed = NO, _window.title = @"PocketNT", _window.delegate = self, _window.contentView = all;
-    [_window center], [_window makeKeyAndOrderFront:nil];
+    [_window center];
+    if (getenv("POCKETNT_APP_TEST")) _window.ignoresMouseEvents = YES, [_window orderBack:nil];
+    else [_window makeKeyAndOrderFront:nil];
     return self;
+}
+
+// Tests: "accept", "go" (which is also "Cancel"), "language CODE", "state", "save FILE".
+- (void)test:(NSArray<NSString*>*)f {
+    NSString* verb = f[0];
+    if ([verb isEqual:@"accept"]) [_accept performClick:nil];
+    else if ([verb isEqual:@"go"]) [_go performClick:nil];
+    else if ([verb isEqual:@"language"] && f.count > 1) {
+        for (NSUInteger i = 0; i < _images.count; i++) if ([_images[i][0] isEqual:f[1]]) [_language selectItemAtIndex:(NSInteger)i];
+    } else if ([verb isEqual:@"save"] && f.count > 1) {
+        NSView* v = _window.contentView.superview;  // with the background
+        NSBitmapImageRep* b = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:b];
+        printf("setup save %s\n", [[b representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:f[1] atomically:YES] ? "ok" : "failed");
+    }
+    printf("setup %s, %s, %.2f, %s, %s\n", _go.title.UTF8String, _go.enabled ? "on" : "off", _bar.hidden ? -1 : _bar.doubleValue, _language.titleOfSelectedItem.UTF8String, _status.stringValue.UTF8String);
 }
 
 - (void)accept:(id)sender { _go.enabled = _accept.state == NSControlStateValueOn; }
@@ -116,7 +134,7 @@ bool update_drivers(NSString* home, NSString* disk) {
     for (int i = 0; i < 2; i++) fcntl(out[i], F_SETFD, FD_CLOEXEC);
     _script = start_script(_home, @[@"--accept-license", @"--edge", @"--language", _code, @"--disk", _disk], out[1]);
     close(out[1]);
-    _language.enabled = _accept.enabled = NO, _bar.hidden = NO, _go.title = @"Cancel";
+    _language.enabled = _accept.enabled = NO, _bar.hidden = NO, _go.title = @"Cancel", _status.stringValue = @"";
     _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* t) { [self look]; }];
     const pid_t script = _script;
     const int from = out[0];
@@ -183,7 +201,11 @@ static double number_after(NSString* text, NSString* word) {
 }
 @end
 
+static Setup* setup;
+void test_setup(NSArray<NSString*>* line) {
+    if (setup) [setup test:line];
+    else puts("setup closed");
+}
 void install_windows(NSString* home, NSString* disk, void (^done)(void)) {
-    static Setup* setup;
     setup = [[Setup alloc] initWithHome:home disk:disk done:^{ done(), setup = nil; }];
 }

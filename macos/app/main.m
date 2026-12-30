@@ -91,7 +91,10 @@ static void failed(const char* text) {
     _there = _ended = _asked = _again = false, _copied = -1;
     NSString* logs = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Logs/PocketNT"];
     [NSFileManager.defaultManager createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];
-    _session = [[Session alloc] initWithHello:_desk.hello dpi:_desk.dpi log:[logs stringByAppendingPathComponent:@"kernel.log"] watcher:self];
+    // One log for each start, and that of the last one.
+    NSString *log = [logs stringByAppendingPathComponent:@"kernel.log"], *last = [logs stringByAppendingPathComponent:@"kernel.last.log"];
+    rename(log.fileSystemRepresentation, last.fileSystemRepresentation);
+    _session = [[Session alloc] initWithHello:_desk.hello dpi:_desk.dpi log:log watcher:self];
     _desk.session = _session;
     [_session run:@[@"pntshell.exe"]];
 }
@@ -309,6 +312,7 @@ static void failed(const char* text) {
     else if ([verb isEqual:@"front"]) [self toFront];
     else if ([verb isEqual:@"copy"]) [clipboard() clearContents], [clipboard() setString:[rest stringByReplacingOccurrencesOfString:@"|" withString:@"\n"] forType:NSPasteboardTypeString];
     else if ([verb isEqual:@"paste"]) printf("clipboard %s\n", [[clipboard() stringForType:NSPasteboardTypeString] stringByReplacingOccurrencesOfString:@"\n" withString:@"|"].UTF8String);
+    else if ([verb isEqual:@"setup"]) test_setup(f);
     else if ([verb isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([verb isEqual:@"type"]) [_desk insertText:rest replacementRange:NSMakeRange(NSNotFound, 0)];
     else if ([verb isEqual:@"mark"]) [_desk setMarkedText:rest selectedRange:NSMakeRange(0, 0) replacementRange:NSMakeRange(NSNotFound, 0)];

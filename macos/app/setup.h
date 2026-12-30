@@ -5,3 +5,4 @@ void install_windows(NSString* home, NSString* disk, void (^done)(void));  // `d
 // Gives a Windows that is there the drivers of this version, if it has those of another. False if that failed.
 bool update_drivers(NSString* home, NSString* disk);
 void keep_version(NSString* home, NSString* disk);
+void test_setup(NSArray<NSString*>* line);
