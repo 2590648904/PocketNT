@@ -37,6 +37,7 @@ struct Surface {  // of a resource that is shown: a copy the kernel can read
     Slice memory;
     UINT allocation = 0;
     u32 pitch = 0;
+    u32 serial = 0;  // the submission that has the frame written there
 };
 struct Resource {
     u32 id;
@@ -48,6 +49,7 @@ struct Resource {
     Slice written;    // how many bytes stream output has put in this buffer
     Slice memory;     // a buffer's, a staging or dynamic texture's
     Slice shown;      // of a swap chain's last buffer: the frame that is on the screen, as the present has copied it
+    u32 shown_busy;   // the submission that copies it there
     u32 busy;         // the last submission that uses a staging resource
     u32 mapped;       // which part of a dynamic texture
     Surface* surface;
@@ -132,6 +134,9 @@ struct Device {
     Resource* streams[4];
     Resource* vertices;      // in slot 0, for DrawAuto
     UINT vertex_stride, vertex_offset;
+    UINT kept;               // how long the last present kept the program once its frame was sent, in microseconds
+    int spare[4];            // of the last frames: how much longer it could have, before the GPU had to wait for the next frame
+    UINT presents;
 
     void error(HRESULT e) { reinterpret_cast<void (WINAPI*)(Handle, HRESULT)>(callbacks[0])(core, e); }
 };
@@ -417,6 +422,7 @@ void WINAPI destroy_resource(Handle h, Handle o) {
         }
         u.c.give(r.memory);
         if (r.surface) {
+            u.c.shown(2000000);  // the kernel may still read its last frame; no longer, should the GPU's process hang
             u.c.give(r.surface->memory);
             allocation = r.surface->allocation;
             delete r.surface;
@@ -531,7 +537,7 @@ void copy_part(Use& u, Resource& to, u32 to_sub, u32 x, u32 y, u32 z, Resource& 
     }
     if (from.shown) {
         Resource frame = from;
-        frame.staging = true, frame.tight = true, frame.memory = from.shown, frame.shown = {}, frame.busy = 0;
+        frame.staging = true, frame.tight = true, frame.memory = from.shown, frame.shown = {}, frame.busy = from.shown_busy;
         return copy_part(u, to, to_sub, x, y, z, frame, from_sub, box);
     }
     if (planar(from.format) && planar(to.format)) {
@@ -1180,6 +1186,18 @@ struct PresentCallbackArgs {  // DXGIDDICB_PRESENT
     UINT interval;
 };
 
+LONGLONG ticks() {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
+int microseconds_since(LONGLONG then) {  // a second at the most
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    const LONGLONG us = (ticks() - then) * 1000000 / f.QuadPart;
+    return us < 1000000 ? int(us) : 1000000;
+}
+
 // Has a picture copied to where the kernel can read it.
 HRESULT copy_out(Device& d, Resource& r, UINT sub) {
     if (!r.surface)
@@ -1193,8 +1211,16 @@ HRESULT copy_out(Device& d, Resource& r, UINT sub) {
 HRESULT WINAPI present(PresentArgs* a) {
     Device& d = dev(a->device);
     auto& r = *static_cast<Resource*>(a->from.p);
+    // The GPU starts on the frame, and nobody waits for it here: the kernel does, in the call or after it (NtGdiDdDDIPresent), while
+    // the program records the next frame. There is one copy for the kernel to read, so the frame before has to be read first.
+    const LONGLONG came = ticks();
+    const u32 ago = d.client->shown();
+    // The program came that long before the GPU was free, or after it. With the time the last present kept it, that is how long a
+    // present can keep the program without the GPU waiting for the next frame.
+    d.spare[d.presents++ % 4] = int(d.kept) + (ago ? -int(min_u(ago, 1000000)) : microseconds_since(came));
     if (HRESULT e = copy_out(d, r, a->from_sub); e < 0) return e;
-    if (Use u(d); !u.c.wait(u.c.serial())) return HRESULT(0x887A0005);
+    if (Use u(d); r.surface->serial = u.c.flush(), u.c.lost()) return HRESULT(0x887A0005);
+    const LONGLONG sent = ticks();
     PresentCallbackArgs p;
     memset(&p, 0, sizeof p);
     p.from = r.surface->allocation;
@@ -1204,7 +1230,17 @@ HRESULT WINAPI present(PresentArgs* a) {
     }
     p.dxgi = a->context;
     p.context = d.present;
-    return reinterpret_cast<HRESULT (WINAPI*)(HANDLE, PresentCallbackArgs*)>(d.dxgi[0])(d.runtime.p, &p);
+    const HRESULT e = reinterpret_cast<HRESULT (WINAPI*)(HANDLE, PresentCallbackArgs*)>(d.dxgi[0])(d.runtime.p, &p);
+    // A program that is faster than the GPU would record its next frame at once and then wait above to send it: no more frames a
+    // second, and each one a frame older when it is seen. So it is kept here for as long as it would wait there, by the least of
+    // the last four frames, less an eighth and a millisecond as frames differ: its next frame is recorded as late as the GPU
+    // allows, with the newest input. A program that is slower than the GPU is not kept.
+    int keep = d.spare[0];
+    for (int s : d.spare) keep = s < keep ? s : keep;
+    keep -= keep / 8 + 1000 + microseconds_since(sent);
+    if (keep > 0) d.client->shown(u32(keep));
+    d.kept = UINT(microseconds_since(sent));
+    return e;
 }
 struct Surface1 { Handle resource; UINT sub; };
 struct Present1Args {  // DXGI_DDI_ARG_PRESENT1
@@ -1229,7 +1265,7 @@ HRESULT WINAPI rotate(RotateArgs* a) {
     // A present copies, so the first buffer stays what is drawn to. The last one is now the frame that was shown: if the next one is
     // new in parts only, Direct3D takes from there what else has changed since the buffer was drawn to.
     auto &first = *static_cast<Resource*>(a->resources[0].p), &last = *static_cast<Resource*>(a->resources[a->count - 1].p);
-    if (&first != &last && first.surface) last.shown = first.surface->memory;
+    if (&first != &last && first.surface) last.shown = first.surface->memory, last.shown_busy = first.surface->serial;
     return S_OK;
 }
 struct GammaCaps { BOOL scale; float max, min; UINT points; float at[1025]; };
