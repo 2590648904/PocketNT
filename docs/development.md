@@ -295,6 +295,9 @@ Without a phone, `PNT_DIR=… ./scripts/test_local.sh` runs the guest tests on a
 GPU, sound and the network. GitHub does that for every pull request, with a Windows that `scripts/get_windows.py` and `pntsetup`
 get from Microsoft and install for the run; nothing of it is kept ([build.yml](../.github/workflows/build.yml) has the steps).
 
+`./scripts/pack_linux.sh` makes the archive for ARM64 Linux ([linux.md](linux.md)) of the kernel, the drivers and the shell that were built before.
+GitHub takes each one through what that document says.
+
 On a Mac with an Apple chip, PocketNT runs in a virtual machine of its own ([macos.md](macos.md)). `macos/protocol.h` is what its two sides say to
 each other, `macos/host` the command, `macos/guest` the only program that is always there. To build the archive, after the kernel, the drivers and
 the shell:
