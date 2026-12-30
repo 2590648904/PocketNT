@@ -200,6 +200,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `profile` | `LoadUserProfile` keeps the person's own profile |
 | `answers` | what programs are told about sockets, jobs, processes, memory and window classes, and the counters Task Manager reads; services that share processes |
 | `hardware` | processor identity, topology, caches, frequencies, SMBIOS, system identity and DXGI through the standard Windows interfaces |
+| `serviceorder` | A program's service that starts by itself starts after Windows' own, and needs the session manager, so that neither waits for the other |
 | `clients` | Services go on when many of their clients end, some of them in the middle of a call, and so do programs that copy handles to one that ends |
 | `unanswered` | One side of a remote procedure call ends in the middle of it, and the other one's call fails |
 | `textures` | Textures that two devices of a program share: with handles, numbers, keyed mutexes and fences, with WARP and with the GPU |
@@ -207,6 +208,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
 | `owners` | Whose the folders of Windows are, and what users may do there |
+| `folders` | The folders every Windows has are there: the common files, the public ones, the user's |
 | `packet` | Characters that no key stands for |
 | `typing` | What Android's keyboard types reaches a program with a low-level keyboard hook, as Remote Desktop is, as keys with scan codes |
 | `scrolling` | What a window's scroll bars tell programs, and the list of its properties |

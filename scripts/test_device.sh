@@ -130,6 +130,7 @@ if command -v zig >/dev/null; then
     guest servicedeps -ladvapi32 -lntdll
     guest servicelife -ladvapi32 -municode
     guest serviceclamp -ladvapi32
+    guest serviceorder -ladvapi32 -municode
     guest clients -lole32 -luser32 -luuid
     guest clientgone -lrpcrt4 -lntdll
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
@@ -175,6 +176,7 @@ if command -v zig >/dev/null; then
     guest owners -ladvapi32
     guest family -luser32
     guest layers -luser32 -lgdi32
+    guest folders -lshell32 -lole32 -luuid
     guest contexts -luser32
     guest packet -luser32
     guest typing -luser32
