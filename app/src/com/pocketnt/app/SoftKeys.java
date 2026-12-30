@@ -57,7 +57,7 @@ final class SoftKeys extends FrameLayout {
             if (portrait == upright) return;
             portrait = upright;
             reserve(0);
-            if (host instanceof MainActivity && prefs.getBoolean(AUTO, true)) {
+            if (host instanceof MainActivity && prefs.getBoolean(AUTO, false)) {
                 if (portrait) post(() -> {
                     if (portrait && isAttachedToWindow() && getVisibility() != VISIBLE) toggle();
                 });
@@ -73,7 +73,7 @@ final class SoftKeys extends FrameLayout {
     }
 
     private boolean openPreferred() {
-        if (!prefs.getBoolean(PREFERRED, true)) return false;
+        if (!prefs.getBoolean(PREFERRED, false)) return false;
         boolean visible = getVisibility() == VISIBLE;
         toggle();
         return visible || getVisibility() == VISIBLE;
@@ -206,12 +206,12 @@ final class SoftKeys extends FrameLayout {
             });
         }
 
-        @JavascriptInterface public boolean autoOpen() { return prefs.getBoolean(AUTO, true); }
+        @JavascriptInterface public boolean autoOpen() { return prefs.getBoolean(AUTO, false); }
         @JavascriptInterface public void setAutoOpen(boolean on) {
             active(() -> prefs.edit().putBoolean(AUTO, on).apply());
         }
 
-        @JavascriptInterface public boolean preferred() { return prefs.getBoolean(PREFERRED, true); }
+        @JavascriptInterface public boolean preferred() { return prefs.getBoolean(PREFERRED, false); }
         @JavascriptInterface public void setPreferred(boolean on) {
             active(() -> prefs.edit().putBoolean(PREFERRED, on).apply());
         }
