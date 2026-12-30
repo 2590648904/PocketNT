@@ -465,7 +465,7 @@ NTSYS(NtWriteFile) {
         // FILE_WRITE_TO_END_OF_FILE, or a file opened to append (FILE_APPEND_DATA without FILE_WRITE_DATA).
         if (off == -1 || ((f->access & 6) == 4 && !(f->access & 0x52000000))) {
             struct stat sb;
-            fstat(f->fd, &sb);
+            if (fstat(f->fd, &sb) != 0) return errno_status(errno);
             at = sb.st_size;
         } else {
             at = (off == -2 || !off_ptr) ? f->pos() : static_cast<u64>(off);
@@ -1768,10 +1768,11 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
             if (!f) return s;
             if (!disc_fill(f->host_path)) return 0xC0000006 /* STATUS_IN_PAGE_ERROR */;
             struct stat sb;
-            fstat(f->fd, &sb);
+            if (fstat(f->fd, &sb) != 0) return errno_status(errno);
             if (!size) size = sb.st_size;
             if (!size) return 0xC0000156;  // STATUS_MAPPED_FILE_SIZE_ZERO
-            if (size > static_cast<u64>(sb.st_size) && wants_write(f->access)) ftruncate(f->fd, size);
+            if (size > static_cast<u64>(sb.st_size) && wants_write(f->access) && ftruncate(f->fd, size) != 0)
+                return errno_status(errno);
             sec->use_file(reopen_file(f->fd));
             sec->host_path = f->host_path;
             sec->nt_path = f->nt_path;
