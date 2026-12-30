@@ -10,6 +10,7 @@ struct Window;
 // DC_ATTR fields gdi32 reads and writes in place.
 namespace dca {
 constexpr u64 mxWorldToDevice = 0x20;  // {f32 11, 12, 21, 22, dx, dy; i32 dx, dy; u32 accel}, in sixteenths
+constexpr u64 mxDeviceToWorld = 0x44;  // the same the other way
 constexpr u64 iMapMode = 0x68;
 constexpr u64 dwLayout = 0x6c;  // LAYOUT_*, for GetLayout
 constexpr u64 dpiScale = 0x88;  // how much larger the device is than the program knows
@@ -34,7 +35,7 @@ constexpr u64 ptlWindowOrg = 0x134;
 constexpr u64 szlWindowExt = 0x13c;
 constexpr u64 ptlViewportOrg = 0x144;
 constexpr u64 szlViewportExt = 0x14c;
-constexpr u64 flXform = 0x154;  // 0xe000: the matrix above is out of date
+constexpr u64 flXform = 0x154;  // 0xe000: the matrices above are out of date; 0x10: there is none from the device
 constexpr u64 ptlBrushOrg = 0x158;
 constexpr u64 Size = 0x400;
 }  // namespace dca
@@ -104,7 +105,10 @@ std::shared_ptr<Bitmap> dib_like(const Bitmap& from, i32 width, i32 height);
 i32 draw_text(Dc& d, FontInstance& f, i32 x, i32 baseline, const char16_t* s, size_t n, u32 pixel,
               const i32* dx = nullptr, bool glyphs = false,
               const i32* dy = nullptr);
-// The world transform's scale: 1, 1 with a rotation or a mirror, which are not drawn.
+// Where text goes that does not run from left to right, by its font or the world transform: what a pixel along the line and one
+// down from it are on the surface. False for upright text.
+bool text_turn(const Dc& d, float turn[4]);
+// The world transform's scale: 1, 1 with a rotation or a mirror, which only text follows.
 void world_scale(const Dc& d, float& x, float& y);
 std::shared_ptr<FontInstance> dc_font(Dc& d, float scale = 1);
 i32 text_width(FontInstance& f, const char16_t* s, size_t n, bool glyphs = false);

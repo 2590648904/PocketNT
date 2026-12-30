@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0
+
+- **OpenGL up to 3.3**, for ARM64, x64 and 32-bit programs, drawn by the phone's GPU. Windows itself brings only version 1.1, and most games and many programs with 3D ask for more: SuperTuxKart, Luanti, Teeworlds and mGBA run ([#310](https://github.com/everettjf/PocketNT/issues/310), [#311](https://github.com/everettjf/PocketNT/issues/311), [#332](https://github.com/everettjf/PocketNT/issues/332), [#303](https://github.com/everettjf/PocketNT/issues/303)).
+- **Game controllers** ([#353](https://github.com/everettjf/PocketNT/issues/353)): what is connected to the phone, by Bluetooth or USB, is an Xbox 360 controller to Windows, for games with XInput, DirectInput or raw input. Up to four, with their motors, and they can come and go while a game runs.
+- **Direct3D 11 on Mali**: pictures with geometry shaders are right, and what a program cuts off at a plane of its own (clip distances) is cut off.
+- **Programs that ask at their start whether there is a network** no longer hear "no" in the first second after Windows started.
+- **After an update the desktop could stay black, or without its taskbar**, until one left the app and came back.
+- **Text that is turned**, as on the axes of charts or a label at 90 degrees in MetaTrader 5, was drawn from left to right.
+- **Windows that a program makes maximized** before it shows them, as VEGAS Pro may, were a small strip at the corner ([#512](https://github.com/everettjf/PocketNT/issues/512)), and went back to the wrong size when they were restored.
+- **The taskbar goes on when a program hangs.** By asidko, [#534](https://github.com/everettjf/PocketNT/pull/534).
+- **Services can be installed again** after an installer deleted them, without starting Windows anew. By asidko, [#545](https://github.com/everettjf/PocketNT/pull/545).
+- **Task Manager opens each time.** It often ended before its window came, and then did so until Windows was started anew. By asidko, [#585](https://github.com/everettjf/PocketNT/pull/585) and [#591](https://github.com/everettjf/PocketNT/pull/591).
+- **Steam**: no more messages at its start about missing files such as MSVCR120.dll ([#449](https://github.com/everettjf/PocketNT/issues/449)), its sign-in window is whole on screens with a high DPI ([#451](https://github.com/everettjf/PocketNT/issues/451)), and it ends when that window is closed, so that it can be started again. By asidko, [#576](https://github.com/everettjf/PocketNT/pull/576), [#578](https://github.com/everettjf/PocketNT/pull/578) and [#580](https://github.com/everettjf/PocketNT/pull/580).
+- **Office 2016 installs, and Word 2016 opens.** As with other versions, editing needs an activation, which does not work in PocketNT. By asidko, [#556](https://github.com/everettjf/PocketNT/pull/556), [#573](https://github.com/everettjf/PocketNT/pull/573) and [#584](https://github.com/everettjf/PocketNT/pull/584).
+- **Icons on the desktop** come and go with their files, without F5. By asidko, [#595](https://github.com/everettjf/PocketNT/pull/595).
+- **An open menu closes when a message comes up**, instead of covering it. By asidko, [#590](https://github.com/everettjf/PocketNT/pull/590).
+- **Windows' RPC service no longer ends** when a program is closed in the middle of a call. By asidko, [#587](https://github.com/everettjf/PocketNT/pull/587).
+
+## 0.2.13
+
+- **Task Manager shows how busy the processor is**, in all and for each program. The column often said 0 %, depending on which programs ran ([#238](https://github.com/everettjf/PocketNT/issues/238)).
+- **Less memory** ([#517](https://github.com/everettjf/PocketNT/issues/517)): each process kept a list of everything in the registry, and read all changes since Windows was installed when it started. With much installed, a small process now takes 8 MB of its own instead of 35, and starts in half the time.
+- **Direct3D 11 on Mali**: what a program draws from vertices that the GPU wrote before (stream output) is no longer missing.
+- **TongdaXin (通达信)** draws its sign-in window ([#518](https://github.com/everettjf/PocketNT/issues/518)). Its parts are in the wrong places as long as Windows is enlarged: set *Scale* to 100 % in the display settings for it.
+- **Faster drawing** of windows, pictures and text, above all on the way to the screen. By BaranBey1331, [#522](https://github.com/everettjf/PocketNT/pull/522), [#524](https://github.com/everettjf/PocketNT/pull/524) and [#526](https://github.com/everettjf/PocketNT/pull/526).
+- **Programs that start another one asleep and wake it later**, as launchers do, no longer wait for ever. By Azer-Tea, [#528](https://github.com/everettjf/PocketNT/pull/528).
+- **Programs that ask whether a debugger is attached to the system** get an answer. By BaranBey1331, [#523](https://github.com/everettjf/PocketNT/pull/523).
+
 ## 0.2.12
 
 - **Word, Excel and PowerPoint open documents**, to read and print them: Microsoft 365 Apps for enterprise, in Microsoft's viewer mode, which needs no license. Editing is not possible, since Windows' license service does not run in PocketNT.

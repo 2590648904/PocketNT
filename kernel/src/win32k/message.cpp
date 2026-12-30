@@ -303,7 +303,8 @@ u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u
     return r;
 }
 
-void receive_sent(Call& c, Queue& q) {
+bool receive_sent(Call& c, Queue& q) {
+    bool any = false;
     q.looked = now_ms();
     if (!q.ll_keys.empty()) deliver_ll_keys(c, q);
     while (!q.sent.empty()) {
@@ -319,6 +320,7 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Notify:
         case Sent::Callback:
             if (w) {
+                any = true;
                 u64 r = call_proc(c, w, s->msg, s->wp, s->lp);
                 s = q.handling[depth];  // ReplyMessage puts another one here
                 s->result = r;
@@ -333,6 +335,15 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Fit:
             if (w) fit_window(c, w);
             break;
+        case Sent::Show:
+            show_window(c, w, s->msg);
+            break;
+        case Sent::Place: {
+            const i32 after = static_cast<i32>(s->wp);
+            const bool lost = (after < -2 || after > 1) && !window(s->wp);  // the window to go behind is no more: the order stays
+            set_window_pos(c, w, s->wp, s->at.left, s->at.top, s->at.width(), s->at.height(), s->msg | (lost ? 0x4 /*SWP_NOZORDER*/ : 0));
+            break;
+        }
         case Sent::Deactivate:
             deactivate(c, q, s->wp);
             break;
@@ -358,6 +369,7 @@ void receive_sent(Call& c, Queue& q) {
             if (Queue* f = find_queue(s->from)) f->ev.notify_all();
         }
     }
+    return any;
 }
 
 namespace {
@@ -492,8 +504,9 @@ static bool carry(Window* w, u32 msg, u64 wp, u64& lp, u64& text) {
     return true;
 }
 
-static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 text = 0) {
+static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 text = 0, const Rect& at = {}) {
     auto* s = shm_new<Sent>();
+    s->at = at;
     s->text = text;
     s->kind = kind;
     s->hwnd = hwnd;
@@ -506,6 +519,12 @@ static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64
 
 void fit_later(Window* w) {
     if (Queue* q = w->tid ? find_queue(w->tid) : nullptr) push_sent(*q, Sent::Fit, w->hwnd, 0, 0, 0);
+}
+
+bool leave_to_thread(Call& c, Window* w, Sent::Kind kind, u32 what, u64 after, const Rect& at) {
+    Queue* q = w->tid != self(c) ? find_queue(w->tid) : nullptr;
+    if (q) push_sent(*q, kind, w->hwnd, what, after, 0, 0, at);
+    return q != nullptr;
 }
 
 void send_notify(Window* w, u32 msg, u64 wp, u64 lp) {
@@ -1049,10 +1068,13 @@ NTSYS(NtUserMsgWaitForMultipleObjectsEx) {
     std::optional<ObjectWakeup> listen;
     if (n || alertable) listen.emplace(&q.ev.seq, n ? &objs : nullptr, alertable ? c.th : nullptr);
     static const std::vector<std::shared_ptr<Object>> kNone;
+    // A message that another thread sends ends the wait, too, though it is answered here. The shell's thread that is told which
+    // folders the desktop and Explorer show starts to watch them only then.
+    u32 sent = 0;
     for (;;) {
         u32 seen = q.ev.seq.load();
-        receive_sent(c, q);
-        u32 have = (flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q);
+        if (receive_sent(c, q)) sent = QS_SENDMESSAGE;
+        u32 have = ((flags & 4 /*MWMO_INPUTAVAILABLE*/) ? queue_bits(q) : fresh_bits(q)) | sent;
         bool input = (have & mask) != 0;
         if (n && !(wait_all && !input)) {
             NTSTATUS r = poll_objects(c, objs, wait_all, alertable);
