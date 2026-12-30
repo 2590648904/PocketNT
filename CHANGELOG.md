@@ -7,6 +7,7 @@
 - **Geometry shaders and stream output** are right on more GPUs: Mali lost most of what a shader wrote to a second stream, and PowerVR has one stream only.
 - **OpenGL** converts matrices of every size into each other, without which Godot showed nothing of its scenes.
 - **Folders with many files** are faster where a program asks for one file at a time, as `xcopy` and installers do.
+- **File Explorer opened right after the start** of Windows no longer says now and then that a token does not exist.
 
 ## 0.3.5
 
