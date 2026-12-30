@@ -90,7 +90,7 @@ void setup_processor(u8* k) {
     feature(28, p.ecx1 & bit_RDRND);
     feature(32, p.edx81 >> 27 & 1);  // RDTSCP
     feature(33, p.ecx7 >> 22 & 1);   // RDPID
-    feature(35, p.ecx7 >> 5 & 1);    // UMONITOR, UMWAIT
+    feature(35, p.ecx81 >> 29 & 1);  // MONITORX, which only AMD's have: ntdll waits for locks with it
     feature(36, p.ecx1 & bit_SSSE3);
     feature(37, p.ecx1 & bit_SSE41);
     feature(38, p.ecx1 & bit_SSE42);
