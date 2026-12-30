@@ -14,6 +14,7 @@
 #include <string>
 #include <semaphore.h>
 #include <vector>
+#include <thread>
 #include <unordered_map>
 
 #include "boot.hpp"
@@ -299,10 +300,65 @@ void stop_other_threads() {
 // wait_mutex() held.
 static void update_control(Thread& th) { th.control.store(th.suspend_count > 0 || th.ending || th.set_context ? 1 : 0); }
 
-// This thread is about to run its program again at uc: what others asked for happens first.
-static void obey(Thread* th, ucontext_t* uc) {
+// Windows' translator for 32-bit programs holds a lock while a thread runs what it translated. A thread that is ended there would
+// take it along, and the program would hang later, at the latest when it ends (#628). So the thread stops, and counts as ended, but is
+// kept. Before the translator asks such threads to come out, and waits for them, it has the kernel flush all processors' writes:
+// from then on they run again for a moment, up to their next system call, which is the end.
+static std::vector<std::shared_ptr<Thread>> g_frozen;  // wait_mutex() held
+
+static void freeze(Thread* th, std::unique_lock<std::mutex>& lk) {
+    if (auto self = find_thread(th->tid)) {
+        g_frozen.push_back(self);
+        unregister_thread(th);
+        th->exit_status = th->ending_status;
+        th->exited = true;
+        lk.unlock();
+        ke::thread_ended(th->tid);
+        lk.lock();
+    }
+    th->remains = Thread::Frozen;
+    wake_waiters();
+    wait_cv().wait(lk, [&] { return th->remains != Thread::Frozen; });
+}
+
+static bool g_leaving = false;  // the same
+
+// Those that nobody asks to come out stop again.
+static void stop_those_not_asked() {
+    std::unique_lock lk(wait_mutex());
+    for (int i = 0;; ++i) {
+        wait_cv().wait_for(lk, std::chrono::milliseconds(i < 50 ? 1 : 5));
+        std::erase_if(g_frozen, [](auto& th) { return th->remains == Thread::Whole; });
+        bool leaving = false;
+        for (auto& th : g_frozen) {
+            if (th->remains != Thread::Leaving) continue;
+            leaving = true;
+            if (i >= 50 && !th->in_call.load()) syscall(SYS_tkill, static_cast<pid_t>(th->tid / 8), SIGUSR1);
+        }
+        if (!leaving) break;
+    }
+    g_leaving = false;
+}
+
+void let_ended_threads_leave() {
+    std::lock_guard lk(wait_mutex());
+    if (g_frozen.empty()) return;
+    for (auto& th : g_frozen) th->remains = Thread::Leaving;
+    wake_waiters();
+    if (std::exchange(g_leaving, true)) return;
+    std::thread(stop_those_not_asked).detach();
+}
+
+// This thread is about to run its program again at uc: what others asked for happens first. called: it comes from a system call.
+static void obey(Thread* th, ucontext_t* uc, bool called) {
     {
         std::unique_lock lk(wait_mutex());
+        if (!kX64 && g_wow && th->ending && !called) {
+            // In the translator itself it may hold more: it gets time to come out.
+            auto in = AddressSpace::get().section_at(uc_pc(uc));
+            if (in && in->image && !in->translated && th->remains == Thread::Whole && ++th->rings < 80) return;
+            return freeze(th, lk);
+        }
         cpu_going_to_translator(uc);
         if (translating(*th, uc) && ++th->rings < (th->ending ? 80 : 500)) {  // who wants it to stop asks again soon
             __atomic_store_n(doorbell(*th), 1, __ATOMIC_SEQ_CST);
@@ -434,7 +490,7 @@ static void on_sigsys(int, siginfo_t* si, void* ucv) {
     if (Thread* th = t_self) {
         // Whoever suspends it takes in_call for a sign that it will look here.
         th->in_call.store(nullptr);
-        if (th->control.load()) obey(th, uc);
+        if (th->control.load()) obey(th, uc, true);
         cpu_before_return(uc);
     }
 }
@@ -447,7 +503,7 @@ static void on_stop(int, siginfo_t*, void* ucv) {
     if (!in_program) return;
     cpu_leave_patches(uc, false);
     if (stopped()) park();
-    if (t_self && t_self->control.load()) obey(t_self, uc), cpu_after_stop(uc);
+    if (t_self && t_self->control.load()) obey(t_self, uc, false), cpu_after_stop(uc);
 }
 
 // ---- seccomp ------------------------------------------------------------------------------
@@ -617,6 +673,7 @@ void run_initial_thread(Thread* th, const Context& ctx) {
         th->used = used;
         th->ended = std::max(shown_time_100ns(), used.created);  // a short one may begin after the time that is shown
         th->exited = true;
+        th->remains = Thread::Whole;
         wake_waiters();
     }
     // Linux shows a process whose main thread has ended as dead, though the rest of it lives on:

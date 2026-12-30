@@ -78,6 +78,7 @@ struct Thread : Object {
     int suspend_count = 0;
     bool ending = false;                        // another thread terminated it
     u32 ending_status = 0;
+    enum { Whole, Frozen, Leaving } remains = Whole;  // it has ended for all others, but not left translated code (trap.cpp)
     std::atomic<ucontext_t*> in_call{nullptr};  // of the system call it is in
     ucontext_t* halted = nullptr;               // of where it is suspended
     std::unique_ptr<Context> set_context;       // to go on with instead
@@ -207,6 +208,8 @@ void register_thread(const std::shared_ptr<Thread>& th);
 void unregister_thread(Thread* th);
 std::shared_ptr<Thread> find_thread(u64 tid);
 size_t live_thread_count();
+// Threads that were ended in translated code leave it now. Called when a thread wants all others to have seen what it wrote.
+void let_ended_threads_leave();
 // The process is about to end: every other thread runs no more of the program's code, and counts
 // as ended. Does not return when another thread is already at it.
 void stop_other_threads();
