@@ -21,6 +21,7 @@ NTSTATUS gpu_escape(::gpu::Escape& e);
 // The number of what was submitted last, whether the GPU has finished a submission (or is gone), and a wait for that.
 u32 gpu_submitted();
 bool gpu_done(u32 serial);
+bool gpu_lost();  // the Vulkan process has ended: what it was drawing is not whole
 void gpu_wait(u32 serial);
 
 bool gpu_enabled();

@@ -49,6 +49,14 @@ public:
         u64 p = 0;
         return escape(gpu::Escape::Known, allocation, b, p) && b;
     }
+    // Waits, for at most that many microseconds, until the kernel has read all frames that were presented: Escape::Shown. Returns for
+    // how many microseconds the last one has been in its window: 0 if it came there only now, or has not yet.
+    u32 shown(u32 limit = ~0u) {
+        u32 b = 0;
+        u64 p = 0;
+        escape(gpu::Escape::Shown, limit, b, p);
+        return b;
+    }
     bool lost() const { return header_->lost; }
 
     Slice take(u32 size, gpu::ArenaKind kind);

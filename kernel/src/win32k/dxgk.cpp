@@ -10,6 +10,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -984,6 +985,81 @@ static NTSTATUS present_composed(u64 p, u32 flags, const std::shared_ptr<Object>
     return st::SUCCESS;
 }
 
+// Frames that the GPU still draws when they are presented. A thread puts each into its window once it is drawn, and the program
+// records its next frame meanwhile instead of waiting. In the order they came; the driver has one copy of a frame for the
+// kernel to read, and waits for frames_shown before the next is written there.
+namespace {
+struct Coming {
+    u32 serial;  // the GPU's submission that ends it
+    u64 hwnd;    // the window it goes to
+    std::function<void()> show;
+};
+std::mutex g_coming_mu;
+std::condition_variable g_coming_cv;
+std::deque<Coming> g_coming;
+std::atomic<bool> g_any_coming{false};  // for frames_shown, which most often has nothing to wait for
+std::atomic<u64> g_last_shown{0};       // when the last one got into its window, by display_clock
+void show_later(u32 serial, u64 hwnd, std::function<void()> show) {
+    std::lock_guard lk(g_coming_mu);
+    g_coming.push_back({serial, hwnd, std::move(show)});
+    g_any_coming = true;
+    g_coming_cv.notify_all();
+    static bool thread = false;
+    if (std::exchange(thread, true)) return;
+    std::thread([] {
+        std::unique_lock lk(g_coming_mu);
+        for (;;) {
+            g_coming_cv.wait(lk, [] { return !g_coming.empty(); });
+            auto& f = g_coming.front();  // stays there until it is shown: that is what frames_shown waits for
+            lk.unlock();
+            gpu_wait(f.serial);
+            if (!gpu_lost()) f.show();  // as before, when the driver saw it and did not present
+            lk.lock();
+            g_coming.pop_front();
+            g_last_shown = display_clock();
+            g_any_coming = !g_coming.empty();
+            g_coming_cv.notify_all();
+        }
+    }).detach();
+}
+}  // namespace
+u32 frames_shown(u32 limit) {
+    if (!g_any_coming) return u32(std::clamp<u64>((display_clock() - g_last_shown) / 1000, 1, ~0u));
+    std::unique_lock lk(g_coming_mu);
+    const timespec until = timespec_of(display_clock() + u64(limit) * 1000);
+    while (!g_coming.empty()) {
+        if (limit == ~0u) g_coming_cv.wait(lk);
+        else if (pthread_cond_timedwait_monotonic_np(g_coming_cv.native_handle(), g_coming_mu.native_handle(), &until)) break;  // not wait_for, see give_back
+    }
+    return 0;
+}
+// With the user lock held, as a service begins: whether it draws on, or reads from, a window that a frame is still to come to. It
+// then waits for the frame first (syscall.cpp), whatever its thread: what it draws is not to end up under a frame that was presented
+// before it. Such a service has a DC among its arguments, those of user32 that draw may have a window instead: the frame's window,
+// one inside it, or one around it that draws over its children. Other windows are drawn on without a wait.
+bool frame_coming(Call& c, const char* service) {
+    if (!g_any_coming || !service) return false;
+    static const char* const draw[] = {"NtUserBeginPaint", "NtUserDrawIconEx", "NtUserFillWindow", "NtUserScrollDC", "NtUserScrollWindowEx"};
+    const bool gdi = !std::strncmp(service, "NtGdi", 5);
+    if (!gdi && std::none_of(std::begin(draw), std::end(draw), [&](const char* n) { return !std::strcmp(n, service); })) return false;
+    for (int i = 0; i < 8; ++i) {
+        const u64 v = c.arg(i);
+        const auto d = (v >> 16 & 0x7F) == GDI_DC ? gdi_get_as<Dc>(v, GDI_DC) : nullptr;
+        Window* const on = d ? window(d->hwnd) : gdi ? nullptr : window(v);
+        if (!on || on == desktop()) continue;
+        const bool over = d ? !d->clip_children : !(on->style() & WS_CLIPCHILDREN);
+        std::lock_guard lk(g_coming_mu);
+        for (auto& f : g_coming) {
+            Window* const to = window(f.hwnd);
+            for (Window* w = on; w && to; w = w->parent())
+                if (w == to) return true;
+            for (Window* w = to; w && over; w = w->parent())
+                if (w == on) return true;
+        }
+    }
+    return false;
+}
+
 // The window of this process that has the whole screen: the one in front of its others that covers it.
 static Window* whole_screen_window() {
     const Rect all{0, 0, screen_w(), screen_h()};
@@ -1019,10 +1095,18 @@ NTSYS(NtGdiDdDDIPresent) {
         if (!g_work_done.wait_for(lk, std::chrono::milliseconds(500), [&] { return ctx->pending == 0 && ctx->work.empty(); }))
             PN_INFO("[dxgk] a frame is not ready after 500 ms");
     }
-    std::vector<u32> made;
-    if (other_bits) to_8_bits(a, src->memory, made);
     // A flip without a window and without a token is of a program that has the whole screen for itself.
     const bool whole = (flags & 4) && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168);
+    // The driver has not waited for the GPU. A flip into a window whose frame is still drawn goes there later (show_later).
+    // All else waits here as the driver did: a Blt, over which the program may draw with GDI next, what DirectComposition
+    // reads when it commits, formats that are converted, and any frame while an earlier one is under way. Only a frame in
+    // memory that the driver gave is the GPU's: one in the kernel's own is WARP's and is ready, whatever the GPU still draws.
+    const bool gpu = !src->owned;
+    const u32 serial = gpu_submitted();
+    const bool later = gpu && !(flags & 1) && (whole || *gp<u64>(p + 8)) && !other_bits && !gpu_done(serial);
+    if (gpu && !later) frames_shown(), gpu_wait(serial);
+    std::vector<u32> made;
+    if (other_bits) to_8_bits(a, src->memory, made);
     if (!(flags & 1) && !*gp<u64>(p + 8) && !whole) return present_composed(p, flags, src, rgba, made);  // not Blt
     std::optional<UserGuard> lock(std::in_place);
     Window* w = whole ? whole_screen_window() : window(*gp<u64>(p + 8));
@@ -1050,17 +1134,26 @@ NTSYS(NtGdiDdDDIPresent) {
     b->height = static_cast<i32>(a.height);
     b->dib_bits = other_bits ? reinterpret_cast<u64>(made.data()) : src->memory;
     b->dib_stride = other_bits ? static_cast<i32>(a.width * 4) : a.pitch;
-    u64 h = window_dc(w, false);
-    if (auto d = dc_get(h)) {
-        put_frame(*d, to, *b, from, rgba);
-        if (beside.right > to.right || beside.bottom > to.bottom) {
-            u32 color = 0xFF;
-            for (u32 i = 0; i < 3; ++i) color = color << 8 | static_cast<u32>(std::clamp(gp<float>(p + 0x1E4)[i], 0.0f, 1.0f) * 255 + 0.5f);
-            fill(*d, {to.right, 0, beside.right, beside.bottom}, color);
-            fill(*d, {0, to.bottom, std::min(to.right, beside.right), beside.bottom}, color);
+    u32 color = 0xFF;
+    if (beside.right > to.right || beside.bottom > to.bottom)
+        for (u32 i = 0; i < 3; ++i) color = color << 8 | static_cast<u32>(std::clamp(gp<float>(p + 0x1E4)[i], 0.0f, 1.0f) * 255 + 0.5f);
+    // By value: a frame that comes later is shown after this call has returned. src keeps its memory until then.
+    auto show = [src, b, hwnd = w->hwnd, to, from, beside, color, rgba] {
+        UserGuard lock;
+        Window* w = window(hwnd);
+        if (!w) return;  // closed meanwhile
+        u64 h = window_dc(w, false);
+        if (auto d = dc_get(h)) {
+            put_frame(*d, to, *b, from, rgba);
+            if (beside.right > to.right || beside.bottom > to.bottom) {
+                fill(*d, {to.right, 0, beside.right, beside.bottom}, color);
+                fill(*d, {0, to.bottom, std::min(to.right, beside.right), beside.bottom}, color);
+            }
         }
-    }
-    release_dc(h);
+        release_dc(h);
+    };
+    if (later) show_later(serial, w->hwnd, std::move(show));
+    else if (!gpu || !gpu_lost()) show();  // or the GPU's frame is not whole
     return done();
 }
 
