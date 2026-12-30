@@ -856,6 +856,12 @@ bool signalled(const char16_t* event) {
     return cell && cell->state;
 }
 
+bool exists(const char16_t* object) {
+    std::lock_guard lk(wait_mutex());
+    ke::Guard g;
+    return ke::find_name(object);
+}
+
 // The desktop's process is a program like others, and can crash; Windows starts it again, too. Not when it fails at once.
 std::atomic<int> g_edge{0};  // what it was told last of the screen's round corners
 
@@ -1067,6 +1073,9 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
                 display().services = 3;
                 logon = run_program("r\t--no-console\t--system\tpntshell.exe\tlogon", true);
                 run_program("r\t--no-console\t--system\tservices.exe", true);
+                // Our desktop asks for this service as it comes up, and sleeps for half a second if it does not run by then. It cannot start
+                // it in time itself: programs are held back until the automatic services run (nt/sync.cpp).
+                if (exists(u"\\Sessions\\1\\BaseNamedObjects\\PocketNT.Shell")) run_program("r\t--no-console\t--system\tsc.exe\tstart\tAppinfo", true);
             }
         }
         sounds.look(t);
