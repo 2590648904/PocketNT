@@ -10,6 +10,9 @@
 - **Tools that watch the mouse** (low-level mouse hooks) see its moves, buttons and wheel, and can keep them from others ([#625](https://github.com/everettjf/PocketNT/issues/625)).
 - **A window hears that it lost the mouse** also when Windows takes it, for a menu or to move the window. Edge's pages could stop taking clicks before. By sinyuryuu,
   [#638](https://github.com/everettjf/PocketNT/pull/638).
+- **Less work for the processor.** Of a window that Edge and others draw through DirectComposition, only the part that has changed is drawn again, and a
+  program that asks for the display's rate gets it, where it drew hundreds of frames before that nobody saw. By BIANper, [#643](https://github.com/everettjf/PocketNT/pull/643). A window of its own is
+  not drawn while it is behind Android's Home screen, [#642](https://github.com/everettjf/PocketNT/pull/642).
 - **Maximized windows** of programs that draw their own frame, such as many made with Electron, end above the taskbar, and so do the icons on the desktop ([#624](https://github.com/everettjf/PocketNT/issues/624)).
 - **Open programs go on when the network changes**: they hear of another Wi-Fi, of mobile data and of a VPN that comes or goes, look their names up again and connect
   anew. Before, a browser stayed without a network until PocketNT was started again ([#546](https://github.com/everettjf/PocketNT/issues/546)).

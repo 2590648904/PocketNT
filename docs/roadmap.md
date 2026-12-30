@@ -266,7 +266,7 @@ A small one, for torn pictures in programs with Direct3D 11 ([#611](https://gith
 A longer version, made from what people reported. It has no date: it comes out when the lists below are done or a point has turned out to be
 too large for it.
 
-**There already**, most of it from 27 pull requests: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)), memory of threads that have
+**There already**, most of it from 29 pull requests: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)), memory of threads that have
 ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](https://github.com/everettjf/PocketNT/pull/588)), menus and scrolling ([#558](https://github.com/everettjf/PocketNT/pull/558), [#586](https://github.com/everettjf/PocketNT/pull/586), [#589](https://github.com/everettjf/PocketNT/pull/589)), a user whom programs can ask for ([#593](https://github.com/everettjf/PocketNT/pull/593)), a change
 of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), sleep ([#565](https://github.com/everettjf/PocketNT/pull/565)), Device Manager with the computer's own devices ([#568](https://github.com/everettjf/PocketNT/issues/568)), the keyboard for a
 tap into the Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues/612)), a report that opens GitHub's form in the browser ([#566](https://github.com/everettjf/PocketNT/issues/566)), and a name for the computer that stays ([#618](https://github.com/everettjf/PocketNT/issues/618)).
@@ -288,10 +288,8 @@ display ([#622](https://github.com/everettjf/PocketNT/issues/622)), and a keyboa
 - Pictures in the phone's camera folder that Paint.NET does not open ([#644](https://github.com/everettjf/PocketNT/issues/644)); Kontakt's window ([#645](https://github.com/everettjf/PocketNT/issues/645)).
 - PocketNT itself stopping while an old Vector Magic loads ([#636](https://github.com/everettjf/PocketNT/issues/636)).
 
-**Pull requests to test:** no drawing for a window that nobody sees ([#642](https://github.com/everettjf/PocketNT/pull/642)); only what has changed is drawn again, and programs keep to the
-display's rate ([#643](https://github.com/everettjf/PocketNT/pull/643)).
-
-**Input:** clicks of a mouse or touchpad that come several times ([#625](https://github.com/everettjf/PocketNT/issues/625)); the hooks are done, this is not.
+**Input:** clicks of a mouse or touchpad that come several times ([#625](https://github.com/everettjf/PocketNT/issues/625)). They come once on our phones, with a simulated USB mouse and with
+the touchpad on the screen; the log now says which event of Android brought each click, and we need one from a phone where it happens.
 
 **Graphics:** what a closed game leaves behind on Mali ([#510](https://github.com/everettjf/PocketNT/issues/510)).
 
