@@ -11,6 +11,8 @@
 - **Maximized windows** of programs that draw their own frame, such as many made with Electron, end above the taskbar, and so do the icons on the desktop ([#624](https://github.com/everettjf/PocketNT/issues/624)).
 - **Open programs go on when the network changes**: they hear of another Wi-Fi, of mobile data and of a VPN that comes or goes, look their names up again and connect
   anew. Before, a browser stayed without a network until PocketNT was started again ([#546](https://github.com/everettjf/PocketNT/issues/546)).
+- **Windows within a window** open in older programs, such as those made with Visual Basic 6: they stopped with "Out of memory"
+  ([#598](https://github.com/everettjf/PocketNT/issues/598)).
 - **Esc on a keyboard** does not count as Android's Back ([#620](https://github.com/everettjf/PocketNT/issues/620)).
 - **The computer's name** can be changed, for example by `Rename-Computer` in PowerShell. It counts from the next start on ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 - **The form for a report** opens in the browser, since GitHub's app leaves its questions out ([#566](https://github.com/everettjf/PocketNT/issues/566)).
