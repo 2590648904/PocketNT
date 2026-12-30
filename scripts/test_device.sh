@@ -98,6 +98,7 @@ if command -v zig >/dev/null; then
     guest threads -lgdi32 -luser32
     guest newapc
     guest threadends -lntdll
+    guest earlystop
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
     guest assemblies
