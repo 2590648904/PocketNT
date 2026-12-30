@@ -45,6 +45,8 @@ inline bool in_session(u64 p) { return p >= g_session_base && p < g_session_base
 
 u64 shm_alloc(u64 size);  // zeroed, 16-byte aligned; whole pages for large blocks
 void shm_free(u64 p);     // ignores what shm_alloc did not return
+// True if a part of a block is zeros for sure, as nobody has written to its whole pages yet. Reading them would give them memory, asking does not.
+bool shm_untouched(const void* at, u64 size);
 
 template <typename T>
 struct ShmAlloc {
