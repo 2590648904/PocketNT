@@ -94,6 +94,7 @@ if command -v zig >/dev/null; then
     guest points -luser32 -lgdi32
     guest links -luser32
     guest sparse
+    guest cases -ladvapi32 -luser32
     guest terminal -Wl,--subsystem,windows
     guest openmsi -lshell32
     guest closing -luser32
