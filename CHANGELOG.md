@@ -8,6 +8,8 @@
 - **A tap into a Command Prompt** or another console brings up the keyboard ([#612](https://github.com/everettjf/PocketNT/issues/612)).
 - **Games that turn the view with the mouse** no longer stop at the edge of the screen: PocketNT takes the mouse from Android while a game holds it, and gives it back afterwards. A pointer that a program hides is hidden, so that there are not two ([#621](https://github.com/everettjf/PocketNT/issues/621)).
 - **Tools that watch the mouse** (low-level mouse hooks) see its moves, buttons and wheel, and can keep them from others ([#625](https://github.com/everettjf/PocketNT/issues/625)).
+- **A window hears that it lost the mouse** also when Windows takes it, for a menu or to move the window. Edge's pages could stop taking clicks before. By sinyuryuu,
+  [#638](https://github.com/everettjf/PocketNT/pull/638).
 - **Maximized windows** of programs that draw their own frame, such as many made with Electron, end above the taskbar, and so do the icons on the desktop ([#624](https://github.com/everettjf/PocketNT/issues/624)).
 - **Open programs go on when the network changes**: they hear of another Wi-Fi, of mobile data and of a VPN that comes or goes, look their names up again and connect
   anew. Before, a browser stayed without a network until PocketNT was started again ([#546](https://github.com/everettjf/PocketNT/issues/546)).
