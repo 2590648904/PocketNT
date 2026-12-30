@@ -219,7 +219,8 @@ i32 text_width(FontInstance& f, const char16_t* s, size_t n, bool glyphs) {
 static Rect put_glyph(Dc& d, const Glyph& g, i32 gx, i32 gy, u32 pixel, const Rect& all) {
     Bitmap& bm = *d.surface;
     if (g.width <= 0 || g.height <= 0 || g.alpha.size() < size_t(g.width) * g.height) return Rect{};
-    if (bm.width <= 0 || bm.height <= 0 || !bm.bits()) return Rect{};
+    const bool has_pixels = (bm.dib_bits && !bm.shadow) || bm.external || !bm.pixels.empty();
+    if (bm.width <= 0 || bm.height <= 0 || !has_pixels) return Rect{};
     const bool mono = bm.bpp == 1;  // no smoothing: a point is on or off
     if (mono) pixel = (pixel >> 16 & 0xFF) + (pixel >> 8 & 0xFF) + (pixel & 0xFF) > 382 ? 0xFFFFFF : 0;
     const Rect surf{0, 0, bm.width, bm.height};
