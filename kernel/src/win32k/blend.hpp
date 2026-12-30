@@ -134,11 +134,12 @@ inline void mix_row(u32* d, const u32* s, i32 n, u8 alpha) {
     for (; x + 8 <= n; x += 8) {
         uint8x8x4_t p = vld4_u8(reinterpret_cast<const uint8_t*>(s + x));
         uint8x8x4_t q = vld4_u8(reinterpret_cast<const uint8_t*>(d + x));
-        for (int c = 0; c < 4; ++c) {
+        for (int c = 0; c < 3; ++c) {
             uint16x8_t sum = vmlal_u8(vmull_u8(p.val[c], va), q.val[c], vi);
             sum = vaddq_u16(sum, v128);
             q.val[c] = vshrn_n_u16(vaddq_u16(sum, vshrq_n_u16(sum, 8)), 8);
         }
+        q.val[3] = vdup_n_u8(0);  // as below
         vst4_u8(reinterpret_cast<uint8_t*>(d + x), q);
     }
 #endif
