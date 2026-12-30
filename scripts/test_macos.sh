@@ -14,8 +14,14 @@ shift
 here=$PWD pnt=$MACOS_DIR/pocketnt
 work=$(mktemp -d "$MACOS_DIR/test.XXXXXX")
 export POCKETNT_IDLE=20
+# Where the machine of a disk has its sockets and logs (find_machine in macos/host/pocketnt.c).
+folder_of() { echo "$(getconf DARWIN_USER_TEMP_DIR)pocketnt-$(stat -f '%d %i' "$1" | awk '{printf "%x.%x", $1, $2}')"; }
 clean() {
-    for d in "$work"/*.img; do [ -f "$d" ] && "$pnt" --disk "$d" --stop || true; done
+    for d in "$work"/*.img; do
+        [ -f "$d" ] || continue
+        "$pnt" --disk "$d" --stop || true
+        rm -rf "$(folder_of "$d")"
+    done
     rm -rf "$work"
 }
 trap clean EXIT
@@ -89,6 +95,11 @@ for i in 1 2 3 4 5 6; do "$pnt" cmd.exe /c "exit 2$i" & done
 codes=
 for p in $(jobs -p); do wait "$p" && c=0 || c=$?; codes+="$c "; done
 [ "$codes" = "21 22 23 24 25 26 " ] && say 0 "six start it at once" || say 1 "six start it at once" "$codes"
+
+codes=0
+for i in $(seq 1 60); do [ "$("$pnt" cmd.exe /c "echo $i" | tr -d '\r')" = "$i" ] & done
+for p in $(jobs -p); do wait "$p" && codes=$((codes + 1)) || true; done
+[ $codes = 60 ] && say 0 "60 at the same time" || say 1 "60 at the same time" "$codes were right"
 
 is version 0 'Microsoft Windows \[Version 10\.0\.' "$pnt" cmd.exe /c ver
 is PowerShell 0 '^42 Win32NT$' "$pnt" powershell.exe -NoProfile -Command '"$(6*7) $([Environment]::OSVersion.Platform)"'
@@ -180,7 +191,7 @@ full=$(size); wait $! || true; sleep 8; after=$(size)
 fi
 if [ "$1" = machine ]; then
 # The machine ends: when told, by itself, and when it is killed.
-folder=$(getconf DARWIN_USER_TEMP_DIR)pocketnt-$(stat -f '%d.%i' "$POCKETNT_DISK" | awk -F. '{printf "%x.%x", $1, $2}')
+folder=$(folder_of "$POCKETNT_DISK")
 "$pnt" cmd.exe /c exit
 "$pnt" --stop
 [ -z "$(machines)" ] && say 0 "--stop" || say 1 "--stop"
