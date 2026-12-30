@@ -106,7 +106,7 @@ struct Listing {
     bool settled = false;  // read long enough after the last change to have it all
     bool twins = false;    // there are names that differ in case only
     int watch = -1;
-    std::unordered_map<std::string, std::string> names;  // ASCII-folded, and as they are
+    std::unordered_map<std::string, std::string> names;  // folded, and as they are
 
     void add(const char* name) {
         auto [it, fresh] = names.emplace(fold_name(name), name);
