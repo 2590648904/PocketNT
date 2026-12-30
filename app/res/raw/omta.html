@@ -236,6 +236,12 @@ svg[stroke="currentColor"] {
             grid-template-columns: 15% repeat(7, minmax(0, 1fr)) minmax(0, 1.5fr);
         }
         #softKeyboard .kb-aligned-row .kb-space { grid-column: span 4; }
+        #softKeyboard .kb-key.kb-undock { display: none; }
+        @media (orientation: landscape) {
+            /* Take one column from Space so the IME key and Enter stay put. */
+            #dock:not(.floating-keyboard) #softKeyboard .kb-aligned-row .kb-space { grid-column: span 3; }
+            #dock:not(.floating-keyboard) #softKeyboard .kb-undock { display: flex; }
+        }
         #softKeyboard .kb-key {
             flex: 1;
             min-width: 0;
@@ -3519,7 +3525,7 @@ class SoftKeyboard {
             }
         }
 
-        // Symbols, numbers, punctuation, space, Android IME and Enter.
+        // Symbols, numbers, punctuation, space, undock, Android IME and Enter.
         const r4 = mkRow(false);
         r4.classList.add('kb-aligned-row');
         r4.appendChild(mkFnKey(this._keyboardTHtml('softkey_symbols'), () => this.toggleSymbolLayer(), { cls: 'kb-symbol-toggle', lp: 'numbers' }));
@@ -3529,6 +3535,13 @@ class SoftKeyboard {
         space.dataset.i18n = 'softkey_space';
         space.textContent = this._keyboardT('softkey_space');
         r4.appendChild(space);
+        const undock = mkFnKey('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"'
+            + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            + '<path d="M8 6l4-4 4 4M12 2v6"/><rect x="2" y="10" width="20" height="11" rx="2"/>'
+            + '<path d="M6 14h.1M10 14h.1M14 14h.1M18 14h.1M8 17.5h8"/></svg>',
+            () => this.host.toggleNormalFloatingKeyboard(), { cls: 'kb-icon kb-undock' });
+        undock.setAttribute('aria-label', this._keyboardT('kb_floating_mode'));
+        r4.appendChild(undock);
         const ime = mkFnKey('▼', () => Phone.ime(), { cls: 'kb-icon kb-wide-1_5' });
         ime.setAttribute('aria-label', this._keyboardT('softkey_native_keyboard'));
         r4.appendChild(ime);
