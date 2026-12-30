@@ -49,6 +49,15 @@ u32 pen_pixel(Dc& d, bool& null) {
     return to_pixel(p->color);
 }
 
+// A DC's background or text colour as 0x00BBGGRR: PALETTEINDEX(i) is one of the palette's, and past its end the first, which is black.
+// The common controls fill the ground for an icon with CLR_NONE and count on that: no light and no alpha.
+u32 plain_color(u32 color) {
+    if (!(color & 0x1000000)) return color & 0xFFFFFF;
+    auto pal = gdi_get_as<Palette>(stock_object(15), GDI_PALETTE);
+    const u32 i = color & 0xFFFF;
+    return pal && i < pal->entries.size() ? pal->entries[i] & 0xFFFFFF : 0;
+}
+
 }  // namespace
 
 Rect dc_bounds(Dc& d) {
@@ -93,8 +102,8 @@ void fill_brush(Dc& d, const Rect& r0, u64 hbrush, u32 rop) {
         i32 pw = p ? p->width : 8, ph = p ? p->height : 8;
         i32 bx = d.base_x + (d.user ? gp<i32>(d.user + dca::ptlBrushOrg)[0] : 0);
         i32 by = d.base_y + (d.user ? gp<i32>(d.user + dca::ptlBrushOrg)[1] : 0);
-        u32 fg = d.user ? to_pixel(*gp<u32>(d.user + dca::crForeground) & 0xFFFFFF) : 0;
-        u32 bg = d.user ? to_pixel(*gp<u32>(d.user + dca::crBackground) & 0xFFFFFF) : 0xFFFFFF;
+        u32 fg = d.user ? to_pixel(plain_color(*gp<u32>(d.user + dca::crForeground))) : 0;
+        u32 bg = d.user ? to_pixel(plain_color(*gp<u32>(d.user + dca::crBackground))) : 0xFFFFFF;
         bool opaque = !d.user || *gp<u32>(d.user + dca::lBkMode) == 2;
         u32 code = rop >> 16 & 0xFF;
         Rect done;
@@ -403,13 +412,13 @@ void blit(Dc& dst, i32 x, i32 y, i32 cx, i32 cy, Dc* src, i32 xs, i32 ys, i32 cx
     if (src && dst.mirrored() != src->mirrored() && !(dst.dir & 8 /*LAYOUT_BITMAPORIENTATIONPRESERVED*/)) mx = !mx;
     Bitmap* sb = src ? src->surface.get() : nullptr;
     // Monochrome sources map 0 to the destination's text colour and 1 to its background.
-    u32 fg = to_pixel(*gp<u32>(dst.user + dca::crForeground) & 0xFFFFFF);
-    u32 bg = to_pixel(*gp<u32>(dst.user + dca::crBackground) & 0xFFFFFF);
+    u32 fg = to_pixel(plain_color(*gp<u32>(dst.user + dca::crForeground)));
+    u32 bg = to_pixel(plain_color(*gp<u32>(dst.user + dca::crBackground)));
     Bitmap& db = *dst.surface;
     if (sb && sb == screen().get() && &db != sb) sb = shown_screen();
     bool mono = sb && sb->bpp == 1 && db.bpp != 1;
     bool to_mono = sb && sb->bpp != 1 && db.bpp == 1;  // the source's background becomes 1, the rest 0
-    u32 src_bg = to_mono && src->user ? to_pixel(*gp<u32>(src->user + dca::crBackground) & 0xFFFFFF) : 0;
+    u32 src_bg = to_mono && src->user ? to_pixel(plain_color(*gp<u32>(src->user + dca::crBackground))) : 0;
     if (sb && code == 0xCC && !mono && !to_mono && !op && !mx && !my && *gp<u8>(dst.user + dca::jStretchBltMode) == 4 &&
         cxs >= cx && cys >= cy && (cxs > cx || cys > cy)) {
         if (part.left >= 0 && part.top >= 0 && part.right <= sb->width && part.bottom <= sb->height) {
@@ -622,8 +631,8 @@ NTSYS(NtGdiExtTextOutW) {
     if ((align & 24) == 24) { baseline = y; top = y - f->ascent; }  // TA_BASELINE
     else if (align & 8) { baseline = y - f->descent; top = y - h; }  // TA_BOTTOM
     else baseline = y + f->ascent;
-    u32 fg = to_pixel(*gp<u32>(d->user + dca::crForeground) & 0xFFFFFF);
-    u32 bg = to_pixel(*gp<u32>(d->user + dca::crBackground) & 0xFFFFFF);
+    u32 fg = to_pixel(plain_color(*gp<u32>(d->user + dca::crForeground)));
+    u32 bg = to_pixel(plain_color(*gp<u32>(d->user + dca::crBackground)));
     Rects saved = d->clips;
     if (prc) {
         Rect r = *gp<Rect>(prc);

@@ -46,6 +46,18 @@ void load_theme() {
     }
 }
 
+HMENU popup_menu() {
+    HMENU menu = CreatePopupMenu();
+    if (GetRValue(kText) < 128) return menu;
+    static const HBRUSH dark = CreateSolidBrush(RGB(43, 43, 43));  // as Windows' own dark menus are
+    MENUINFO info{};
+    info.cbSize = sizeof info;
+    info.fMask = MIM_BACKGROUND;
+    info.hbrBack = dark;
+    SetMenuInfo(menu, &info);
+    return menu;
+}
+
 void init() {
     load_theme();
     g_dpi = static_cast<int>(GetDpiForSystem());

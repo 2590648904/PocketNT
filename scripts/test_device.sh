@@ -94,6 +94,9 @@ if command -v zig >/dev/null; then
     guest maximize -luser32
     guest mirrored -luser32 -lgdi32
     guest points -luser32 -lgdi32
+    guest menulook -luser32 -lgdi32
+    guest openmenu -luser32 -lgdi32
+    guest darkmenu -luser32 -lgdi32
     guest links -luser32
     guest sparse
     guest cases -ladvapi32 -luser32
