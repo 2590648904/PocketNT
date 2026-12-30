@@ -63,11 +63,13 @@ if command -v zig >/dev/null; then
     cpu=aarch64 dir=build/guest
     [ -n "${X64:-}" ] && cpu=x86_64 dir=build/guest/x64
     [ -n "${X86:-}" ] && cpu=x86 dir=build/guest/x86
+    # Several of these scripts may work at the same time: a program is there whole or not at all.
+    built() { local out=$1; shift; "$@" -o "$out.$$.new" && mv -f "$out.$$.new" "$out"; }
     guest() {  # name, libraries
         local out=$dir/$1.exe src=tests/guest/src/$1.cpp
         shift
         if [ "$src" -nt "$out" ]; then
-            zig c++ -target $cpu-windows-gnu -O1 -s -w -fno-exceptions -fno-rtti -o "$out" "$src" "$@"
+            built "$out" zig c++ -target $cpu-windows-gnu -O1 -s -w -fno-exceptions -fno-rtti "$src" "$@"
         fi
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
@@ -213,10 +215,10 @@ if command -v zig >/dev/null; then
     cpu=x86_64 dir=build/guest/x64 guest splitlock  # always for x64
     for v in a:1:0x300000 b:2:64; do  # its two libraries
         IFS=: read -r l value room <<<"$v"
-        zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room -o build/guest/x64/x64$l.dll tests/guest/src/x64dll.c
+        built build/guest/x64/x64$l.dll zig cc -target x86_64-windows-gnu -O1 -s -w -shared -DVALUE=$value -DROOM=$room tests/guest/src/x64dll.c
         adb push -q build/guest/x64/x64$l.dll "$PNT_DIR/rootfs/t/"
     done
-    zig cc -target x86-windows-gnu -O1 -s -w -shared -o build/guest/msi86.dll tests/guest/src/msi86.c  # for msi
+    built build/guest/msi86.dll zig cc -target x86-windows-gnu -O1 -s -w -shared tests/guest/src/msi86.c  # for msi
     adb push -q build/guest/msi86.dll "$PNT_DIR/rootfs/t/"
 else
     echo "zig is not installed: the graphics and gpu tests use the programs that are on the device, if any"

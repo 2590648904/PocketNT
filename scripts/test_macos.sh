@@ -57,6 +57,8 @@ if [ "${1:-}" = guest ]; then
     bad=0
     for p in $(jobs -p); do wait "$p" || bad=1; done
     cat "$work"/*.log
+    ran=$(cat "$work"/*.log | grep -cE '^(ok  |FAIL) ')
+    [ "$ran" -ge ${#names[@]} ] || { echo "only $ran of ${#names[@]} tests ran"; bad=1; }
     exit $bad
 fi
 
