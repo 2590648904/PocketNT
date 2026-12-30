@@ -587,19 +587,23 @@ void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u6
     q->notify(QS_SENDMESSAGE);
 }
 
-static void post(Queue& q, Msg m) {
-    m.time = static_cast<u32>(now_ms());
+Msg message_now(u64 hwnd, u32 msg, u64 wp, u64 lp) {
+    Msg m{hwnd, msg, wp, lp, static_cast<u32>(now_ms())};
     cursor_pos(m.x, m.y);
+    return m;
+}
+
+static void post(Queue& q, const Msg& m) {
     q.posted.push_back(m);
     q.notify(QS_POSTMESSAGE | QS_ALLPOSTMESSAGE);
 }
 
 void post_message(Window* w, u32 msg, u64 wp, u64 lp) {
-    if (w && w->tid) post(queue_of(w->tid), Msg{w->hwnd, msg, wp, lp});
+    if (w && w->tid) post(queue_of(w->tid), message_now(w->hwnd, msg, wp, lp));
 }
 
 void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp) {
-    if (Queue* q = find_queue(tid)) post(*q, Msg{0, msg, wp, lp});
+    if (Queue* q = find_queue(tid)) post(*q, message_now(0, msg, wp, lp));
 }
 
 // ---- input --------------------------------------------------------------------------------
