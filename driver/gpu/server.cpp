@@ -1,6 +1,6 @@
-// pntgpu: runs what the Direct3D driver of one Windows process (driver/umd) asks for on the phone's
-// Vulkan driver. It is an ordinary Android program next to the kernel, because Vulkan drivers need
-// Android's own C library, and a Windows process has none.
+// pntgpu: runs what the Direct3D driver of one Windows process (driver/umd) asks for on the phone's or
+// the computer's Vulkan driver. It is an ordinary program of Android or Linux next to the kernel, because
+// Vulkan drivers need the system's own C library, and a Windows process has none.
 //
 //   descriptor 3: a socket to the kernel of that process; the end of it is the end of us
 //   descriptor 4: the shared memory with the ring (common/protocol.hpp)
@@ -8,10 +8,10 @@
 //
 // `pntgpu --probe` only finds out whether the driver has what this takes, and draws a little to be sure. It prints
 // what it is, and in the end "ok" or "no" and the reason; a driver that crashes ends it before that.
-#include <android/hardware_buffer.h>
 #include <fcntl.h>
 #include <linux/futex.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
@@ -20,12 +20,18 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
+#ifdef __ANDROID__
+#include <android/hardware_buffer.h>
 #include <vulkan/vulkan_android.h>
+#else
+struct AHardwareBuffer;
+#endif
 
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cerrno>
+#include <cmath>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
@@ -110,7 +116,12 @@ bool g_divisor = false, g_null = false;
 bool g_old = false;
 bool g_dma_buf = false;
 PFN_vkGetMemoryFdPropertiesKHR p_fd_types;
+#ifdef __ANDROID__
 PFN_vkGetAndroidHardwareBufferPropertiesANDROID p_android;
+#else
+constexpr bool p_android = false;
+#endif
+PFN_vkGetMemoryHostPointerPropertiesEXT p_host;
 VkPhysicalDeviceFeatures g_can;
 
 // These are of Vulkan 1.2 and 1.3: an older driver may have them as extensions.
@@ -181,15 +192,43 @@ u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoi
     return t;
 }
 
+// A computer may have several: the fastest kind, unless POCKETNT_GPU has a part of another one's name. One that is only a program
+// for the processor (Mesa's lavapipe) is not taken by itself, since Windows has its own, WARP.
+VkPhysicalDevice choose_device(VkInstance instance) {
+    u32 n = 0;
+    vkEnumeratePhysicalDevices(instance, &n, nullptr);
+    std::vector<VkPhysicalDevice> all(n);
+    vkEnumeratePhysicalDevices(instance, &n, all.data());
+#ifdef __ANDROID__
+    return n ? all[0] : nullptr;
+#else
+    const char* wanted = getenv("POCKETNT_GPU");
+    VkPhysicalDevice best = nullptr;
+    int most = 0;
+    for (VkPhysicalDevice d : all) {
+        VkPhysicalDeviceProperties p;
+        vkGetPhysicalDeviceProperties(d, &p);
+        const int worth = wanted && *wanted ? strcasestr(p.deviceName, wanted) != nullptr
+                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU   ? 4
+                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 3
+                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU    ? 2
+                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_OTHER          ? 1
+                                                                                 : 0;
+        if (worth > most) most = worth, best = d;
+    }
+    return best;
+#endif
+}
+
 void init_device() {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ic.pApplicationInfo = &app;
     VK(vkCreateInstance(&ic, nullptr, &g_instance));
-    u32 n = 1;
-    vkEnumeratePhysicalDevices(g_instance, &n, &g_physical);
-    if (!n) die("no Vulkan device");
+    g_physical = choose_device(g_instance);
+    if (!g_physical) die("no Vulkan device");
+    u32 n = 0;
     vkGetPhysicalDeviceProperties(g_physical, &g_props);
     if (g_probe) {
         auto v = g_props.apiVersion;
@@ -233,6 +272,7 @@ void init_device() {
         return false;
     };
     if (want("VK_KHR_external_memory_fd")) g_dma_buf = want("VK_EXT_external_memory_dma_buf");
+    const bool takes_host = want("VK_EXT_external_memory_host");
     if (want("VK_ANDROID_external_memory_android_hardware_buffer")) want("VK_EXT_queue_family_foreign");
     if (g_verbose) log("[gpu] %s, %u vertex bindings", g_props.deviceName, g_props.limits.maxVertexInputBindings);
     VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
@@ -323,8 +363,11 @@ void init_device() {
         proc(p_end_xfb, "vkCmdEndTransformFeedbackEXT");
         if (draws_streamed) proc(p_draw_xfb, "vkCmdDrawIndirectByteCountEXT");
     }
+#ifdef __ANDROID__
     proc(p_android, "vkGetAndroidHardwareBufferPropertiesANDROID");
-    if (!p_fd && !p_android) die("no vkGetMemoryFdKHR");
+#endif
+    if (takes_host) proc(p_host, "vkGetMemoryHostPointerPropertiesEXT");
+    if (!p_fd && !p_android && !p_host) die("no vkGetMemoryFdKHR");
     proc(p_fd_types, "vkGetMemoryFdPropertiesKHR");
 
     auto missing = [](std::initializer_list<VkFormat> formats, VkFormatFeatureFlags need) {
@@ -426,6 +469,7 @@ int linux_memory(u64 size, bool& cached) {
     return int(r.fd);
 }
 
+#ifdef __ANDROID__
 // Android's own memory, which every driver has to take. Its file comes out where Android passes such memory to another process.
 int android_memory(u64 size, AHardwareBuffer*& b) {
     AHardwareBuffer_Desc d{};
@@ -462,6 +506,9 @@ int android_memory(u64 size, AHardwareBuffer*& b) {
     close(ends[1]);
     return fd;
 }
+#else
+void AHardwareBuffer_release(AHardwareBuffer*) {}
+#endif
 
 // How memory comes to be both the GPU's and the program's. No way works with every driver.
 enum Way : u32 {
@@ -470,33 +517,37 @@ enum Way : u32 {
     DmaBuf,    // exported as what Linux' drivers share among themselves
     Imported,  // the other way round: Linux' memory, given to the driver
     Android,   // the same with Android's memory
+    Host,      // the same with ordinary memory of this process: what every driver for a computer has, and hardly one for a phone
     kWays
 };
-constexpr const char* kWayNames[] = {"exported", "plain", "dmabuf", "imported", "android"};
+constexpr const char* kWayNames[] = {"exported", "plain", "dmabuf", "imported", "android", "host"};
 
 int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
-    const auto handle = way == Android ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID : way >= DmaBuf ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT : VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+    const auto handle = way == Host ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT : way == Android ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID : way >= DmaBuf ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT : VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
     a = {};
     a.size = q.size;
     a.cached = q.kind == Readback;
+    const u64 given_size = (q.size + 0xFFFF) & ~u64(0xFFFF);  // of Host: whole pages, however large they are
     int fd = -1;
+    void* given_at = MAP_FAILED;
     AHardwareBuffer* theirs = nullptr;
     auto fail = [&](const char* reason) {
         why = reason;
         if (theirs) AHardwareBuffer_release(theirs);
         if (a.map) munmap(a.map, q.size);
+        if (given_at != MAP_FAILED) munmap(given_at, given_size);
         if (a.buffer) vkDestroyBuffer(g_dev, a.buffer, nullptr);
         if (a.memory) vkFreeMemory(g_dev, a.memory, nullptr);  // and what is mapped of it
         if (fd >= 0) close(fd);
         a = {};
         return -1;
     };
-    if (way == Android ? !p_android : !p_fd) return fail("the driver has no such way");
+    if (way == Host ? !p_host : way == Android ? !p_android : !p_fd) return fail("the driver has no such way");
     if ((way == DmaBuf || way == Imported) && !g_dma_buf) return fail("no VK_EXT_external_memory_dma_buf");
     if (way == Imported && !p_fd_types) return fail("no vkGetMemoryFdPropertiesKHR");
 
     VkExternalMemoryBufferCreateInfo xb{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr, VkExternalMemoryHandleTypeFlags(handle)};
-    VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, way == Plain ? nullptr : &xb, 0, q.size, 0x1FF};
+    VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, way == Plain ? nullptr : &xb, 0, way == Host ? given_size : q.size, 0x1FF};
     if (p_begin_xfb) bc.usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
     if (vkCreateBuffer(g_dev, &bc, nullptr, &a.buffer)) return a.buffer = {}, fail("no such buffer");
     VkMemoryRequirements r;
@@ -523,6 +574,20 @@ int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
         if (p_fd_types(g_dev, handle, fd, &fp)) return fail("the driver does not know Linux' memory");
         r.memoryTypeBits &= fp.memoryTypeBits;
     }
+    VkImportMemoryHostPointerInfoEXT hi{VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT, nullptr, handle, nullptr};
+    if (way == Host) {
+        fd = static_cast<int>(syscall(SYS_memfd_create, "pntgpu-arena", 1 /*MFD_CLOEXEC*/));
+        if (fd < 0 || ftruncate(fd, off_t(given_size))) return fail("Linux gives no memory");
+        given_at = mmap(nullptr, given_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0);
+        if (given_at == MAP_FAILED) return fail("the file cannot be mapped");
+        VkMemoryHostPointerPropertiesEXT hp{VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT};
+        if (r.size > given_size || p_host(g_dev, handle, given_at, &hp)) return fail("the driver does not take this process's memory");
+        r.memoryTypeBits &= hp.memoryTypeBits;
+        ma.allocationSize = given_size;
+        hi.pHostPointer = given_at;
+        ma.pNext = &hi;
+    }
+#ifdef __ANDROID__
     VkImportAndroidHardwareBufferInfoANDROID ai{VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, nullptr, nullptr};
     if (way == Android) {
         a.cached = false;  // CacheRanges sees to it: Vulkan may not map this
@@ -535,6 +600,7 @@ int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
         ai.buffer = theirs;
         ma.pNext = &ai;
     }
+#endif
     // Cached memory is quicker to read back, when there is any for the buffer (Adreno has none).
     constexpr u32 kSeen = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, kSame = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, kCached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     u32 t = ~0u;
@@ -553,6 +619,11 @@ int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
         return fail("the driver gives or takes no memory");
     }
     if (vkBindBufferMemory(g_dev, a.buffer, a.memory, 0)) return fail("the memory does not fit the buffer");
+    if (way == Host) {
+        if (a.cached) return fail("the processor's cache is not looked at");
+        a.map = static_cast<u8*>(given_at);
+        return fd;
+    }
     void* m = nullptr;
     const bool given = way == Imported || way == Android;
     if (!given) {
@@ -601,8 +672,12 @@ int make_arena(const ArenaRequest& q) {
         if (fd < 0) log("[gpu] no memory of %llu bytes: %s", static_cast<unsigned long long>(q.size), why);
     } else {
         const char* wanted = getenv("POCKETNT_GPU_MEMORY");
-        static constexpr Way kXclipseOrder[kWays] = {Plain, Exported, DmaBuf, Imported, Android};
-        static constexpr Way kDefaultOrder[kWays] = {Exported, Plain, DmaBuf, Imported, Android};
+        static constexpr Way kXclipseOrder[kWays] = {Plain, Exported, DmaBuf, Imported, Android, Host};
+#ifdef __ANDROID__
+        static constexpr Way kDefaultOrder[kWays] = {Exported, Plain, DmaBuf, Imported, Android, Host};
+#else
+        static constexpr Way kDefaultOrder[kWays] = {Host, Exported, Plain, DmaBuf, Imported, Android};
+#endif
         const Way* order = g_xclipse ? kXclipseOrder : kDefaultOrder;
         for (u32 i = 0; i < kWays && fd < 0; ++i) {
             const Way w = order[i];
@@ -871,15 +946,25 @@ struct CacheRanges {
     void sync() {
         if (spans.empty()) return;
         std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.first < b.first; });
+#ifdef __aarch64__
         uintptr_t ctr;
         asm volatile("mrs %0, ctr_el0" : "=r"(ctr));
         const uintptr_t line = 4u << ((ctr >> 16) & 15);  // DminLine, in words
+        auto clean = [](uintptr_t at) { asm volatile("dc civac, %0" :: "r"(at) : "memory"); };
+#else
+        constexpr uintptr_t line = 64;
+        auto clean = [](uintptr_t at) { __builtin_ia32_clflush(reinterpret_cast<void*>(at)); };
+#endif
         uintptr_t next = 0;
         for (auto s : spans) {
             next = std::max(next, s.first & ~(line - 1));
-            for (; next < s.end; next += line) asm volatile("dc civac, %0" :: "r"(next) : "memory");
+            for (; next < s.end; next += line) clean(next);
         }
+#ifdef __aarch64__
         asm volatile("dsb sy" ::: "memory");
+#else
+        __builtin_ia32_mfence();
+#endif
         spans.clear();
     }
 };
@@ -3101,7 +3186,11 @@ void run(const Command* c) {
         if (head == tail) {
             // A little patience first: waking takes longer than most waits.
             for (int i = 0; i < 2000 && head == tail; ++i) {
+#ifdef __aarch64__
                 asm volatile("yield");
+#else
+                __builtin_ia32_pause();
+#endif
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
             while (head == tail) {
@@ -3324,17 +3413,11 @@ static DeviceInfo query_device_info() {
     VkInstance instance = VK_NULL_HANDLE;
     if (vkCreateInstance(&ic, nullptr, &instance) != VK_SUCCESS || !instance) return out;
 
-    u32 count = 0;
-    if (vkEnumeratePhysicalDevices(instance, &count, nullptr) != VK_SUCCESS || !count) {
+    const VkPhysicalDevice physical = choose_device(instance);
+    if (!physical) {
         vkDestroyInstance(instance, nullptr);
         return out;
     }
-    std::vector<VkPhysicalDevice> devices(count);
-    if (vkEnumeratePhysicalDevices(instance, &count, devices.data()) != VK_SUCCESS || !count) {
-        vkDestroyInstance(instance, nullptr);
-        return out;
-    }
-    VkPhysicalDevice physical = devices[0];
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(physical, &props);
 

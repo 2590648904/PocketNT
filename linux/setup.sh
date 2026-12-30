@@ -84,16 +84,17 @@ done
 drivers_to() {
     "$here/pocketnt" --disk "$1" --linux /init copy "$here/windows" /data/rootfs/Windows/System32 && "$here/pocketnt" --disk "$1" --stop
 }
-drivers_into() {
+drivers_into() {  # Windows, and the name it has or gets: the window's program looks there for whether they are those of this archive
     cp "$here"/windows/* "$1/Windows/System32/"
     [ ! -d "$1/Windows/SysWOW64" ] || cp "$here"/windows32/* "$1/Windows/SysWOW64/"
+    [ ! -f "$here/version" ] || cp "$here/version" "$2.version"
 }
 if [ $update = 1 ]; then
     [ -e "$root" ] || fail "there is no Windows in $root."
     if [ "$system" = Darwin ]; then
         "$here/pocketnt" --disk "$root" --stop && drivers_to "$root" || fail "the drivers were not updated."
     else
-        drivers_into "$root"
+        drivers_into "$root" "$root"
     fi
     echo "Windows in $root has the drivers of this archive."
     exit
@@ -185,7 +186,7 @@ if [ "$system" = Darwin ]; then
         fail "Windows was not installed."
     }
 else
-    drivers_into "$part"
+    drivers_into "$part" "$root"
 fi
 mv "$part" "$root"
 trap - INT TERM

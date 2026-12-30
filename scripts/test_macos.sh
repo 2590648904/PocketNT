@@ -31,7 +31,7 @@ if [ "${1:-}" = guest ]; then
     if [ ${#names[@]} = 0 ]; then
         for f in tests/guest/*.expected; do
             n=$(basename "$f" .expected)
-            case $n in gpu | graphics | direct3d | video | sound | vk_smoke | vk_triangle | vk_objects | vk_draw) ;; *) names+=("$n") ;; esac
+            case $n in gpu | graphics | direct3d | video | vk_smoke | vk_triangle | vk_objects | vk_draw) ;; *) names+=("$n") ;; esac
         done
     fi
     [ ${#names[@]} -ge "$jobs" ] || jobs=${#names[@]}

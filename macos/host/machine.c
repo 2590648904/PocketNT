@@ -103,10 +103,11 @@ _Noreturn void machine_run(const char* self, const char* disk, const char* folde
     snprintf(kernel, sizeof kernel, "%s/linux", lib);
     snprintf(files, sizeof files, "%s/linux.files", lib);
     snprintf(proxy, sizeof proxy, "%s/gvproxy", lib);
-    char net[PATH_MAX + 16], door[PATH_MAX + 16], console[PATH_MAX + 16];
+    char net[PATH_MAX + 16], door[PATH_MAX + 16], console[PATH_MAX + 16], sound[PATH_MAX + 16];
     snprintf(net, sizeof net, "%s/net", folder);
     snprintf(door, sizeof door, "%s/door", folder);
     snprintf(console, sizeof console, "%s/console", folder);
+    snprintf(sound, sizeof sound, "%s/sound", folder);
     unlink(net), unlink(door), unlink(console);
     // libkrun makes a socket there, whose path must be short.
     setenv("TMPDIR", folder, 1);
@@ -137,7 +138,7 @@ _Noreturn void machine_run(const char* self, const char* disk, const char* folde
         for (int i = 0; i < 256; i++) if (i != alive[0]) close(i);
         // macOS removes temporary files that nobody has touched for days. The sockets are among them.
         struct pollfd p = {alive[0], POLLIN, 0};
-        while (poll(&p, 1, 3600 * 1000) <= 0) utimes(net, NULL), utimes(door, NULL), utimes(console, NULL), utimes(folder, NULL);
+        while (poll(&p, 1, 3600 * 1000) <= 0) utimes(net, NULL), utimes(door, NULL), utimes(console, NULL), utimes(sound, NULL), utimes(folder, NULL);
         kill(gvproxy, SIGTERM);
         _exit(0);
     }
@@ -194,6 +195,8 @@ _Noreturn void machine_run(const char* self, const char* disk, const char* folde
 
     const KrunVsockDevice vsock = TRY(vsock_device_new, 3, 0);
     KRUN(vsock_device_add_unix_port, vsock, PNT_PORT, KRUN_PATH(door), true);
+    KRUN(vsock_device_add_unix_port, vsock, PNT_SOUND_PORT, KRUN_PATH(sound), false);
+    sound_begin(sound);
     KRUN(device_manager_add, devices, vsock);
     KRUN(device_manager_add, devices, TRY(rng_device_new));
     const KrunBalloonDevice balloon = TRY(balloon_device_new);
