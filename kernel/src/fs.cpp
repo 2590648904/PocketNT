@@ -11,6 +11,7 @@
 
 #include <mutex>
 #include <unordered_map>
+#include <algorithm>
 #include <vector>
 
 namespace pn {
@@ -357,6 +358,11 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out, struct 
             if (!have_parent || !find_entry(dir, parent, name, real)) {
                 out.host = std::move(cur);
                 out.parent_exists = k + 1 == comps.size();
+                // Not "not found": of a name with * cmd's copy looks for the files only after this answer.
+                if (std::any_of(comps[k].begin(), comps[k].end(), [](char16_t c) { return c < 32 || std::u16string_view(u"\"*<>?|").find(c) != std::u16string_view::npos; })) {
+                    out.host.clear();
+                    return st::OBJECT_NAME_INVALID;
+                }
                 return out.parent_exists ? st::SUCCESS : st::OBJECT_PATH_NOT_FOUND;
             }
             cur = dir + "/" + real;
