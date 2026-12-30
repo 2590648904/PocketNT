@@ -95,6 +95,10 @@ final class Session implements Link.Listener {
         });
     }
 
+    void displaysChanged() {
+        if (desktop != null && desktop.panel != null) desktop.matchHandle();
+    }
+
     ExternalOutput external() {
         return external;
     }

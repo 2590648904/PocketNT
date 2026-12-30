@@ -356,4 +356,13 @@
     <string name="about_source">Source code on GitHub</string>
     <string name="about_license">License: GNU GPL 3.0</string>
     <string name="about_build" translatable="false">%1$s (%2$d)</string>
+    <string name="external_keys">87 keys</string>
+    <string name="external_pad">Touchpad</string>
+    <string name="external_num">Numpad</string>
+    <string name="external_soft">Soft keys</string>
+    <string name="external_hide">Hide</string>
+    <string name="external_expand">Show</string>
+    <string name="external_resize">Drag to resize the keyboard</string>
+    <string name="external_pad_gestures">Tap to click\nHold, then slide to drag\nTwo fingers to scroll\nTap with two fingers\nto right-click</string>
+    <string name="external_controls">Control Windows from this phone</string>
 </resources>
