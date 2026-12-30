@@ -186,12 +186,17 @@ NTSYS(NtUserSetKeyboardState) {
     return 1;
 }
 
+static void mouse_put();
+
 // NtUserSetCursorPos(x, y)
 NTSYS(NtUserSetCursorPos) {
     i32 x = static_cast<i32>(c.arg32(0)), y = static_cast<i32>(c.arg32(1));
     keep_in_clip(x, y);
-    set_cursor_pos(x, y);
     Input& in = input_state();
+    const i32 was_x = in.x, was_y = in.y;
+    set_cursor_pos(x, y);
+    // Where it already is, nothing is said: a program that puts it back into the middle at each WM_MOUSEMOVE would never come to an end.
+    if ((in.x != was_x || in.y != was_y) && !raw_mouse_only()) mouse_put();
     const u64 now = now_ms();
     in.warps = now - in.warped < 500 ? std::min(in.warps + 1, 100u) : 1;
     in.warped = now;
@@ -458,6 +463,29 @@ void check_leave(i32 x, i32 y, Window* now) {
     in.over = h;
 }
 
+// The window at the mouse gets a WM_MOUSEMOVE though the user has not moved it.
+static void tell_of_mouse(Window* w) {
+    const Input& in = input_state();
+    if (!w || !w->tid) return check_leave(in.x, in.y, w);
+    Queue& q = queue_of(w->tid);
+    if (!q.input.empty() && q.input.back().still) q.input.pop_back();  // one is enough, for a thread that takes none for a while
+    Msg m = message_now(w->hwnd, 0x200, mouse_keys());
+    m.raw = m.still = true;
+    q.input.push_back(m);
+    q.notify(0x2);
+}
+
+// A program has moved the mouse. What the user moved before stays in the queue: a game adds it up.
+static void mouse_put() {
+    Input& in = input_state();
+    Window* w = window(in.capture);
+    if (!w) {
+        w = window_from_point(in.x, in.y);
+        in.under = w ? w->hwnd : 0;
+    }
+    tell_of_mouse(w);
+}
+
 // A window comes under the mouse by itself: it opens or moves, or the one above it goes. As on Windows it gets a WM_MOUSEMOVE then:
 // Office takes a press only where it saw the mouse before. Whether the mouse has left the other one is known after the hit test.
 void look_under_mouse() {
@@ -467,11 +495,7 @@ void look_under_mouse() {
     Window* w = window_from_point(in.x, in.y);
     if ((w ? w->hwnd : 0) == in.under) return;
     in.under = w ? w->hwnd : 0;
-    if (!w || !w->tid) return check_leave(in.x, in.y, w);
-    Queue& q = queue_of(w->tid);
-    if (!q.input.empty() && q.input.back().still) q.input.pop_back();  // one is enough, for a thread that takes none for a while
-    q.input.push_back(Msg{w->hwnd, 0x200, mouse_keys(), 0, static_cast<u32>(now_ms()), in.x, in.y, true, true});
-    q.notify(0x2);
+    tell_of_mouse(w);
 }
 
 namespace {
@@ -782,7 +806,7 @@ NTSYS(NtUserTranslateMessage) {
     q.accent = t.dead ? t.text[0] : 0;
     // WM_CHAR, WM_DEADCHAR and the same with Alt
     for (auto ch = t.text.rbegin(); ch != t.text.rend(); ++ch)
-        q.posted.push_front(Msg{w->hwnd, (alt ? 0x106u : 0x102u) + (t.dead ? 1 : 0), *ch, *gp<u64>(m + 0x18), static_cast<u32>(now_ms()), 0, 0, false});
+        q.posted.push_front(message_now(w->hwnd, (alt ? 0x106u : 0x102u) + (t.dead ? 1 : 0), *ch, *gp<u64>(m + 0x18)));
     return 1;
 }
 

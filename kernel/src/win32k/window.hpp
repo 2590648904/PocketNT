@@ -227,7 +227,7 @@ struct Msg {
     u32 time = 0;
     i32 x = 0, y = 0;
     bool raw = false;  // a mouse event whose window part (hit test) is still to be asked
-    bool still = false;  // the mouse has not moved, the windows have (look_under_mouse)
+    bool still = false;  // not the user has moved the mouse, but the windows under it (look_under_mouse) or a program (mouse_put)
 };
 
 struct Timer {
@@ -315,6 +315,8 @@ void send_notify(Window* w, u32 msg, u64 wp, u64 lp);  // does not wait
 // False, and nothing done, for a window of the caller's own thread.
 bool leave_to_thread(Call& c, Window* w, Sent::Kind kind, u32 what, u64 after = 0, const Rect& at = {});
 void send_callback(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u64 callback, u64 data);  // SendMessageCallback
+// Every message says when it was made and where the mouse was then, also one that nobody posted: at a timer a tooltip asks for the place.
+Msg message_now(u64 hwnd, u32 msg, u64 wp = 0, u64 lp = 0);
 void post_message(Window* w, u32 msg, u64 wp, u64 lp);
 void post_thread_message(u32 tid, u32 msg, u64 wp, u64 lp);
 // Answers the messages other threads sent to this one; true if there was one of a program's.
@@ -500,6 +502,7 @@ u64 mouse_keys();  // MK_* of the buttons and modifiers
 // What a mouse or keyboard did, for the programs that asked for it. True: the program in front wants no other messages of it.
 bool raw_move(i32 dx, i32 dy);
 bool raw_button(u32 flags, u32 data);  // RI_MOUSE_*
+bool raw_mouse_only();                 // the same answer for the mouse, without anything having happened
 bool raw_key(u8 vk, u32 scan, bool down);
 void raw_pad(int i, u32 seq);  // a game controller has another state (nt/pad.cpp)
 void raw_pad_came(int i, bool there);
