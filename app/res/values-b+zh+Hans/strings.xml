@@ -100,6 +100,10 @@
     <string name="awake_on">PocketNT 打开时屏幕保持常亮。</string>
     <string name="awake_off">屏幕按 Android 的设置关闭；视频播放器等程序需要时仍保持常亮。</string>
     <string name="bar_keyboard">键盘</string>
+    <string name="keyboard_layouts">更多 Windows 键盘</string>
+    <string name="keyboard_ctrl_shift">Ctrl+Shift 切换键盘：右 Shift 下一个，左 Shift 上一个</string>
+    <string name="keyboard_layouts_restart">重启 Windows 前请先保存。Alt+Shift 切换语言。和 Windows 上一样，Ctrl+右 Shift 切到下一个键盘，Ctrl+左 Shift 切到上一个。</string>
+    <string name="keyboard_only">这种语言只有“%1$s”这一个键盘。用 Alt+Shift 切换语言。</string>
     <string name="keyboard_button">屏幕上的键盘按钮</string>
     <string name="keyboard_back">用 Android 的返回键打开键盘</string>
     <string name="keyboard_back_on">现在返回键用来打开键盘。离开 PocketNT 请按主屏幕键。</string>
