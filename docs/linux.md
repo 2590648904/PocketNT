@@ -7,7 +7,7 @@ There are two ways to use it, and both can use the same Windows:
 - [The command](#the-command) runs `cmd.exe`, PowerShell and other console programs in the terminal. What programs print and their exit codes are
   passed on, so scripts can use them.
 
-It is the kernel of the Android app. The archives, `PocketNT-linux-arm64.tar.gz` and `PocketNT-linux-x64.tar.gz`, are among the
+It is the kernel of the Android app. The archives, `PocketNT-VERSION-linux-x64.tar.gz` for PCs with Intel or AMD and `PocketNT-VERSION-linux-arm64.tar.gz` for ARM, are among the
 [downloads](https://github.com/everettjf/PocketNT/releases/latest); [development.md](development.md) says how to build them.
 
 ## What you need
@@ -54,7 +54,7 @@ If something goes wrong, attach `~/.local/state/pocketnt/kernel.log` to your [re
 ## The command
 
 ```bash
-tar -xzf PocketNT-linux-arm64.tar.gz
+tar -xzf PocketNT-*-linux-arm64.tar.gz
 cd PocketNT-linux-arm64
 ./setup.sh
 ```
@@ -102,6 +102,9 @@ it belongs to the program. The first start takes longer, since Windows creates i
 Time zone, name servers, `/etc/hosts` and trusted certificate authorities are those of the computer.
 
 ### Update
+
+Once a day the program with the window asks GitHub whether there is a new PocketNT, and shows it. GitHub sees that request like a visit to its website;
+nothing about you or the computer is added to it. `./pocketnt-desktop --no-updates` turns it off. The command never asks.
 
 Unpack the new archive over the old one, then give Windows the new drivers:
 

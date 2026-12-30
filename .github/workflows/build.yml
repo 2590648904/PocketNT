@@ -129,11 +129,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PocketNT-linux-x64
-          path: build/PocketNT-linux-x64.tar.gz
+          path: build/PocketNT-*-linux-x64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: PocketNT-linux-arm64
-          path: build/PocketNT-linux-arm64.tar.gz
+          path: build/PocketNT-*-linux-arm64.tar.gz
 
   site:
     needs: checks
@@ -260,7 +260,7 @@ jobs:
           test ! -e /system
       - name: Unpack it
         run: |
-          tar -xzf PocketNT-linux-${{ matrix.cpu }}.tar.gz
+          tar -xzf PocketNT-*-linux-${{ matrix.cpu }}.tar.gz
           ls -l PocketNT-linux-${{ matrix.cpu }}
           ! find PocketNT-linux-${{ matrix.cpu }} -iname '*.esd' -o -iname 'ntdll.dll' | grep .
       - name: It says what is missing

@@ -115,7 +115,23 @@ killed() {  # nothing of Windows stays when the window's program is ended from o
     return 1
 }
 
-[ $# -gt 0 ] || set -- explorer explorer explorer typing asks clipboard size restart opens killed
+updates() {  # one that is newer is told of, once a day; the same version and an older one are not
+    local v state=$XDG_STATE_HOME/pocketnt
+    for v in 99.0 "$("$dir/pocketnt-desktop" --version | cut -d' ' -f2)" 0.3.10; do
+        rm -f "$state/looked-for-updates"
+        export POCKETNT_PRETEND_LATEST=$v
+        start && rest 1 || return
+        if [ "$v" = 99.0 ]; then until_line '^new version 99.0$' || return; elif grep '^new version' "$work/out"; then return 1; fi
+        tell quit; ends 20 || return
+    done
+    export POCKETNT_PRETEND_LATEST=99.0
+    start && rest 1 && ! grep '^new version' "$work/out" && tell quit && ends 20 || return  # asked a moment ago
+    rm -f "$state/looked-for-updates"; "$dir/pocketnt-desktop" --no-updates >/dev/null
+    start && rest 1 && ! grep '^new version' "$work/out" && tell quit && ends 20 || return
+    "$dir/pocketnt-desktop" --updates >/dev/null; unset POCKETNT_PRETEND_LATEST
+}
+
+[ $# -gt 0 ] || set -- explorer explorer explorer typing asks clipboard size restart opens updates killed
 for t; do
     from=$SECONDS
     if $t; then echo "ok   $t ($((SECONDS - from)) s)"; ((passed++)); else
