@@ -13,6 +13,7 @@ import android.os.Message;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.MotionEvent;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
@@ -427,12 +428,31 @@ final class Link {
         listener.onFrame(frame);
     }
 
+    private int buttonsTold;
+
+    /** For reports of clicks that come more than once (#625): each change of the buttons, and the event of Android that brought it. */
+    private void noteButtons(int buttons, String from) {
+        if (buttons == buttonsTold) return;
+        buttonsTold = buttons;
+        Log.i(Kernel.TAG, "mouse buttons " + buttons + " from " + from);
+    }
+
+    static String nameOf(MotionEvent e) {
+        return "device " + e.getDeviceId() + ", source " + Integer.toHexString(e.getSource()) + ", action " + e.getActionMasked() + ", tool "
+                + e.getToolType(0);
+    }
+
+    /** What brings the next button: an event of Android, or the mouse on the screen. */
+    String cause = "the screen";
+
     void pointer(int x, int y, int buttons) {
+        noteButtons(buttons, cause);
         send("m " + x + " " + y + " " + buttons);
     }
 
     /** A mouse that says how far it went, which is more than the pointer does at the edge of the screen. */
     void pointer(int x, int y, int buttons, int dx, int dy) {
+        noteButtons(buttons, cause);
         send("m " + x + " " + y + " " + buttons + " " + dx + " " + dy);
     }
 

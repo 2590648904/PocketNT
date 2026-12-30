@@ -888,6 +888,7 @@ final class PanelView extends View {
             clampCursor();
             syncExternalCursor();
         }
+        link.cause = Link.nameOf(e);
         link.pointer((int) dx, (int) dy, buttons);
         return true;
     }
@@ -929,6 +930,7 @@ final class PanelView extends View {
     public boolean onCapturedPointerEvent(MotionEvent e) {
         if (link == null || shown == null) return true;
         ensureCursor();
+        link.cause = Link.nameOf(e);
         if (e.isFromSource(InputDevice.SOURCE_TOUCHPAD)) return onCapturedTrackpad(e);
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_SCROLL) return onMouse(e);
