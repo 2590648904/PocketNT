@@ -245,7 +245,7 @@ Larger pieces, which would hold up the fixes:
 - **Devices**: other HID devices than controllers, and MIDI ([#379](https://github.com/everettjf/PocketNT/issues/379), [#372](https://github.com/everettjf/PocketNT/issues/372)). We have none of the MIDI ones to test with.
 - Nitro PDF ([#248](https://github.com/everettjf/PocketNT/issues/248)), and the [verification of developers](https://developer.android.com/developer-verification), which Android will ask for everywhere in 2027.
 
-Without a version yet: Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. USB devices, a camera ([#282](https://github.com/everettjf/PocketNT/issues/282)) and the phone's SD card are asked for as well. PocketNT on
+Without a version yet: touches that reach programs as touches ([#698](https://github.com/everettjf/PocketNT/issues/698)), and several desktops ([#696](https://github.com/everettjf/PocketNT/issues/696)). Resource Monitor ([#126](https://github.com/everettjf/PocketNT/issues/126)) needs the kernel's trace events, which PocketNT does not have. USB devices, a camera ([#282](https://github.com/everettjf/PocketNT/issues/282)) and the phone's SD card are asked for as well. PocketNT on
 Linux computers ([#247](https://github.com/everettjf/PocketNT/issues/247)) is planned for 0.5.0.
 
 ## 0.3.0: Games (done)
@@ -287,6 +287,10 @@ A small one: in 0.3.2 File Explorer did not open ([#691](https://github.com/ever
   whether it was this one, those who reported it have to say.
 - QQ's field for the password ([#626](https://github.com/everettjf/PocketNT/issues/626)) stays as it is: it belongs to a protection of Tencent's, which gets the keys and turns them down.
   Signing in with the QR code works.
+
+- Blender 3.6 for x64, which ends while it starts ([#695](https://github.com/everettjf/PocketNT/issues/695)).
+
+**Desktop:** *This PC* on it ([#699](https://github.com/everettjf/PocketNT/issues/699)).
 
 **Input:** clicks of a mouse or touchpad that come several times ([#625](https://github.com/everettjf/PocketNT/issues/625)). They come once on our phones, with a simulated USB mouse and with
 the touchpad on the screen; the log now says which event of Android brought each click, and we need one from a phone where it happens.
