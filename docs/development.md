@@ -297,7 +297,7 @@ the shell:
 ./scripts/pack_macos.sh
 ```
 
-GitHub builds it, but its Macs offer no virtual machines, so the tests run on yours: `./scripts/test_macos.sh DIR` those of the command, and
+GitHub does nothing of this: its Macs offer no virtual machines. Build and test it on yours: `./scripts/test_macos.sh DIR` those of the command, and
 `BUSYBOX=FILE ./scripts/test_macos.sh DIR guest` the guest tests, where DIR is the unpacked archive after `setup.sh`.
 
 `OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 10 to 12

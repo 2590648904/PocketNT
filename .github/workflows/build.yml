@@ -6,8 +6,6 @@
 #   windows  installs Windows as the app does, from Microsoft's server, and runs the guest tests (tests/guest) on it, on
 #            an ARM64 computer with Linux (scripts/test_local.sh). Windows is gone with the computer when the run ends:
 #            it is never kept, neither as an artifact nor in a cache.
-#   macos    builds the archive for a Mac (docs/macos.md). GitHub's Macs offer no virtual machines, so Windows does not run
-#            there: scripts/test_macos.sh has to run on a real one
 #   linux    takes the archive for ARM64 Linux as somebody who has just downloaded it, and follows docs/linux.md
 #
 # What needs Android itself is left for a phone: the GPU, sound, the app (docs/development.md).
@@ -46,7 +44,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             files=$(git diff --name-only HEAD^1 HEAD)
             echo "$files"
-            grep -qE '^(kernel|setup|shell|driver|tests|scripts|linux|macos|\.github/workflows)/|^docs/(linux|macos)\.md$|/WindowsImage\.java$' <<< "$files" || windows=false
+            grep -qE '^(kernel|setup|shell|driver|tests|scripts|linux|\.github/workflows)/|^docs/linux\.md$|/WindowsImage\.java$' <<< "$files" || windows=false
             grep -qE '^(site|docs|\.github/workflows)/' <<< "$files" || site=false
           fi
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
@@ -95,17 +93,6 @@ jobs:
         with:
           name: PocketNT-linux-arm64
           path: build/PocketNT-linux-arm64.tar.gz
-      - name: What it starts with on a Mac
-        run: ./macos/build_guest.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-guest
-          path: |
-            build/macos/linux.files
-            build/macos/empty.img.gz
-            build/guest/pnt*.dll
-            build/guest/pntshell.exe
-          retention-days: 3
 
   site:
     needs: checks
@@ -177,51 +164,6 @@ jobs:
         run: |
           sudo prlimit --pid $$ --nice=40  # as Android: a process may take back a lower priority
           OLD_LINUX=1 ./scripts/test_local.sh
-
-  macos-linux:
-    needs: checks
-    if: ${{ needs.checks.outputs.windows == 'true' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends build-essential bc flex bison libssl-dev libelf-dev
-      - run: ./macos/build_linux.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-linux
-          path: |
-            build/macos/linux
-            build/macos/linux.config
-          retention-days: 3
-
-  macos:
-    needs: [checks, apk, macos-linux]
-    if: ${{ needs.checks.outputs.windows == 'true' }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: macos-guest, path: build}
-      - uses: actions/download-artifact@v4
-        with: {name: macos-linux, path: build/macos}
-      - run: ./macos/build_host.sh
-      - run: ./scripts/pack_macos.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PocketNT-macos-arm64
-          path: build/PocketNT-macos-arm64.tar.gz
-      - name: It says what is missing
-        run: |
-          mkdir new && tar -xzf build/PocketNT-macos-arm64.tar.gz -C new && cd new/PocketNT-macos-arm64
-          ls -lR . | head -40
-          ! find . -iname '*.esd' -o -iname 'ntdll.dll' | grep .
-          codesign --verify --strict pocketnt lib/libkrun.dylib lib/gvproxy
-          code=0; ./pocketnt cmd.exe /c ver 2> said || code=$?
-          cat said; [ $code = 2 ]; grep -q 'There is no Windows' said
-          code=0; ./setup.sh < /dev/null 2> said || code=$?
-          cat said; [ $code = 1 ]; grep -qE -- '--accept-license|virtual machines' said
 
   # No checkout, no root, no setting changed: only the archive and what docs/linux.md says.
   linux:

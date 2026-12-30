@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Tests PocketNT on a Mac (docs/macos.md), for which GitHub's Macs are no use: they are virtual, and offer no virtual
-# machines themselves.
+# Tests PocketNT on a Mac (docs/macos.md). GitHub does not: its Macs are virtual, and offer no virtual machines themselves.
 #
 #   scripts/test_macos.sh DIR [PART]               the command: DIR is the unpacked archive, after setup.sh
 #   BUSYBOX=FILE scripts/test_macos.sh DIR guest [tests]   the guest tests (scripts/test_device.sh); JOBS=4 machines
