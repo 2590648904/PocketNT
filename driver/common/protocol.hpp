@@ -36,7 +36,7 @@ struct Header {
     u8 formats[192];         // Features of each DXGI format
     volatile u32 answers, answer;  // Remote: how many arenas were asked for and answered, and the number of the last one or 0
 };
-enum Features : u8 { Sampled = 1, Target = 2, Blendable = 4, Depth = 8, Vertex = 16, Storage = 32, Decoded = 64, Filtered = 128 };
+enum Features : u8 { Sampled = 1, Target = 2, Blendable = 4, Depth = 8, Vertex = 16, Storage = 32, NoBuffers = 64, Filtered = 128 };
 
 // D3DKMTEscape on the GPU adapter: driver-private data for the kernel.
 struct Escape {

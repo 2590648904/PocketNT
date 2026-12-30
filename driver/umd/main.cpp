@@ -1101,7 +1101,7 @@ void WINAPI format_support(Handle h, UINT f, UINT* caps) {
     if (x & Blendable) r |= 4;
     if (x & Vertex) r |= 0x100;
     if (x & Storage) r |= 0x200;
-    if (x & (Vertex | Sampled)) r |= 0x400;
+    if (x & (Vertex | Sampled) && !(x & NoBuffers)) r |= 0x400;
     *caps = r ? r : 0x80000000;
 }
 void WINAPI sample_quality(Handle h, UINT f, UINT count, UINT* levels) {

@@ -156,6 +156,7 @@ static void point(Dev& v, Out&) { sample(v, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_FI
 static void linear(Dev& v, Out&) { sample(v, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_MIRROR, "tex", 2.3f, -.4f); }
 static void border(Dev& v, Out&) { sample(v, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_BORDER, "tex", 1.5f, -.25f); }
 static void srgb(Dev& v, Out&) { sample(v, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_CLAMP, "tex", 1, 0); }
+static void four_bits(Dev& v, Out&) { sample(v, DXGI_FORMAT_B4G4R4A4_UNORM, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_CLAMP, "tex", 1, 0); }
 static void load(Dev& v, Out&) { sample(v, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_CLAMP, "load", 1, 0); }
 static void gather(Dev& v, Out&) { sample(v, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_WRAP, "gath", 1, 0); }
 static void mips(Dev& v, Out&) {
@@ -929,6 +930,7 @@ static const struct {
     {"compute", compute, 1, 0}, {"append", append, 1, 0}, {"indirect", indirect, 2, 60}, {"stream output", stream, 2, 60}, {"primitives", primitives, 2, 160}, {"layered", layered<1>, 2, 60}, {"viewports", layered<4>, 2, 60}, {"streamed", streamed, 1, 0}, {"queries", queries, 1, 0}, {"dynamic", dynamic, 1, 60}, {"copies", copies, 1, 0},
     {"cube", cube, 1, 60}, {"volume", volume, 3, 0}, {"layers", layers, 1, 0}, {"targets", targets, 1, 0}, {"buffers", buffers, 1, 0}, {"large buffer", large_buffer, 1, 0}, {"arithmetic", arithmetic, 2, 40}, {"deferred", deferred, 2, 60}, {"again", again, 1, 0},
     {"passed on", passed, 1, 0}, {"cleared", cleared, 1, 0}, {"logic", logic, 0, 0}, {"no target", no_target, 1, 0}, {"vertex writes", vertex_writes, 1, 0}, {"alpha only", alpha_only, 1, 0},
+    {"four bits", four_bits, 1, 0},
 };
 
 static void run(Dev& v, void (*draw)(Dev&, Out&), Out& o) {
