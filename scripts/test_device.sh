@@ -132,6 +132,7 @@ if command -v zig >/dev/null; then
     guest vk_draw
     guest workgroup -lnetapi32
     guest clock -lapi-ms-win-core-realtime-l1-1-1
+    guest times
     guest display -ldxgi -luser32
     guest modes -lddraw -ld3d9 -ld3d11 -ldxgi -luser32 -lgdi32
     guest video -ld3d11 -ld3dcompiler_47 -ldxguid -luuid

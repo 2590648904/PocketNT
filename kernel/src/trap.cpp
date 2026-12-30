@@ -1235,8 +1235,12 @@ u64 next_client_id() {
     power_thread_gone(*th);
     unregister_thread(th);
     ke::thread_ended(th->tid);
+    HostThread used;
+    host_thread(getpid(), th->tid, used);
     {
         std::lock_guard lk(wait_mutex());
+        th->used = used;
+        th->ended = std::max(shown_time_100ns(), used.created);  // a short one may begin after the time that is shown
         th->exited = true;
         wake_waiters();
     }

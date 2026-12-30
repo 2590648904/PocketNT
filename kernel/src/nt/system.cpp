@@ -71,7 +71,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
     Entry idle{u"", 0, 0, {}};
     u32 cpus = 0;
     for (const CpuTimes& t : cpu_times()) {
-        idle.host.kernel += t.idle;
+        idle.host.kernel = idle.host.cpu += t.idle;
         idle.host.threads.push_back({cpus++ * 8ull, 0, t.idle, 0, true});
     }
     all.push_back(std::move(idle));
@@ -140,7 +140,7 @@ static NTSTATUS process_list(u64 buf, u32 len, u32* ret, ProcessList kind) {
         *gp<u32>(p) = i + 1 < all.size() ? size : 0;
         *gp<u32>(p + 4) = *gp<u32>(p + 0x14) = static_cast<u32>(h.threads.size());
         *gp<u64>(p + 8) = h.private_size;                    // WorkingSetPrivateSize
-        *gp<u64>(p + 0x18) = (h.user + h.kernel) * 200;      // CycleTime, at 2 GHz
+        *gp<u64>(p + 0x18) = h.cpu * 200;                    // CycleTime, at 2 GHz
         *gp<u64>(p + 0x20) = h.created;
         *gp<u64>(p + 0x28) = h.user;
         *gp<u64>(p + 0x30) = h.kernel;

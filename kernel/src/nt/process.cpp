@@ -62,13 +62,16 @@ static NTSTATUS put_fixed(u64 buf, u32 len, u32* ret, const T& v) {
 
 // What a parent can ask about a child process.
 // What the phone accounts for a process: the same for this one and others.
-static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
-    HostProcess h;
-    if (host_pid) {
-        u32 fields = cls == 2 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
-        if (fields) host_process(host_pid, h, false, fields);
-    } else {
-        h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
+static NTSTATUS query_usage(const Process& p, u32 cls, u64 buf, u32 len, u32* ret) {
+    HostUsage h;
+    u64 ended = 0;
+    const u32 fields = cls == 2 ? HP_IO : cls == 3 ? (HP_STAT | HP_STATUS) : (cls == 4 || cls == 0x26) ? HP_STAT : 0;
+    const int host_pid = &p == &process() ? getpid() : p.host_pid;
+    if (!host_pid) h.created = ke::boot_time();  // a system process that only has a name, as in the list of processes
+    else if (fields) h = host_usage(host_pid, fields);
+    if (p.cell) {  // looked at last: it may have ended just now
+        ke::Guard g;
+        if ((ended = p.cell->ended)) h = p.cell->used;
     }
     switch (cls) {
         case 1: {  // ProcessQuotaLimits: no limits, and the working set every program starts with, which nothing enforces
@@ -97,7 +100,7 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
             return st::SUCCESS;
         }
         case 4: {  // ProcessTimes {created, exited, kernel, user}
-            u64 v[4] = {h.created, 0, h.kernel, h.user};
+            u64 v[4] = {h.created, ended, h.kernel, h.user};
             return put_fixed(buf, len, ret, v);
         }
         case 0x13: return put_fixed<u32>(buf, len, ret, 0);  // ProcessWx86Information
@@ -106,7 +109,7 @@ static NTSTATUS query_usage(int host_pid, u32 cls, u64 buf, u32 len, u32* ret) {
             return put_fixed(buf, len, ret, v);
         }
         case 0x26: {  // ProcessCycleTime {accumulated, current}
-            u64 v[2] = {(h.user + h.kernel) * 200, interrupt_time_100ns() * 200};
+            u64 v[2] = {h.cpu * 200, interrupt_time_100ns() * 200};
             return put_fixed(buf, len, ret, v);
         }
     }
@@ -131,7 +134,7 @@ static NTSTATUS query_remote_process(Process& p, u32 cls, u64 buf, u32 len, u32*
     std::unique_lock lk(wait_mutex());
     u32 status = p.status();
     lk.unlock();
-    if (is_usage(cls)) return query_usage(p.host_pid, cls, buf, len, ret);
+    if (is_usage(cls)) return query_usage(p, cls, buf, len, ret);
     switch (cls) {
         case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
@@ -248,7 +251,7 @@ NTSYS(NtQueryInformationProcess) {
     u32 len = c.arg32(3);
     u32* ret = out_ptr<u32>(c.arg(4));
     auto& p = process();
-    if (is_usage(cls)) return query_usage(getpid(), cls, buf, len, ret);
+    if (is_usage(cls)) return query_usage(p, cls, buf, len, ret);
     switch (cls) {
         case 0: {  // ProcessBasicInformation / ProcessExtendedBasicInformation (0x40 bytes)
             struct {
@@ -443,6 +446,20 @@ NTSYS(NtSetInformationProcess) {
 
 // ---- thread information ---------------------------------------------------------------------
 
+// What the phone accounts for a thread, also for one that has ended. Of another process there is only the first thread.
+static HostThread thread_usage(Thread& th, u64& ended) {
+    HostThread t;
+    host_thread(th.remote ? th.remote->host_pid : getpid(), th.tid, t);
+    if (ke::Cell* p = th.remote ? th.remote->cell : nullptr) {  // looked at last: it may have ended just now
+        ke::Guard g;
+        if ((ended = p->ended)) return p->main_used;
+    } else {
+        std::lock_guard lk(wait_mutex());
+        if ((ended = th.ended)) return th.used;
+    }
+    return t;
+}
+
 NTSYS(NtQueryInformationThread) {
     NTSTATUS s;
     if (c.arg32(1) == 0x11 && !nt_success(s = check_answer(c, 1))) return s;  // ThreadHideFromDebugger
@@ -477,17 +494,14 @@ NTSYS(NtQueryInformationThread) {
             return st::SUCCESS;
         }
         case 1: {  // ThreadTimes {created, exited, kernel, user}
-            u64 v[4] = {};
-            HostThread t;
-            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
-                v[0] = t.created, v[2] = t.kernel, v[3] = t.user;
+            u64 ended;
+            const HostThread t = thread_usage(*th, ended);
+            const u64 v[4] = {t.created, ended, t.kernel, t.user};
             return put_fixed(buf, len, ret, v);
         }
         case 0x17: {  // ThreadCycleTime {accumulated, the processor's counter now}: 2 GHz. By the second, time has passed.
-            u64 v[2] = {0, interrupt_time_100ns() * 200};
-            HostThread t;
-            if (host_thread(th->remote ? th->remote->host_pid : getpid(), th->tid, t))
-                v[0] = (t.kernel + t.user) * 200;
+            u64 ended;
+            const u64 v[2] = {thread_usage(*th, ended).cpu * 200, interrupt_time_100ns() * 200};
             return put_fixed(buf, len, ret, v);
         }
         case 9: return put_fixed<u64>(buf, len, ret, th->start);  // ThreadQuerySetWin32StartAddress
@@ -741,6 +755,7 @@ NTSYS(NtTerminateProcess) {
             rp->exit_status = status;  // the reaper sees the socket close and keeps this status
             ke::Guard g;
             if (rp->cell && rp->cell->exit_status == st::PENDING) rp->cell->exit_status = status;
+            if (rp->cell) ke::keep_usage(rp->cell);
             win32k::kill_process(rp->host_pid);
         }
         return st::SUCCESS;
