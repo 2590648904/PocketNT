@@ -41,7 +41,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Menu, Window, Tray, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -68,9 +68,10 @@ static void read_align() {
 
 static RECT rect_of(Place p) {
     RECT all = bar();
-    int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::count() * icon;
+    int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon;
     all.right -= g_edge;
-    int right = all.right - end - clock - tray - px(4), first = g_edge;
+    const int arrow = tray::count() > tray::on_bar() ? icon : 0;
+    int right = all.right - end - clock - tray - arrow - px(4), first = g_edge;
     const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
     if (g_middle) {
         const int wide = 3 * button + (n ? px(4) + n * each : 0);
@@ -82,6 +83,7 @@ static RECT rect_of(Place p) {
         case Part::Menu: return {first + 2 * button, 0, first + 3 * button, all.bottom};
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
+        case Part::Overflow: return {all.right - end - clock - tray - arrow, 0, all.right - end - clock - tray, all.bottom};
         case Part::Tray: {
             int x = all.right - end - clock - tray + p.index * icon;
             return {x, 0, x + icon, all.bottom};
@@ -100,9 +102,9 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Overflow})
         if (in({p})) return {p};
-    for (int i = 0; i < tray::count(); i++)
+    for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++)
         if (in({Part::Window, i})) return {Part::Window, i};
@@ -116,7 +118,7 @@ static RECT on_screen(Place p) {
     return r;
 }
 
-RECT tray_rect(int i) { return on_screen({Part::Tray, i}); }
+RECT tray_rect(int i) { return on_screen(i < tray::on_bar() ? Place{Part::Tray, i} : Place{Part::Overflow}); }
 
 void changed() { InvalidateRect(g_window, nullptr, FALSE); }
 
@@ -303,7 +305,12 @@ static void draw(HDC to) {
         c.round({mid - len / 2, r.bottom - px(6), mid + len / 2, r.bottom - px(3)}, px(1), active ? ui::kAccent : ui::kFaint);
     }
 
-    for (int i = 0; i < tray::count(); i++) {
+    if (tray::count() > tray::on_bar()) {
+        RECT r = rect_of({Part::Overflow});
+        if (tray::overflow_shown()) back(r, ui::kActive);
+        c.symbol(tray::overflow_shown() ? 0xE70D : 0xE70E, r, ui::kText, 10);
+    }
+    for (int i = 0; i < tray::on_bar(); i++) {
         RECT r = rect_of({Part::Tray, i});
         int side = px(16);
         c.icon(tray::icon(i), (r.left + r.right - side) / 2, (r.bottom - side) / 2, side);
@@ -326,7 +333,7 @@ static void draw(HDC to) {
 // After a click the pointer may rest on the button, and with touch it always does.
 static bool g_clicked;
 
-static void show_tip() {
+static void show_tip_here() {
     if (g_clicked) return;
     wchar_t text[128] = L"";
     switch (g_hover.part) {
@@ -335,10 +342,18 @@ static void show_tip() {
         case Part::Menu: lstrcpynW(text, ui::word(ui::Word::AppMenu), 128); break;
         case Part::Desktop: lstrcpynW(text, ui::word(ui::Word::ShowDesktop), 128); break;
         case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
+        case Part::Overflow: lstrcpynW(text, ui::word(ui::Word::HiddenIcons), 128); break;
         case Part::Tray: lstrcpynW(text, tray::tip(g_hover.index), 128); break;
         case Part::Clock: GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, nullptr, nullptr, text, 128, nullptr); break;
         default: break;
     }
+    const RECT at = rect_of(g_hover);
+    RECT all;
+    GetWindowRect(g_window, &all);
+    show_tip(text, all.left + (at.left + at.right) / 2, all.top);
+}
+
+void show_tip(const wchar_t *text, int middle, int bottom) {
     if (!text[0]) return;
     HDC dc = GetDC(nullptr);
     HGDIOBJ old = SelectObject(dc, ui::font(12));
@@ -351,14 +366,13 @@ static void show_tip() {
     c.fill({0, 0, w, h}, ui::kPanel);
     c.text(text, {px(10), px(6), w - px(10) + 1, h}, ui::kText, ui::font(12), DT_WORDBREAK);
     c.panel(px(4), ui::kBorder);
-    RECT at = rect_of(g_hover), all;
+    RECT all;
     GetWindowRect(g_window, &all);
-    int x = std::clamp<int>(all.left + (at.left + at.right - w) / 2, all.left + px(4), all.right - w - px(4));
-    c.show(g_tip, x, all.top - h - px(6));
+    c.show(g_tip, std::clamp<int>(middle - w / 2, all.left + px(4), all.right - w - px(4)), bottom - h - px(6));
     ShowWindow(g_tip, SW_SHOWNOACTIVATE);
 }
 
-static void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
+void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
 
 // ---- windows ------------------------------------------------------------------------------------
 
@@ -488,6 +502,11 @@ static void click(Place p, POINT at) {
         case Part::Menu: ui::to_android(L"menu", L""); break;
         case Part::Desktop: show_desktop(); break;
         case Part::Clock: tray::toggle_list(); break;
+        case Part::Overflow: {
+            const RECT r = rect_of(p);
+            tray::toggle_overflow((r.left + r.right) / 2);
+            break;
+        }
         case Part::Tray: tray::mouse(p.index, WM_LBUTTONUP, at); break;
         case Part::Window: {
             // The active window's button minimizes it.
@@ -571,7 +590,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_ERASEBKGND: return 1;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
-            tray::tidy();
+            if (tray::tidy()) changed();
             look_again();
             tell_reach();
             files::look_at_drives();
@@ -644,7 +663,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
-        case WM_MOUSEHOVER: show_tip(); return 0;
+        case WM_MOUSEHOVER: show_tip_here(); return 0;
         case WM_MOUSELEAVE:
             g_hover = {};
             hide_tip();
