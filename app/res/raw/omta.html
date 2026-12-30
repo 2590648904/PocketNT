@@ -525,59 +525,65 @@ svg[stroke="currentColor"] {
         }
         #kbSettingsPanel.open { display: flex; }
         #kbSettingsPanel .st-header {
-            display: flex; align-items: center; padding: 6px 8px; gap: 6px;
-            border-bottom: 1px solid var(--omt-border-soft); flex-shrink: 0;
+            display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px;
+            border-bottom: 1px solid var(--omt-border); flex: none;
         }
-        #kbSettingsPanel .st-header span { flex: 1; color: var(--omt-accent); font-size: 12px; font-weight: 600; }
-        #kbSettingsPanel .st-header button {
-            background: var(--omt-surface); border: none; color: var(--omt-text); border-radius: 6px;
-            padding: 3px 10px; font-size: 11px; cursor: pointer;
-            font-family: 'Fira Code', 'JetBrains Mono', 'Cascadia Code', monospace;
+        #kbSettingsPanel .st-header span { flex: 1; font-size: 14px; font-weight: 600; }
+        #kbSettingsPanel .st-header button, #kbSettingsPanel .st-reset {
+            color: var(--omt-accent); background: transparent; border: 0; border-radius: 6px;
+            height: 38px; padding: 0 8px; font-size: 12px; cursor: pointer;
         }
-        #kbSettingsPanel .st-header button:active { background: var(--omt-surface-hover); }
-        #kbSettingsPanel .st-body { padding: 10px 10px 14px; overflow-y: auto; }
-        .kb-check, #kbSettingsPanel .st-toggle input {
-            appearance: none;
-            margin: 0;
-            width: 17px;
-            height: 17px;
-            flex: none;
-            display: grid;
-            place-items: center;
-            background: var(--omt-surface-raised);
-            border: 1px solid var(--omt-border);
-            border-radius: 4px;
-            cursor: pointer;
+        #kbSettingsPanel button:active { background: var(--omt-accent-soft); }
+        #kbSettingsPanel .st-body {
+            padding: 0 14px 14px; overflow-y: auto; overscroll-behavior: contain;
+            font-size: 13px; line-height: 1.35; color: var(--omt-text);
         }
-        .kb-check:checked, #kbSettingsPanel .st-toggle input:checked { border-color: var(--omt-accent); background: var(--omt-accent-soft); }
-        .kb-check:checked::after, #kbSettingsPanel .st-toggle input:checked::after {
-            content: '';
-            width: 7px;
-            height: 4px;
-            border: solid var(--omt-accent);
-            border-width: 0 0 2px 2px;
-            transform: translateY(-1px) rotate(-45deg);
+        #kbSettingsPanel .st-body > :is(.st-toggle, .st-row, .st-range):not([hidden]) {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center; column-gap: 8px; min-height: 39px; padding: 4px 0;
+            border-bottom: 1px solid var(--omt-border-soft);
         }
-        .kb-check:disabled { opacity: .65; cursor: default; }
-        #kbSettingsPanel .st-toggle {
-            display: flex; align-items: center; gap: 8px;
-            font-size: 12px; color: var(--omt-text); cursor: pointer; margin-bottom: 10px;
-            touch-action: manipulation;
-            -webkit-tap-highlight-color: transparent;
+        #kbSettingsPanel .st-toggle { cursor: pointer; touch-action: manipulation; }
+        #kbSettingsPanel .st-toggle input[type="checkbox"] {
+            grid-area: 1 / 2; appearance: none; margin: 0; padding: 3px;
+            width: 36px; height: 21px; border: 0; border-radius: 16px;
+            cursor: pointer; background: var(--omt-border-strong);
         }
-        /* 分段选项行(label + 互斥按钮组,active 高亮当前值) */
-        #kbSettingsPanel .st-row {
-            display: flex; align-items: center; justify-content: space-between;
-            gap: 10px; margin-top: 10px; font-size: 11px; color: var(--omt-muted);
+        #kbSettingsPanel .st-toggle input:checked { background: var(--omt-accent); }
+        #kbSettingsPanel .st-toggle input::after {
+            content: ''; display: block; width: 15px; height: 15px; border-radius: 50%;
+            background: var(--omt-surface);
         }
-        #kbSettingsPanel .st-seg { display: flex; gap: 4px; }
+        #kbSettingsPanel .st-toggle input:checked::after { transform: translateX(15px); }
+        #kbSettingsPanel .st-body > :is(.st-row, .st-range):not([hidden]) {
+            grid-template-columns: minmax(0, 1fr) min(53%, 210px);
+        }
+        #kbSettingsPanel .st-range .st-value, #kbSettingsPanel .st-seg {
+            display: flex; align-items: center; gap: 4px; min-width: 0;
+        }
+        #kbSettingsPanel .st-value input {
+            flex: 1; width: 0; min-width: 0; height: 30px; margin: 0;
+            accent-color: var(--omt-accent); touch-action: pan-y;
+        }
+        #kbSettingsPanel .st-value output {
+            width: 47px; font-size: 12px; font-variant-numeric: tabular-nums;
+            text-align: right; white-space: nowrap; color: var(--omt-accent);
+        }
+        #kbSettingsPanel .st-row-title { display: flex; align-items: center; }
+        #kbSettingsPanel .st-reset {
+            flex: none; width: 30px; height: 30px; padding: 6px; color: var(--omt-muted);
+        }
+        #kbSettingsPanel .st-seg {
+            padding: 2px; gap: 1px; background: var(--omt-surface-raised); border-radius: 8px;
+        }
         #kbSettingsPanel .st-seg button {
-            background: var(--omt-surface); color: var(--omt-muted); border: 1px solid transparent;
-            border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer;
-            font-family: 'Fira Code', 'JetBrains Mono', 'Cascadia Code', monospace;
+            flex: 1; min-width: 0; padding: 0; height: 27px; border-radius: 6px;
+            background: transparent; color: var(--omt-muted); border: 0; font-size: 11px; cursor: pointer;
         }
-        #kbSettingsPanel .st-seg button.active { background: var(--omt-accent-soft); border-color: var(--omt-accent); color: var(--omt-accent); font-weight: 600; }
-        #kbSettingsPanel .st-help { border-top: 1px solid var(--omt-border-soft); padding-top: 8px; margin-top: 12px; }
+        #kbSettingsPanel .st-seg button.active {
+            color: var(--omt-accent); background: var(--omt-accent-soft); font-weight: 600;
+        }
+        #kbSettingsPanel .st-help { padding-top: 12px; }
         #kbSettingsPanel .st-help-title { color: var(--omt-accent); font-size: 12px; font-weight: 600; margin-bottom: 4px; }
         #kbSettingsPanel .st-help-line { color: var(--omt-muted); font-size: 11px; line-height: 1.9; }
 
@@ -765,16 +771,6 @@ body.theme-light #softKeyboard { background: var(--omt-surface); border-top-colo
         body.theme-light #keyHint .kh-title { color: var(--omt-accent); }
         body.theme-light #keyHint .kh-body { color: var(--omt-text); }
         body.theme-light #flickBadge { color: var(--omt-accent); text-shadow: 0 1px 3px var(--omt-header-shadow); }
-        body.theme-light #kbSettingsPanel .st-header { border-bottom-color: var(--omt-border-soft); }
-        body.theme-light #kbSettingsPanel .st-header span { color: var(--omt-accent); }
-        body.theme-light #kbSettingsPanel .st-header button { background: var(--omt-surface-raised); color: var(--omt-text); }
-        body.theme-light #kbSettingsPanel .st-header button:active { background: var(--omt-surface-raised); }
-        body.theme-light #kbSettingsPanel .st-toggle { color: var(--omt-text); }
-        body.theme-light #kbSettingsPanel .st-toggle input { accent-color: var(--omt-accent); }
-        body.theme-light #kbSettingsPanel .st-help { border-top-color: var(--omt-border-soft); }
-        body.theme-light #kbSettingsPanel .st-row { color: var(--omt-muted); }
-        body.theme-light #kbSettingsPanel .st-seg button { background: var(--omt-surface-raised); color: var(--omt-muted); }
-        body.theme-light #kbSettingsPanel .st-seg button.active { background: var(--omt-accent-soft); border-color: var(--omt-accent); color: var(--omt-accent); }
         body.theme-light #kbSettingsPanel .st-help-title { color: var(--omt-accent); }
         body.theme-light #kbSettingsPanel .st-help-line { color: var(--omt-muted); }
         body.theme-light #snippetPanel .sp-item { background: var(--omt-surface-raised); }
@@ -873,9 +869,6 @@ html,body { margin:0; overflow:hidden; color:var(--omt-text); font:14px sans-ser
 #dock:not(.floating-keyboard) > :not(#softKeyboard) { display:none; }
 #softKeyboard { display:block !important; }
 #win { touch-action:none; }
-#fade { display:flex; align-items:center; gap:6px; }
-#fadeLevel { flex:1; min-width:50px; accent-color:var(--omt-accent); }
-#fadeValue { min-width:32px; text-align:right; }
 #softKeyboard { --kb-expanded-key-height:min(var(--kb-configured-row-height,38px), max(21px, calc((100dvh - 128px) / 4))); }
 #dock .floating-keyboard-resize {
     width:36px; height:36px; top:auto; bottom:-5px; z-index:3;
@@ -898,7 +891,8 @@ html,body { margin:0; overflow:hidden; color:var(--omt-text); font:14px sans-ser
 #dock .floating-keyboard-close { right:21px; }
 .floating-keyboard { bottom:auto; right:auto; }
 .floating-keyboard-control { color:var(--omt-text); background:var(--omt-surface); border:0; border-radius:4px; }
-#kbSettingsPanel,#kbLibraryPanel { max-height:min(80dvh,100%); }
+#kbSettingsPanel { max-height:min(80dvh,530px); }
+.floating-keyboard #kbSettingsPanel,#kbLibraryPanel { max-height:min(80dvh,100%); }
 
 </style>
 </head>
@@ -982,19 +976,21 @@ html,body { margin:0; overflow:hidden; color:var(--omt-text); font:14px sans-ser
                         <input type="checkbox" id="autoOpen">
                         <span id="autoLabel"></span>
                     </label>
-                    <label class="st-toggle" id="fade">
-                        <span id="fadeTitle"></span>
-                        <input id="fadeLevel" type="range" min="0" max="80" step="5" value="0">
-                        <output id="fadeValue" for="fadeLevel">0%</output>
-                    </label>
                     <label class="st-toggle" hidden>
                         <input type="checkbox" data-act="set-normal-floating-keyboard">
                         <span data-i18n="kb_floating_mode">Floating mode</span>
                     </label>
-                    <div class="modal-field kb-height-settings"></div>
+                    <label class="st-range" id="fade">
+                        <span id="fadeTitle"></span>
+                        <span class="st-value">
+                            <input id="fadeLevel" type="range" min="0" max="80" step="5" value="0">
+                            <output id="fadeValue" for="fadeLevel">0%</output>
+                        </span>
+                    </label>
+                    <div class="st-range kb-height-settings"></div>
                     <label class="st-toggle">
                         <input type="checkbox" id="setFlick" checked data-act="set-flick-gesture">
-                        <span data-i18n="softkey_flick_anim">Letter animation on flick</span>
+                        <span data-i18n="softkey_flick_anim">Flick animation</span>
                     </label>
                     <label class="st-toggle">
                         <input type="checkbox" id="setHaptic" checked data-act="set-haptic">
@@ -1269,14 +1265,14 @@ const OMT_I18N_DICTIONARIES = {"common": {"settings": {"en": "Settings", "zh": "
   "softkey_enter": {"en": "Enter", "zh": "回车"},
   "softkey_settings": {"en": "Settings", "zh": "设置"},
   "softkey_kb_native": {"en": "System keyboard", "zh": "系统键盘"},
-  "softkey_flick_anim": {"en": "Letter animation on flick", "zh": "上滑/下滑输入时的字母提示动画"},
+  "softkey_flick_anim": {"en": "Flick animation", "zh": "滑动按键提示动画"},
   "softkey_haptic": {"en": "Vibration feedback", "zh": "震动反馈"},
   "softkey_lp_delay": {"en": "Long-press delay", "zh": "长按触发间隔"},
   "softkey_opt_fast": {"en": "Fast", "zh": "快"},
   "softkey_opt_std": {"en": "Normal", "zh": "标准"},
   "softkey_opt_slow": {"en": "Slow", "zh": "慢"},
-  "softkey_scrub_speed": {"en": "Cursor swipe speed", "zh": "滑动光标速度"},
-  "softkey_scrub_slop": {"en": "Scrub engage distance", "zh": "起滑距离"},
+  "softkey_scrub_speed": {"en": "Cursor speed", "zh": "滑动光标速度"},
+  "softkey_scrub_slop": {"en": "Swipe threshold", "zh": "起滑距离"},
   "softkey_opt_near": {"en": "Near", "zh": "短"},
   "softkey_opt_far": {"en": "Far", "zh": "长"},
   "softkey_gesture_title": {"en": "Gestures", "zh": "手势说明"},
@@ -1333,7 +1329,7 @@ const OMT_I18N_DICTIONARIES = {"common": {"settings": {"en": "Settings", "zh": "
   "snippets_label_placeholder": {"en": "Label (e.g. list files)", "zh": "标签（例如：列出文件）"},
   "snippets_content_placeholder": {"en": "Content (e.g. ls -la)", "zh": "内容（例如：ls -la）"},
   "next": {"en": "Next", "zh": "下一题"},
-  "kb_key_rows_height": {"en": "Keyboard height (four key rows)", "zh": "键盘高度（四行按键）"}}};
+  "kb_key_rows_height": {"en": "Key area height", "zh": "按键区高度"}}};
 
 // ── Shared module translation fallback ──────────────────────────────
 //
@@ -3332,11 +3328,17 @@ class SoftKeyboard {
         const { min, max, step } = KEY_ROWS_HEIGHT;
         const height = this._readKeyRowsHeight();
         container.innerHTML = (globalThis.__omtTrustedHtml || ((v) => v))(`
-            <label class="st-row-title" for="${inputId}">${this._keyboardTHtml('kb_key_rows_height')}</label>
-            <div class="settings-inline-field">
+            <div class="st-row-title">
+                <label for="${inputId}">${this._keyboardTHtml('kb_key_rows_height')}</label>
+                <button class="st-reset" type="button" aria-label="${this._keyboardTHtml('reset_to_default')}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.2 7"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="st-value">
                 <input id="${inputId}" type="range" min="${min}" max="${max}" step="${step}" value="${height}">
                 <output for="${inputId}">${height} px</output>
-                <button type="button" class="modal-btn">${this._keyboardTHtml('reset_to_default')}</button>
             </div>
         `);
         const input = container.querySelector('input');
