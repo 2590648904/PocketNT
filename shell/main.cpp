@@ -319,6 +319,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (!wcscmp(line, L"present")) return present_user();
     if (!wcscmp(line, L"native")) return native::run(true);
     if (!wcscmp(line, L"programs")) return programs::list_for_android();
+    if (!wcscmp(line, L"end")) return WaitForSingleObject(ui::end_session(false), INFINITE) == WAIT_OBJECT_0 ? 0 : 1;
     int count = 0;
     wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
     if (args && count == 4 && !wcscmp(args[1], L"android")) return ui::to_android(args[2], args[3]) ? 0 : 1;  // open|share PATH
