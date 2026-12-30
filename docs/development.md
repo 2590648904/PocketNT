@@ -286,6 +286,20 @@ Without a phone, `PNT_DIR=… ./scripts/test_local.sh` runs the guest tests on a
 GPU, sound and the network. GitHub does that for every pull request, with a Windows that `scripts/get_windows.py` and `pntsetup`
 get from Microsoft and install for the run; nothing of it is kept ([build.yml](../.github/workflows/build.yml) has the steps).
 
+On a Mac with an Apple chip, PocketNT runs in a virtual machine of its own ([macos.md](macos.md)). `macos/protocol.h` is what its two sides say to
+each other, `macos/host` the command, `macos/guest` the only program that is always there. To build the archive, after the kernel, the drivers and
+the shell:
+
+```bash
+./macos/build_linux.sh   # the Linux; needs Docker on a Mac
+./macos/build_guest.sh   # what it starts with; needs mke2fs
+./macos/build_host.sh    # the command, libkrun and gvproxy; needs Rust and Go
+./scripts/pack_macos.sh
+```
+
+GitHub builds it, but its Macs offer no virtual machines, so the tests run on yours: `./scripts/test_macos.sh DIR` those of the command, and
+`BUSYBOX=FILE ./scripts/test_macos.sh DIR guest` the guest tests, where DIR is the unpacked archive after `setup.sh`.
+
 `OLD_LINUX=1 ./scripts/test_device.sh` runs the tests without what Linux got after 4.14, as on many phones with Android 10 to 12
 (`kernel/src/oldlinux.hpp`).
 

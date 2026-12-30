@@ -17,7 +17,7 @@ It is the kernel of the Android app, the same program file, with a script that i
 The archive contains no Windows. The script gets it from Microsoft, whose license terms apply to it. Whether they allow what you have in mind
 is for you to find out. In particular, **it is not settled whether they cover use in CI**, on computers that are not yours.
 
-It also runs in a Linux container or virtual machine on a Mac with an Apple chip. Windows' code reads the processor's cycle counter, at which some
+For a Mac there is [an archive of its own](macos.md). This one also runs in a Linux container or virtual machine on a Mac with an Apple chip. Windows' code reads the processor's cycle counter, at which some
 virtual machines there end as a whole, with all that runs in them. PocketNT replaces that instruction in every program and DLL it loads, but not in
 code that a program makes or unpacks while it runs. None of what was tried does that.
 
@@ -74,7 +74,7 @@ Time zone, name servers, `/etc/hosts` and trusted certificate authorities are th
 Unpack the new archive over the old one, then give Windows the new drivers:
 
 ```bash
-cp windows/* rootfs/Windows/System32/
+./setup.sh --update
 ```
 
 ## Where the system has to allow something
@@ -92,6 +92,6 @@ Nothing of this needs a change on an ordinary Debian, Ubuntu or Fedora.
 - Windows on your screen, sound and the GPU. Direct3D is drawn with the processor.
 - 32-bit programs: the script does not install the part of Windows they need.
 - Drivers, and what depends on them.
-- Computers with an x64 processor, and Macs.
+- Computers with an x64 processor.
 
 The [roadmap](roadmap.md) has the limits that PocketNT has everywhere.

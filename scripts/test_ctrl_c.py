@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ctrl+C on an ordinary Linux, typed at a terminal: python3 scripts/test_ctrl_c.py path/to/pocketnt"""
+"""Ctrl+C on an ordinary Linux or a Mac, typed at a terminal: python3 scripts/test_ctrl_c.py path/to/pocketnt"""
 import os
 import pty
 import select
@@ -24,10 +24,13 @@ def check(name, args, steps, code, texts):
             os.write(fd, steps.pop(0)[1])
         if select.select([fd], [], [], 0.1)[0]:
             try:
-                out += os.read(fd, 4096)
-            except OSError:  # the terminal is closed: everybody has ended
+                new = os.read(fd, 4096)
+            except OSError:  # the terminal is closed: everybody has ended. macOS says so with nothing to read
+                new = b""
+            if not new:
                 got = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
                 break
+            out += new
     else:
         os.kill(pid, 9)
     good = got == code and not steps and all(t in out for t in texts)
