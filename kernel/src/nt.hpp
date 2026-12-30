@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <array>
 #include <string>
 
 namespace pn {
@@ -235,5 +236,7 @@ inline char16_t fold(char16_t c) {
     return fold_beyond_ascii(c);
 }
 std::u16string fold(std::u16string s);
+using Guid = std::array<u32, 4>;  // as in memory
+bool parse_guid(const std::string& text, Guid& g);  // {xxxxxxxx-xxxx-...}
 
 }  // namespace pn

@@ -205,7 +205,7 @@ int main() {
 
     ULONG length = 0;
     CONFIGRET e = CM_Get_Device_ID_List_SizeW(&length, nullptr, 0);
-    printf("list of devices: %lx, %lu\n", e, length);
+    printf("list of devices: %lx, %d\n", e, length > 1);
     GUID hid = {0x4D1E55B2, 0xF16F, 0x11CF, {0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}};
     HDEVINFO d = SetupDiGetClassDevsW(&hid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     SP_DEVINFO_DATA first = {};
@@ -213,7 +213,9 @@ int main() {
     SetLastError(0);
     BOOL any = d != INVALID_HANDLE_VALUE && SetupDiEnumDeviceInfo(d, 0, &first);
     printf("devices for input: %d, first: %d, %lu\n", d != INVALID_HANDLE_VALUE, any, GetLastError());
-    printf("classes of devices end with %lx\n", CM_Enumerate_Classes(0, &id, 0));
+    ULONG classes = 0;
+    while (classes < 10000 && !(e = CM_Enumerate_Classes(classes, &id, 0))) classes++;
+    printf("classes of devices end with %lx\n", e);
     online(all);
     accept_with_data();
     return 0;

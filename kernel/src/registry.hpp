@@ -94,6 +94,9 @@ const RegValue* reg_value(RegNode& n, const std::u16string& name);
 NTSTATUS reg_set_value(RegNode& n, const std::u16string& name, u32 type, const u8* data, size_t size);
 NTSTATUS reg_delete_value(RegNode& n, const std::u16string& name);
 
+// Other devices than before (nt/devices.cpp): their keys change, where they were read already.
+void reg_devices_changed(const std::vector<struct ListedDevice>& before);
+
 // Key objects (nt/registry.cpp) by path, to pass one to another process.
 struct Object;
 std::u16string key_path(Object* key);

@@ -169,4 +169,13 @@ std::u16string fold(std::u16string s) {
     return s;
 }
 
+bool parse_guid(const std::string& text, Guid& g) {
+    unsigned a, b, c, d[8];
+    if (std::sscanf(text.c_str(), " {%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x}", &a, &b, &c, d, d + 1, d + 2, d + 3, d + 4, d + 5, d + 6, d + 7) != 11 ||
+        b > 0xFFFF || c > 0xFFFF)
+        return false;
+    g = {a, b | c << 16, d[0] | d[1] << 8 | d[2] << 16 | d[3] << 24, d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24};
+    return true;
+}
+
 }  // namespace pn
