@@ -141,10 +141,7 @@ int main(int argc, char** argv) {
         char buf[4096];
         if (realpath(root.c_str(), buf)) root = buf;
     }
-    if (on_linux()) {
-        if (!child) linux_check(root);
-        linux_allow_peers();
-    }
+    if (on_linux() && !child) linux_check(root);
     if (!child) {
         // The root goes to children as an absolute path.
         for (size_t k = 0; k + 1 < kernel_args.size(); ++k)
@@ -160,6 +157,7 @@ int main(int argc, char** argv) {
     if (!child) setenv("POCKETNT_GPU_CACHE", (root + ".pipelines").c_str(), 0);
     // The desktop this program shares with others. Serving a socket, this does not return.
     win32k::session_init(g_config.screen_w, g_config.screen_h, session_socket, kernel_args);
+    if (on_linux()) linux_allow_peers();  // not earlier: the first program goes on in a process of its own
     // Before any thread exists and before the seccomp filter: the zygote that starts children.
     spawn_init(kernel_args);
     disc_init(root);
