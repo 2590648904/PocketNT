@@ -388,6 +388,7 @@ Apart from what the next versions are about:
 - Edge's own PDF viewer stays empty ([#112](https://github.com/everettjf/PocketNT/issues/112)): its process asks for 64 GB of addresses in one
   piece, and an Android process has 512 GB in all, which are divided already. Another PDF program works.
 - Programs cannot share textures with each other that they draw with Direct3D 11 on the GPU. Inside one program it works.
+- On GPUs without `VK_EXT_vertex_attribute_divisor`, an indirect draw takes new per-instance data for every instance, whatever step the program asked for.
 - A 32-bit program that ends one of its own threads by force while that computes (`TerminateThread`) can hang when it ends: the translator's lock stays taken.
 - The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
 - The only devices are the computer, its processors, the display adapter, the disk, the network, the sound and game controllers: programs that look for USB

@@ -1143,6 +1143,7 @@ void completion_thread() {
 }
 
 Submission* g_now;
+u64 g_begun = 0;  // submissions so far: g_now may be the same object again, and its serial too (flush_and_wait)
 VkCommandBuffer g_cmd;
 
 // Clean even a destination before submitting: a dirty CPU line must not evict
@@ -1188,6 +1189,7 @@ void start_submission() {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VK(vkBeginCommandBuffer(s->cmd, &bi));
     g_now = s;
+    ++g_begun;
     g_cmd = s->cmd;
 }
 void later(std::function<void()> f) { g_now->trash.push_back(std::move(f)); }
@@ -2701,12 +2703,11 @@ VkDescriptorBufferInfo words(const std::vector<u32>& w) {
     static VkBuffer block;
     static u8* map;
     static u32 at;
-    static Submission* of;
-    static u32 serial;
+    static u64 of;
     const u32 size = u32(w.size() * 4), align = u32(std::max<VkDeviceSize>(16, g_props.limits.minStorageBufferOffsetAlignment));
-    if (of != g_now || serial != g_flushed || at + size > kBlock) {
+    if (of != g_begun || at + size > kBlock) {
         auto [b, p] = scratch(kBlock, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        block = b, map = static_cast<u8*>(p), at = 0, of = g_now, serial = g_flushed;
+        block = b, map = static_cast<u8*>(p), at = 0, of = g_begun;
     }
     memcpy(map + at, w.data(), size);
     VkDescriptorBufferInfo i{block, at, size};
