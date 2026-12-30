@@ -68,6 +68,14 @@ static void setup(const GUID& what, const char* name) {
         SetupDiGetDeviceInstanceIdW(h, &v, id, 256, nullptr);
         SetupDiGetDeviceRegistryPropertyW(h, &v, SPDRP_DEVICEDESC, nullptr, reinterpret_cast<BYTE*>(text), sizeof text, nullptr);
         printf("%s: %ls\n  %ls, %ls\n", name, t->DevicePath, id, text);
+        // Its class has a key in the registry, or Device Manager leaves it out.
+        WCHAR cls[64] = L"-", key[128] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\", in_registry[64] = L"-";
+        WCHAR* guid = key + wcslen(key);
+        DWORD n = sizeof in_registry;
+        SetupDiClassNameFromGuidW(&v.ClassGuid, cls, 64, nullptr);
+        SetupDiGetDeviceRegistryPropertyW(h, &v, SPDRP_CLASSGUID, nullptr, reinterpret_cast<BYTE*>(guid), 80, nullptr);
+        RegGetValueW(HKEY_LOCAL_MACHINE, key, L"Class", RRF_RT_REG_SZ, nullptr, in_registry, &n);
+        printf("  its class: %ls, in the registry %ls\n", cls, in_registry);
     }
     SetupDiDestroyDeviceInfoList(h);
 }

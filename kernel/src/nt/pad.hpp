@@ -15,6 +15,8 @@ void pad_line(const char* a);  // "N BUTTONS LT RT LX LY RX RY", or "N" when it 
 bool pad_motors(int i, u8& strong, u8& weak);  // how its motors shall turn; false if there is no such controller
 bool pad_there(int i);
 u32 pads_there();  // a bit for each
+// The classes of the two devices that each is, as the keys below Control\Class are named: XnaComposite and HIDClass.
+constexpr char16_t kPadClass[] = u"{d61ca365-5af4-4486-998b-9db4734c6ca3}", kPadHidClass[] = u"{745a17a0-74d3-11d0-b6fe-00a0c90f57da}";
 std::u16string pad_id(int i, bool hid);  // below Enum, of the two devices that each is
 u32 pad_reports();  // the size of a HID report
 bool pad_report(int i, u32 seq, u8* out);

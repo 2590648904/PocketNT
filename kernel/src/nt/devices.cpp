@@ -31,8 +31,7 @@ namespace {
 
 constexpr const char16_t *kComputer = u"{4d36e966-e325-11ce-bfc1-08002be10318}", *kProcessor = u"{50127dc3-0f36-415e-a6cc-4cb3be910b65}",
                          *kDisplay = u"{4d36e968-e325-11ce-bfc1-08002be10318}", *kDisk = u"{4d36e967-e325-11ce-bfc1-08002be10318}",
-                         *kNet = u"{4d36e972-e325-11ce-bfc1-08002be10318}", *kMedia = u"{4d36e96c-e325-11ce-bfc1-08002be10318}",
-                         *kXbox = u"{d61ca365-5af4-4486-998b-9db734c6ca3e}", *kHid = u"{745a17a0-74d3-11d0-b6fe-00a0c90f57da}";
+                         *kNet = u"{4d36e972-e325-11ce-bfc1-08002be10318}", *kMedia = u"{4d36e96c-e325-11ce-bfc1-08002be10318}";
 constexpr const char16_t *kRoot = u"HTREE\\ROOT\\0", *kControlSet = u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\";
 
 std::u16string number(size_t n) {
@@ -87,12 +86,13 @@ std::vector<ListedDevice> find_devices() {
         if (i.type == 6 || i.type == 71 || i.type == 243)
             add({u"NET", kNet, u"Net", interface_description(i), u"", u"PocketNT", upcase(widen(i.name)), i.index}).driver.push_back({u"NetCfgInstanceId", i.guid});
     add({u"MEDIA", kMedia, u"MEDIA", u"Android audio"});
-    for (int k = 0; pads_there() >> k / 2; ++k) {  // game controllers are two devices each
-        if (!pad_there(k / 2)) continue;
+    const u32 pads = pads_there();  // once: one that goes meanwhile leaves no half behind
+    for (int k = 0; pads >> k / 2; ++k) {  // game controllers are two devices each
+        if (!(pads >> k / 2 & 1)) continue;
         const bool hid = k & 1;
         const std::u16string id = pad_id(k / 2, hid);
         const size_t end = id.rfind(u'\\');
-        add({id.substr(0, end), hid ? kHid : kXbox, hid ? u"HIDClass" : u"XnaComposite", hid ? u"HID-compliant game controller" : u"Xbox 360 Controller for Windows", u"",
+        add({id.substr(0, end), hid ? kPadHidClass : kPadClass, hid ? u"HIDClass" : u"XnaComposite", hid ? u"HID-compliant game controller" : u"Xbox 360 Controller for Windows", u"",
              u"Microsoft", id.substr(end + 1), k / 2 + 1u, hid ? pad_id(k / 2, false) : kRoot});
     }
     std::erase_if(all, [](auto& d) { return is_removed(d.id) || is_removed(d.parent); });  // last, so that the others keep their numbers
@@ -342,7 +342,7 @@ std::vector<PropertyKey> properties_of(Listed what, const std::u16string& name) 
 }
 
 bool has_devices(const std::u16string& cls) {
-    for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia, kXbox, kHid})
+    for (const char16_t* c : {kComputer, kProcessor, kDisplay, kDisk, kNet, kMedia, +kPadClass, +kPadHidClass})
         if (upcase(cls) == upcase(c)) return true;
     return false;
 }
