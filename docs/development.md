@@ -96,6 +96,7 @@ w -120             wheel one notch towards the user
 p some text        put this on the clipboard
 h 120              wheel to the right
 z 1600 900         the screen gets this size
+B 2387             the battery: 83 %, plus 256 as there is one, 512 on the mains, 1024 charging, 2048 discharging
 d 0                write the list of windows to the log
 r<TAB>explorer.exe<TAB>C:\   start a program, with tabs between its arguments
 ```
@@ -210,6 +211,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
 | `awake` | What programs ask of the display, and that it ends with the thread, the handle and the process |
+| `powersettings` | Who watches the source of power, the battery or the display hears the value at once, and when it changes |
+| `bits` | A download job takes a file: the User Manager knows the user, and the service may call the user's programs |
 | `opening` | Files and links lead to a program that is there; the picture of the desktop is kept, and windows hear of a new one |
 | `cases` | Files, and keys and values of the registry, are found by names in another case, with letters beyond a to z, and are not made twice; a file is renamed to its own name in another case; programs get capital and small letters, and compare names, as on Windows |
 | `addresses` | Code runs at every address below 4 GB that a program can have it at, in 32-bit programs too |

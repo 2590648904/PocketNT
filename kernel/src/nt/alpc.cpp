@@ -1053,6 +1053,21 @@ void alpc_task_scheduler() {
     for (int i = 0; i < 1000 && !win32k::want_scheduler(); ++i) ::usleep(15000);
 }
 
+// The User Manager knows of nobody until winlogon tells it who has logged on, and who asks it for the user hears that there is no such
+// logon session. It starts with the first program that has its client's DLL: then "pntshell.exe present" makes winlogon's call, and who
+// comes to ask waits for that.
+void alpc_user_manager(bool starts) {
+    const std::u16string who = upcase(process().image_path);
+    if (starts) {
+        if (who.ends_with(u"\\SVCHOST.EXE")) win32k::user_manager_starts();
+        return;
+    }
+    if (who.ends_with(u"\\PNTSHELL.EXE")) return;  // it may be the one that tells
+    if (win32k::want_services())  // not a service, which may be the one that is to start
+        for (int i = 0; i < 1000 && !win32k::want_user_manager(); ++i) ::usleep(15000);
+    for (int i = 0; i < 500 && !win32k::user_manager_ready(); ++i) ::usleep(10000);
+}
+
 bool PortObject::signaled(Thread*) const {
     Guard g;
     return port && (!port->queue.empty() || port->disconnected);
