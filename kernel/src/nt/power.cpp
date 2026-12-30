@@ -165,7 +165,7 @@ void power_changed() {
     const u32 battery = display().battery;
     for (const PowerSetting& s : kSettings) {
         const u32 value = s.now(battery), state[13] = {value + 1, sizeof value, value, value + 1, sizeof value, value};
-        wnf_publish(setting_state(s.guid), state, sizeof state);
+        wnf_set(setting_state(s.guid), state, sizeof state);
     }
 }
 
