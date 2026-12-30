@@ -3,7 +3,7 @@
 ## Build
 
 This takes a macOS or Linux computer with the Android NDK, SDK build tools, CMake, Ninja,
-[Zig](https://ziglang.org), Python 3 and a JDK.
+[Zig](https://ziglang.org), [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (for the ARM64EC 64-bit graphics and audio drivers; release builds need it, others fall back to Zig's x64), Python 3 and a JDK.
 
 ```bash
 git clone https://github.com/everettjf/PocketNT.git && cd PocketNT
