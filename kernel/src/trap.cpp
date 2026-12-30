@@ -554,6 +554,7 @@ void trap_init() {
 }
 
 void trap_thread_init(Thread* th) {
+    t_self = th;
     void* p = new_signal_stack();
     if (!p) fatal("no memory for a signal stack");
     set_signal_stack(p);
@@ -606,8 +607,6 @@ u64 next_client_id() {
 }
 
 void run_initial_thread(Thread* th, const Context& ctx) {
-    t_self = th;
-    trap_thread_init(th);
     if (sigsetjmp(th->exit_jmp, 1) == 0) {
         if (th->ending) exit_current_thread(th->ending_status);  // it never began: none of its code runs, which could take locks
         cpu_thread_init(*th);
@@ -701,6 +700,8 @@ static void* host_thread_main(void* p) {
     *gp<u64>(th->teb + 0x48) = th->tid;   // ClientId.UniqueThread
     *gp<u64>(th->teb + 0x7E0) = th->tid;  // RealClientId.UniqueThread
     if (g_wow) for (u32 at : {0x24, 0x6B8}) *gp<u32>(th->teb + kWowTeb + at) = static_cast<u32>(th->tid);  // the same two
+    // Before anybody can find it: who stops it sends signal after signal, and Android's own stack for them has room for six.
+    trap_thread_init(th.get());
     register_thread(th);
     sem_post(&si->started);
     if (suspended) {

@@ -971,6 +971,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
         child_wait_resume();
     }
     console_watch();
+    trap_thread_init(th.get());
     run_initial_thread(th.get(), ctx);
 }
 
