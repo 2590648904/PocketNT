@@ -189,6 +189,7 @@ if command -v zig >/dev/null; then
     guest disc
     guest masks
     guest scrolldc -lgdi32 -luser32
+    guest regiondc -lgdi32 -luser32
     guest scrollpaint -lgdi32 -luser32
     guest rawinput -luser32
     guest gamepad -lsetupapi -lcfgmgr32 -lhid -ldinput8 -ldxguid -lxinput1_4 -luser32
