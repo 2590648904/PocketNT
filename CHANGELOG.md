@@ -8,7 +8,6 @@
 - **OpenGL** converts matrices of every size into each other, without which Godot showed nothing of its scenes.
 - **Folders with many files** are faster where a program asks for one file at a time, as `xcopy` and installers do.
 - **File Explorer opened right after the start** of Windows no longer says now and then that a token does not exist.
-- **32-bit programs that end one of their threads by force**, as older games and players do, no longer hang when they close ([#628](https://github.com/everettjf/PocketNT/issues/628)).
 
 ## 0.3.5
 

@@ -293,7 +293,6 @@ NTSYS(NtFlushInstructionCache) {
 
 NTSYS(NtFlushProcessWriteBuffers) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-    let_ended_threads_leave();
     return st::SUCCESS;
 }
 
