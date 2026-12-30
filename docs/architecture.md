@@ -237,7 +237,8 @@ GDI. It lives in `kernel/src/win32k`.
   other threads (`message.cpp`).
 - **Painting** (`paint.cpp`, `dc.cpp`, `draw.cpp`, `gdi.cpp`). Every top-level window has a
   surface in the session that programs draw into through DCs; the kernel draws the non-client
-  area (frame, caption, menu bar, scroll bars) unless a theme does.
+  area (frame, caption, menu bar, scroll bars) unless a theme does. One without a bitmap of its own
+  (`WS_EX_NOREDIRECTIONBITMAP`) starts empty, and takes no memory before something is drawn on it.
 - **The session host** (`host.cpp`). A process without Windows code. It composes the surfaces into
   the frame buffer, takes input in, has the visual style loaded, and cleans up after processes
   that died. When the session ends it asks every program first (`WM_QUERYENDSESSION`), and waits

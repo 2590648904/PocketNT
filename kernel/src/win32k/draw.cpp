@@ -86,6 +86,8 @@ void fill(Dc& d, const Rect& r0, u32 pixel, u32 rop) {
         Rect r = intersect(r0, k);
         if (r.empty()) continue;
         done = unite(done, r);
+        // The desktop's window is painted black, and nobody sees that: where nothing was drawn before, it is so already and takes no memory.
+        if (!pixel && code == 0xF0 && b.external && r.width() == b.width && shm_untouched(b.row(r.top), u64(r.height()) * b.width * 4)) continue;
         for (i32 y = r.top; y < r.bottom; ++y) {
             u32* row = b.row(y);
             if (code == 0xF0) std::fill(row + r.left, row + r.right, pixel);

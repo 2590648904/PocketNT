@@ -255,11 +255,11 @@ void show_glass(Window* w, const Rect& r0) {
 
 // A window without a bitmap of its own (WS_EX_NOREDIRECTIONBITMAP) shows what is behind it where its
 // children have drawn nothing: the desktop's icons are such a layer. A frame with a caption is DWM's, and never like that.
-bool see_through(Window* w) { return (w->exstyle() & 0x200000) && !w->overlays && (w->style() & WS_CAPTION) != WS_CAPTION; }
+bool see_through(Window* w) { return w->no_bitmap() && !w->overlays; }
 
 // The same where a tree of visuals is all there is to see: docks, tips and the like have round corners and glass. One with a
 // caption would have a backdrop by DWM (Mica) under its visuals, and has its surface instead.
-bool visuals_alone(Window* w) { return (w->exstyle() & 0x200000) && w->overlays && (w->style() & WS_CAPTION) != WS_CAPTION; }
+bool visuals_alone(Window* w) { return w->no_bitmap() && w->overlays; }
 
 // A child of the shell's that it has made itself.
 bool shells_own(Window* w) {
@@ -475,13 +475,15 @@ u64 g_waits = 0;  // when a window below is shown however it looks, 0 without on
 bool awaits_picture(Window* w) {
     constexpr u64 kDrawn = 1, kLongest = 1000;
     if (w->blank_until == kDrawn || w->layered || w->overlays || has_layers(w) || w->own_picture || (w->style() & WS_CAPTION) == WS_CAPTION) return false;
+    const bool bare = w->no_bitmap();
+    if (bare && shm_untouched(w->surf, u64(w->surf_w) * w->surf_h * 4)) return true;
     const u64 now = now_ms();
     // One without a surface of its own (WS_EX_NOREDIRECTIONBITMAP) has nothing to show before that, however long it takes.
-    if (!w->blank_until) w->blank_until = w->exstyle() & 0x00200000 ? ~0ull : now + kLongest;
+    if (!w->blank_until) w->blank_until = bare ? ~0ull : now + kLongest;
     bool blank = now < w->blank_until;
     for (i32 y = 0; blank && y < w->surf_h; y += 8) {
         const u32* row = w->surf + size_t(y) * w->surf_w;
-        blank = std::all_of(row, row + w->surf_w, [](u32 c) { return c == kUndrawn; });
+        blank = std::all_of(row, row + w->surf_w, [&](u32 c) { return c == kUndrawn || (bare && !c); });  // it may have had a caption before
     }
     if (!blank) w->blank_until = kDrawn;
     else if (w->blank_until != ~0ull) g_waits = g_waits ? std::min(g_waits, w->blank_until) : w->blank_until;

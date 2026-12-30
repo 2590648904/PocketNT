@@ -12,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -323,6 +324,22 @@ void shm_free(u64 p) {
     Root* r = root();
     *reinterpret_cast<u64*>(p) = r->bins[h->bin];
     r->bins[h->bin] = b;
+}
+
+bool shm_untouched(const void* at, u64 size) {
+    if (!in_session(reinterpret_cast<u64>(at))) return false;
+    const u64 p = reinterpret_cast<u64>(at) - g_session_base, end = p + size;
+    // The whole pages. (mincore would miss those that are swapped out.)
+    const u64 a = std::min(end, align_up(p, kPage)), e = std::max(a, align_down(end, kPage));
+    const i64 data = lseek(kSessionFd, static_cast<off_t>(a), SEEK_DATA);
+    if (data < 0 ? errno != ENXIO : static_cast<u64>(data) < e) return false;  // ENXIO: none from there to the end of the file
+    // The pages at both ends are shared, with the block's head for one: there it counts what they hold.
+    const auto zeros = [](u64 from, u64 to) {
+        u32 px[kPage / 4];
+        const auto n = static_cast<ssize_t>(to - from);
+        return pread(kSessionFd, px, to - from, static_cast<off_t>(from)) == n && std::all_of(px, px + n / 4, [](u32 c) { return !c; });
+    };
+    return zeros(p, a) && zeros(e, end);
 }
 
 u64& session_slot(int i) { return root()->slots[i]; }
