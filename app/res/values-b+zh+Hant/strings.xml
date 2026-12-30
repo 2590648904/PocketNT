@@ -275,6 +275,7 @@
     <string name="clean_doing">正在清理…</string>
     <string name="clean_done">已清理 %1$s</string>
     <string name="display_zoom">雙指縮放</string>
+    <string name="display_three_finger_menu">三指輕點開啟選單</string>
     <string name="programs_basics">基本程式</string>
     <string name="programs_everyday">日常工具</string>
     <string name="program_find">依名稱尋找檔案</string>

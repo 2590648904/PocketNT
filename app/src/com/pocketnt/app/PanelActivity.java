@@ -218,6 +218,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
             panel.setStretched(savedStretch());
             panel.setZoomable(savedZoom());
+            panel.setThreeFingerMenu(savedThreeFingerMenu());
             screenKeys.read();
             panel.post(this::onSize);
         }
@@ -372,7 +373,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     protected static final String PREF_DISPLAY_SCALE = "display_scale_percent";
-    protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom", PREF_ZOOM = "display_zoom";
+    protected static final String PREF_SMOOTH_ZOOM = "display_smooth_zoom", PREF_ZOOM = "display_zoom",
+            PREF_THREE_FINGER_MENU = "three_finger_menu";
     protected static final String PREF_RES_SCALE = "display_res_percent";
     protected static final String PREF_RES_W = "display_res_w";
     protected static final String PREF_RES_H = "display_res_h";
@@ -398,6 +400,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** Whether two fingers zoom the picture. They scroll in any case. */
     protected boolean savedZoom() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_ZOOM, true);
+    }
+
+    /** Whether a three-finger tap toggles the menu bar. Disabled by default. */
+    protected boolean savedThreeFingerMenu() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_THREE_FINGER_MENU, false);
     }
 
     protected boolean portrait() {
@@ -608,6 +615,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         panel.setSmoothWhenZoomed(savedSmoothZoom());
         panel.setStretched(savedStretch());
         panel.setZoomable(savedZoom());
+        panel.setThreeFingerMenu(savedThreeFingerMenu());
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         addExternalBar(frame);
         shortcuts = new LinearLayout(this);
@@ -678,6 +686,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         panel.onTouched(() -> {
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
             showBar(false);
+        });
+        panel.onThreeFingerTap(() -> {
+            if (bar.getVisibility() == View.VISIBLE) showBar(false);
+            else if (SystemClock.uptimeMillis() - barLeft > 380) showBar(true);
         });
 
         soft = new SoftKeys(this, panel);
