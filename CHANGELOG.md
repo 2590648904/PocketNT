@@ -18,6 +18,10 @@
 - **The taskbar's icons can be in the middle**, and Start opens there: right-click the taskbar, or keep a finger on it, and choose *Icons in the middle*
   ([#606](https://github.com/everettjf/PocketNT/issues/606)).
 - **System Protection** opens without an error and shows that it is off ([#525](https://github.com/everettjf/PocketNT/issues/525)).
+- **A small picture can fill the whole screen**: *Display* → *Stretch the picture over the whole screen*, for games in 640 x 480 and the like. Off by
+  default ([#622](https://github.com/everettjf/PocketNT/issues/622)).
+- **The mouse on the screen has a button for the keyboard** ([#629](https://github.com/everettjf/PocketNT/issues/629)).
+- **Programs made with Flutter no longer close after about 15 seconds**, FlClash among them ([#631](https://github.com/everettjf/PocketNT/issues/631)).
 - **Esc on a keyboard** does not count as Android's Back ([#620](https://github.com/everettjf/PocketNT/issues/620)).
 - **The computer's name** can be changed, for example by `Rename-Computer` in PowerShell. It counts from the next start on ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 - **The form for a report** opens in the browser, since GitHub's app leaves its questions out ([#566](https://github.com/everettjf/PocketNT/issues/566)).

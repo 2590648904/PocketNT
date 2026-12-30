@@ -97,6 +97,15 @@ final class PanelView extends View {
     }
 
     /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
+    private boolean stretched;
+
+    /** Whether the picture fills the view also when it has another shape. */
+    void setStretched(boolean on) {
+        if (stretched == on) return;
+        stretched = on;
+        invalidate();
+    }
+
     void setSmoothWhenZoomed(boolean smooth) {
         if (smoothWhenZoomed == smooth) return;
         smoothWhenZoomed = smooth;
@@ -303,6 +312,11 @@ final class PanelView extends View {
         }
         float scale = zoom * Math.min(getWidth() / (float) bw, getHeight() / (float) bh);
         float w = bw * scale, h = bh * scale;
+        if (stretched) {
+            w = zoom * getWidth();
+            h = zoom * getHeight();
+            scale = h / bh;
+        }
         float overX = Math.max(0, (w - getWidth()) / 2f), overY = Math.max(0, (h - getHeight()) / 2f);
         panX = Math.max(-overX, Math.min(overX, panX));
         panY = Math.max(-overY, Math.min(overY, panY));
@@ -317,7 +331,7 @@ final class PanelView extends View {
                 top = Math.max(0, visibleBottom - h);
             }
         }
-        boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f;
+        boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f && Math.abs(w / bw - 1f) < 0.005f;
         if (exactOneToOne) {
             float rl = Math.round(left), rt = Math.round(top);
             dst.set(rl, rt, rl + bw, rt + bh);
@@ -380,7 +394,7 @@ final class PanelView extends View {
         textPaint.setTextSize(at.height() * 0.8f * scale);
         Paint.FontMetrics m = textPaint.getFontMetrics();
         float w = textPaint.measureText(composing);
-        float x = Math.max(dst.left, Math.min(dst.left + at.left * scale, dst.right - w));
+        float x = Math.max(dst.left, Math.min(dst.left + at.left * dst.width() / shown.getWidth(), dst.right - w));
         float top = dst.top + at.top * scale, bottom = dst.top + at.bottom * scale;
         textPaint.setColor(Color.WHITE);
         canvas.drawRect(x, top, x + w, bottom, textPaint);

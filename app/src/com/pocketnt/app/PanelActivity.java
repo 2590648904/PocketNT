@@ -196,6 +196,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         session.sleep.visibilityChanged();
         if (panel != null) {
             panel.setSmoothWhenZoomed(savedSmoothZoom());
+            panel.setStretched(savedStretch());
             panel.setZoomable(savedZoom());
             screenKeys.read();
             panel.post(this::onSize);
@@ -362,6 +363,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     /** Whether zoomed/scaled frames use bilinear filtering (1:1 frames always stay crisp). */
+    /** Whether a picture of another shape than the screen is stretched over all of it. */
+    protected boolean savedStretch() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("display_stretch", false);
+    }
+
     protected boolean savedSmoothZoom() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_SMOOTH_ZOOM, true);
     }
@@ -515,6 +521,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         panel = new PanelView(this);
         panel.setPointerSize(pointerSize());
         panel.setSmoothWhenZoomed(savedSmoothZoom());
+        panel.setStretched(savedStretch());
         panel.setZoomable(savedZoom());
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         addExternalBar(frame);

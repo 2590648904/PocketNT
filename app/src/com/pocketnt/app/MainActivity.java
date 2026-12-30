@@ -952,6 +952,17 @@ public final class MainActivity extends PanelActivity {
         nlp.topMargin = dp(4);
         root.addView(smoothNote, nlp);
 
+        CheckBox stretchBox = new CheckBox(dlgCtx);
+        stretchBox.setText(R.string.display_stretch);
+        stretchBox.setChecked(savedStretch());
+        root.addView(stretchBox, blp);
+
+        TextView stretchNote = new TextView(dlgCtx);
+        stretchNote.setText(R.string.display_stretch_about);
+        stretchNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        stretchNote.setAlpha(0.75f);
+        root.addView(stretchNote, nlp);
+
         CheckBox zoomBox = new CheckBox(dlgCtx);
         zoomBox.setText(R.string.display_zoom);
         zoomBox.setChecked(savedZoom());
@@ -1010,6 +1021,7 @@ public final class MainActivity extends PanelActivity {
                             .putInt(PREF_RES_W, cw)
                             .putInt(PREF_RES_H, ch)
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
+                            .putBoolean("display_stretch", stretchBox.isChecked())
                             .putInt(PREF_THEME, mode)
                             .putInt(PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
                             .putBoolean(PREF_ZOOM, zoomBox.isChecked())
@@ -1022,6 +1034,7 @@ public final class MainActivity extends PanelActivity {
                     Older.theme(MainActivity.this, mode);
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
                     if (panel != null) panel.setZoomable(savedZoom());
+                    if (panel != null) panel.setStretched(savedStretch());
                     session.external().syncSettings();
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());

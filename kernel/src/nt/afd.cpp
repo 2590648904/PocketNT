@@ -1408,9 +1408,19 @@ NTSTATUS afd_ioctl(Call& c, const std::shared_ptr<File>& f, u64 event, u64 apc, 
         }
         case 47: return transport_ioctl(io, *ep, in, in_len, out, out_len);
         case 50: {  // AFD_SUPER_DISCONNECT: DisconnectEx
-            ::shutdown(ep->fd, SHUT_WR);
-            ep->send_closed = true;
-            return done(io, st::SUCCESS);
+            {
+                std::lock_guard lk(net().mu);
+                ::shutdown(ep->fd, SHUT_WR);
+                ep->send_closed = true;
+            }
+            // Never at once, as the other side has to answer first: programs take success at once for the end, and free what the packet
+            // that follows it is about.
+            auto r = io.make();
+            r->attempt = [asked = true](NTSTATUS& s, u64&, NTSTATUS end) mutable {
+                s = end;
+                return !std::exchange(asked, false);
+            };
+            return submit(io, r, true);
         }
         case 39: return done(io, st::SUCCESS);
         case 44: {  // AFD_ADDRESS_LIST_QUERY {USHORT family} -> TRANSPORT_ADDRESS {LONG count; {USHORT length; address}[]}
