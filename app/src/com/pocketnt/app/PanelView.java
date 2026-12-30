@@ -484,6 +484,7 @@ final class PanelView extends View {
         kindDrags = drags;
         kindX = x;
         kindY = y;
+        if (doing == Doing.WAITING && Math.hypot(atX - downX, atY - downY) > slop) decide();
     }
 
     private void onLongPress() {
@@ -603,7 +604,7 @@ final class PanelView extends View {
                     case WAITING:
                         atX = x;
                         atY = y;
-                        if (Math.hypot(x - downX, y - downY) > slop) startDrag();
+                        if (Math.hypot(x - downX, y - downY) > slop) decide();
                         return true;
                     case HELD:
                         atX = x;
@@ -788,7 +789,7 @@ final class PanelView extends View {
                     else if (threeFingerMenu) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                         threeFingerTap.run();
-                    }
+                    } else sendChord(VK_LWIN, 0, VK_S);
                 }
                 resetMultiGesture();
                 return true;
