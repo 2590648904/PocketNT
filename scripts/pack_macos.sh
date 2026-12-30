@@ -8,11 +8,13 @@ cd "$(dirname "$0")/.."
 name=PocketNT-macos-arm64
 out=$PWD/build/$name
 rm -rf "$out" "$out.tar.gz"
-mkdir -p "$out/windows" "$out/lib" "$out/licenses"
+mkdir -p "$out/windows" "$out/windows32" "$out/lib" "$out/licenses"
 
 cp build/macos/pocketnt linux/setup.sh LICENSE ADDITIONAL-TERMS.md "$out/"
 sed -E 's#\]\((\.\./)?([a-zA-Z-]+\.md)#](https://github.com/everettjf/PocketNT/blob/main/docs/\2#g' docs/macos.md > "$out/README.md"
 cp build/guest/pntshell.exe build/guest/pnt{d3d,audio,sxs,ui,gl}{,64}.dll "$out/windows/"
+for d in d3d audio sxs ui gl; do cp build/guest/pnt${d}32.dll "$out/windows32/pnt$d.dll"; done  # for SysWOW64
+cp build/guest/pntshell.exe "$out/windows32/"  # as which 32-bit programs find it; the other one runs (spawn.cpp)
 python3 scripts/get_windows.py --list > "$out/windows-images.txt"
 cp build/macos/{libkrun.dylib,gvproxy,pntgpu,libMoltenVK.dylib,linux,linux.files,empty.img.gz} "$out/lib/"
 cp build/macos/{libkrun,gvproxy,moltenvk}.txt "$out/licenses/"
@@ -31,7 +33,7 @@ sign() {
 for f in libkrun.dylib gvproxy libMoltenVK.dylib pntgpu; do sign -i "com.pocketnt.${f%.dylib}" "$out/lib/$f"; done
 sign -i com.pocketnt.command --entitlements macos/pocketnt.entitlements "$out/pocketnt"
 # Who has a Windows with the drivers of another version gets these (macos/app/setup.m).
-cat "$out"/windows/* | shasum -a 256 | cut -c1-64 > "$out/version"
+cat "$out"/windows/* "$out"/windows32/* | shasum -a 256 | cut -c1-64 > "$out/version"
 tar --no-xattrs --no-mac-metadata -czf "$out.tar.gz" -C build "$name"
 echo "[macos] $out.tar.gz"
 

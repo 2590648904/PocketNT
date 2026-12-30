@@ -58,6 +58,7 @@ if command -v zig >/dev/null; then
     fi
     if [ -n "${X86:-}" ]; then
         for d in d3d audio vk gl sxs ui; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
+        adb shell "cp $PNT_DIR/rootfs/Windows/System32/pntshell.exe $PNT_DIR/rootfs/Windows/SysWOW64/"
     fi
     cpu=aarch64 dir=build/guest
     [ -n "${X64:-}" ] && cpu=x86_64 dir=build/guest/x64

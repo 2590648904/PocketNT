@@ -29,6 +29,7 @@ else
     for d in $drivers; do cp build/guest/pnt${d}{,64}.dll "$out/windows/"; done
 fi
 for d in $drivers; do cp build/guest/pnt${d}32.dll "$out/windows32/pnt$d.dll"; done
+cp "$out/windows/pntshell.exe" "$out/windows32/"  # as which 32-bit programs find it; the other one runs (spawn.cpp)
 python3 scripts/get_windows.py $images --list > "$out/windows-images.txt"
 cat "$out"/windows/* "$out"/windows32/* | openssl dgst -sha256 -r | cut -c1-64 > "$out/version"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
