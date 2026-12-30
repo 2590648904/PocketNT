@@ -163,6 +163,7 @@ if command -v zig >/dev/null; then
     guest networks -lws2_32 -liphlpapi
     guest devices -lsetupapi -lcfgmgr32 -ladvapi32 -luser32
     guest consoleio
+    guest regwatch
     guest devquery -lcfgmgr32 -ladvapi32
     guest drivers -lsetupapi -lntdll
     guest opening -lshlwapi -luser32 -ladvapi32
