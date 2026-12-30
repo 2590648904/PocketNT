@@ -223,6 +223,16 @@ NTSYS(NtUserGetKeyboardLayoutList) {
     return 1;
 }
 
+// NtUserGetKeyboardType(type): 0 enhanced 101/102-key (4), 1 subtype (0), 2 function keys (12)
+NTSYS(NtUserGetKeyboardType) {
+    switch (c.arg32(0)) {
+    case 0: return 4;
+    case 1: return 0;
+    case 2: return 12;
+    }
+    return 0;
+}
+
 // NtUserMapVirtualKeyEx(code, type, ?, hkl): MAPVK_VK_TO_VSC 0, VSC_TO_VK 1, VK_TO_CHAR 2, VSC_TO_VK_EX 3, VK_TO_VSC_EX 4
 NTSYS(NtUserMapVirtualKeyEx) {
     u32 code = c.arg32(0), type = c.arg32(1);

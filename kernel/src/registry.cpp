@@ -2167,6 +2167,24 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
     ensure(*installer, u"Folders", false);
     ensure(ensure(ensure(*installer, u"UserData", false), u"S-1-5-18", false), u"Patches", false);
 
+    // Keep 32-bit WOW6432Node\...\CurrentVersion aligned with the 64-bit OS version/edition values
+    // (offline ESD enablement packages update the 64-bit key while leaving the 32-bit view stale
+    // or missing InstallationType).
+    {
+        RegNode* cv64 = &ensure(machine, u"SOFTWARE", false);
+        for (const char16_t* k : {u"Microsoft", u"Windows NT", u"CurrentVersion"}) cv64 = &ensure(*cv64, k, false);
+        RegNode* cv32 = &ensure(ensure(machine, u"SOFTWARE", false), u"WOW6432Node", false);
+        for (const char16_t* k : {u"Microsoft", u"Windows NT", u"CurrentVersion"}) cv32 = &ensure(*cv32, k, false);
+        for (const char16_t* name : {u"CurrentBuild", u"CurrentBuildNumber", u"CurrentMajorVersionNumber",
+                                     u"CurrentMinorVersionNumber", u"DisplayVersion", u"EditionID",
+                                     u"InstallationType", u"LCUVer", u"ProductName", u"ReleaseId", u"UBR"}) {
+            if (const RegValue* v = reg_value(*cv64, name)) {
+                std::erase_if(cv32->values, [&](auto& cur) { return same_name(cur.name, name); });
+                cv32->values.push_back(*v);
+            }
+        }
+    }
+
     // Sound: our own driver (driver/audio) instead of the one that needs a sound card's.
     for (const bool narrow : {false, true}) {  // the second for 32-bit programs
         RegNode* drivers = &ensure(machine, u"SOFTWARE", false);
