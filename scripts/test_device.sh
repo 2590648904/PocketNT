@@ -151,6 +151,7 @@ if command -v zig >/dev/null; then
     guest fibers
     guest stackroom -lntdll
     guest addresses
+    guest unanswered -lrpcrt4
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
     guest devices -lsetupapi -lcfgmgr32 -ladvapi32 -luser32
     guest devquery -lcfgmgr32 -ladvapi32
