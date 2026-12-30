@@ -239,11 +239,11 @@ struct AllocateArgs { const void* data; UINT size; HANDLE resource; UINT kernel_
 // Images that several devices use: how many do, and which of those that had this number it is. One that no device uses is
 // kept for as long as the kernel knows its allocation: a handle to it can still be opened. Under the client's lock.
 struct Shares {
-    struct One { u32 image, serial, users, allocation; };
+    struct One { u32 image, colors, serial, users, allocation; };
     std::vector<One> all;
     u32 serial = 0;
-    u32 add(u32 image) {
-        all.push_back({image, ++serial, 1, 0});
+    u32 add(u32 image, u32 colors = 0) {
+        all.push_back({image, colors, ++serial, 1, 0});
         return serial;
     }
     One* find(u32 image) {
@@ -262,6 +262,7 @@ struct Shares {
             if (One o = all[i]; !o.users && !(o.allocation && u.c.known(o.allocation))) {
                 u.object(Op::DestroyImage, o.image);
                 u.c.free_id(Images, o.image);
+                if (o.colors) u.object(Op::DestroyImage, o.colors), u.c.free_id(Images, o.colors);
                 all.erase(all.begin() + long(i));
             } else {
                 ++i;
@@ -270,7 +271,7 @@ struct Shares {
 } g_shares;
 struct SharedTexture {
     UINT what[8];
-    UINT process, image, serial, dimension, depth, mips, layers, samples, bind;
+    UINT process, image, colors, serial, dimension, depth, mips, layers, samples, bind;
 };
 
 // Memory the kernel can show, and the kernel's object for it.
@@ -279,16 +280,17 @@ HRESULT make_surface(Device& d, Resource& r, HANDLE runtime) {
     u32 share = 0;
     auto part = r.part(0);
     s->pitch = part.row;
+    const u32 bytes = planar(r.format) ? part.slice + r.plane_of(1).part(0).slice : part.slice;
     {
         Use u(d);
-        s->memory = u.c.take(part.slice, Readback);
-        if (runtime && s->memory) g_shares.sweep(u), share = g_shares.add(r.id);
+        s->memory = u.c.take(bytes, Readback);
+        if (runtime && s->memory) g_shares.sweep(u), share = g_shares.add(r.id, r.colors);
     }
     HRESULT e = E_OUTOFMEMORY;
     if (s->memory) {
         // First as the kernel's Object::what, then what another device needs that opens it.
-        SharedTexture what{{0, r.width, r.height, 1, r.format, s->pitch, part.slice, 1},
-                           GetCurrentProcessId(), r.id, share, r.dimension, r.depth, r.mips, r.layers, r.samples, r.bind};
+        SharedTexture what{{0, r.width, r.height, 1, r.format, s->pitch, bytes, 1},
+                           GetCurrentProcessId(), r.id, r.colors, share, r.dimension, r.depth, r.mips, r.layers, r.samples, r.bind};
         AllocationInfo info{0, d.client->at(s->memory), &what, sizeof what, 0, 0};
         AllocateArgs al{nullptr, 0, runtime, 0, 1, &info};
         e = reinterpret_cast<HRESULT (WINAPI*)(HANDLE, AllocateArgs*)>(d.kernel[0])(d.runtime.p, &al);
@@ -370,7 +372,7 @@ void WINAPI create_resource(Handle h, const CreateResourceArgs* a, Handle to, Ha
     }
     auto& r = *static_cast<Resource*>(to.p);
     // What is shared (2, or one of the later kinds) or shown has to be known to the kernel.
-    if ((a->misc & 2) && !r.buffer && r.id && !r.colors) make_surface(dev(h), r, runtime.p);
+    if ((a->misc & 2) && !r.buffer && r.id) make_surface(dev(h), r, runtime.p);
 }
 
 struct OpenedAllocation { UINT handle; const SharedTexture* data; UINT size; };  // D3DDDI_OPENALLOCATIONINFO, and how its successor begins
@@ -392,6 +394,7 @@ void WINAPI open_resource(Handle h, const OpenResourceArgs* a, Handle to, Handle
         return u.d.error(E_INVALIDARG);
     }
     r.id = t->image;
+    r.colors = t->colors;
     r.width = t->what[1], r.height = t->what[2], r.format = t->what[4];
     r.dimension = t->dimension, r.depth = t->depth, r.mips = t->mips, r.layers = t->layers, r.samples = t->samples, r.bind = t->bind;
     r.gpu_writes = true;
