@@ -103,6 +103,7 @@ final class Link {
     private final String name;
     private final Listener listener;
     private final long window;  // the one it shows alone, 0: the desktop
+    private int dpi;  // desktop only, zero to keep the current DPI
     private int width, height;  // of the display, 0 while nobody sees it
     // Lines go out in order on one thread, so a drag never overtakes the tap before it.
     private final ExecutorService out = Executors.newSingleThreadExecutor();
@@ -129,8 +130,13 @@ final class Link {
 
     /** The display has another size now; 0, 0 when nobody sees it. */
     void size(int w, int h) {
+        size(w, h, 0);
+    }
+
+    void size(int w, int h, int nextDpi) {
         synchronized (this) {
-            if (w == width && h == height) return;
+            if (w == width && h == height && dpi == nextDpi) return;
+            dpi = nextDpi;
             width = w;
             height = h;
         }
@@ -138,7 +144,7 @@ final class Link {
     }
 
     private synchronized String hello() {
-        return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
+        return (window == 0 ? "z " : "v " + window + " ") + width + " " + height + (dpi > 0 ? " " + dpi : "");
     }
 
     // Only the desktop link may stop the private process group of its

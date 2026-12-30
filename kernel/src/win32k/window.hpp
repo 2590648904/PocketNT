@@ -83,6 +83,7 @@ struct Window {
     bool telling = false;  // WM_DESTROY is with its procedure, which may destroy the window itself
     bool tell_size = false;  // WM_SIZE and WM_MOVE are due when it is first shown
     bool thin = false;         // of a program older than Windows Vista: fixed frames have no padding
+    u32 previous_dpi = 0;  // before the first scale change still waiting for this thread
     bool server_proc = false;  // messages are handled by the kernel (menus)
     bool frame_ours = true;    // WM_NCPAINT came to us; otherwise uxtheme draws the frame, but for the scroll bars
     bool nc_active = false;    // the caption shows the window as active
@@ -548,7 +549,7 @@ struct DisplayRequest {
 
 struct Display {
     i32 w = 0, h = 0;  // the screen
-    u32 dpi = 96;      // of the whole session: every program is told that it draws at it
+    std::atomic<u32> dpi{96};  // shared by the desktop and all its views
     u32 mode_pid = 0;  // the program that wanted a screen of another size, which w and h are then
     u32 mode_bits = 32;         // what it hears of the colors: they stay as they are
     i32 own_w = 0, own_h = 0;   // the size without it
@@ -608,7 +609,9 @@ i32 screen_w();
 i32 screen_h();
 u32 system_dpi();
 i32 dp(i32 v);  // a length at 96 DPI, at the DPI of the session
-void resize_screen(i32 w, i32 h);
+void resize_screen(i32 w, i32 h, u32 dpi = 0);
+void update_window_dpi();
+void notify_window_dpi(Call& c, Window* w, u32 before);
 struct ScreenMode {
     i32 w, h;
     u32 bits;
@@ -616,7 +619,7 @@ struct ScreenMode {
 std::vector<ScreenMode> screen_modes();       // those a program can choose from, the screen's own last
 bool set_screen_mode(const ScreenMode* mode);  // for this process, until it ends; null: the screen's own
 void mode_gone(u32 pid);
-void own_screen(i32 w, i32 h);  // the screen's own size is this now
+void own_screen(i32 w, i32 h, u32 dpi = 0);  // the screen's own size is this now
 void fill_screen_metrics(u64 psi);  // sysparams.cpp
 void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list

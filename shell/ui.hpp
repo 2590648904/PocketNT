@@ -12,6 +12,7 @@ void load_theme();
 HMENU popup_menu();  // an empty one, dark if the theme is
 
 void init();
+void refresh_dpi();
 int px(int v);  // from 96 dots an inch to the screen's
 HFONT font(int size = 12, bool bold = false);
 HFONT symbols(int size);

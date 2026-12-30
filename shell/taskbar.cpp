@@ -552,7 +552,9 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             files::look_at_drives();
             return 0;
         case WM_DISPLAYCHANGE:
+            ui::refresh_dpi();
             place();
+            changed();
             wallpaper::paint();
             return 0;
         case WM_SETTINGCHANGE:

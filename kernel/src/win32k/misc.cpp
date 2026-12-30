@@ -881,7 +881,7 @@ NTSYS(NtUserChangeWindowMessageFilterEx) { return 1; }  // every process has the
 NTSYS(NtUserTraceLoggingSendMixedModeTelemetry) { return 0; }
 
 
-// Every window is at the DPI of the session and nothing changes that.
+// Every window is at the current DPI of the session.
 NTSYS(NtUserIsWindowBroadcastingDpiToChildren) { return 0; }
 NTSYS(NtUserIsChildWindowDpiMessageEnabled) { return 0; }
 // What the process says about DPI: 0 unaware, 1 of the system, 2 per monitor, 3 the same, version 2; 0x10; and from

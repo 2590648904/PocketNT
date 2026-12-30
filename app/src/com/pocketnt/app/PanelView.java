@@ -78,7 +78,12 @@ final class PanelView extends View {
     /** Input goes to this link from now on, to a Windows of this DPI. */
     void attach(Link l, int dpi) {
         link = l;
+        displayDpi(dpi);
+    }
+
+    void displayDpi(int dpi) {
         unit = dpi / 96f;
+        invalidate();
     }
 
     private boolean zoomable = true;  // with two fingers
