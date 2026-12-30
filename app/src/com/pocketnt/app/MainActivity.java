@@ -1006,7 +1006,9 @@ public final class MainActivity extends PanelActivity {
             heightChoice[0] = fit.isChecked() ? height.getProgress() : 0;
             refreshRes.run();
             height.setEnabled(fit.isChecked());
-            heightLabel.setText(!fit.isChecked() ? getString(R.string.typing_pan)
+            heightLabel.setText(!portrait() && (heightChoice[0] == 0 || heightChoice[0] == 100)
+                    ? getString(R.string.typing_overlay)
+                    : !fit.isChecked() ? getString(R.string.typing_pan)
                     : height.getProgress() == 100 ? getString(R.string.typing_auto)
                     : getString(R.string.typing_percent, height.getProgress()));
         };

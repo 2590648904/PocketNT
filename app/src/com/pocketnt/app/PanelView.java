@@ -298,13 +298,15 @@ final class PanelView extends View {
             dst.set(left, top, left + w, top + h);
             return scale;
         }
-        // Only fit the bitmap. Windows keeps its resolution and touches still use this same rectangle.
-        // Floating IMEs can have a zero bottom inset. An explicit cap reserves space even then.
-        if (typingHeight > 0 && (typingHeight < 100 || keyboardHeight > 0 || getPaddingBottom() > 0)) {
+        // In landscape the keyboard and its key row overlay the desktop. Keep
+        // its scale, pan and touch mapping, including an explicit height cap.
+        boolean upright = portrait();
+        int covered = upright ? keyboardHeight : 0;
+        if (typingHeight > 0 && (typingHeight < 100 || covered > 0 || (upright && getPaddingBottom() > 0))) {
             // Fixed heights stay at the top even as the IME animates. Only Auto tracks its inset.
             int available = desktopHeight(typingHeight);
-            if (typingHeight == 100 && keyboardHeight > 0)
-                available = Math.max(1, Math.min(available, getHeight() - keyboardHeight));
+            if (typingHeight == 100 && covered > 0)
+                available = Math.max(1, Math.min(available, getHeight() - covered));
             float scale = Math.min(getWidth() / (float) bw, available / (float) bh);
             float left = (getWidth() - bw * scale) / 2;
             dst.set(left, 0, left + bw * scale, bh * scale);
@@ -318,8 +320,8 @@ final class PanelView extends View {
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
         // Above the soft keyboard, enough of the desktop slides up to keep the caret (or taskbar) in sight.
-        if (keyboardHeight > 0) {
-            float visibleBottom = getHeight() - keyboardHeight;
+        if (covered > 0) {
+            float visibleBottom = getHeight() - covered;
             if (!caret.isEmpty()) {
                 float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
                 if (below > 0) top -= below;
@@ -1607,10 +1609,14 @@ final class PanelView extends View {
     private int keyboardHeight;
     private int typingHeight;
 
-    // A docked keyboard reserves bottom padding. The IME inset is transient and
-    // must never change the resolution that Windows sees.
+    private boolean portrait() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    // Ignore any pending portrait padding during a turn to landscape. IME
+    // insets are transient and never change the resolution Windows sees.
     int desktopHeight(int percent) {
-        if (percent == 100) return Math.max(1, getHeight() - getPaddingBottom());
+        if (percent == 100) return portrait() ? Math.max(1, getHeight() - getPaddingBottom()) : getHeight();
         return percent > 0 ? Math.max(1, getHeight() * percent / 100) : getHeight();
     }
 
