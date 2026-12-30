@@ -21,6 +21,8 @@ fail() {
     exit 1
 }
 
+bytes_of() { if [ -f "$1" ]; then wc -c <"$1"; else echo 0; fi; }
+
 accepted=0 language=en image= keep=0 root=$here/rootfs
 while [ $# -gt 0 ]; do
     case $1 in
@@ -80,12 +82,12 @@ else
     url=$(echo "$line" | cut -f2) size=$(echo "$line" | cut -f3) want=$(echo "$line" | cut -f4)
     image=$(dirname "$root")/windows-$language.esd
     free=$(df -Pk "$(dirname "$root")" | awk 'NR == 2 { print $4 }')
-    have=$(($(wc -c <"$image" 2>/dev/null || echo 0) / 1024))
+    have=$(($(bytes_of "$image") / 1024))
     [ $((free + have)) -ge $((14 * 1024 * 1024)) ] || echo "Only $((free / 1024 / 1024)) GB are free; about 14 are needed while Windows is installed." >&2
     echo "Downloading Windows from Microsoft: $((size / 1000000)) MB"
     if [ -t 2 ]; then show=--progress-bar; else show=-sS; fi
     # An earlier try goes on where it ended. A file that is whole already is not asked for again.
-    [ "$(wc -c <"$image" 2>/dev/null || echo 0)" -eq "$size" ] ||
+    [ "$(bytes_of "$image")" -eq "$size" ] ||
         curl -fL $show --retry 5 --retry-delay 2 -C - -o "$image" "$url" || fail "the download failed. Start this again to go on with it."
     echo "Checking it"
     if [ "$(sha256sum <"$image" | cut -d' ' -f1)" != "$want" ]; then

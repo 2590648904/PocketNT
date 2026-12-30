@@ -16,5 +16,7 @@ sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 ndk="${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | sort -V | tail -1)}"
 "$(ls "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -1)" --strip-debug "$out/pocketnt" "$out/pntsetup"
 chmod 755 "$out/pocketnt" "$out/pntsetup" "$out/setup.sh"
-COPYFILE_DISABLE=1 tar -czf "$out.tar.gz" -C build "$name"
+plain=()
+tar --version | grep -q bsdtar && plain=(--no-xattrs --no-mac-metadata)  # macOS: what other systems would complain about
+tar ${plain[@]+"${plain[@]}"} -czf "$out.tar.gz" -C build "$name"
 echo "[linux] $out.tar.gz"
