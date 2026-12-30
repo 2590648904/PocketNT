@@ -49,6 +49,13 @@
 - **Menus** of dark programs are dark, and large pictures beside their items fit. Timers go on while a menu is open. By asidko, [#586](https://github.com/everettjf/PocketNT/pull/586) and [#558](https://github.com/everettjf/PocketNT/pull/558).
 - **Task Manager shows the GPU**, with its memory and an estimate of how busy it is, and what the phone's memory is used for. Programs start with less work, too. By BunnHack,
   [#655](https://github.com/everettjf/PocketNT/pull/655).
+- **A keyboard with all the keys of a PC**, *PC keyboard* in the menu: Ctrl, Alt, Win, F1 to F12, shortcuts and what was copied before. Android's keyboard stays the one that
+  opens by itself. By felix021, [#531](https://github.com/everettjf/PocketNT/pull/531).
+- **The display is remembered for portrait and for landscape** on its own, and the desktop can end above the keyboard while you type: *Display* → *Desktop height for typing*.
+  By felix021, [#530](https://github.com/everettjf/PocketNT/pull/530).
+- **Room at both edges in landscape**, for screens with a camera or round corners there: *Display*. Off by default. By felix021, [#527](https://github.com/everettjf/PocketNT/pull/527).
+- **CD and DVD drives on USB**, as drive E:, from the menu while one is connected. By BaranBey1331, [#125](https://github.com/everettjf/PocketNT/pull/125). We have no such drive, so this is new and
+  untested: tell us how it goes ([#124](https://github.com/everettjf/PocketNT/issues/124)).
 - **Remote Desktop takes what is typed on Android's keyboard**, Chinese as well. By BIANper, [#665](https://github.com/everettjf/PocketNT/pull/665) and [#670](https://github.com/everettjf/PocketNT/pull/670).
 - **Icons on the desktop stay where they are** after a restart, for each size of the screen, and never lie on each other ([#651](https://github.com/everettjf/PocketNT/issues/651)). By henryz78, [#671](https://github.com/everettjf/PocketNT/pull/671).
 - **More icons next to the clock** than fit are behind an arrow, as in Windows 11. By henryz78, [#669](https://github.com/everettjf/PocketNT/pull/669).
@@ -57,7 +64,8 @@
   programs get their answer. By sinyuryuu, [#674](https://github.com/everettjf/PocketNT/pull/674), [#675](https://github.com/everettjf/PocketNT/pull/675), [#676](https://github.com/everettjf/PocketNT/pull/676) and [#677](https://github.com/everettjf/PocketNT/pull/677).
 - **OpenGL**: structures without a name in shaders, textures with signed 16-bit numbers, and how many pixel formats there are ([#661](https://github.com/everettjf/PocketNT/issues/661)).
 - **32-bit programs learn where the taskbar is** each time they ask.
-- For developers: more of the Vulkan driver, by BaranBey1331, [#663](https://github.com/everettjf/PocketNT/pull/663). Programs do not find it yet, as it cannot show a picture in a window.
+- **Two calls that draw a window's frame or title anew** do so, where they were unknown before ([#656](https://github.com/everettjf/PocketNT/issues/656)).
+- For developers: more of the Vulkan driver, by BaranBey1331, [#663](https://github.com/everettjf/PocketNT/pull/663) and [#374](https://github.com/everettjf/PocketNT/pull/374). Programs do not find it yet, as it cannot show a picture in a window.
 - **Installers** show no stray line across their first and last page. By asidko, [#615](https://github.com/everettjf/PocketNT/pull/615).
 - **Programs that ask who is logged on** no longer get the error 0x80070520. By asidko, [#593](https://github.com/everettjf/PocketNT/pull/593).
 - **A program whose service crashes** gets an error instead of waiting forever. By asidko, [#616](https://github.com/everettjf/PocketNT/pull/616).
