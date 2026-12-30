@@ -289,6 +289,7 @@ struct Queue {
     char16_t accent = 0;  // a dead key that waits for its letter
     char16_t packet = 0;  // what the last VK_PACKET stands for
     char16_t types[256] = {};  // what the last press of each key typed, 0: what the layout says
+    u32 layout = 0;  // KLID of the thread's keyboard layout; 0: the default
     i32 exit_code = 0;
     u32 wake = 0;  // QS_* bits not yet looked at
     u64 timers_seen = 0;  // when the program last looked; timers that ran out before are not news
@@ -308,6 +309,7 @@ struct Queue {
 Queue& queue_of(u32 tid);
 void queue_gone(u32 tid);  // answers those who wait for it, and forgets it
 Queue* find_queue(u32 tid);  // null when the thread has none
+void set_process_layout(u32 pid, u32 klid);  // KLID for every thread of a process
 
 // Sends a message and returns the window procedure's result. For a window of another
 // thread it waits for that thread, answering messages sent here meanwhile.
@@ -477,6 +479,7 @@ struct Input {
     bool alt_alone = false;  // Alt went down and nothing else since
     bool win_alone = false;  // the same for the Windows key
     u8 eaten = 0;            // a hot key that is still down
+    u8 lang_pending = 0;     // 1 Alt+Shift or 2 Ctrl+Shift held, with nothing else pressed
     bool menu_ended = false; // EndMenu
     i32 touch_x = -1, touch_y = -1;  // what a finger that moves does at this place, as last found out:
     u32 touch = 0;                   // 1 scroll, 2 drag
@@ -498,6 +501,7 @@ Input& input_state();
 // Shift 1, Ctrl 2, Alt 4, and of key_modifiers() Windows 8.
 u32 key_modifiers();                // as it is now
 u32 key_modifiers(const u8* keys);  // as a thread sees it
+u32 thread_layout(u32 tid);        // effective KLID of the thread, including its default
 void set_key(u8* keys, u8 vk, bool down);
 void cursor_pos(i32& x, i32& y);
 void set_cursor_pos(i32 x, i32 y);
@@ -592,6 +596,8 @@ struct Display {
     u64 background = 0, background_size = 0;  // the desktop's own pixels
     u32 views = 0;   // how many windows are in views of their own
     u64 front = 0;   // the one that has the input, 0: the desktop
+    u32 keyboard_notice = 0;  // KLID to show after a keyboard shortcut, under the user lock
+    bool only_keyboard = false;  // Ctrl+Shift found just one keyboard for this language
     std::atomic<u32> reading{0};  // a program looks at the screen's pixels
     std::atomic<u32> event_log{0};  // the event log service: 1 when a program wants it, 2 when it was started
     std::atomic<u32> workstation{0};  // the same for the one that knows the names of the computer and its workgroup

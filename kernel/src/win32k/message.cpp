@@ -121,6 +121,14 @@ Queue& queue_of(u32 tid) {
     return *q;
 }
 
+void set_process_layout(u32 pid, u32 klid) {
+    for (auto& [tid, q] : queues().by_tid)
+        if (q->pid == pid && q->layout != klid) {
+            q->layout = klid;
+            q->accent = 0;
+        }
+}
+
 std::vector<u32> gui_processes() {
     std::vector<u32> out;
     for (auto& [tid, q] : queues().by_tid)
@@ -802,6 +810,8 @@ bool take_input(Call& c, Queue& q, u64 hwnd, u32 lo, u32 hi, bool remove, Msg& m
             q.input.erase(q.input.begin() + static_cast<ptrdiff_t>(i));
             if (m.message >= 0x100 && m.message <= 0x105 && !(m.message & 2)) {
                 u8 vk = static_cast<u8>(m.wParam);
+                // WM_KEYDOWN carries VK_SHIFT for both sides. GetKeyState must reflect the scan code of this message.
+                if (vk == 0x10) vk = ((m.lParam >> 16) & 0xFF) == 0x36 ? 0xA1 : 0xA0;
                 if ((vk == 0x11 || vk == 0x12) && (m.lParam & (1 << 24))) vk = vk == 0x11 ? 0xA3 : 0xA5;
                 set_key(q.keys, vk, !(m.message & 1));
             }

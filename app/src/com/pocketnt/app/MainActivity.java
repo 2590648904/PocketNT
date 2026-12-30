@@ -56,6 +56,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        KeyboardLayouts.ensureDefaults(this);
         turn();
         boolean fresh = state == null && !session.running();
         session.attach(this);
@@ -274,6 +275,7 @@ public final class MainActivity extends PanelActivity {
         matchExternalTile();
 
         addKeyboardSwitches();
+        barButton(R.string.keyboard_layouts, R.drawable.ic_menu_keyboard, () -> KeyboardLayouts.show(this));
         addScreenKeysButton();
         addDockButton();
         barButton(R.string.bar_own_window, R.drawable.ic_menu_window, this::popOut);

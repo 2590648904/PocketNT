@@ -1875,25 +1875,39 @@ final class PanelView extends View {
 
     private final Map<Integer, Integer> held = new TreeMap<>();  // Android's code and the key that is down
 
-    /**
-     * Keys go down and up as they are, so shortcuts and games see them. Windows has a US layout
-     * here: a character that layout does not give the key is sent as text.
-     */
     /** Whether it comes from a keyboard with letters that is a thing of its own, not from one on the screen. */
     static boolean fromKeyboard(KeyEvent e) {
         InputDevice d = e.getDevice();
         return d != null && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
 
-    /** Shortcuts and keys without a character are for Windows. The input method gets the others first, and while it composes, all. */
+    private static boolean commandHeld(KeyEvent e) {
+        return e.isCtrlPressed() || e.isMetaPressed() || e.isAltPressed();
+    }
+
+    /** Leave physical Ctrl+Space, Meta+Space and Alt+Space to Android, including the IME. */
+    static boolean layoutSwitchChord(KeyEvent e) {
+        return e.getKeyCode() == KeyEvent.KEYCODE_SPACE && commandHeld(e) && fromKeyboard(e);
+    }
+
+    /** Take hardware modifiers in either order, even during composition. Give the IME ordinary text when it is open. */
     @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
         if (link == null || !fromKeyboard(event) || event.isSystem()) return super.onKeyPreIme(keyCode, event);
         if (event.getAction() == KeyEvent.ACTION_UP) return held.containsKey(keyCode) && onKeyUp(keyCode, event);
-        boolean command = event.isCtrlPressed() || event.isMetaPressed() || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
-        boolean switches = keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_SHIFT_LEFT
-                || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT || keyCode == KeyEvent.KEYCODE_CAPS_LOCK;  // of input methods
-        if (!composing.isEmpty() || switches || virtualKey(keyCode) == 0 || (!command && event.getUnicodeChar() != 0)) return false;
+        if (layoutSwitchChord(event)) {
+            link.key(0, true);  // cancel a tap of Alt or a pending Windows chord even if the IME takes Space
+            return false;
+        }
+        // Either key can come first. If the IME takes Shift, Windows only sees Alt or Ctrl.
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
+                || keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
+                || keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT)
+            return onKeyDown(keyCode, event);
+        if (!composing.isEmpty() || virtualKey(keyCode) == 0) return false;
+        if (keyboardWanted && !commandHeld(event)
+                && (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_CAPS_LOCK || event.getUnicodeChar() != 0))
+            return false;
         return onKeyDown(keyCode, event);
     }
 
@@ -1915,7 +1929,10 @@ final class PanelView extends View {
         if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_ADD && !event.isNumLockOn()) return false;
+        // Android handles Ctrl+Space as an unhandled key. Leave Space out of Windows and let Android see it.
+        if (layoutSwitchChord(event)) return false;
         int vk = virtualKey(keyCode);
+        // Right Alt can supply an AltGr character on the default layout.
         boolean command = event.isCtrlPressed() || event.isMetaPressed()
                 || (event.getMetaState() & KeyEvent.META_ALT_LEFT_ON) != 0;
         int ch = event.getUnicodeChar();
@@ -2048,11 +2065,12 @@ final class PanelView extends View {
             case KeyEvent.KEYCODE_TAB: return 0x09;
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
             case KeyEvent.KEYCODE_ENTER: return 0x0D;
-            case KeyEvent.KEYCODE_SHIFT_LEFT:
-            case KeyEvent.KEYCODE_SHIFT_RIGHT: return 0x10;
-            case KeyEvent.KEYCODE_CTRL_LEFT:
-            case KeyEvent.KEYCODE_CTRL_RIGHT: return 0x11;
-            case KeyEvent.KEYCODE_ALT_LEFT: return 0x12;  // the right one types characters on many layouts
+            case KeyEvent.KEYCODE_SHIFT_LEFT: return 0xA0;
+            case KeyEvent.KEYCODE_SHIFT_RIGHT: return 0xA1;
+            case KeyEvent.KEYCODE_CTRL_LEFT: return 0xA2;
+            case KeyEvent.KEYCODE_CTRL_RIGHT: return 0xA3;
+            case KeyEvent.KEYCODE_ALT_LEFT: return 0x12;
+            case KeyEvent.KEYCODE_ALT_RIGHT: return 0xA5;  // VK_RMENU: with AltGr layouts it types characters
             case KeyEvent.KEYCODE_BREAK: return 0x13;
             case KeyEvent.KEYCODE_ESCAPE: return 0x1B;
             case KeyEvent.KEYCODE_SPACE: return 0x20;

@@ -747,6 +747,10 @@ final class ExternalOutput {
             Link link = session.link();
             if (link == null || !PanelView.fromKeyboard(event) || event.isSystem()) return super.onKeyPreIme(keyCode, event);
             if (event.getAction() == KeyEvent.ACTION_UP) return held.containsKey(keyCode) && onKeyUp(keyCode, event);
+            if (PanelView.layoutSwitchChord(event)) {
+                link.key(0, true);
+                return false;
+            }
             return onKeyDown(keyCode, event);
         }
 
