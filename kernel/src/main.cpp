@@ -14,6 +14,7 @@
 #include "boot.hpp"
 #include "console.hpp"
 #include "fs.hpp"
+#include "linux.hpp"
 #include "log.hpp"
 #include "nls.hpp"
 #include "nt/disc.hpp"
@@ -127,10 +128,22 @@ int main(int argc, char** argv) {
     if (root.empty()) {
         const char* env = std::getenv("POCKETNT_ROOT");
         root = env ? env : "rootfs";
+        // Without a word about it: here, or beside this program.
+        char self[4096];
+        const ssize_t n = env || access(root.c_str(), F_OK) == 0 ? -1 : readlink("/proc/self/exe", self, sizeof self);
+        if (n > 0 && n < static_cast<ssize_t>(sizeof self)) {
+            std::string beside(self, static_cast<size_t>(n));
+            beside.replace(beside.rfind('/') + 1, std::string::npos, "rootfs");
+            if (access(beside.c_str(), F_OK) == 0) root = beside;
+        }
     }
     {
         char buf[4096];
         if (realpath(root.c_str(), buf)) root = buf;
+    }
+    if (on_linux()) {
+        if (!child) linux_check(root);
+        linux_allow_peers();
     }
     if (!child) {
         // The root goes to children as an absolute path.
