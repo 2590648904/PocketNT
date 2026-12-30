@@ -272,7 +272,20 @@ a keyboard with all the keys of a PC, and the GPU in Task Manager.
 
 A small one: in 0.3.2 File Explorer did not open ([#691](https://github.com/everettjf/PocketNT/issues/691)).
 
-## 0.5.1: What 0.3.2 has left open
+## 0.5.1: Repairs (done)
+
+Most of it comes from contributors: 39 pull requests, among them Edge's menus, files that kept the end of an old text, File Explorer on
+Exynos phones, keyboards of several languages, and less memory for the desktop. Our own part is a fault in pipes that made `git clone` fail,
+and full-screen games with Direct3D 9. The [changelog](../CHANGELOG.md) has them all.
+
+## 0.5.2: Direct3D 9 on the GPU, and what is still open
+
+**Direct3D 9 on the GPU.** The processor draws it now, which is right but far too slow for games: the demo of PES 2011 gets into the match at one
+frame in two seconds. The driver has to offer Windows' runtime the interface of Direct3D 9 beside that of 10 and 11.
+
+**Graphics drivers** from open pull requests, which need tests on Adreno, Mali and PowerVR: compiled shaders that are kept ([#789](https://github.com/everettjf/PocketNT/pull/789)), commands in
+batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers as ARM64EC code ([#791](https://github.com/everettjf/PocketNT/pull/791)), and textures as ASTC ([#807](https://github.com/everettjf/PocketNT/pull/807)).
+
 
 **Windows:** the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
 
