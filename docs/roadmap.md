@@ -257,13 +257,20 @@ Games are what people ask for most. It is collected in [#132](https://github.com
   It is a driver of our own that draws with Direct3D 11, so it runs wherever that does, and what helps the one helps the other.
 - **Game controllers** ([#353](https://github.com/everettjf/PocketNT/issues/353)), as Xbox controllers.
 
-## 0.3.1: What others have sent
+## 0.3.1: OpenTTD (done)
+
+A small one, for torn pictures in programs with Direct3D 11 ([#611](https://github.com/everettjf/PocketNT/issues/611)).
+
+## 0.3.2: What others have sent
 
 A short version with the pull requests that came in just before 0.3.0: names that differ only in case in every alphabet ([#567](https://github.com/everettjf/PocketNT/pull/567)),
 memory of threads that have ended ([#579](https://github.com/everettjf/PocketNT/pull/579)), sockets ([#588](https://github.com/everettjf/PocketNT/pull/588)), menus and scrolling
 ([#558](https://github.com/everettjf/PocketNT/pull/558), [#586](https://github.com/everettjf/PocketNT/pull/586), [#589](https://github.com/everettjf/PocketNT/pull/589)), a user whom programs
 can ask for ([#593](https://github.com/everettjf/PocketNT/pull/593)), a change of scale without starting Windows anew ([#554](https://github.com/everettjf/PocketNT/pull/554)), and sleep
-([#565](https://github.com/everettjf/PocketNT/pull/565)). Also names that are not found on a Huawei tablet ([#581](https://github.com/everettjf/PocketNT/issues/581)).
+([#565](https://github.com/everettjf/PocketNT/pull/565)). Also names that are not found on a Huawei tablet ([#581](https://github.com/everettjf/PocketNT/issues/581)), the keyboard for a tap into the
+Command Prompt ([#612](https://github.com/everettjf/PocketNT/issues/612)), and Direct3D's feature level 11.1 ([#609](https://github.com/everettjf/PocketNT/issues/609)).
+
+**Microsoft Paint** is looked at as well. It is a packaged program that Windows' own deployment service has to register, and that service gets a good way already.
 
 ## 0.3.x: More games
 
@@ -312,7 +319,7 @@ Goal: enough programs, well enough tested, to rely on.
 Apart from what the next versions are about:
 
 - Task Scheduler, Firewall and Print Management do not work, since their services do not run; Start
-  leaves them out. Device Manager ends when it shows its tree. Local Users and Groups and `net user`
+  leaves them out. Local Users and Groups and `net user`
   need services that are not started.
 - .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.
 - Debuggers do not work: a program cannot be started under one, nor one be attached.
@@ -328,7 +335,8 @@ Apart from what the next versions are about:
 - Programs cannot share textures with each other that they draw with Direct3D 11 on the GPU. Inside one program it works.
 - A 32-bit program that ends one of its own threads by force while that computes (`TerminateThread`) can hang when it ends: the translator's lock stays taken.
 - The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
-- There are no devices to list but game controllers: programs that look for USB devices or printers find none.
+- The only devices are the computer, its processors, the display adapter, the disk, the network, the sound and game controllers: programs that look for USB
+  devices or printers find none.
 - Low-level mouse hooks are accepted but not called. Low-level keyboard hooks, and hooks for all threads, see only
   what goes to the program that set them.
 - Security descriptors are kept with files but not enforced.
