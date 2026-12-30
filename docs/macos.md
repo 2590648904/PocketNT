@@ -2,6 +2,7 @@
 
 **This is a preview, for the command line only.** PocketNT runs `cmd.exe`, PowerShell and other console programs of Windows from the Mac's
 terminal. What programs print and their exit codes are passed on, so scripts can use them. There are no windows, no sound and no GPU yet.
+The archive is not among the downloads yet; [development.md](development.md) says how to build it.
 
 PocketNT needs a Linux. On a Mac it brings one: 8 MB, in a small virtual machine that the first command starts in about a fifth of a second
 and that turns itself off when nobody has used it for a minute. You need not install or set up anything else, and no password is asked for.
@@ -37,7 +38,7 @@ archive; `curl -LO` with its address does not mark it as such.
 | `--keep-image` | keeps the downloaded file |
 | `--disk FILE` | puts Windows somewhere else; `pocketnt --disk FILE` or the variable `POCKETNT_DISK` says so later |
 
-`windows.img` says that it has 256 GB, but takes only what is in it, about 9 GB at first. To remove everything, run `./pocketnt --stop` and delete the folder.
+`windows.img` says that it has 256 GB, but takes only what is in it, about 6 GB at first. To remove everything, run `./pocketnt --stop` and delete the folder.
 
 ## Run
 

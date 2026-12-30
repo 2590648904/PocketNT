@@ -4,7 +4,8 @@
 ARM64 Linux, without a virtual machine and without root. What programs print and their exit codes are passed on, so scripts can use them.
 There are no windows, no sound and no GPU yet.
 
-It is the kernel of the Android app, the same program file, with a script that installs Windows.
+It is the kernel of the Android app, the same program file, with a script that installs Windows. The archive is not among the downloads yet;
+[development.md](development.md) says how to build it.
 
 ## What you need
 
