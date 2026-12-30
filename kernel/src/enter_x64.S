@@ -21,14 +21,10 @@ pn_signal_begin:
     movq    (%rsp), %rax
 2:
 .endm
-// The base of FS = rsi; changes rax, rcx, r11, rdi. WRFSBASE changes nothing but the base, and 32-bit code cannot use a segment
-// without a selector, whatever its base is: that of Linux' data segment goes into it first. ARCH_SET_FS takes it away again: 32-bit
-// programs need a processor and a Linux with WRFSBASE. (QEMU's own processor does not mind; real ones do.)
+// The base of FS = rsi; changes rax, rcx, r11, rdi
 .macro set_fs
     testl   $1, pn_fsgsbase(%rip)
     jz      1f
-    movl    $0x2B, %eax
-    movl    %eax, %fs
     wrfsbase %rsi
     jmp     2f
 1:  movl    $0x1002, %edi               // ARCH_SET_FS
@@ -96,6 +92,21 @@ pn_signal_entry:
     syscall
     ud2
     .size pn_signal_entry, .-pn_signal_entry
+
+// void pn_segment(void);  Gives this thread's FS the selector of Linux' data segment and leaves its base as it is. 32-bit code cannot
+// use a segment without a selector, whatever its base is, and WRFSBASE, with which wow64cpu.dll and set_fs change that, does not give it
+// one. (QEMU's own processor does not mind; real ones do.) ARCH_SET_FS would take it away again: 32-bit programs need WRFSBASE.
+    .global pn_segment
+    .type pn_segment, @function
+pn_segment:
+    testl   $1, pn_fsgsbase(%rip)
+    jz      1f
+    rdfsbase %rax
+    movl    $0x2B, %ecx
+    movl    %ecx, %fs
+    wrfsbase %rax
+1:  ret
+    .size pn_segment, .-pn_segment
 
 // void pn_enter(const uint64_t regs[8]);  rcx, rdx, r8, r9, rbp, rsp, rip, the base of FS or 0
 // Loads what Windows' code begins with and jumps to it. The processor's control words are those of a new thread on Windows.

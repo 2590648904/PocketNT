@@ -1177,6 +1177,12 @@ static NTSTATUS query_directory(Call& c, u64 h, u64 iosb, u64 buf, u32 len, u32 
             if (!d) return errno_status(errno);
             while (dirent* e = readdir(d)) f->entries.emplace_back(e->d_name);
             closedir(d);
+            // Every folder but a drive's first has these two, also an empty one. Linux has them in all of them, the Mac's shared ones in none.
+            std::u16string path = f->nt_path;
+            while (path.ends_with(u'\\')) path.pop_back();
+            const bool first_one = path.ends_with(u':') || (path.starts_with(u"\\Device\\") && path.find(u'\\', 8) == path.npos);
+            std::erase_if(f->entries, [](const std::string& n) { return n == "." || n == ".."; });
+            if (!first_one) f->entries.insert(f->entries.end(), {".", ".."});
         }
         std::sort(f->entries.begin(), f->entries.end(), [](const std::string& a, const std::string& b) {
             auto rank = [](const std::string& n) { return n == "." ? 0 : n == ".." ? 1 : 2; };  // programs count on these coming first

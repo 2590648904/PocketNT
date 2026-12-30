@@ -22,6 +22,7 @@
 extern "C" {
 [[noreturn]] void pn_enter(const uint64_t* regs);
 void pn_signal_entry(int, siginfo_t*, void*);
+void pn_segment();
 void (*pn_handlers[65])(int, siginfo_t*, void*);
 uint64_t pn_vdso[2];
 uint32_t pn_fsgsbase;
@@ -343,12 +344,14 @@ void cpu_runs_x86() {
     g_through_entry = true;
     for (int s = 1; s < 65; ++s)
         if (pn_handlers[s]) handle_signal(s, pn_handlers[s], g_signal_flags[s]);
+    pn_segment();  // of this thread; the others get it with their stack for signals
 }
 
 void cpu_signal_stack(void* stack) {
     u64* top = stack_top(reinterpret_cast<u64>(stack));
     __asm__("movq %%fs:0, %0" : "=r"(top[kHostFs]));  // the C library's first word is its own address
     top[kProgramFs] = top[kNewFs] = 0;
+    if (g_through_entry) pn_segment();
 }
 
 bool cpu_lost_segment(int sig, ucontext_t* uc) {
