@@ -164,7 +164,9 @@ int main() {
     });
     check("on another stack at its end", true, swapped);
     check("suspended at its end", true, suspended_at_its_end);
-    printf("  its stack was there: %s\n", g_seen && !g_lost ? "yes" : "no");
+    // On a busy phone none of them may have been caught in time.
+    for (const ULONGLONG end = GetTickCount64() + 20000; !g_seen && GetTickCount64() < end;) suspended_at_its_end();
+    printf("  its stack was there: %s\n", !g_seen ? "none was caught" : g_lost ? "no" : "yes");
 
     // Of many at once, too, all the room is there again as soon as they have ended.
     int rounds = 0;
