@@ -449,6 +449,9 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             } m{memory.total, memory.available, memory.available, memory.committed, 0, memory.limit, memory.committed};
             return put_fixed(buf, len, ret, m);
         }
+        case 0xBD:   // SystemCodeIntegrityPoliciesFullInformation: there are none, so the answer has no bytes
+            if (ret) *ret = 0;
+            return st::SUCCESS;
         case 0xA4:   // SystemCodeIntegrityPolicyInformation: none
             if (len < 0x20) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, 0x20);

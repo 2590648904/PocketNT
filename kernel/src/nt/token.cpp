@@ -661,14 +661,77 @@ NTSYS(NtAdjustPrivilegesToken) {
 
 NTSYS(NtAdjustGroupsToken) { return st::SUCCESS; }
 
-// (TokenHandle, Attributes, NumberOfAttributes, Buffer, Length, ReturnLength): the token has no
-// security attributes, so the answer is an empty TOKEN_SECURITY_ATTRIBUTES_INFORMATION.
+// The package that this program belongs to: the folder below WindowsApps that it is in has the package's full name,
+// Name_Version_Processor_Resource_Publisher. Empty: none.
+static const std::u16string& package_name() {
+    static const std::u16string name = [] {
+        const std::u16string& path = process().image_path;
+        const size_t at = upcase(path).find(u"\\WINDOWSAPPS\\");
+        if (at == std::u16string::npos) return std::u16string();
+        const std::u16string rest = path.substr(at + 13);
+        const std::u16string full = rest.substr(0, rest.find(u'\\'));
+        return full != rest && std::count(full.begin(), full.end(), u'_') == 4 ? full : std::u16string();
+    }();
+    return name;
+}
+
+// (TokenHandle, Attributes, NumberOfAttributes, Buffer, Length, ReturnLength), the answer is a TOKEN_SECURITY_ATTRIBUTES_INFORMATION.
+// The only attributes are those of a packaged program: WIN://SYSAPPID with the package's full name, the program's name in it and
+// the name of the package's family, and WIN://PKG with what kind of package it is.
 NTSYS(NtQuerySecurityAttributesToken) {
-    constexpr u32 n = 16;  // {Version, Reserved, AttributeCount, Attribute pointer}
-    if (c.arg(5)) *gp<u32>(c.arg(5)) = n;
+    struct Attribute {
+        std::u16string name;
+        std::vector<std::u16string> texts;
+        u64 number;
+    };
+    std::vector<Attribute> all, found;
+    if (const std::u16string& full = package_name(); !full.empty()) {
+        all.push_back({u"WIN://SYSAPPID", {full, u"App", full.substr(0, full.find(u'_')) + full.substr(full.rfind(u'_'))}, 0});
+        all.push_back({u"WIN://PKG", {}, 3ull << 32 | 5});  // from the Store; a packaged program with full trust
+    }
+    if (!c.arg32(2)) found = all;
+    for (u32 i = 0; i < c.arg32(2) && !all.empty(); ++i) {
+        const u64 at = c.arg(1) + 16 * i;
+        if (!AddressSpace::get().readable(at, 16)) return st::ACCESS_VIOLATION;
+        const u32 n = *gp<u16>(at);
+        const u64 text = *gp<u64>(at + 8);
+        if (n && !AddressSpace::get().readable(text, n)) return st::ACCESS_VIOLATION;
+        const std::u16string asked = upcase(std::u16string(gp<char16_t>(text), n / 2));
+        for (auto& a : all)
+            if (a.name == asked) found.push_back(a);
+    }
+    const u64 heads = 16, values = heads + 40 * found.size();  // {Version, Reserved, AttributeCount, Attribute pointer}
+    u64 texts = values, n = values;
+    for (auto& a : found) {
+        const u64 size = a.texts.empty() ? 8 : 16 * a.texts.size();
+        texts += size, n += size + a.name.size() * 2;
+        for (auto& t : a.texts) n += t.size() * 2;
+    }
+    if (c.arg(5)) *gp<u32>(c.arg(5)) = u32(n);
     if (c.arg32(4) < n) return st::BUFFER_TOO_SMALL;
-    std::memset(gp<void>(c.arg(3)), 0, n);
-    *gp<u16>(c.arg(3)) = 1;
+    const u64 to = c.arg(3);
+    std::memset(gp<void>(to), 0, n);
+    *gp<u16>(to) = 1;
+    *gp<u32>(to + 4) = u32(found.size());
+    if (found.empty()) return st::SUCCESS;
+    *gp<u64>(to + 8) = to + heads;
+    u64 text = to + texts, value = to + values;
+    auto put = [&](u64 at, const std::u16string& v) {
+        *gp<u16>(at) = *gp<u16>(at + 2) = u16(v.size() * 2);
+        *gp<u64>(at + 8) = text;
+        std::memcpy(gp<void>(text), v.data(), v.size() * 2);
+        text += v.size() * 2;
+    };
+    for (size_t i = 0; i < found.size(); ++i) {
+        const u64 at = to + heads + 40 * i;
+        const auto& a = found[i];
+        put(at, a.name);
+        *gp<u16>(at + 16) = a.texts.empty() ? 2 : 3;  // numbers of 64 bits, strings
+        *gp<u32>(at + 24) = a.texts.empty() ? 1 : u32(a.texts.size());
+        *gp<u64>(at + 32) = value;
+        if (a.texts.empty()) *gp<u64>(value) = a.number, value += 8;
+        for (auto& t : a.texts) put(value, t), value += 16;
+    }
     return st::SUCCESS;
 }
 
