@@ -1331,6 +1331,84 @@ struct VkPresentInfoKHRAbi {
     VkResult* pResults;
 };
 
+struct VkSurfaceCapabilitiesKHRAbi {
+    uint32_t minImageCount;
+    uint32_t maxImageCount;
+    VkExtent2DAbi currentExtent;
+    VkExtent2DAbi minImageExtent;
+    VkExtent2DAbi maxImageExtent;
+    uint32_t maxImageArrayLayers;
+    VkFlags supportedTransforms;
+    uint32_t currentTransform;
+    VkFlags supportedCompositeAlpha;
+    VkFlags supportedUsageFlags;
+};
+static_assert(sizeof(VkSurfaceCapabilitiesKHRAbi) == 52);
+
+struct VkSurfaceFormatKHRAbi {
+    uint32_t format;
+    uint32_t colorSpace;
+};
+static_assert(sizeof(VkSurfaceFormatKHRAbi) == 8);
+
+VkResult VKAPI_CALL pnt_vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice pd, uint32_t, uint64_t surface, uint32_t* pSupported) {
+    if (!pd || !surface || !pSupported) return VK_ERROR_INITIALIZATION_FAILED;
+    *pSupported = 1;  // VK_TRUE
+    return VK_SUCCESS;
+}
+
+VkResult VKAPI_CALL pnt_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice pd, uint64_t surface,
+                                                                 VkSurfaceCapabilitiesKHRAbi* pCaps) {
+    if (!pd || !surface || !pCaps) return VK_ERROR_INITIALIZATION_FAILED;
+    pCaps->minImageCount = 2;
+    pCaps->maxImageCount = pntvk::kMaxSwapchainImages;
+    pCaps->currentExtent = {0xFFFFFFFFu, 0xFFFFFFFFu};
+    pCaps->minImageExtent = {1, 1};
+    pCaps->maxImageExtent = {16384, 16384};
+    pCaps->maxImageArrayLayers = 1;
+    pCaps->supportedTransforms = 1;      // VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+    pCaps->currentTransform = 1;         // VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+    pCaps->supportedCompositeAlpha = 1;  // VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+    pCaps->supportedUsageFlags = 0x13;   // TRANSFER_SRC | TRANSFER_DST | COLOR_ATTACHMENT
+    return VK_SUCCESS;
+}
+
+VkResult VKAPI_CALL pnt_vkGetPhysicalDeviceSurfaceFormatsKHR(VkPhysicalDevice pd, uint64_t surface,
+                                                             uint32_t* pCount, VkSurfaceFormatKHRAbi* pFormats) {
+    if (!pd || !surface || !pCount) return VK_ERROR_INITIALIZATION_FAILED;
+    static constexpr VkSurfaceFormatKHRAbi kFormats[] = {
+        {44, 0},  // VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+        {37, 0},  // VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+    };
+    constexpr uint32_t kTotal = sizeof(kFormats) / sizeof(kFormats[0]);
+    if (!pFormats) {
+        *pCount = kTotal;
+        return VK_SUCCESS;
+    }
+    const uint32_t copy = std::min<uint32_t>(*pCount, kTotal);
+    for (uint32_t i = 0; i < copy; ++i) pFormats[i] = kFormats[i];
+    *pCount = copy;
+    return copy < kTotal ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+VkResult VKAPI_CALL pnt_vkGetPhysicalDeviceSurfacePresentModesKHR(VkPhysicalDevice pd, uint64_t surface,
+                                                                  uint32_t* pCount, uint32_t* pModes) {
+    if (!pd || !surface || !pCount) return VK_ERROR_INITIALIZATION_FAILED;
+    static constexpr uint32_t kModes[] = {
+        2,  // VK_PRESENT_MODE_FIFO_KHR
+        0,  // VK_PRESENT_MODE_IMMEDIATE_KHR
+    };
+    constexpr uint32_t kTotal = sizeof(kModes) / sizeof(kModes[0]);
+    if (!pModes) {
+        *pCount = kTotal;
+        return VK_SUCCESS;
+    }
+    const uint32_t copy = std::min<uint32_t>(*pCount, kTotal);
+    for (uint32_t i = 0; i < copy; ++i) pModes[i] = kModes[i];
+    *pCount = copy;
+    return copy < kTotal ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
 VkResult VKAPI_CALL pnt_vkCreateWin32SurfaceKHR(VkInstance instance, const VkWin32SurfaceCreateInfoKHRAbi* ci,
                                                 const void*, uint64_t* pSurface) {
     if (!instance || !ci || !pSurface || !ci->hwnd) return VK_ERROR_INITIALIZATION_FAILED;
@@ -1570,6 +1648,14 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdSetViewport);
     if (std::strcmp(name, "vkCmdSetScissor") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCmdSetScissor);
+    if (std::strcmp(name, "vkGetPhysicalDeviceSurfaceSupportKHR") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceSurfaceSupportKHR);
+    if (std::strcmp(name, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
+    if (std::strcmp(name, "vkGetPhysicalDeviceSurfaceFormatsKHR") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceSurfaceFormatsKHR);
+    if (std::strcmp(name, "vkGetPhysicalDeviceSurfacePresentModesKHR") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceSurfacePresentModesKHR);
     if (std::strcmp(name, "vkCreateWin32SurfaceKHR") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateWin32SurfaceKHR);
     if (std::strcmp(name, "vkDestroySurfaceKHR") == 0)
