@@ -434,6 +434,10 @@ static NTSTATUS system_info(u32 cls, u64 buf, u32 len, u32* ret) {
             const u8 kdbg[3] = {0, 0, 0};
             return put_fixed(buf, len, ret, kdbg);
         }
+        case 0x73: {  // SystemErrorPortTimeouts {StartTimeout, CommTimeout}
+            const u32 timeouts[2] = {0, 0};
+            return put_fixed(buf, len, ret, timeouts);
+        }
         case 0x5A: {  // SystemBootEnvironmentInformation {BootIdentifier, FirmwareType, BootFlags}
             struct {
                 u8 id[16];
