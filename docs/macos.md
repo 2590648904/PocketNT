@@ -1,12 +1,13 @@
 # On a Mac with an Apple chip
 
-**Beta, for version 0.5.0.** There are two ways to use PocketNT on a Mac, each with a Windows of its own:
+**Beta, since version 0.5.0.** There are two ways to use PocketNT on a Mac, each with a Windows of its own:
 
 - [The app](#the-app) shows the Windows desktop in a window.
 - [The command](#the-command) runs `cmd.exe`, PowerShell and other console programs from the Mac's terminal. What programs print and their exit codes are
   passed on, so scripts can use them.
 
-Both have sound, and the app draws with the Mac's GPU. Neither is among the downloads before that version; [development.md](development.md) says how to build them.
+Both have sound, and the app draws with the Mac's GPU. The [downloads](https://github.com/everettjf/PocketNT/releases/latest) are
+`PocketNT-macos-app-arm64.zip`, the app, and `PocketNT-macos-arm64.tar.gz`, the command; [development.md](development.md) says how to build them.
 
 PocketNT needs a Linux. On a Mac it brings one: 8 MB, in a small virtual machine that the first command starts in about a fifth of a second
 and that turns itself off when nobody has used it for a minute. You need not install or set up anything else, and no password is asked for.
@@ -24,7 +25,7 @@ is for you to find out. In particular, **it is not settled whether they cover us
 
 ![The Windows desktop with File Explorer and Task Manager in a window on a Mac; the desktop around it is drawn](../site/static/images/mac.jpg)
 
-Open `PocketNT.app`. The first time it asks for the language of Windows and whether you accept Microsoft's terms, then downloads and installs Windows.
+Unpack `PocketNT-macos-app-arm64.zip`, move `PocketNT.app` to your programs and open it. The first time it asks for the language of Windows and whether you accept Microsoft's terms, then downloads and installs Windows.
 A download that was interrupted goes on where it stopped. Windows is in `~/Library/Application Support/PocketNT/windows.img`.
 
 - **Keys.** Command and Control are both Windows' Ctrl, so ⌘C and ⌘V copy and paste. Option is Alt. The right Command key is the Windows key.
@@ -51,7 +52,7 @@ cd PocketNT-macos-arm64
 It asks whether you accept Microsoft's terms, downloads Windows, checks every byte and unpacks what is needed into `windows.img`, the disk of the
 virtual machine. A download that was interrupted goes on where it stopped.
 
-Keep the folder somewhere in your home folder. What you build yourself is not notarized by Apple. That matters only after a browser has
+Keep the folder somewhere in your home folder. The downloads are notarized by Apple. What you build yourself is not notarized by Apple. That matters only after a browser has
 downloaded it, on another Mac: macOS refuses it there.
 
 | Option | |

@@ -20,13 +20,15 @@ if [ -n "${WAYLAND:-}" ]; then
     mkdir -m 700 "$XDG_RUNTIME_DIR"
     weston --backend=headless-backend.so --width=2000 --height=1400 --socket=pnt --idle-time=0 >"$work/screen.txt" 2>&1 &
     screen=$!
-    for ((i = 0; i < 50; i++)); do [ -S "$XDG_RUNTIME_DIR/pnt" ] && break; sleep 0.1; done
+    for ((i = 0; i < 600; i++)); do [ -S "$XDG_RUNTIME_DIR/pnt" ] && break; sleep 0.1; done
+    [ -S "$XDG_RUNTIME_DIR/pnt" ] || { echo "Weston did not start:" >&2; cat "$work/screen.txt" >&2; exit 2; }
 else
     export SDL_VIDEO_DRIVER=x11
     exec 8>"$work/number.txt"
     Xvfb -displayfd 8 -screen 0 2000x1400x24 -nolisten tcp >"$work/screen.txt" 2>&1 &
     screen=$!
-    for ((i = 0; i < 50; i++)); do [ -s "$work/number.txt" ] && break; sleep 0.1; done
+    for ((i = 0; i < 600; i++)); do [ -s "$work/number.txt" ] && break; sleep 0.1; done  # slow the first time on a new machine
+    [ -s "$work/number.txt" ] || { echo "Xvfb did not start:" >&2; cat "$work/screen.txt" >&2; exit 2; }
     DISPLAY=:$(cat "$work/number.txt")
     export DISPLAY
 fi

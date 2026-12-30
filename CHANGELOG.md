@@ -9,9 +9,6 @@
 - **Folders with many files** are faster where a program asks for one file at a time, as `xcopy` and installers do.
 - **File Explorer opened right after the start** of Windows no longer says now and then that a token does not exist.
 - **A sentence or password that comes at once**, from an input method or a password manager, keeps its capitals and signs: `from Windows, 1!` could become `from WindoWs, 11`.
-
-## 0.3.5
-
 - **Console programs no longer end at random**: a request to the console could be read wrongly, depending on what was in memory before. Installers that start many of them were hit most.
 - **Programs hear of changes in the registry**, those of other programs too. Google Chrome's installer could fail with error 1603 without that.
 - **`copy *.txt`** and other names with wildcards work in every program.
