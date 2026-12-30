@@ -945,6 +945,8 @@ NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one
 NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
+NTSYS(NtUserModifyWindowTouchCapability) { return 1; }        // RegisterTouchWindow: a finger is a mouse here
+NTSYS(NtUserSetProcessLaunchForegroundPolicy) { return 1; }  // any program may bring its window to the front
 // Direct Manipulation asks for a window's touches before the program sees them. It gets none: a finger that scrolls comes as the
 // mouse's wheel here, which programs understand anyway. But those that use it (Zed) want it to start.
 NTSYS(NtUserDelegateInput) { return window(c.arg(3)) != nullptr; }
