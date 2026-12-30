@@ -271,7 +271,7 @@ skipped. A fault in any of their processes is a failure too. With names, it runs
 ./scripts/test_app.sh
 ```
 
-tests the Android app: that Windows starts, programs in the desktop and in windows of their own, that Edge stays open, a
+tests the Android app: that Windows starts, that File Explorer and the other basic programs open and stay open, programs in the desktop and in windows of their own, that Edge stays open, a
 start without the GPU, and what happens when Windows is killed. It installs a debug build of its own beside the usual
 app; Windows has to be installed in that one by hand, once.
 
