@@ -57,6 +57,9 @@ final class Link {
         /** Where a mouse can go, in Windows pixels: a program may keep it in. */
         default void onCursorClip(Rect clip) { }
 
+        /** A game turns its view with the mouse, or no longer does. */
+        default void onPointerHeld(boolean held) { }
+
         /** A view's window was closed, or minimized. */
         default void onWindowGone() { }
 
@@ -311,6 +314,9 @@ final class Link {
                 listener.onCursor(v[0], v[1], v[2]);
                 break;
             }
+            case 'm':
+                listener.onPointerHeld(numbers(line)[0] != 0);
+                break;
             case 'k': {
                 int[] v = numbers(line);
                 listener.onCursorClip(new Rect(v[0], v[1], v[2], v[3]));

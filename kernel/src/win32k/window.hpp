@@ -257,6 +257,15 @@ struct LlKey {
     bool win_tap = false;  // the Windows key, and no other meanwhile
 };
 
+struct LlMouse {
+    u32 msg = 0, data = 0, flags = 0, time = 0;
+    u64 extra = 0;
+    i32 x = 0, y = 0;              // where the pointer would be
+    i32 to_x = 0, to_y = 0;        // what was said of it, and how far a mouse went
+    i32 by[2] = {};
+    bool relative = false;
+};
+
 struct Queue {
     u32 tid = 0, pid = 0;
     ShmEvent ev;  // anything new
@@ -265,6 +274,7 @@ struct Queue {
     sdeque<Msg> input;
     sdeque<Sent*> sent;
     sdeque<LlKey> ll_keys;  // low-level keyboard hook events (WH_KEYBOARD_LL) for this thread
+    sdeque<LlMouse> ll_mice;  // the same for WH_MOUSE_LL
     svector<Sent*> handling;  // taken off sent, being answered
     svector<Timer> timers;
     svector<u64> idle;  // windows that want to hear when nothing else is left here
@@ -373,6 +383,8 @@ std::shared_ptr<Dc> dc_get(u64 hdc);
 
 // Draws an icon at a surface position. False if the handle has no picture.
 bool draw_icon(Dc& d, u64 hicon, i32 x, i32 y, i32 cx, i32 cy, u32 flags = 3, bool flip = false);
+u32 pointer_shape();  // the same of the pointer as it is now: 0 as well where the program has hidden it
+bool pointer_held();  // a game turns its view with the mouse: it hides the pointer, and keeps it in one place
 u32 cursor_shape(u64 hcursor);  // an IDC_* number, 0 for none, 1 for a program's own
 i32 icon_pixels(u64 hicon, std::vector<u32>& bgra);  // its width and height, 0 if it has none
 
@@ -463,7 +475,9 @@ struct Input {
     struct RawUser { u32 pid, tid; u16 usage; u32 flags; u64 hwnd; };
     svector<RawUser> raw;
     i32 said_x = 0, said_y = 0;
+    u32 told_buttons = 0;  // as a hook heard of them, which may be ahead of `buttons`
     u64 warped = 0;  // ms: when a program last moved the pointer
+    u32 warps = 0;   // how often in a row, without half a second between
     // ClipCursor: where the thread keeps the mouse, until another one is in front. A finger still goes everywhere.
     Rect clip;
     u32 clip_tid = 0;
@@ -535,6 +549,10 @@ u32 ll_key_hook_owner();
 u64 call_ll_key_hooks(Call& c, const LlKey& k);
 void deliver_ll_keys(Call& c, Queue& q);
 void deliver_legacy_key(const LlKey& k);
+u32 ll_mouse_hook_owner();
+u64 call_ll_mouse_hooks(Call& c, const LlMouse& m);
+void deliver_ll_mice(Call& c, Queue& q);
+void deliver_mouse(const LlMouse& m);  // which no hook has kept
 void window_hooks_gone(u32 tid);
 void write_msg(u64 p, const Msg& m);
 

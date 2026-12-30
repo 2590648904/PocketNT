@@ -6,6 +6,9 @@
 - **Sleep** pauses all of Windows while you do something else: from the menu or the notification, or by itself after a time that you set (off by default). By felix021, [#565](https://github.com/everettjf/PocketNT/pull/565).
 - **Scale and resolution** change at once, without starting Windows anew. By felix021, [#554](https://github.com/everettjf/PocketNT/pull/554).
 - **A tap into a Command Prompt** or another console brings up the keyboard ([#612](https://github.com/everettjf/PocketNT/issues/612)).
+- **Games that turn the view with the mouse** no longer stop at the edge of the screen: PocketNT takes the mouse from Android while a game holds it, and gives it back afterwards. A pointer that a program hides is hidden, so that there are not two ([#621](https://github.com/everettjf/PocketNT/issues/621)).
+- **Tools that watch the mouse** (low-level mouse hooks) see its moves, buttons and wheel, and can keep them from others ([#625](https://github.com/everettjf/PocketNT/issues/625)).
+- **Esc on a keyboard** does not count as Android's Back ([#620](https://github.com/everettjf/PocketNT/issues/620)).
 - **The computer's name** can be changed, for example by `Rename-Computer` in PowerShell. It counts from the next start on ([#618](https://github.com/everettjf/PocketNT/issues/618)).
 - **The form for a report** opens in the browser, since GitHub's app leaves its questions out ([#566](https://github.com/everettjf/PocketNT/issues/566)).
 - **32-bit programs that start many threads** no longer run out of memory after some 1800 of them. By asidko, [#579](https://github.com/everettjf/PocketNT/pull/579).

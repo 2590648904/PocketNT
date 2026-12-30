@@ -363,8 +363,7 @@ Apart from what the next versions are about:
 - The 32-bit Firefox ends now and then in its first start, about once in ten times in our tests. It starts the next time.
 - The only devices are the computer, its processors, the display adapter, the disk, the network, the sound and game controllers: programs that look for USB
   devices or printers find none.
-- Low-level mouse hooks are accepted but not called. Low-level keyboard hooks, and hooks for all threads, see only
-  what goes to the program that set them.
+- Hooks for all threads, but for the low-level ones, see only what goes to the program that set them.
 - Security descriptors are kept with files but not enforced.
 - There is one DPI for the whole session, set when Windows starts. Programs that do not know about DPI are not scaled; they
   are told that they are aware of it.

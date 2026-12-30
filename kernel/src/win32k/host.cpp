@@ -148,6 +148,7 @@ struct Client {
     i32 seen_x = -1, seen_y = -1;  // the pointer, as last told: where it is and which buttons are down
     u32 seen_buttons = ~0u;
     Rect clip;             // where the mouse can go, as last told
+    bool mouse_held = false;  // whether a game holds it, as last told
     Rect unseen;           // of a view: what changed since it was drawn
     u64 told_at = 0;
     bool late = false;     // it took too long to copy, and is not waited for until it has caught up
@@ -632,13 +633,18 @@ void look_at(Client& c, std::vector<std::string>& out) {
         c.touch_y = now.touch_y;
         out.push_back(numbers('g', {static_cast<i32>(c.touch), c.touch_x, c.touch_y}));
     }
-    if (u32 shape = cursor_shape(now.cursor); shape != c.shape) {
+    if (u32 shape = pointer_shape(); shape != c.shape) {
         c.shape = shape;
         out.push_back(numbers('q', {static_cast<i32>(shape)}));
     }
     if (const Rect r = cursor_clip(); std::memcmp(&r, &c.clip, sizeof r) != 0) {
         c.clip = r;
         out.push_back(numbers('k', {r.left, r.top, r.right, r.bottom}));
+    }
+    // The app takes the mouse from Android then, or gives it back, which ends a press: not while a button is down.
+    if (const bool held = pointer_held(); held != c.mouse_held && !now.buttons) {
+        c.mouse_held = held;
+        out.push_back(numbers('m', {held}));
     }
     if (now.x != c.seen_x || now.y != c.seen_y || now.buttons != c.seen_buttons) {
         c.seen_x = now.x;

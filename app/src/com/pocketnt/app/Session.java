@@ -65,6 +65,7 @@ final class Session implements Link.Listener {
     private Link link, started;           // the running session, and the last one that was started
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
+    private volatile boolean pointerHeld;  // by a game, as last told
     private volatile Rect cursorClip;     // what the desktop was last told of it
     private final List<ProgramActivity> programs = new ArrayList<>();
     private PanelActivity front;          // where the user is, or was last
@@ -128,6 +129,7 @@ final class Session implements Link.Listener {
             if (link != null && link == started && !link.ended()) onLost();
         }, 500));
         menuButton = 0;
+        pointerHeld = false;
         started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         ++clipVersion;
         picture = null;
@@ -231,6 +233,7 @@ final class Session implements Link.Listener {
         desktop = a;
         external.setListener(a::onExternalOutputChanged);
         if (cursorClip != null) a.onCursorClip(cursorClip);
+        a.onPointerHeld(pointerHeld);
     }
 
     void detach(MainActivity a) {
@@ -451,6 +454,13 @@ final class Session implements Link.Listener {
         external.onCursorClip(clip);
         MainActivity d = desktop;
         if (d != null) d.onCursorClip(clip);
+    }
+
+    @Override
+    public void onPointerHeld(boolean held) {
+        pointerHeld = held;
+        MainActivity d = desktop;
+        if (d != null) d.onPointerHeld(held);
     }
 
     @Override

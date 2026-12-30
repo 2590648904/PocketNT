@@ -191,7 +191,10 @@ NTSYS(NtUserSetCursorPos) {
     i32 x = static_cast<i32>(c.arg32(0)), y = static_cast<i32>(c.arg32(1));
     keep_in_clip(x, y);
     set_cursor_pos(x, y);
-    input_state().warped = now_ms();
+    Input& in = input_state();
+    const u64 now = now_ms();
+    in.warps = now - in.warped < 500 ? std::min(in.warps + 1, 100u) : 1;
+    in.warped = now;
     return 1;
 }
 
@@ -522,10 +525,79 @@ void wheel(i32 delta, bool sideways = false) {
     post_input(w, sideways ? 0x20E /*WM_MOUSEHWHEEL*/ : 0x20A /*WM_MOUSEWHEEL*/, wp, lp);
 }
 
+struct Injected {  // by SendInput
+    u64 extra;
+    Call& call;
+};
+
+// Shows it to the low-level hook, on that thread, and goes on from there; false when there is none.
+bool hook_mouse(LlMouse m, const Injected* by) {
+    const u32 owner = ll_mouse_hook_owner();
+    Queue* q = owner ? find_queue(owner) : nullptr;
+    if (!q) return false;
+    m.time = static_cast<u32>(now_ms());
+    if (by) m.flags = 1 /*LLMHF_INJECTED*/, m.extra = by->extra;
+    if (by && by->call.th && static_cast<u32>(by->call.th->tid) == owner) {
+        if (!call_ll_mouse_hooks(by->call, m)) deliver_mouse(m);
+        return true;
+    }
+    if (m.msg == 0x200 && !q->ll_mice.empty()) {  // moves run together
+        LlMouse& last = q->ll_mice.back();
+        if (last.msg == 0x200 && last.relative == m.relative && last.flags == m.flags) {
+            m.by[0] += last.by[0], m.by[1] += last.by[1];
+            last = m;
+            return true;
+        }
+    }
+    q->ll_mice.push_back(m);
+    q->notify(0x40 /*QS_SENDMESSAGE*/);
+    return true;
+}
+
+// What came from the mouse: a hook sees a move, and each button, by itself.
+void mouse_came(i32 x, i32 y, u32 buttons, const i32* moved, const Injected* by = nullptr) {
+    Input& in = input_state();
+    const u32 changed = buttons ^ in.told_buttons;
+    in.told_buttons = buttons;
+    if (!ll_mouse_hook_owner()) return pointer(x, y, buttons, moved);
+    LlMouse m;
+    m.to_x = m.x = x, m.to_y = m.y = y;
+    if (moved) m.relative = true, m.by[0] = moved[0], m.by[1] = moved[1];
+    if (moved && in.warped && now_ms() - in.warped < 1000) m.x = in.x + moved[0], m.y = in.y + moved[1];
+    if (moved ? moved[0] || moved[1] : x != in.said_x || y != in.said_y || !changed) {
+        m.msg = 0x200;
+        if (!hook_mouse(m, by)) deliver_mouse(m);
+    }
+    static constexpr u32 kDown[] = {0x201, 0x204, 0x207};
+    for (u32 i = 0; i < 3; ++i) {
+        if (!(changed & (1u << i))) continue;
+        m.msg = kDown[i] + ((buttons >> i & 1) ? 0 : 1);
+        if (!hook_mouse(m, by)) deliver_mouse(m);
+    }
+}
+
+void wheel_came(i32 delta, bool sideways, const Injected* by = nullptr) {
+    LlMouse m;
+    m.msg = sideways ? 0x20E : 0x20A;
+    m.data = (u32(delta) & 0xFFFF) << 16;
+    m.x = input_state().x, m.y = input_state().y;
+    if (!hook_mouse(m, by)) wheel(delta, sideways);
+}
+
 // The user is there. Messengers stop sending and getting messages when nobody has touched anything for long.
 void input_came() { *gp<u32>(server_info() + srv::dwLastInput) = tick_count(); }
 
 }  // namespace
+
+void deliver_mouse(const LlMouse& m) {
+    Input& in = input_state();
+    static constexpr i32 kStays[2] = {};
+    if (m.msg == 0x200) return pointer(m.to_x, m.to_y, in.buttons, m.relative ? m.by : nullptr);
+    if (m.msg >= 0x20A) return wheel(static_cast<i16>(m.data >> 16), m.msg == 0x20E);
+    const u32 bit = m.msg < 0x204 ? 1 : m.msg < 0x207 ? 2 : 4;
+    const bool down = m.msg == 0x201 || m.msg == 0x204 || m.msg == 0x207;
+    pointer(in.said_x, in.said_y, down ? in.buttons | bit : in.buttons & ~bit, m.relative ? kStays : nullptr);
+}
 
 void deliver_legacy_key(const LlKey& k) {
     if (system_key(k.key, !(k.flags & 0x80), k.mods, k.win_tap) || k.quiet) return;
@@ -560,19 +632,19 @@ void input_line(const std::string& line) {
     }
     case 'w': {
         int d = 0;
-        if (std::sscanf(a, "%d", &d) == 1) wheel(d);
+        if (std::sscanf(a, "%d", &d) == 1) wheel_came(d, false);
         break;
     }
     case 'h': {
         int d = 0;
-        if (std::sscanf(a, "%d", &d) == 1) wheel(d, true);
+        if (std::sscanf(a, "%d", &d) == 1) wheel_came(d, true);
         break;
     }
     case 'm': {
         int x = 0, y = 0, by[2] = {};
         unsigned b = 0;
         const int n = std::sscanf(a, "%d %d %u %d %d", &x, &y, &b, &by[0], &by[1]);
-        if (n >= 3) pointer(x, y, b, n == 5 ? by : nullptr);
+        if (n >= 3) mouse_came(x, y, b, n == 5 ? by : nullptr);
         break;
     }
     case 'I':
@@ -645,7 +717,8 @@ NTSYS(NtUserSendInput) {
             }
         } else if (type == 0) {  // the mouse
             i32 dx = *gp<i32>(in), dy = *gp<i32>(in + 4), data = *gp<i32>(in + 8);
-            u32 flags = *gp<u32>(in + 12), buttons = input_state().buttons;
+            u32 flags = *gp<u32>(in + 12), buttons = input_state().told_buttons;
+            const Injected from{*gp<u64>(in + 24), c};
             i32 x = input_state().x, y = input_state().y;
             if (flags & 1) {  // MOUSEEVENTF_MOVE
                 bool absolute = flags & 0x8000;
@@ -658,9 +731,9 @@ NTSYS(NtUserSendInput) {
                 if (flags & (4u << (2 * b))) buttons &= ~(1u << b);
             }
             const i32 by[2] = {(flags & 1) ? dx : 0, (flags & 1) ? dy : 0};
-            if ((flags & 1) || buttons != input_state().buttons) pointer(x, y, buttons, (flags & 0x8001) == 0x8001 ? nullptr : by);
-            if (flags & 0x800) wheel(data);
-            if (flags & 0x1000) wheel(data, true);
+            if ((flags & 1) || buttons != input_state().told_buttons) mouse_came(x, y, buttons, (flags & 0x8001) == 0x8001 ? nullptr : by, &from);
+            if (flags & 0x800) wheel_came(data, false, &from);
+            if (flags & 0x1000) wheel_came(data, true, &from);
         }
     }
     return n;

@@ -237,6 +237,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     // ---- A mouse or trackpad for Windows alone ----
 
     private TextView captureButton;
+    private boolean held;  // a game turns its view with the mouse, which would stop at the edge of the screen
 
     private boolean wantsCapture() {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean("capture", false);
@@ -245,7 +246,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** Android gives the pointer to one window that has the focus, and takes it back with the focus. */
     protected void matchCapture() {
         if (panel == null) return;
-        boolean on = (wantsCapture() || isExternalOutputActive()) && hasWindowFocus() && bar.getVisibility() != View.VISIBLE && hasMouse();
+        boolean on = (wantsCapture() || held || isExternalOutputActive()) && hasWindowFocus() && bar.getVisibility() != View.VISIBLE && hasMouse();
         if (on && !panel.hasPointerCapture()) {
             // From 17 on Android makes a mouse out of a trackpad, unless asked for its fingers.
             if (Build.VERSION.SDK_INT >= 37) panel.requestPointerCapture(View.POINTER_CAPTURE_MODE_ABSOLUTE);
@@ -313,9 +314,24 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return (pads != null && pads.motion(e)) || super.dispatchGenericMotionEvent(e);
     }
 
+    private static final int KEY_ESC = 1;  // Linux' number of the key
+    private long escaped;                  // when Esc was last pressed or let go on a keyboard
+
+    /** Whether Back is only the Esc of a keyboard, which Windows got already. */
+    protected boolean backIsEscape() {
+        return SystemClock.uptimeMillis() - escaped < 300;
+    }
+
     /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (PanelView.fromKeyboard(e) && e.getScanCode() == KEY_ESC) {
+            // Some phones make Back of it, or send Back as well.
+            escaped = SystemClock.uptimeMillis();
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK)
+                e = new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_ESCAPE, e.getRepeatCount(), e.getMetaState(),
+                        e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource());
+        }
         Gamepads pads = gamepads();
         if (pads != null && pads.key(e)) return true;
         if (panel != null && panel.isShown() && !panel.hasFocus() && bar.getVisibility() != View.VISIBLE && PanelView.fromKeyboard(e))
@@ -1081,6 +1097,15 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     public void onCursorClip(Rect clip) {
         main.post(() -> {
             if (panel != null) panel.setCursorClip(clip);
+        });
+    }
+
+    @Override
+    public void onPointerHeld(boolean held) {
+        main.post(() -> {
+            if (this.held == held) return;
+            this.held = held;
+            matchCapture();
         });
     }
 

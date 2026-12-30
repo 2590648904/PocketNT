@@ -2,7 +2,7 @@
 // the thing happens to, through user32's dispatchers, which also build the CWPSTRUCTs.
 //
 // Hooks are only called on threads of the process that set them; no DLL is carried into other programs.
-// WH_KEYBOARD_LL is dispatched on the thread that installed it; WH_MOUSE_LL is accepted and not called.
+// WH_KEYBOARD_LL and WH_MOUSE_LL are called on the thread that set them, for what goes to every program.
 #include <algorithm>
 #include <cstring>
 
@@ -330,15 +330,18 @@ bool call_message_filter(Call& c, u32 code, u64 msg) {
     return call_hooks(c, WH_SYSMSGFILTER, code, 0, msg) || call_hooks(c, WH_MSGFILTER, code, 0, msg);
 }
 
-u32 ll_key_hook_owner() {
+static u32 ll_owner(i32 type) {
     if (!session_has(SLOT_WINDOW_HOOKS)) return 0;
     const auto& v = hooks().v;
     for (size_t i = v.size(); i--;) {
-        if (v[i].type != WH_KEYBOARD_LL) continue;
+        if (v[i].type != type) continue;
         if (Queue* q = find_queue(v[i].owner); q && !hung(*q)) return v[i].owner;
     }
     return 0;
 }
+
+u32 ll_key_hook_owner() { return ll_owner(WH_KEYBOARD_LL); }
+u32 ll_mouse_hook_owner() { return ll_owner(WH_MOUSE_LL); }
 
 bool has_ll_key_hook() { return ll_key_hook_owner() != 0; }
 
@@ -367,6 +370,33 @@ void deliver_ll_keys(Call& c, Queue& q) {
         LlKey k = q.ll_keys.front();
         q.ll_keys.pop_front();
         if (!call_ll_key_hooks(c, k)) deliver_legacy_key(k);
+    }
+}
+
+u64 call_ll_mouse_hooks(Call& c, const LlMouse& m) {
+    W32Thread& t = w32(c);
+    if (t.ll_mouse_depth >= 4) return 0;
+    update_hooks(t);
+    if (!hooked(c, WH_MOUSE_LL)) return 0;
+    HeapBlock at(g_wow ? 24 : 32);  // MSLLHOOKSTRUCT
+    gp<i32>(at.p)[0] = m.x;
+    gp<i32>(at.p)[1] = m.y;
+    *gp<u32>(at.p + 0x08) = m.data;
+    *gp<u32>(at.p + 0x0C) = m.flags;
+    *gp<u32>(at.p + 0x10) = m.time;
+    if (g_wow) *gp<u32>(at.p + 0x14) = static_cast<u32>(m.extra);
+    else *gp<u64>(at.p + 0x18) = m.extra;
+    ++t.ll_mouse_depth;
+    const u64 r = first_hook(c, WH_MOUSE_LL, HookCall{0 /*HC_ACTION*/, m.msg, at.p});
+    --t.ll_mouse_depth;
+    return r;
+}
+
+void deliver_ll_mice(Call& c, Queue& q) {
+    while (!q.ll_mice.empty()) {
+        const LlMouse m = q.ll_mice.front();
+        q.ll_mice.pop_front();
+        if (!call_ll_mouse_hooks(c, m)) deliver_mouse(m);
     }
 }
 
