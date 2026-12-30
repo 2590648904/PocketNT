@@ -78,6 +78,16 @@ static bool starts_with_i(const std::u16string& s, const std::u16string& prefix)
     return s.size() >= prefix.size() && ieq(s.substr(0, prefix.size()), prefix);
 }
 
+// A name as the cache has it for finding: the same whatever the case of its letters. Most names are ASCII, and need no detour.
+static std::string fold_name(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) {
+        if (static_cast<unsigned char>(c) >= 0x80) return narrow(fold(widen(out)));
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+    }
+    return out;
+}
+
 // inotify hears nothing of what others do behind FUSE, as in the phone's shared storage.
 static bool on_disk(const char* path) {
     struct statfs fs;
@@ -96,10 +106,10 @@ struct Listing {
     bool settled = false;  // read long enough after the last change to have it all
     bool twins = false;    // there are names that differ in case only
     int watch = -1;
-    std::unordered_map<std::u16string, std::string> names;  // folded, and as they are
+    std::unordered_map<std::string, std::string> names;  // ASCII-folded, and as they are
 
     void add(const char* name) {
-        auto [it, fresh] = names.emplace(fold(widen(name)), name);
+        auto [it, fresh] = names.emplace(fold_name(name), name);
         if (!fresh && it->second != name) twins = true;
     }
     bool read(const char* dir) {
@@ -148,7 +158,7 @@ static void hear_changes() {
             } else if (l.twins) {
                 unwatch(l);
             } else {
-                l.names.erase(fold(widen(e->name)));
+                l.names.erase(fold_name(e->name));
             }
         }
     }
@@ -157,7 +167,7 @@ static void hear_changes() {
 // Finds the entry of dir whose name matches comp case-insensitively.
 static bool find_entry(const std::string& dir, const struct stat& sb, const std::string& comp, std::string& out) {
     const char* path = dir.empty() ? "/" : dir.c_str();
-    std::u16string want = fold(widen(comp));
+    std::string want = fold_name(comp);
     std::lock_guard lk(g_listings_mu);
     hear_changes();
     if (g_listings.size() > 512) {
