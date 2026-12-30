@@ -455,6 +455,7 @@ NTSYS(NtUserBeginPaint) {
     w->set_update(Rect{});
     w->erase = false;
     repaint_children(w, upd);
+    erase_siblings(w, upd);
     u64 hdc = window_dc(w, false, &upd);
     if (erase) {
         erase = send_message(c, w, 0x14 /*WM_ERASEBKGND*/, hdc, 0) == 0;
