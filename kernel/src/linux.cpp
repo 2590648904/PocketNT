@@ -413,6 +413,31 @@ void linux_check(const std::string& root) {
     if (access(root.c_str(), W_OK) != 0) refuse(root + " cannot be written to: " + std::strerror(errno) + ".");
 }
 
+// MRS and MSR of the registers S3_3_C9_C12_0 to S3_3_C9_C14_7. In their place stands UDF with a number of its own, which
+// has the bits in which they differ: whether it reads, CRm, op2 and the register of the program.
+constexpr u32 kCounterMask = 0xFFDFF000, kCounter = 0xD51B9000, kStandIn = 0xA000, kStandInMask = 0xFFFFF000;
+
+void linux_replace_counters(u8* code, u64 bytes) {
+    for (u64 at = 0; at + 4 <= bytes; at += 4) {
+        u32 w;
+        std::memcpy(&w, code + at, 4);
+        const u32 crm = w >> 8 & 15;
+        if ((w & kCounterMask) != kCounter || crm < 12 || crm > 14) continue;
+        w = kStandIn | (w >> 21 & 1) << 10 | (crm - 12) << 8 | (w & 0xFF);
+        std::memcpy(code + at, &w, 4);
+    }
+}
+
+u32 linux_counter(u32 w) {
+    if ((w & kStandInMask) != kStandIn || w >> 11 & 1 || (w >> 8 & 3) == 3) return w;
+    return kCounter | (w >> 10 & 1) << 21 | ((w >> 8 & 3) + 12) << 8 | (w & 0xFF);
+}
+
+bool linux_no_counter() {
+    static const bool none = std::getenv("POCKETNT_NO_COUNTER") != nullptr;
+    return none;
+}
+
 void linux_allow_peers() { prctl(PR_SET_PTRACER, -1ul, 0, 0, 0); }  // fails without Yama, where it is not needed
 
 std::string linux_zone() { return zone().name; }

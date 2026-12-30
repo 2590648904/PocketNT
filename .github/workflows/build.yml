@@ -171,6 +171,8 @@ jobs:
     if: ${{ needs.checks.outputs.windows == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    env:
+      POCKETNT_NO_COUNTER: 1  # a read of the cycle counter that was not replaced ends the program
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -237,7 +239,7 @@ jobs:
           bad=0
           for image in debian:stable-slim fedora:latest alpine:latest; do
             got=0
-            out=$(timeout 300 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/pnt" -w /pnt "$image" \
+            out=$(timeout 300 docker run --rm -e POCKETNT_NO_COUNTER --user "$(id -u):$(id -g)" -v "$PWD:/pnt" -w /pnt "$image" \
               ./pocketnt cmd.exe /c 'ver& exit 7' 2>&1 < /dev/null) || got=$?
             echo "$image: code $got: $out"
             [ $got = 7 ] && grep -q 'Microsoft Windows' <<< "$out" || bad=1

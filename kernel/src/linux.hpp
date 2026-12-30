@@ -16,6 +16,15 @@ void linux_check(const std::string& root);
 // Lets the other processes of the session read and write this one's memory, where Linux keeps that to parents (Yama).
 void linux_allow_peers();
 
+// Windows' code reads the processor's cycle counter and its neighbours (PMCCNTR_EL0, ...). Processors report a fault then,
+// and trap.cpp answers it. Some virtual machines have no answer to the instruction and end as a whole. So the kernel's copies
+// of images get another one in its place, which is illegal everywhere: this changes `bytes` of code.
+void linux_replace_counters(u8* code, u64 bytes);
+// The instruction that stands behind such a one; any other is given back as it is.
+u32 linux_counter(u32 instruction);
+// For tests: a read by code that was not changed is to end the program, as it would end such a machine (POCKETNT_NO_COUNTER=1).
+bool linux_no_counter();
+
 // The time zone: its name ("Europe/Berlin"; empty if there is none), and what it adds to UTC, in seconds.
 std::string linux_zone();
 i32 linux_seconds_east(time_t t);
