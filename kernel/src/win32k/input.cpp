@@ -383,17 +383,19 @@ void packet(Window* w, char16_t ch, bool down) {
 }
 
 void character(u32 ch) {
-    // When a low-level keyboard hook is active, synthesize real keystrokes for characters that map
-    // to a key in the active layout so on-screen keyboards and Android IME commitText reach the hook.
-    if (ch <= 0xFFFF && has_ll_key_hook()) {
+    // What a key of the layout types comes as that key, also from a keyboard on the screen: hooks for all keys look for keys, games and
+    // players have shortcuts, and some fields for a password take nothing else.
+    if (ch >= 0x20 && ch <= 0xFFFF) {
         const u32 mapped = key_for(static_cast<char16_t>(ch));
         if (mapped != ~0u && !(mapped & 0x600)) {
             const u8 vk = static_cast<u8>(mapped & 0xFF);
-            const bool need_shift = (mapped & 0x100) != 0 && !(input_state().keys[0x10] & 0x80);
-            if (need_shift) key(0xA0, true);
+            const u8* keys = input_state().keys;
+            const bool caps = vk >= 'A' && vk <= 'Z' && (keys[0x14] & 1);
+            const bool shift = ((mapped & 0x100) != 0) != caps && !(keys[0x10] & 0x80);
+            if (shift) key(0xA0, true);
             key(vk, true, false, static_cast<char16_t>(ch));
             key(vk, false);
-            if (need_shift) key(0xA0, false);
+            if (shift) key(0xA0, false);
             return;
         }
     }
