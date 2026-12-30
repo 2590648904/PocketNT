@@ -3,8 +3,10 @@ capabilities 0: type 1 1, buttons f3ff, motors ff ff
 shaken 0 1167
 controller: \\?\usb#vid_045e&pid_028e#pnt0#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}
   USB\VID_045E&PID_028E\PNT0, Xbox 360 Controller for Windows
+  its class: XnaComposite, in the registry XnaComposite
 HID: \\?\hid#vid_045e&pid_028e&ig_00#pnt0#{4d1e55b2-f16f-11cf-88cb-001111000030}
   HID\VID_045E&PID_028E&IG_00\PNT0, HID-compliant game controller
+  its class: HIDClass, in the registry HIDClass
 among all devices now: USB\VID_045E&PID_028E\PNT0 below HTREE\ROOT\0, HID\VID_045E&PID_028E&IG_00\PNT0 below USB\VID_045E&PID_028E\PNT0, others 1
 raw input: 045e:028e usage 1:5, data 1
   \\?\HID#VID_045E&PID_028E&IG_00#PNT0#{4d1e55b2-f16f-11cf-88cb-001111000030}
