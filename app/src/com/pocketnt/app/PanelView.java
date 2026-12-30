@@ -44,6 +44,7 @@ import java.util.function.IntUnaryOperator;
 final class PanelView extends View {
     private Link link;
     private Runnable touched = () -> { };
+    private Runnable threeFingerTap = () -> { };
     private final Paint paint = new Paint();
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint padPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -87,6 +88,7 @@ final class PanelView extends View {
     }
 
     private boolean zoomable = true;  // with two fingers
+    private boolean threeFingerMenu;  // disabled by default; opt-in via display settings
 
     void setZoomable(boolean on) {
         zoomable = on;
@@ -94,6 +96,10 @@ final class PanelView extends View {
         zoom = 1;
         panX = panY = 0;
         invalidate();
+    }
+
+    void setThreeFingerMenu(boolean on) {
+        threeFingerMenu = on;
     }
 
     /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
@@ -115,6 +121,11 @@ final class PanelView extends View {
     /** Runs on each touch of the desktop. */
     void onTouched(Runnable r) {
         touched = r;
+    }
+
+    /** Runs on a quick three-finger tap (shows or hides the menu bar). */
+    void onThreeFingerTap(Runnable r) {
+        threeFingerTap = r;
     }
 
     /** Switches the phone view into a dedicated touchpad surface while outputting to an external display. */
@@ -438,7 +449,7 @@ final class PanelView extends View {
     private Doing doing = Doing.NOTHING;
     private float downX, downY;    // where the finger went down, in the view
     private float atX, atY;        // the last place, in the view
-    private long downTime;
+    private long downTime, twoDownTime;
     private float zoom = 1, panX, panY;
     private float span, span0;     // between two fingers
     private float leftX, leftY;    // of a scroll, less than a step, in desktop pixels
@@ -461,7 +472,6 @@ final class PanelView extends View {
         kindDrags = drags;
         kindX = x;
         kindY = y;
-        if (doing == Doing.WAITING && Math.hypot(atX - downX, atY - downY) > slop) decide();
     }
 
     private void onLongPress() {
@@ -540,7 +550,7 @@ final class PanelView extends View {
             return onTouchMouse(e);
         }
         if (multiActive) return onMultiGesture(e);
-        if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= 3 && zoom <= 1.05f) {
+        if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= 3) {
             startMultiGesture(e);
             return true;
         }
@@ -565,7 +575,8 @@ final class PanelView extends View {
                 removeCallbacks(longPress);
                 removeCallbacks(decide);
                 if (doing == Doing.DRAGGING) press(atX, atY, 0);
-                doing = Doing.TWO;
+                if (doing != Doing.SCROLLING) doing = Doing.TWO;
+                twoDownTime = e.getEventTime();
                 span = span0 = spanOf(e);
                 atX = downX = average(e, true);
                 atY = downY = average(e, false);
@@ -580,7 +591,7 @@ final class PanelView extends View {
                     case WAITING:
                         atX = x;
                         atY = y;
-                        if (Math.hypot(x - downX, y - downY) > slop) decide();
+                        if (Math.hypot(x - downX, y - downY) > slop) startDrag();
                         return true;
                     case HELD:
                         atX = x;
@@ -600,9 +611,17 @@ final class PanelView extends View {
                 atY = y;
                 return true;
             case MotionEvent.ACTION_POINTER_UP:
-                if (doing == Doing.TWO && e.getPointerCount() == 2 && e.getEventTime() - downTime < 300)
+                if (doing == Doing.TWO && e.getPointerCount() == 2 && e.getEventTime() - twoDownTime < 300)
                     click(downX, downY, 2);  // a tap with two fingers
-                if (doing != Doing.SCROLLING) doing = Doing.NOTHING;
+                if (doing == Doing.SCROLLING && e.getPointerCount() == 2) {
+                    // Re-anchor to the remaining finger so scrolling continues smoothly without a jump.
+                    int keep = e.getActionIndex() == 0 ? 1 : 0;
+                    atX = e.getX(keep);
+                    atY = e.getY(keep);
+                    speed.clear();
+                } else if (doing != Doing.SCROLLING) {
+                    doing = Doing.NOTHING;
+                }
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(longPress);
@@ -744,7 +763,7 @@ final class PanelView extends View {
                 float dy = averageAll(e, false) - multiStartY;
                 float dist = (float) Math.hypot(dx, dy);
                 if (dist > dp(16)) multiMoved = true;
-                if (dist >= dp(48)) {
+                if (zoom <= 1.05f && dist >= dp(48)) {
                     multiFired = true;
                     boolean horiz = Math.abs(dx) > Math.abs(dy);
                     swipe(multiMax, horiz, horiz ? dx : dy);
@@ -754,7 +773,10 @@ final class PanelView extends View {
             case MotionEvent.ACTION_UP:
                 if (!multiFired && !multiMoved && SystemClock.uptimeMillis() - multiStartTime < 380) {
                     if (multiMax >= 4) sendChord(VK_LWIN, 0, VK_N);
-                    else sendChord(VK_LWIN, 0, VK_S);
+                    else if (threeFingerMenu) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        threeFingerTap.run();
+                    }
                 }
                 resetMultiGesture();
                 return true;
@@ -1096,7 +1118,7 @@ final class PanelView extends View {
     // still point as themselves.
 
     private static final int MB_LEFT = 1, MB_RIGHT = 2;
-    private static final int M_NONE = 0, M_ONE = 1, M_TWO = 2, M_SCROLL = 3, M_PINCH = 4, M_PAN = 5, M_DONE = 6;
+    private static final int M_NONE = 0, M_ONE = 1, M_TWO = 2, M_SCROLL = 3, M_PINCH = 4, M_PAN = 5, M_TWO_DRAG = 6, M_DONE = 7;
 
     private boolean mouseMode;
     private boolean hardwarePointer;           // a mouse or a pen points
@@ -1111,9 +1133,12 @@ final class PanelView extends View {
     private float mouseSpeed;                  // eased finger speed, in dp a millisecond
     private long mouseMoveAt;
     private int mDoing = M_NONE;
+    private int mThreeMax;
+    private long mTwoDownTime, mThreeDownTime;
     private float mDownX, mDownY, mLastX, mLastY, mSpan, mSpan0;
     private boolean mMoved, mDragHeld, mVbSideways;
     private final Runnable mLongPress = this::onMouseLongPress;
+    private final Runnable mTwoLongPress = this::onMouseTwoLongPress;
     private final Runnable unpulse = this::invalidate;
     private Runnable mouseModeChanged = () -> { };
 
@@ -1137,6 +1162,7 @@ final class PanelView extends View {
         removeCallbacks(longPress);
         removeCallbacks(decide);
         removeCallbacks(mLongPress);
+        removeCallbacks(mTwoLongPress);
         resetMultiGesture();
         fling.forceFinished(true);
         doing = Doing.NOTHING;
@@ -1365,6 +1391,7 @@ final class PanelView extends View {
 
     private void releaseVirtualMouse() {
         removeCallbacks(mLongPress);
+        removeCallbacks(mTwoLongPress);
         removeCallbacks(clickAfterAll);
         awayAt = 0;
         if (virtualButtons != 0) {
@@ -1384,6 +1411,17 @@ final class PanelView extends View {
     private void onMouseLongPress() {
         if (mDoing != M_ONE || mMoved || mDragHeld) return;
         mDragHeld = true;
+        virtualButtons |= MB_LEFT;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        sendCursor();
+        invalidate();
+    }
+
+    /** Holding two fingers briefly in pointer mode engages left-button drag for moving windows or files. */
+    private void onMouseTwoLongPress() {
+        if (mDoing != M_TWO || mMoved || mDragHeld) return;
+        mDragHeld = true;
+        mDoing = M_TWO_DRAG;
         virtualButtons |= MB_LEFT;
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         sendCursor();
@@ -1435,19 +1473,42 @@ final class PanelView extends View {
                 invalidate();
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
-                if (mDragHeld) releaseDrag();
                 removeCallbacks(mLongPress);
-                if (externalTouchpad && e.getPointerCount() >= 3) {
-                    mDoing = M_NONE;
-                    mouseTouching = false;
-                    startMultiGesture(e);
+                removeCallbacks(mTwoLongPress);
+                if (e.getPointerCount() >= 3) {
+                    if (mDragHeld) releaseDrag();
+                    if (externalTouchpad) {
+                        mDoing = M_NONE;
+                        mouseTouching = false;
+                        startMultiGesture(e);
+                        return true;
+                    }
+                    mDownX = mLastX = averageAll(e, true);
+                    mDownY = mLastY = averageAll(e, false);
+                    if (mDoing != M_PAN) {
+                        mThreeDownTime = e.getEventTime();
+                        mThreeMax = e.getPointerCount();
+                        mMoved = false;
+                    } else {
+                        mThreeMax = Math.max(mThreeMax, e.getPointerCount());
+                    }
+                    mDoing = M_PAN;
                     return true;
                 }
+                if (mDoing == M_SCROLL || mDoing == M_TWO_DRAG) {
+                    mSpan = mSpan0 = spanOf(e);
+                    mLastX = averageAll(e, true);
+                    mLastY = averageAll(e, false);
+                    return true;
+                }
+                if (mDragHeld) releaseDrag();
                 mSpan = mSpan0 = spanOf(e);
                 mDownX = mLastX = averageAll(e, true);
                 mDownY = mLastY = averageAll(e, false);
+                mTwoDownTime = e.getEventTime();
                 mMoved = false;
-                mDoing = e.getPointerCount() >= 3 ? M_PAN : M_TWO;
+                mDoing = M_TWO;
+                postDelayed(mTwoLongPress, 320);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (externalTouchpad) {
@@ -1458,8 +1519,27 @@ final class PanelView extends View {
                     panMouse(e);
                     return true;
                 }
+                if (mDoing == M_TWO_DRAG) {
+                    float x = e.getPointerCount() > 1 ? averageAll(e, true) : e.getX();
+                    float y = e.getPointerCount() > 1 ? averageAll(e, false) : e.getY();
+                    float dx = x - mLastX, dy = y - mLastY;
+                    if (dx != 0 || dy != 0) moveCursorBy(dx, dy);
+                    mLastX = x;
+                    mLastY = y;
+                    if (externalTouchpad) invalidate();
+                    return true;
+                }
                 if (e.getPointerCount() > 1) {
                     twoFingersMouse(e);
+                    return true;
+                }
+                if (mDoing == M_SCROLL) {
+                    float x = e.getX(), y = e.getY();
+                    sideways = mVbSideways;
+                    scroll(x - mLastX, y - mLastY);
+                    mLastX = x;
+                    mLastY = y;
+                    if (externalTouchpad) invalidate();
                     return true;
                 }
                 if (mDoing == M_ONE) {
@@ -1482,7 +1562,23 @@ final class PanelView extends View {
                 if (externalTouchpad) invalidate();
                 return true;
             case MotionEvent.ACTION_POINTER_UP:
-                if (mDoing == M_TWO && !mMoved) clickAtCursor(MB_RIGHT);
+                removeCallbacks(mTwoLongPress);
+                if (mDoing == M_TWO && !mMoved && e.getPointerCount() == 2 && e.getEventTime() - mTwoDownTime < 350)
+                    clickAtCursor(MB_RIGHT);
+                if ((mDoing == M_SCROLL || mDoing == M_TWO_DRAG) && e.getPointerCount() == 2) {
+                    int keep = e.getActionIndex() == 0 ? 1 : 0;
+                    mLastX = e.getX(keep);
+                    mLastY = e.getY(keep);
+                    return true;
+                }
+                if (mDoing == M_PAN && !mMoved && mThreeMax == 3 && e.getEventTime() - mThreeDownTime < 380) {
+                    if (threeFingerMenu) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        threeFingerTap.run();
+                    }
+                    mDoing = M_DONE;
+                    return true;
+                }
                 if (mDoing == M_PINCH || mDoing == M_PAN) {
                     // What is visible changed: keep the pointer on it.
                     clampCursorToVisible();
@@ -1493,11 +1589,15 @@ final class PanelView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(mLongPress);
+                removeCallbacks(mTwoLongPress);
                 if (mDoing == M_ONE) {
                     if (mMoved || mDragHeld) releaseDrag();
                     else tapMouse(e.getX(), e.getY(), e.getEventTime());
+                } else if (mDragHeld) {
+                    releaseDrag();
                 }
                 mDoing = M_NONE;
+                mThreeMax = 0;
                 mDragHeld = false;
                 mouseTouching = false;
                 if (externalTouchpad) {
@@ -1507,8 +1607,10 @@ final class PanelView extends View {
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(mLongPress);
+                removeCallbacks(mTwoLongPress);
                 releaseDrag();
                 mDoing = M_NONE;
+                mThreeMax = 0;
                 mDragHeld = false;
                 mouseTouching = false;
                 if (externalTouchpad) {
@@ -1571,6 +1673,7 @@ final class PanelView extends View {
             float spread = Math.abs(now - mSpan0);
             float travel = (float) Math.hypot(x - mDownX, y - mDownY);
             if (Math.max(spread, travel) < dp(12)) return;
+            removeCallbacks(mTwoLongPress);
             mMoved = true;
             if (!zoomable && travel < dp(12)) return;
             if (!externalTouchpad && zoomable && spread >= travel * 0.7f && spread >= dp(10)) {
@@ -1607,12 +1710,16 @@ final class PanelView extends View {
         float x = averageAll(e, true), y = averageAll(e, false);
         if (mDoing != M_PAN) {
             mDoing = M_PAN;
-            mLastX = x;
-            mLastY = y;
+            mDownX = mLastX = x;
+            mDownY = mLastY = y;
+            mThreeDownTime = e.getEventTime();
+            mThreeMax = e.getPointerCount();
+            mMoved = false;
             return;
         }
+        if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(12)) mMoved = true;
         float dx = x - mLastX, dy = y - mLastY;
-        if (dx != 0 || dy != 0) {
+        if (mMoved && zoom > 1.01f && (dx != 0 || dy != 0)) {
             panX += dx;
             panY += dy;
             updateDst();
