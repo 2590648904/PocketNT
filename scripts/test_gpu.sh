@@ -25,15 +25,20 @@ kinds=(
 )
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-known() {  # a scene that may differ
-    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^52 of 53 scenes/52 of 52 scenes/" "$tmp/$name.out"
+known() {  # a scene that may differ: it no longer counts
+    grep -q "^$1: DIFFERENT" "$tmp/$name.out" || return 0
+    local all
+    all=$(sed -n 's/^[0-9]* of \([0-9]*\) scenes are the same.*/\1/p' "$tmp/$name.out")
+    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/ of $all scenes/ of $((all - 1)) scenes/" "$tmp/$name.out"
 }
 one() {  # directory, name:environment
     local name=${2%%:*} env=${2#*:}
     adb shell "cd $1 && $env timeout 120 ./pocketnt --root rootfs C:\\\\t\\\\gpu.exe 2>&1" </dev/null | tr -d '\r' >"$tmp/$name.out" || true
-    # Two scenes show what we cannot do for such a GPU. How many instances an indirect draw has only the GPU knows: without divisors each has
+    # Three scenes show what we cannot do for such a GPU. How many instances an indirect draw has only the GPU knows: without divisors each has
     # data of its own then. And on Mali only its geometry shaders can say into which layer they draw.
+    # Without clip distances there are none that cull either, and pixel shaders stand in only for those that clip.
     [[ $env == *divisor* ]] && known primitives
+    [[ $env == *LACKS=clip* ]] && known culled
     [[ $env == *geometry* && $(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r') == mali ]] && known layered
     if grep -q "^\([0-9]*\) of \1 scenes are the same" "$tmp/$name.out"; then
         echo "ok   $name"
