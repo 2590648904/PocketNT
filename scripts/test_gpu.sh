@@ -26,7 +26,7 @@ kinds=(
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 known() {  # a scene that may differ
-    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^50 of 51 scenes/50 of 50 scenes/" "$tmp/$name.out"
+    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^51 of 52 scenes/51 of 51 scenes/" "$tmp/$name.out"
 }
 one() {  # directory, name:environment
     local name=${2%%:*} env=${2#*:}

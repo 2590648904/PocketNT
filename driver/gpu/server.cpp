@@ -3730,14 +3730,14 @@ void run(const Command* c) {
             }
             while (head == tail) {
                 if (g_cache_new >= 8) save_pipeline_cache();
-                g_header->sleeping = 1;
+                __atomic_store_n(&g_header->sleeping, 1u, __ATOMIC_RELAXED);
                 __atomic_thread_fence(__ATOMIC_SEQ_CST);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
                 if (head != tail) break;
                 sleep_while_one(&g_header->sleeping);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
-            g_header->sleeping = 0;
+            __atomic_store_n(&g_header->sleeping, 0u, __ATOMIC_RELAXED);
         }
         while (tail != head) {
             auto* c = reinterpret_cast<const Command*>(g_ring + (tail & (kRingSize - 1)));
