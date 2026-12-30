@@ -310,6 +310,21 @@ final class PanelView extends View {
             dst.set(left, top, left + w, top + h);
             return scale;
         }
+        // In landscape the keyboard and its key row overlay the desktop. Keep
+        // its scale, pan and touch mapping, including an explicit height cap.
+        boolean upright = portrait();
+        int covered = upright ? keyboardHeight : 0;
+        if (typingHeight > 0 && (typingHeight < 100 || covered > 0 || (upright && getPaddingBottom() > 0))) {
+            // Fixed heights stay at the top even as the IME animates. Only Auto tracks its inset.
+            int available = desktopHeight(typingHeight);
+            if (typingHeight == 100 && covered > 0)
+                available = Math.max(1, Math.min(available, getHeight() - covered));
+            float scale = Math.min(getWidth() / (float) bw, available / (float) bh);
+            float left = (getWidth() - bw * scale) / 2;
+            dst.set(left, 0, left + bw * scale, bh * scale);
+            paint.setFilterBitmap(smoothWhenZoomed);
+            return scale;
+        }
         float scale = zoom * Math.min(getWidth() / (float) bw, getHeight() / (float) bh);
         float w = bw * scale, h = bh * scale;
         if (stretched) {
@@ -322,8 +337,8 @@ final class PanelView extends View {
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
         // Above the soft keyboard, enough of the desktop slides up to keep the caret (or taskbar) in sight.
-        if (keyboardHeight > 0) {
-            float visibleBottom = getHeight() - keyboardHeight;
+        if (covered > 0) {
+            float visibleBottom = getHeight() - covered;
             if (!caret.isEmpty()) {
                 float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
                 if (below > 0) top -= below;
@@ -1611,6 +1626,24 @@ final class PanelView extends View {
 
     private boolean keyboardWanted, shownKeyboard;
     private int keyboardHeight;
+    private int typingHeight;
+
+    private boolean portrait() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    // Ignore any pending portrait padding during a turn to landscape. IME
+    // insets are transient and never change the resolution Windows sees.
+    int desktopHeight(int percent) {
+        if (percent == 100) return portrait() ? Math.max(1, getHeight() - getPaddingBottom()) : getHeight();
+        return percent > 0 ? Math.max(1, getHeight() * percent / 100) : getHeight();
+    }
+
+    /** A percentage of the panel in the current orientation. Zero keeps the usual pan to the caret. */
+    void typingHeight(int percent) {
+        typingHeight = Math.max(0, Math.min(100, percent));
+        invalidate();
+    }
 
     private boolean byItself;  // it came up for a text field, and goes with it
     private boolean onlyAsked;

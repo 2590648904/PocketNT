@@ -6,6 +6,7 @@ import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -208,6 +209,7 @@ public final class MainActivity extends PanelActivity {
 
     private void showDesktop() {
         showPanel();
+        panel.typingHeight(typingHeight());
         makeBar();
         ProgramActivity.offerApps(this);
         if (session.external().isActive()) {
@@ -648,7 +650,7 @@ public final class MainActivity extends PanelActivity {
 
     /** The shape of the desktop: an index into SHAPES, of which the first is the screen's own. */
     private int shape() {
-        int i = getSharedPreferences("app", MODE_PRIVATE).getInt(PREF_SHAPE, 0);
+        int i = displayValue(PREF_SHAPE, 0);
         return i > 0 && i < SHAPES.length ? i : 0;
     }
 
@@ -661,11 +663,14 @@ public final class MainActivity extends PanelActivity {
         }
         int[] all = super.desktopSize(), shape = SHAPES[shape()];
         if (all[0] <= 0 || all[1] <= 0) return all;
+        // With a fixed height and the screen's own shape keep the full width and text size.
+        // Opening an IME never changes the resolution of Windows.
+        if (shape[0] == 0 && panel != null && panel.getHeight() > 0)
+            all[1] = Math.round(all[1] * (panel.desktopHeight(typingHeight()) / (float) panel.getHeight()));
         int[] out = shaped(all[0], all[1], shape[0], shape[1]);
         return new int[] {Math.max(320, out[0]), Math.max(240, out[1])};
     }
 
-    /** Whether the desktop turns with the phone. Otherwise it lies on its side, as wide as a PC's. */
     /** How the desktop lies: 0 on its side, 1 upright, 2 as the phone is held. */
     private int lies() {
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
@@ -686,7 +691,25 @@ public final class MainActivity extends PanelActivity {
         return t;
     }
 
+    private static final String TYPING_HEIGHT = "typing height";
+
+    private int typingHeight() {
+        return displayValue(TYPING_HEIGHT, 100);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (panel == null) return;
+        panel.typingHeight(typingHeight());
+        panel.post(this::onSize);
+    }
+
     private void showDisplaySettings() {
+        // A sensor turn while the dialog is open must not overwrite the other orientation.
+        String profile = displayProfile();
+        String orientation = getString(portrait() ? R.string.display_upright : R.string.display_landscape);
+        int[] heightChoice = {typingHeight()};
         final int[] chosen = {savedDisplayScale()};
         final int autoDpi = autoDpi();
         final int autoPct = Math.round(autoDpi * 100f / 96f);
@@ -880,6 +903,8 @@ public final class MainActivity extends PanelActivity {
                 rw = Math.max(320, Math.min(3840, Math.round(pw / each * resChosen[0] / 100f)));
                 rh = Math.max(240, Math.min(3840, Math.round(ph / each * resChosen[0] / 100f)));
                 int shIdx = shapes.getCheckedRadioButtonId() - 1;
+                if (!ext && shIdx == 0 && panel != null && panel.getHeight() > 0)
+                    rh = Math.max(240, Math.round(rh * (panel.desktopHeight(heightChoice[0]) / (float) ph)));
                 if (shIdx > 0 && shIdx < SHAPES.length) {
                     int[] sh = shaped(rw, rh, SHAPES[shIdx][0], SHAPES[shIdx][1]);
                     rw = Math.max(320, Math.min(3840, sh[0]));
@@ -977,6 +1002,36 @@ public final class MainActivity extends PanelActivity {
         clearBox.setChecked(staysClear());
         root.addView(clearBox, tlp);
 
+        CheckBox fit = new CheckBox(dlgCtx);
+        fit.setText(R.string.typing_fit);
+        fit.setChecked(typingHeight() > 0);
+        root.addView(fit, 0, tlp);
+        TextView heightLabel = caption(dlgCtx, R.string.typing_auto);
+        root.addView(heightLabel, 1);
+        SeekBar height = new SeekBar(dlgCtx);
+        height.setMin(20);
+        height.setMax(100);
+        height.setProgress(fit.isChecked() ? typingHeight() : 100);
+        height.setContentDescription(getString(R.string.typing_fit));
+        root.addView(height, 2, slp);
+        Runnable heightChanged = () -> {
+            heightChoice[0] = fit.isChecked() ? height.getProgress() : 0;
+            refreshRes.run();
+            height.setEnabled(fit.isChecked());
+            heightLabel.setText(!portrait() && (heightChoice[0] == 0 || heightChoice[0] == 100)
+                    ? getString(R.string.typing_overlay)
+                    : !fit.isChecked() ? getString(R.string.typing_pan)
+                    : height.getProgress() == 100 ? getString(R.string.typing_auto)
+                    : getString(R.string.typing_percent, height.getProgress()));
+        };
+        height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int value, boolean user) { heightChanged.run(); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        fit.setOnCheckedChangeListener((button, on) -> heightChanged.run());
+        heightChanged.run();
+
         CheckBox autoExternalBox = new CheckBox(dlgCtx);
         autoExternalBox.setText(R.string.display_external_auto);
         autoExternalBox.setChecked(ExternalOutput.isAutoEnabled(this));
@@ -1007,7 +1062,7 @@ public final class MainActivity extends PanelActivity {
         refresh.run();
 
         builder
-                .setTitle(R.string.bar_display)
+                .setTitle(getString(R.string.bar_display) + " · " + orientation)
                 .setView(scroll)
                 .setPositiveButton(R.string.display_apply, (d, w) -> {
                     boolean smooth = smoothBox.isChecked();
@@ -1017,21 +1072,23 @@ public final class MainActivity extends PanelActivity {
                     int mode = modes[themes.getCheckedRadioButtonId() - 1];
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
-                            .putInt(PREF_RES_SCALE, resChosen[0])
-                            .putInt(PREF_RES_W, cw)
-                            .putInt(PREF_RES_H, ch)
+                            .putInt(profile + PREF_RES_SCALE, resChosen[0])
+                            .putInt(profile + PREF_RES_W, cw)
+                            .putInt(profile + PREF_RES_H, ch)
                             .putBoolean(PREF_SMOOTH_ZOOM, smooth)
                             .putBoolean("display_stretch", stretchBox.isChecked())
                             .putInt(PREF_THEME, mode)
-                            .putInt(PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
+                            .putInt(profile + PREF_SHAPE, shapes.getCheckedRadioButtonId() - 1)
                             .putBoolean(PREF_ZOOM, zoomBox.isChecked())
                             .putInt("lies", ways.getCheckedRadioButtonId() - 1)
+                            .putInt(profile + TYPING_HEIGHT, heightChoice[0])
                             .putBoolean("stay clear", clearBox.isChecked())
                             .apply();
                     boolean autoExt = autoExternalBox.isChecked();
                     ExternalOutput.setAutoEnabled(this, autoExt);
                     ExternalOutput.setFillEnabled(this, fillExternalBox.isChecked());
                     Older.theme(MainActivity.this, mode);
+                    if (panel != null) panel.typingHeight(typingHeight());
                     if (panel != null) panel.setSmoothWhenZoomed(smooth);
                     if (panel != null) panel.setZoomable(savedZoom());
                     if (panel != null) panel.setStretched(savedStretch());
