@@ -47,6 +47,17 @@
 - **Sockets close when the program closes them**, also while one of its threads waits. By asidko, [#588](https://github.com/everettjf/PocketNT/pull/588).
 - **Scrolling and moving**: no strip of old text at the edge, no tearing while a window is dragged, and no background is missing in windows that are larger than the screen ([#440](https://github.com/everettjf/PocketNT/issues/440)). By asidko, [#589](https://github.com/everettjf/PocketNT/pull/589), [#553](https://github.com/everettjf/PocketNT/pull/553) and [#550](https://github.com/everettjf/PocketNT/pull/550).
 - **Menus** of dark programs are dark, and large pictures beside their items fit. Timers go on while a menu is open. By asidko, [#586](https://github.com/everettjf/PocketNT/pull/586) and [#558](https://github.com/everettjf/PocketNT/pull/558).
+- **Task Manager shows the GPU**, with its memory and an estimate of how busy it is, and what the phone's memory is used for. Programs start with less work, too. By BunnHack,
+  [#655](https://github.com/everettjf/PocketNT/pull/655).
+- **Remote Desktop takes what is typed on Android's keyboard**, Chinese as well. By BIANper, [#665](https://github.com/everettjf/PocketNT/pull/665) and [#670](https://github.com/everettjf/PocketNT/pull/670).
+- **Icons on the desktop stay where they are** after a restart, for each size of the screen, and never lie on each other ([#651](https://github.com/everettjf/PocketNT/issues/651)). By henryz78, [#671](https://github.com/everettjf/PocketNT/pull/671).
+- **More icons next to the clock** than fit are behind an arrow, as in Windows 11. By henryz78, [#669](https://github.com/everettjf/PocketNT/pull/669).
+- **Text is no longer missing** in Direct3D programs on GPUs without a certain format of textures. By asidko, [#672](https://github.com/everettjf/PocketNT/pull/672).
+- **Citrix Workspace** and others: the folders that every Windows has are there, a program's service no longer holds up the start for two minutes, and two questions of
+  programs get their answer. By sinyuryuu, [#674](https://github.com/everettjf/PocketNT/pull/674), [#675](https://github.com/everettjf/PocketNT/pull/675), [#676](https://github.com/everettjf/PocketNT/pull/676) and [#677](https://github.com/everettjf/PocketNT/pull/677).
+- **OpenGL**: structures without a name in shaders, textures with signed 16-bit numbers, and how many pixel formats there are ([#661](https://github.com/everettjf/PocketNT/issues/661)).
+- **32-bit programs learn where the taskbar is** each time they ask.
+- For developers: more of the Vulkan driver, by BaranBey1331, [#663](https://github.com/everettjf/PocketNT/pull/663). Programs do not find it yet, as it cannot show a picture in a window.
 - **Installers** show no stray line across their first and last page. By asidko, [#615](https://github.com/everettjf/PocketNT/pull/615).
 - **Programs that ask who is logged on** no longer get the error 0x80070520. By asidko, [#593](https://github.com/everettjf/PocketNT/pull/593).
 - **A program whose service crashes** gets an error instead of waiting forever. By asidko, [#616](https://github.com/everettjf/PocketNT/pull/616).

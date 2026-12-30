@@ -212,7 +212,8 @@ GDI. It lives in `kernel/src/win32k`.
   System classes (Edit, Button, ...) are registered by the server; common controls are
   registered on first use by calling `comctl32`.
 - **Hooks** (`hook.cpp`, `events.cpp`). A hook for one thread is called in that thread, one for
-  all threads only in those of the program that set it: no DLL is carried into other programs.
+  all threads only in those of the program that set it: no DLL is carried into all other programs. A
+  hook for one thread of another process is: its DLL is loaded there, as on Windows.
   DirectUI, on which Explorer is built, also hooks the message loop itself to bring in work from
   other threads (`message.cpp`).
 - **Painting** (`paint.cpp`, `dc.cpp`, `draw.cpp`, `gdi.cpp`). Every top-level window has a
