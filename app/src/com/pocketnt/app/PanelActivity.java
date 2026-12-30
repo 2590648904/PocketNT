@@ -57,6 +57,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private String theme;
     private TextView handle;
     private KeyRow keys;
+    private SoftKeys soft;
     private LinearLayout externalBar;
     private TextView externalStatus;
 
@@ -226,6 +227,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel == null) return;
         if (!focused) {
             screenKeys.release();
+            if (soft != null) soft.reset();
             panel.releaseKeys();
             if (session.gamepads() != null) session.gamepads().release();
             return;
@@ -577,6 +579,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             showBar(false);
         });
 
+        soft = new SoftKeys(this, panel);
+        frame.addView(soft, new FrameLayout.LayoutParams(-2, -2));
         keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
@@ -596,6 +600,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         screenKeys = new ScreenKeys(frame, panel);
 
         panel.onKeyboard(height -> {
+            if (height > 0 && !soft.hasFocus()) soft.close();
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
             keys.setTranslationY(-height - clear.bottom);  // upright, the panel ends above Android's own bar
             keyboardShown = height > 0;
@@ -763,9 +768,18 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         keyboardButton.setY(p.contains("keyboard button y") ? p.getFloat("keyboard button y", 1) * h : h - dp(52));
     }
 
+    private boolean softShown() {
+        return soft != null && soft.getVisibility() == View.VISIBLE;
+    }
+
+    void softChanged() {
+        matchKeyboardButton();
+        refreshMouseDock();
+    }
+
     private void matchKeyboardButton() {
-        panel.keyboardOnlyAsked(wantsKeyboardButton());
-        keyboardButton.setVisibility(wantsKeyboardButton() && !keyboardShown ? View.VISIBLE : View.GONE);
+        panel.keyboardOnlyAsked(wantsKeyboardButton() || softShown());
+        keyboardButton.setVisibility(wantsKeyboardButton() && !keyboardShown && !softShown() ? View.VISIBLE : View.GONE);
         if (keyboardButtonSwitch == null) return;
         keyboardButtonSwitch.setText(wantsKeyboardButton() ? "\u2713 " + getString(R.string.keyboard_button) : getString(R.string.keyboard_button));
         backSwitch.setText(backOpensKeyboard() ? "\u2713 " + getString(R.string.keyboard_back) : getString(R.string.keyboard_back));
@@ -773,6 +787,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** What opens the keyboard, besides a tap where text goes. */
     protected void addKeyboardSwitches() {
+        barTile(R.string.soft_title, R.drawable.ic_menu_keyboard, 0xFF186D63, () -> soft.toggle());
         keyboardButtonSwitch = barButton(R.string.keyboard_button, R.drawable.ic_menu_keyboard, () -> {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keyboard button", !wantsKeyboardButton()).apply();
             matchKeyboardButton();
@@ -792,6 +807,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** Whether Back was for the keyboard: for who wants no button on the screen. With a keyboard of their own it leaves the app as ever. */
     protected boolean backForKeyboard() {
+        if (softShown()) {
+            soft.close();
+            return true;
+        }
         if (panel == null || !panel.isShown() || link() == null || !backOpensKeyboard()) return false;
         Configuration c = getResources().getConfiguration();
         if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return false;
@@ -907,6 +926,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private View hint;
 
     protected void showBar(boolean on) {
+        if (on && soft != null) soft.close();
         if (on) showMore(false);
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
         refreshMouseDock();  // it would lie on the bar
@@ -1011,7 +1031,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private void refreshMouseDock() {
         if (mouseDock == null || panel == null) return;
         matchScreenKeys();
-        mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
+        mouseDock.setVisibility(panel.mouseMode() && wantsDock() && !keyboardShown && !softShown() && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
         if (dockButton == null) return;
         dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
         if (pointerButton != null) {
@@ -1025,7 +1045,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     private void matchScreenKeys() {
         if (screenKeys == null) return;  // the bar is made first
-        screenKeys.match(!keyboardShown && bar.getVisibility() != View.VISIBLE);
+        screenKeys.match(!keyboardShown && !softShown() && bar.getVisibility() != View.VISIBLE);
         if (screenKeysButton != null) screenKeysButton.setText(screenKeys.wanted() ? "\u2713 " + getString(R.string.screen_keys) : getString(R.string.screen_keys));
     }
 
