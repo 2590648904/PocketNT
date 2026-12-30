@@ -58,6 +58,8 @@ it belongs to the program. The first start takes longer, since Windows creates i
   and `--drive D=/home/me` makes a drive of a folder.
 - **Exit codes.** Linux has 8 bits for them, Windows 32. The lowest 8 are passed on; if those are 0 and the code is not, it becomes 1. So success and
   failure are never confused.
+- **Ctrl+C** goes to every program at the terminal, as in Windows: `ping.exe` prints its statistics and ends, `cmd.exe` stays. A program that does
+  not handle it ends with code 58, the lowest 8 bits of Windows' code for it.
 - **Variables.** Programs get the environment of Windows, not that of Linux. Set what they need in a command:
   `./pocketnt cmd.exe /c "set CI=1&& test.exe"`.
 - **x64 programs** run through Windows' own translator, Prism.
