@@ -9,6 +9,7 @@
 //                     i <x> <y> <width> <height>             where the caret is; zeros: none
 //                     c <x> <y> <buttons>                    the pointer, where it is now
 //                     k <left> <top> <right> <bottom>        where a mouse can go: a program may keep it in
+//                     L <klid> <only>                        keyboard after a switch, or the only one for Ctrl+Shift
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
@@ -915,6 +916,8 @@ i64 now_us() {
         {
             UserGuard g;
             arrange(all);
+            if (u32 klid = std::exchange(display().keyboard_notice, 0u))
+                lines.push_back(numbers('L', {static_cast<i32>(klid), display().only_keyboard}));
             if (g_waits && now_ms() >= g_waits) g_waits = 0, damage(Rect{0, 0, screen_w(), screen_h()});
             // A window is about to paint itself for its new size, or after it has scrolled.
             if (const u64 now = now_ms(); now < display().not_before) {
