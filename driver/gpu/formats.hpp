@@ -9,23 +9,44 @@
 
 namespace gpu {
 
-inline bool g_decode_bptc = false;  // the GPU has no BC6H and BC7: their images are of plain texels
-inline bool g_decode_bc = false;    // the same for BC1, BC2 and BC3 (Mali)
-inline bool g_decode_rgtc = false;  // and for BC4 and BC5 (Mali, Xclipse)
-inline bool g_no_a8 = false;        // the GPU has no texels of alpha alone: they are of red alone (Vulkan before maintenance5)
-inline bool g_no_d24 = false;       // the GPU has no 24 bits of depth with a stencil: they are 32 (Xclipse)
+enum class BlockMode : uint8_t { Native = 0, Astc, Eac, Plain };
+
+inline BlockMode g_mode_bc = BlockMode::Native;    // BC1, BC2 and BC3 (Mali)
+inline BlockMode g_mode_rgtc = BlockMode::Native;  // BC4 and BC5 (Mali, Xclipse)
+inline BlockMode g_mode_bc6 = BlockMode::Native;   // BC6H (Mali, Xclipse, PowerVR)
+inline BlockMode g_mode_bc7 = BlockMode::Native;   // BC7 (Mali, Xclipse, PowerVR)
+inline bool g_no_a8 = false;                       // the GPU has no texels of alpha alone: they are of red alone (Vulkan before maintenance5)
+inline bool g_no_d24 = false;                      // the GPU has no 24 bits of depth with a stencil: they are 32 (Xclipse)
 
 struct Format {
     VkFormat color = VK_FORMAT_UNDEFINED;  // as a colour or vertex format
     VkFormat depth = VK_FORMAT_UNDEFINED;  // for an image that can be a depth buffer
-    uint8_t bytes = 0;                     // of a texel or block
+    uint8_t bytes = 0;                     // of a DXGI texel or block
     uint8_t type = 0;                      // to shaders: 0 float, 1 unsigned, 2 signed
     uint8_t block = 1;
     uint8_t view = 0;                      // 1: alpha reads as one; 2: the depth, 3: the stencil of a depth buffer, 4: red is the alpha
-    uint8_t decode = 0;                    // 1 to 7: from BC1 to BC7, unpacked on their way
+    uint8_t decode = 0;                    // 1 to 7: from BC1 to BC7, converted on their way
+    BlockMode mode = BlockMode::Native;
+
+    bool compressed_vk() const { return block > 1 && mode != BlockMode::Plain; }
+    uint8_t vk_bytes() const {
+        switch (mode) {
+        case BlockMode::Native: return bytes;
+        case BlockMode::Astc: return 16;
+        case BlockMode::Eac: return decode == 4 ? 8 : 16;
+        case BlockMode::Plain: return decode == 4 ? 1 : decode == 5 ? 2 : decode == 6 ? 8 : 4;
+        }
+        return bytes;
+    }
 };
 
-inline Format format_of(uint32_t dxgi) {
+inline Format block_format(VkFormat native, VkFormat mobile, VkFormat plain, uint8_t bytes, uint8_t which, BlockMode m, bool force_plain) {
+    if (force_plain || m == BlockMode::Plain) return {plain, VK_FORMAT_UNDEFINED, bytes, 0, 4, 0, which, BlockMode::Plain};
+    if (m == BlockMode::Native) return {native, VK_FORMAT_UNDEFINED, bytes, 0, 4};
+    return {mobile, VK_FORMAT_UNDEFINED, bytes, 0, 4, 0, which, m};
+}
+
+inline Format format_of(uint32_t dxgi, bool plain = false) {
 #define F(id, name, bytes, type, ...) case id: return {VK_FORMAT_##name, VK_FORMAT_UNDEFINED, bytes, type, ##__VA_ARGS__};
 #define D(id, name, deep, bytes, type, view) case id: return {VK_FORMAT_##name, VK_FORMAT_##deep, bytes, type, 1, view};
     switch (dxgi) {
@@ -52,22 +73,29 @@ inline Format format_of(uint32_t dxgi) {
     F(60, R8_UNORM, 1, 0) F(61, R8_UNORM, 1, 0) F(62, R8_UINT, 1, 1) F(63, R8_SNORM, 1, 0) F(64, R8_SINT, 1, 2)
     case 65: return g_no_a8 ? Format{VK_FORMAT_R8_UNORM, VK_FORMAT_UNDEFINED, 1, 0, 1, 4} : Format{VK_FORMAT_A8_UNORM_KHR, VK_FORMAT_UNDEFINED, 1};
     F(67, E5B9G9R9_UFLOAT_PACK32, 4, 0)
-#define P(id, name, bytes, plain, which) \
-    case id: return (which > 3 ? g_decode_rgtc : g_decode_bc) ? Format{VK_FORMAT_##plain, VK_FORMAT_UNDEFINED, bytes, 0, 4, 0, which} : Format{VK_FORMAT_##name, VK_FORMAT_UNDEFINED, bytes, 0, 4};
-    P(70, BC1_RGBA_UNORM_BLOCK, 8, R8G8B8A8_UNORM, 1) P(71, BC1_RGBA_UNORM_BLOCK, 8, R8G8B8A8_UNORM, 1) P(72, BC1_RGBA_SRGB_BLOCK, 8, R8G8B8A8_SRGB, 1)
-    P(73, BC2_UNORM_BLOCK, 16, R8G8B8A8_UNORM, 2) P(74, BC2_UNORM_BLOCK, 16, R8G8B8A8_UNORM, 2) P(75, BC2_SRGB_BLOCK, 16, R8G8B8A8_SRGB, 2)
-    P(76, BC3_UNORM_BLOCK, 16, R8G8B8A8_UNORM, 3) P(77, BC3_UNORM_BLOCK, 16, R8G8B8A8_UNORM, 3) P(78, BC3_SRGB_BLOCK, 16, R8G8B8A8_SRGB, 3)
-    P(79, BC4_UNORM_BLOCK, 8, R8_UNORM, 4) P(80, BC4_UNORM_BLOCK, 8, R8_UNORM, 4) P(81, BC4_SNORM_BLOCK, 8, R8_SNORM, 4)
-    P(82, BC5_UNORM_BLOCK, 16, R8G8_UNORM, 5) P(83, BC5_UNORM_BLOCK, 16, R8G8_UNORM, 5) P(84, BC5_SNORM_BLOCK, 16, R8G8_SNORM, 5)
-#undef P
+#define B(id, native, sfx, bytes, which) \
+    case id: return block_format(VK_FORMAT_##native, VK_FORMAT_ASTC_4x4_##sfx##_BLOCK, VK_FORMAT_R8G8B8A8_##sfx, bytes, which, g_mode_bc, plain);
+    B(70, BC1_RGBA_UNORM_BLOCK, UNORM, 8, 1) B(71, BC1_RGBA_UNORM_BLOCK, UNORM, 8, 1) B(72, BC1_RGBA_SRGB_BLOCK, SRGB, 8, 1)
+    B(73, BC2_UNORM_BLOCK, UNORM, 16, 2) B(74, BC2_UNORM_BLOCK, UNORM, 16, 2) B(75, BC2_SRGB_BLOCK, SRGB, 16, 2)
+    B(76, BC3_UNORM_BLOCK, UNORM, 16, 3) B(77, BC3_UNORM_BLOCK, UNORM, 16, 3) B(78, BC3_SRGB_BLOCK, SRGB, 16, 3)
+#undef B
+#define R(id, native, eac, raw, bytes, which) \
+    case id: return block_format(VK_FORMAT_##native, VK_FORMAT_##eac, VK_FORMAT_##raw, bytes, which, g_mode_rgtc, plain);
+    R(79, BC4_UNORM_BLOCK, EAC_R11_UNORM_BLOCK, R8_UNORM, 8, 4) R(80, BC4_UNORM_BLOCK, EAC_R11_UNORM_BLOCK, R8_UNORM, 8, 4) R(81, BC4_SNORM_BLOCK, EAC_R11_SNORM_BLOCK, R8_SNORM, 8, 4)
+    R(82, BC5_UNORM_BLOCK, EAC_R11G11_UNORM_BLOCK, R8G8_UNORM, 16, 5) R(83, BC5_UNORM_BLOCK, EAC_R11G11_UNORM_BLOCK, R8G8_UNORM, 16, 5) R(84, BC5_SNORM_BLOCK, EAC_R11G11_SNORM_BLOCK, R8G8_SNORM, 16, 5)
+#undef R
     F(85, R5G6B5_UNORM_PACK16, 2, 0) F(86, A1R5G5B5_UNORM_PACK16, 2, 0)
     F(87, B8G8R8A8_UNORM, 4, 0) F(88, B8G8R8A8_UNORM, 4, 0, 1, 1)
     F(90, B8G8R8A8_UNORM, 4, 0) F(91, B8G8R8A8_SRGB, 4, 0) F(92, B8G8R8A8_UNORM, 4, 0, 1, 1) F(93, B8G8R8A8_SRGB, 4, 0, 1, 1)
-#define P(id, name, plain, which) \
-    case id: return g_decode_bptc ? Format{VK_FORMAT_##plain, VK_FORMAT_UNDEFINED, 16, 0, 4, 0, which} : Format{VK_FORMAT_##name, VK_FORMAT_UNDEFINED, 16, 0, 4};
-    P(94, BC6H_UFLOAT_BLOCK, R16G16B16A16_SFLOAT, 6) P(95, BC6H_UFLOAT_BLOCK, R16G16B16A16_SFLOAT, 6) P(96, BC6H_SFLOAT_BLOCK, R16G16B16A16_SFLOAT, 6)
-    P(97, BC7_UNORM_BLOCK, R8G8B8A8_UNORM, 7) P(98, BC7_UNORM_BLOCK, R8G8B8A8_UNORM, 7) P(99, BC7_SRGB_BLOCK, R8G8B8A8_SRGB, 7)
-#undef P
+    case 94: case 95: case 96:
+        return block_format(dxgi == 96 ? VK_FORMAT_BC6H_SFLOAT_BLOCK : VK_FORMAT_BC6H_UFLOAT_BLOCK,
+                            VK_FORMAT_UNDEFINED, VK_FORMAT_R16G16B16A16_SFLOAT, 16, 6, g_mode_bc6, plain);
+    case 97: case 98: case 99: {
+        const bool srgb = dxgi == 99;
+        return block_format(srgb ? VK_FORMAT_BC7_SRGB_BLOCK : VK_FORMAT_BC7_UNORM_BLOCK,
+                            srgb ? VK_FORMAT_ASTC_4x4_SRGB_BLOCK : VK_FORMAT_ASTC_4x4_UNORM_BLOCK,
+                            srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 16, 7, g_mode_bc7, plain);
+    }
     F(115, A4R4G4B4_UNORM_PACK16, 2, 0)
     }
 #undef F
@@ -76,13 +104,13 @@ inline Format format_of(uint32_t dxgi) {
 }
 
 // What views of an image may have for a format: those with the same typeless one, which is the first of them in DXGI's order.
-inline std::vector<VkFormat> formats_of_views(uint32_t dxgi) {
-    constexpr uint32_t kFirst[] = {1, 5, 9, 15, 19, 23, 26, 27, 33, 39, 44, 48, 53, 60, 65};
-    std::vector<VkFormat> all{format_of(dxgi).color};
+inline std::vector<VkFormat> formats_of_views(uint32_t dxgi, bool plain = false) {
+    constexpr uint32_t kFirst[] = {1, 5, 9, 15, 19, 23, 26, 27, 33, 39, 44, 48, 53, 60, 65, 67, 70, 73, 76, 79, 82, 85, 86, 87, 94, 97, 100};
+    std::vector<VkFormat> all{format_of(dxgi, plain).color};
     const uint32_t* end = std::upper_bound(std::begin(kFirst), std::end(kFirst), dxgi);
     if (end == std::end(kFirst)) return all;
     for (uint32_t k = end[-1]; k < *end; ++k)
-        if (const VkFormat f = format_of(k).color; f && std::find(all.begin(), all.end(), f) == all.end()) all.push_back(f);
+        if (const VkFormat f = format_of(k, plain).color; f && std::find(all.begin(), all.end(), f) == all.end()) all.push_back(f);
     return all;
 }
 

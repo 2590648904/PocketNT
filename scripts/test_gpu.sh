@@ -16,6 +16,7 @@ kinds=(
     "xclipse:POCKETNT_GPU_MEMORY=plain POCKETNT_GPU_LACKS=rgtc,bptc,d24"
     "adreno:POCKETNT_GPU_LACKS=align"
     "mali:POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=clip,divisor,streamed,bc,rgtc,bptc,compression"
+    "mali-plain:POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=clip,divisor,streamed,bc,rgtc,bptc,transcode,compression"
     "mali-null:POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=null,divisor,streamed,bc,rgtc,bptc,compression"
     "dmabuf:POCKETNT_GPU_MEMORY=dmabuf POCKETNT_GPU_LACKS=demote"
     "no-geometry:POCKETNT_GPU_LACKS=geometry,streams"
@@ -25,16 +26,29 @@ kinds=(
 )
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-known() {  # a scene that may differ
-    sed -i.all "/^$1: DIFFERENT/,/^ .*pixels off/d; s/^50 of 51 scenes/50 of 50 scenes/" "$tmp/$name.out"
+known() {  # a scene that may differ, by less than $2 pixels and $3 in a channel
+    awk -v s="$1" -v mp="${2:-99999}" -v mw="${3:-999}" '
+        $0 == s ": DIFFERENT" { held = $0; drop = 1; next }
+        drop && /^    [0-9]+ pixels off, by up to [0-9]+,/ {
+            w = $7; sub(/,$/, "", w)
+            if ($1 + 0 < mp && w + 0 < mw) { ok = 1; drop = 0; next }
+        }
+        drop { print held; drop = 0 }
+        /^[0-9]+ of [0-9]+ scenes are the same$/ && ok { $3 = $3 - 1 }
+        { print }
+    ' "$tmp/$name.out" >"$tmp/$name.next" && mv "$tmp/$name.next" "$tmp/$name.out"
 }
 one() {  # directory, name:environment
-    local name=${2%%:*} env=${2#*:}
-    adb shell "cd $1 && $env timeout 120 ./pocketnt --root rootfs C:\\\\t\\\\gpu.exe 2>&1" </dev/null | tr -d '\r' >"$tmp/$name.out" || true
+    local name=${2%%:*} env=${2#*:} probe
+    probe=$(adb shell "cd $1 && $env ./pntgpu --probe 2>&1" </dev/null | tr -d '\r' || true)
+    adb shell "cd $1 && $env timeout 120 ./pocketnt --root rootfs C:\\\\t\\\\gpu.exe 2>&1; rm -f rootfs/gpu-*.raw" </dev/null | tr -d '\r' >"$tmp/$name.out" || true
     # Two scenes show what we cannot do for such a GPU. How many instances an indirect draw has only the GPU knows: without divisors each has
     # data of its own then. And on Mali only its geometry shaders can say into which layer they draw.
     [[ $env == *divisor* ]] && known primitives
     [[ $env == *geometry* && $(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r') == mali ]] && known layered
+    [[ $probe == *"BC1-3 ASTC"* ]] && known BC1 16000 180 && known BC3 16000 180
+    [[ $probe == *"BC4-5 EAC"* ]] && known BC5 16000 180
+    [[ $probe == *"BC7 ASTC"* ]] && known BC7 16000 180
     if grep -q "^\([0-9]*\) of \1 scenes are the same" "$tmp/$name.out"; then
         echo "ok   $name"
     else
