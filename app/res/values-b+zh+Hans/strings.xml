@@ -336,4 +336,13 @@
     <string name="external_return_short">手机</string>
     <string name="external_touchpad_title">触控板模式</string>
     <string name="external_touchpad_hint">单指移动 · 点击左键 · 双指滚动或右键 · 长按拖拽</string>
+    <string name="external_keys">87 键</string>
+    <string name="external_pad">触摸板</string>
+    <string name="external_num">数字键盘</string>
+    <string name="external_soft">软键盘</string>
+    <string name="external_hide">隐藏</string>
+    <string name="external_expand">展开</string>
+    <string name="external_resize">拖动调整键盘宽度</string>
+    <string name="external_pad_gestures">轻点单击\n长按后滑动拖移\n双指滑动滚屏\n双指轻点右击</string>
+    <string name="external_controls">手机控制</string>
 </resources>

@@ -253,35 +253,47 @@ final class PanelView extends View {
         tellPointer();
     }
 
+    private boolean splitTouchpad, lightPad;
+
+    void touchpadColors(boolean light) {
+        lightPad = light;
+        invalidate();
+    }
+
+    void setSplitTouchpad(boolean split) {
+        splitTouchpad = split;
+        invalidate();
+    }
+
     private void drawTouchpad(Canvas canvas) {
         int vw = getWidth(), vh = getHeight();
         if (vw <= 0 || vh <= 0) return;
-        canvas.drawColor(0xFF0A0D12);
+        canvas.drawColor(lightPad ? 0xFFE3EAF1 : 0xFF0A0D12);
         float margin = dp(12);
         float topPad = dp(58);
         float bottomPad = keyboardHeight > 0 ? keyboardHeight + dp(10) : margin;
-        if (vh - topPad - bottomPad > dp(48)) {
+        if (!splitTouchpad && vh - topPad - bottomPad > dp(48)) {
             padRect.set(margin, topPad, vw - margin, vh - bottomPad);
             float radius = dp(18);
             padPaint.setStyle(Paint.Style.FILL);
-            padPaint.setColor(0xFF11161F);
+            padPaint.setColor(lightPad ? 0xFFF8FAFC : 0xFF11161F);
             canvas.drawRoundRect(padRect, radius, radius, padPaint);
             padPaint.setStyle(Paint.Style.STROKE);
             padPaint.setStrokeWidth(dp(1));
-            padPaint.setColor(0xFF232C3D);
+            padPaint.setColor(lightPad ? 0xFFC1CEDB : 0xFF232C3D);
             canvas.drawRoundRect(padRect, radius, radius, padPaint);
 
             float cx = padRect.centerX();
             float cy = padRect.centerY();
             textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setColor(0xCC94A3B8);
+            textPaint.setColor(lightPad ? 0xFF374B60 : 0xCC94A3B8);
             textPaint.setTextSize(dp(14));
             String title = externalDisplayLabel.isEmpty()
                     ? getContext().getString(R.string.external_touchpad_title)
                     : externalDisplayLabel + (externalDesktopW > 0 && externalDesktopH > 0
                     ? " \u00B7 " + externalDesktopW + " \u00D7 " + externalDesktopH : "");
             canvas.drawText(title, cx, cy - dp(10), textPaint);
-            textPaint.setColor(0x8064748B);
+            textPaint.setColor(lightPad ? 0xFF53677B : 0x8064748B);
             textPaint.setTextSize(dp(12));
             canvas.drawText(getContext().getString(R.string.external_touchpad_hint), cx, cy + dp(14), textPaint);
             textPaint.setTextAlign(Paint.Align.LEFT);
