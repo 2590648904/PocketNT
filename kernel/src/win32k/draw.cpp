@@ -534,8 +534,7 @@ void put_frame(Dc& dst, const Rect& to, Bitmap& frame, const Rect& from, bool rg
             const u32* __restrict in = frame.row(from.top + static_cast<i32>(i64(y - at.top) * from.height() / at.height())) + from.left;
             if (same) {
                 in += r.left - at.left;
-                if (!rgba && opaque)
-                    for (i32 i = 0; i < n; ++i) out[i] = in[i] | opaque;
+                if (!rgba && opaque) over_row(out, in, n, opaque);
                 else if (!rgba) std::memcpy(out, in, size_t(n) * 4);
                 else swap_rb_row(out, in, n, opaque);
                 continue;

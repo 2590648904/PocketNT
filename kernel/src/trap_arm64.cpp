@@ -488,10 +488,15 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
         Stand s;
         if (sigsetjmp(s.back, 0) == 0) {
             t_stand = &s;
+            const u32 raw = *gp<u32>(pc);
             const bool done = run_atomic(uc);
             t_stand = nullptr;
-            if (done && g_verbose >= 3) logf("[trap] an atomic instruction at %llx, from %llx", (unsigned long long)pc, (unsigned long long)uc->uc_mcontext.regs[30]);
-            if (done || emulate_sysreg(uc)) return tell_translator(uc);
+            if (done) {
+                if (uc->uc_mcontext.pc == pc + 4) patch_atomic_site(pc, raw);
+                if (g_verbose >= 3) logf("[trap] an atomic instruction at %llx, from %llx", (unsigned long long)pc, (unsigned long long)uc->uc_mcontext.regs[30]);
+                return tell_translator(uc);
+            }
+            if (emulate_sysreg(uc)) return tell_translator(uc);
         } else {
             t_stand = nullptr;
             sig = s.sig, code = s.code, addr = s.addr, stood = true;
