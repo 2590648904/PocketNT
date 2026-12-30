@@ -1218,8 +1218,44 @@ NTSYS(NtRaiseHardError) {
 // The UI language is the boot language and never changes.
 NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }
 
-// The application compatibility cache is empty.
-NTSYS(NtApphelpCacheControl) { return 0xC0000225; }  // STATUS_NOT_FOUND
+// The switches by which Windows' libraries keep an older behaviour for older programs ("quirks"). In this table all of them are off, for
+// everybody, so that a program hears "off" instead of an error. A switch is asked for by part and number; the parts share their records:
+// at 0 u16 version, u16 parts, u32 size of the table; then for each part u16 records, and at +8 a u64 with their place in the table.
+// A record has 0x22c bytes, and is off with no edition of Windows in it (+0x10c).
+static u64 quirks_of_process() {
+    constexpr u32 kParts = 256, kRecords = 1024, kRecord = 0x22C, kFirst = 8 + kParts * 16;
+    static std::mutex lock;
+    static u64 table = 0;
+    std::lock_guard hold(lock);
+    if (table) return table;
+    u64 base = 0, size = kFirst + kRecords * kRecord;
+    VmPlacement low;
+    if (g_wow) low.zero_bits = 0x7FFFFFFF;
+    if (!nt_success(AddressSpace::get().allocate(base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, low))) return 0;
+    *gp<u16>(base) = 1, *gp<u16>(base + 2) = kParts, *gp<u32>(base + 4) = kFirst + kRecords * kRecord;
+    for (u32 i = 0; i < kParts; i++) *gp<u16>(base + 8 + i * 16) = kRecords, *gp<u64>(base + 16 + i * 16) = kFirst;
+    return table = base;
+}
+
+// NtApphelpCacheControl(service, data): the kernel's list of programs with settings for compatibility, which is empty. A question about a
+// package (service 0, kind 1) wants the records in a buffer (+0x178, its size at +0x180), and for a package without any the size is 0.
+// Service 8 wants the address of the table above in that buffer.
+NTSYS(NtApphelpCacheControl) {
+    const u32 service = c.arg32(0);
+    const u64 data = c.arg(1);
+    if (data && service == 0 && *gp<u32>(data) == 1) {
+        *gp<u32>(data + 0x180) = 0;
+        return st::SUCCESS;
+    }
+    if (data && service == 8 && *gp<u64>(data + 0x178) && *gp<u32>(data + 0x180) >= 4) {
+        const u64 table = quirks_of_process();
+        if (!table) return st::NO_MEMORY;
+        const u32 size = std::min<u32>(*gp<u32>(data + 0x180), 8);
+        std::memcpy(gp<void>(*gp<u64>(data + 0x178)), &table, size);
+        return st::SUCCESS;
+    }
+    return 0xC0000225;  // STATUS_NOT_FOUND
+}
 
 // NtShutdownSystem(action): halt 0, reboot 1, power off 2. Whoever calls has asked the programs before.
 NTSYS(NtShutdownSystem) {
