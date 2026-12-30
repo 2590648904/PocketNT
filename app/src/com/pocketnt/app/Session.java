@@ -65,7 +65,7 @@ final class Session implements Link.Listener {
     private final Context app;
     private final ExternalOutput external;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Link link, started;           // the running session, and the last one that was started
+    private Link link;                    // the running session
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
     private volatile boolean pointerHeld;  // by a game, as last told
@@ -127,13 +127,14 @@ final class Session implements Link.Listener {
         frontWindow = 0;
         shellThere = false;
         this.dpi = dpi;
+        Link[] started = new Link[1];  // after a restart `link` is that of the next session
         kernel.start(width, height, dpi, () -> main.postDelayed(() -> {
             // When it ends before there is a connection, nothing else tells.
-            if (link != null && link == started && !link.ended()) onLost();
+            if (link != null && link == started[0] && !link.ended()) onLost();
         }, 500));
         menuButton = 0;
         pointerHeld = false;
-        started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
+        started[0] = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         ++clipVersion;
         picture = null;
         shared = null;
