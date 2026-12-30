@@ -1306,8 +1306,51 @@ PFN_vkVoidFunction VKAPI_CALL pnt_vkGetDeviceProcAddr(VkInstance, const char* pN
     return lookup_proc(pName);
 }
 
+void VKAPI_CALL pnt_vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice, uint32_t, void* pFormatProperties) {
+    if (pFormatProperties) std::memset(pFormatProperties, 0, 12);
+}
+
+VkResult VKAPI_CALL pnt_vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice, uint32_t, uint32_t, uint32_t,
+                                                                 VkFlags, VkFlags, void* pImageFormatProperties) {
+    if (pImageFormatProperties) {
+        std::memset(pImageFormatProperties, 0, 32);
+        auto* p = reinterpret_cast<uint32_t*>(pImageFormatProperties);
+        p[0] = p[1] = 4096;  // maxExtent.width, height
+        p[2] = 256;          // maxExtent.depth
+        p[3] = 13;           // maxMipLevels
+        p[4] = 256;          // maxArrayLayers
+        p[5] = 1;            // sampleCounts = VK_SAMPLE_COUNT_1_BIT
+    }
+    return VK_SUCCESS;
+}
+
+void VKAPI_CALL pnt_vkGetPhysicalDeviceSparseImageFormatProperties(VkPhysicalDevice, uint32_t, uint32_t, uint32_t,
+                                                                   VkFlags, uint32_t, uint32_t* pPropertyCount, void*) {
+    if (pPropertyCount) *pPropertyCount = 0;
+}
+
+VkResult VKAPI_CALL pnt_vkEnumerateDeviceExtensionProperties(VkPhysicalDevice, const char* pLayerName, uint32_t* pCount,
+                                                             VkExtensionProperties*) {
+    if (pLayerName) return VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (pCount) *pCount = 0;
+    return VK_SUCCESS;
+}
+
+VkResult VKAPI_CALL pnt_vkEnumerateDeviceLayerProperties(VkPhysicalDevice, uint32_t* pCount, void*) {
+    if (pCount) *pCount = 0;
+    return VK_SUCCESS;
+}
+
+PFN_vkVoidFunction lookup_proc(const char* name);
+
+PFN_vkVoidFunction VKAPI_CALL pnt_vkGetInstanceProcAddr(VkInstance, const char* pName) {
+    return lookup_proc(pName);
+}
+
 PFN_vkVoidFunction lookup_proc(const char* name) {
     if (!name) return nullptr;
+    if (std::strcmp(name, "vkGetInstanceProcAddr") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetInstanceProcAddr);
     if (std::strcmp(name, "vkEnumerateInstanceVersion") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkEnumerateInstanceVersion);
     if (std::strcmp(name, "vkEnumerateInstanceExtensionProperties") == 0)
@@ -1332,6 +1375,16 @@ PFN_vkVoidFunction lookup_proc(const char* name) {
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceMemoryProperties);
     if (std::strcmp(name, "vkGetPhysicalDeviceQueueFamilyProperties") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceQueueFamilyProperties);
+    if (std::strcmp(name, "vkGetPhysicalDeviceFormatProperties") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceFormatProperties);
+    if (std::strcmp(name, "vkGetPhysicalDeviceImageFormatProperties") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceImageFormatProperties);
+    if (std::strcmp(name, "vkGetPhysicalDeviceSparseImageFormatProperties") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkGetPhysicalDeviceSparseImageFormatProperties);
+    if (std::strcmp(name, "vkEnumerateDeviceExtensionProperties") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkEnumerateDeviceExtensionProperties);
+    if (std::strcmp(name, "vkEnumerateDeviceLayerProperties") == 0)
+        return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkEnumerateDeviceLayerProperties);
     if (std::strcmp(name, "vkCreateShaderModule") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(pnt_vkCreateShaderModule);
     if (std::strcmp(name, "vkDestroyShaderModule") == 0)
