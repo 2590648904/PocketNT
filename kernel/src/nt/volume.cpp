@@ -425,8 +425,12 @@ NTSTATUS volume_ioctl(Call& c, const std::shared_ptr<File>& f, const Volume& v) 
         case 0x2D1400: {  // IOCTL_STORAGE_QUERY_PROPERTY {property, query type}
             if (c.arg32(7) < 8) return st::INVALID_PARAMETER;
             const u32 what = *gp<u32>(c.arg(6)), type = *gp<u32>(c.arg(6) + 4);
-            const bool known = what == 0 || what == 7;
+            const bool known = what == 0 || what == 6 || what == 7;
             if (type == 1) return known ? finish(c, 0) : st::INVALID_DEVICE_REQUEST;  // PropertyExistsQuery
+            if (what == 6) {  // StorageAccessAlignmentProperty: cache line and its offset, logical and physical sector and their offset
+                const u32 d[7] = {28, 28, 64, 0, 512, 4096, 0};
+                return answer(c, d);
+            }
             if (what == 7) {  // StorageDeviceSeekPenaltyProperty: none, it is flash memory
                 const u32 d[3] = {12, 12, 0};
                 return answer(c, d);
