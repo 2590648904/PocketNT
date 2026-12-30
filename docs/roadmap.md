@@ -295,6 +295,10 @@ display ([#622](https://github.com/everettjf/PocketNT/issues/622)), and a keyboa
 **Microsoft Paint** ([#617](https://github.com/everettjf/PocketNT/issues/617)). It is a packaged program that Windows' own deployment service has to register. That service now checks and stages
 a package; it still has to finish, and the program has to start with the package's identity. If this takes longer than all the rest, it moves on.
 
+**To decide:** registering a package ends in Windows' licensing for Store programs (C0020036), whose service does not run here. Windows leaves that
+step out by itself where `clipc.dll` is missing. Whether PocketNT leaves the file out is open, and it has not been tried; until then Paint and the
+end of Office's setup ([#634](https://github.com/everettjf/PocketNT/issues/634), [#637](https://github.com/everettjf/PocketNT/issues/637)) wait.
+
 **Done when** each point is fixed or has a reason in its issue, all tests pass on both phones, and an installation from nothing works.
 
 ## 0.3.x: More games
