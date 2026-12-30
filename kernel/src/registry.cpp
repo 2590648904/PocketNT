@@ -1184,7 +1184,8 @@ static void add_devices(RegNode& n) {
             for (const std::u16string& part : split(d.id)) k = &ensure(*k, part, true);
             if (!k->values.empty()) continue;  // it was there before
             add_text(*k, d.values);
-            ensure(*k, u"Device Parameters", true);
+            RegNode& own = ensure(*k, u"Device Parameters", true);
+            if (d.id == kMonitorId) own.values.push_back({u"EDID", reg::REG_BINARY, monitor_edid()});
         }
     } else if (same_name(n.parent->name, u"Class") && n.parent->parent && same_name(n.parent->parent->name, u"Control") && has_devices(n.name)) {
         const Devices all = listed_devices();

@@ -24,8 +24,9 @@
         // What the kernel is told goes with the program that starts it (client.c passes on what begins with POCKETNT_).
         setenv("POCKETNT_SHARED", PNT_SHARED, 1);
         setenv("POCKETNT_DPI", @(dpi).stringValue.UTF8String, 1);
-        const char* session[] = {"--no-console", "--log", log.fileSystemRepresentation, "--session", name.UTF8String};
-        self->_session = start_program(5, (char**)session, WINDOWS, NULL, (struct pnt_size){0});
+        const char* session[] = {"--no-console", "--log", log.fileSystemRepresentation, "--session", name.UTF8String, "-vv"};
+        const int parts = getenv("POCKETNT_VERBOSE") ? 6 : 5;  // for whoever looks for a mistake: every call, in the log
+        self->_session = start_program(parts, (char**)session, WINDOWS, NULL, (struct pnt_size){0});
         const char* display[] = {"/init", "display", name.UTF8String};
         self->_display = start_program(3, (char**)display, ALONE, NULL, (struct pnt_size){0});
         [NSThread detachNewThreadWithBlock:^{ [self followSession]; }];
