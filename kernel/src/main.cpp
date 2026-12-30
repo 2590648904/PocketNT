@@ -42,7 +42,7 @@ static void usage() {
                  "                 are started through it (see win32k/host.cpp)\n"
                  "  --system       run PROGRAM as the system account, as services run\n"
                  "  -v, -vv        log more; -vv traces every system call\n"
-                 "PROGRAM is a Windows path (C:\\Windows\\System32\\cmd.exe), a name in System32\n"
+                 "PROGRAM is a Windows path (C:\\Windows\\System32\\cmd.exe), a name in Windows' PATH\n"
                  "(cmd.exe), or a host path, which is reachable as drive Z:.\n"
                  "Environment:\n"
                  "  POCKETNT_ROOT         the root, when --root is not given\n"
@@ -197,12 +197,15 @@ int main(int argc, char** argv) {
             char buf[4096];
             prog = host_to_dos(realpath(a0.c_str(), buf) ? buf : a0);
         } else {
-            // As a shell would: System32, then the Windows directory (regedit, explorer).
-            ResolvedPath rp;
-            prog = u"C:\\Windows\\System32\\" + widen(a0);
-            if (!nt_success(resolve_nt_path(prog, rp)) || !rp.exists) {
-                std::u16string other = u"C:\\Windows\\" + widen(a0);
-                if (nt_success(resolve_nt_path(other, rp)) && rp.exists) prog = other;
+            // As a shell would, in the folders of Windows' PATH: System32, then the Windows directory (regedit, explorer), ...
+            const std::u16string name = widen(a0.find('.') == std::string::npos ? a0 + ".exe" : a0);
+            prog = u"C:\\Windows\\System32\\" + name;
+            for (const char16_t* folder : {u"System32\\", u"", u"System32\\Wbem\\", u"System32\\WindowsPowerShell\\v1.0\\", u"System32\\OpenSSH\\"}) {
+                ResolvedPath rp;
+                const std::u16string there = std::u16string(u"C:\\Windows\\") + folder + name;
+                if (!nt_success(resolve_nt_path(there, rp)) || !rp.exists) continue;
+                prog = there;
+                break;
             }
         }
         std::vector<std::u16string> args{prog};
