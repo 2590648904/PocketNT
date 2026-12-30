@@ -131,6 +131,30 @@ final class Link {
         return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
     }
 
+    // Only the desktop link may stop the private process group of its
+    // own child. Never signal a group inherited from the Android app.
+    boolean signalGroup(boolean stop) {
+        LocalSocket s = socket;
+        if (window != 0 || s == null || !open) return false;
+        try {
+            android.net.Credentials host = s.getPeerCredentials();
+            int pid = host.getPid();
+            if (pid <= 1 || host.getUid() != android.os.Process.myUid()) return false;
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader("/proc/" + pid + "/stat"))) {
+                String stat = in.readLine();
+                if (stat == null) return false;
+                String[] fields = stat.substring(stat.lastIndexOf(')') + 2).split(" ", 4);
+                if (fields.length < 4 || Integer.parseInt(fields[1]) != android.os.Process.myPid()
+                        || Integer.parseInt(fields[2]) != pid) return false;
+            }
+            Os.kill(-pid, stop ? android.system.OsConstants.SIGSTOP : android.system.OsConstants.SIGCONT);
+            return true;
+        } catch (IOException | ErrnoException | RuntimeException e) {
+            Log.w(Kernel.TAG, "session group", e);
+            return false;
+        }
+    }
+
     /** Windows was shut down, and said so. */
     boolean ended() {
         return ended;
