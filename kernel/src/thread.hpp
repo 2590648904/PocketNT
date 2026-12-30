@@ -172,8 +172,8 @@ NTSTATUS user_callback(Call& c, u32 api, const void* in, u32 len, std::vector<u8
 // returns its x0. Up to 8 arguments.
 u64 guest_call(Call& c, u64 fn, std::initializer_list<u64> args);
 
-// Delivers one pending user APC if any. Returns true when the context was redirected.
-bool deliver_apc(ucontext_t* uc, u32 status_for_x0);
+// Delivers one pending user APC if any; the thread goes on with x0 after it. Returns true when the context was redirected.
+bool deliver_apc(ucontext_t* uc, u64 x0);
 
 struct NtdllEntry {
     u64 base = 0;

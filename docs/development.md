@@ -214,6 +214,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `addresses` | Code runs at every address below 4 GB that a program can have it at, in 32-bit programs too |
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
+| `newapc` | APCs for a thread that has just been made run before its own routine |
 | `firsthand` | A program that hears of every exception first, as Java does, hears of none from Windows' own libraries |
 | `layered` | A window with a picture from `UpdateLayeredWindow` shows that picture, whatever is painted into it |
 | `messages` | Messages between threads and processes, timeouts, programs that hang; work for a `DispatcherQueue` |

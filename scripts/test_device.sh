@@ -81,6 +81,7 @@ if command -v zig >/dev/null; then
     guest messages -luser32
     guest msgwait -luser32
     guest threads -lgdi32 -luser32
+    guest newapc
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
     guest assemblies
