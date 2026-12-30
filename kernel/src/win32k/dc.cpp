@@ -479,11 +479,12 @@ NTSYS(NtUserEndPaint) {
 
 NTSYS(NtGdiGetDCDpiScaleValue) { return 1; }
 
-// NtGdiGetDCDword(hdc, index, *result): 7 = LAYOUT_*, ...; the rest zero here
+// NtGdiGetDCDword(hdc, index, *result): 7 = whether it is a memory DC, which GetObjectType tells programs; the rest zero here.
+// GDI+ draws as far as the bitmap goes in a memory DC, and no further than the screen's size in any other.
 NTSYS(NtGdiGetDCDword) {
     auto d = dc_get(c.arg(0));
     if (!d || !c.arg(2)) return 0;
-    *gp<u32>(c.arg(2)) = c.arg32(1) == 7 ? d->dir : 0;
+    *gp<u32>(c.arg(2)) = c.arg32(1) == 7 && d->memory;
     return 1;
 }
 

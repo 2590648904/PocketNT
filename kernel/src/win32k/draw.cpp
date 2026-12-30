@@ -1039,16 +1039,22 @@ NTSYS(NtGdiExtGetObjectW) {
             auto put = [&](int at, u32 v) { std::memcpy(dib + at, &v, 4); };
             put(0x20, 40);
             put(0x24, static_cast<u32>(b->width));
-            put(0x28, static_cast<u32>(b->bottom_up ? b->height : -b->height));
+            put(0x28, static_cast<u32>(b->height));  // positive from the top down, too
             put(0x2c, 1 | (u32(b->bpp) << 16));
+            put(0x30, b->compression);
             put(0x34, b->dib_stride * static_cast<u32>(b->height));
+            std::memcpy(dib + 0x38, b->per_meter, sizeof b->per_meter);
+            if (b->bpp <= 8) put(0x40, 1u << b->bpp);  // all of them, however many the program gave
+            if (b->compression) std::memcpy(dib + 0x48, b->masks, sizeof b->masks);  // without: zeros
+            std::memcpy(dib + 0x58, &b->section, 8);
+            put(0x60, b->section_offset);
             std::memcpy(gp<void>(buf), dib, 0x68);
             return 0x68;
         }
         if (b->dib_stride) *reinterpret_cast<i32*>(tmp + 12) = static_cast<i32>(b->dib_stride);
-        i32 n = std::min(size, 0x20);
-        std::memcpy(gp<void>(buf), tmp, n);
-        return n;
+        if (size < 0x20) return 0;
+        std::memcpy(gp<void>(buf), tmp, 0x20);
+        return 0x20;
     }
     case GDI_FONT: {
         auto f = std::static_pointer_cast<Font>(o);
