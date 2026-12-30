@@ -107,11 +107,12 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 // and again when it has another size. Then it may send what input.cpp describes, and
 //   r<TAB>program<TAB>argument...   starts a program
 //   f                               the input comes from here now
+//   g                               first, that it says so for each d, and then: that part is copied, the picture may change again
 //   o <hwnd>                        asks for a window's icon
 //   x <hwnd>                        asks a window to close
 // It is told, by lines too:
 //   f <width> <height> <bytes a row> <offset>   the picture, with its shared memory
-//   d <x> <y> <width> <height>                  a part of it changed
+//   d <x> <y> <width> <height>                  a part of it changed; it stays as it is until the display's g
 //   i <x> <y> <w> <h> <x> <y> <w> <h>           the caret, and the window it is in
 //   g <1|2> <x> <y>             what a finger that moves does there: 1 scroll, 2 drag
 //   q <shape>                   the pointer (IDC_*), 0 for none
@@ -131,6 +132,8 @@ struct Client {
     i32 w = 0, h = 0;  // what it asks for
     bool hidden = false;
     std::string pending;     // an icon asked for
+    std::atomic<u32> told{1}, copied{0};  // how many d it was sent, and how many g came, both with the first one
+    std::atomic<bool> held{false};        // a part changed that it has not been sent, as it still copies
     // Only the composing thread uses these.
     int memory = -1;
     u8* frame = nullptr;
@@ -143,6 +146,9 @@ struct Client {
     i32 seen_x = -1, seen_y = -1;  // the pointer, as last told: where it is and which buttons are down
     u32 seen_buttons = ~0u;
     Rect clip;             // where the mouse can go, as last told
+    Rect unseen;           // of a view: what changed since it was drawn
+    u64 told_at = 0;
+    bool late = false;     // it took too long to copy, and is not waited for until it has caught up
     ~Client() {
         if (frame) munmap(frame, kFrameHeader + size_t(frame_w) * frame_h * 4);
         if (memory >= 0) ::close(memory);
@@ -156,6 +162,28 @@ std::vector<std::shared_ptr<Client>> clients() {
     std::lock_guard lk(g_clients_mu);
     std::erase_if(g_clients, [](auto& c) { return c->gone; });
     return g_clients;
+}
+
+// Whether its picture has to stay as it is: one that changes while it is copied shows a window that moves in two places at
+// once. A display that never says when it has copied is not waited for, nor one that has stopped.
+bool copying(Client& c) {
+    if (c.gone || !c.known || c.hidden || !c.copied) return false;
+    if (c.copied == c.told) c.late = false;
+    else if (now_ms() - c.told_at >= 1000) c.late = true;
+    return c.copied != c.told && !c.late;
+}
+
+// Whether what changed has to wait for this display. Its g wakes the composing thread then.
+bool hold(Client& c, const Rect& changed) {
+    c.held = !changed.empty();  // before the look, or a g could come unseen in between
+    if (!copying(c)) c.held = false;
+    return c.held;
+}
+
+std::string changed(Client& c, const Rect& r) {
+    ++c.told;
+    c.told_at = now_ms();
+    return numbers('d', {r.left, r.top, r.width(), r.height()});
 }
 
 // Only the composing thread writes to the display.
@@ -827,24 +855,38 @@ i64 now_us() {
         std::vector<std::string> lines;
         std::vector<std::shared_ptr<Client>> all = clients();
         std::map<Client*, std::vector<std::string>> own;
-        bool seen_by_nobody = false;
+        bool seen_by_nobody = false, desktop_held = false, held = false;  // held: by a display that still copies
+        u64 blank = 0;  // for how many milliseconds nothing is to be drawn
         DrawnCaret* drawn = nullptr;  // on the desktop
         {
             UserGuard g;
             arrange(all);
             if (g_waits && now_ms() >= g_waits) g_waits = 0, damage(Rect{0, 0, screen_w(), screen_h()});
-            if (now_ms() >= display().not_before) std::swap(dirty, display().dirty);
+            // A window is about to paint itself for its new size, or after it has scrolled.
+            if (const u64 now = now_ms(); now < display().not_before) {
+                blank = display().not_before - now;
+            } else {
+                std::swap(dirty, display().dirty);
+                display().scroll_by = 0;
+            }
             dirty = intersect(dirty, Rect{0, 0, g_w, g_h});
             // Views first, then the screen: it is not composed while nobody looks.
             for (auto& c : all) {
                 if (!c->known) continue;
-                Rect part = c->view ? intersect(dirty, Rect{0, 0, c->frame_w, c->frame_h}) : dirty;
-                if (c->view && c->frame && !part.empty()) {
+                Rect part;
+                if (c->view) {
+                    c->unseen = unite(c->unseen, dirty);
+                    if (hold(*c, c->unseen)) held = true;
+                    else if (!blank) part = intersect(std::exchange(c->unseen, Rect{}), Rect{0, 0, c->frame_w, c->frame_h});
+                } else if (hold(*c, unite(unseen, dirty))) {
+                    held = desktop_held = true;
+                }
+                if (c->frame && !part.empty()) {
                     g_to = {reinterpret_cast<u32*>(c->frame + kFrameHeader), c->frame_w, c->frame_h, c->view};
                     c->drawn.before(g_to.pixels, g_to.w, g_to.h, c->view, part);
                     compose(part);
                     if (c->drawn.after(g_to.pixels, g_to.w)) ev->notify_all();
-                    own[c.get()].push_back(numbers('d', {part.left, part.top, part.width(), part.height()}));
+                    own[c.get()].push_back(changed(*c, part));
                 }
                 look_at(*c, own[c.get()]);
                 if (!c->view) {
@@ -864,7 +906,7 @@ i64 now_us() {
                     }
                 }
             }
-            if (seen_by_nobody && !display().reading) {
+            if ((seen_by_nobody && !display().reading) || desktop_held || blank) {
                 unseen = unite(unseen, dirty);
                 dirty = Rect{};
             } else {
@@ -893,7 +935,7 @@ i64 now_us() {
             h->frames.fetch_add(1, std::memory_order_release);
             // Not to one that does not know the frame's size yet.
             for (auto& c : all)
-                if (c->known && !c->view && !c->fresh) say(*c, numbers('d', {dirty.left, dirty.top, dirty.width(), dirty.height()}));
+                if (c->known && !c->view && !c->fresh) say(*c, changed(*c, dirty));
             unwritten = true;
         }
         if (const int needed = (power_required(now_ms()) & kDisplayRequired) != 0; desk && needed != awake) {
@@ -1010,7 +1052,9 @@ i64 now_us() {
         }
         // At most about 120 frames a second. What composing took is part of the time, but programs always get a moment to draw.
         if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
-        ev->wait(seen, display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 || manager > 0 || present > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250);
+        else if (held) ::usleep(1000);  // not at once again for each thing that a program draws
+        const u64 most = display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 || manager > 0 || present > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250;
+        ev->wait(seen, blank ? std::min(blank, most) : most);
     }
 }
 
@@ -1072,6 +1116,11 @@ void take_line(const std::string& line, Client* from = nullptr) {
             if (!from->known) from->known = from->fresh = true;
         }
         display().ev.notify_all();
+        return;
+    }
+    if (from && line[0] == 'g') {
+        ++from->copied;
+        if (from->held) display().ev.notify_all();
         return;
     }
     if (line[0] == 'j') return input_line(line);  // a controller is there before the desktop is

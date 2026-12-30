@@ -233,9 +233,7 @@ final class PanelView extends View {
         Bitmap b = shown;
         if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
         float scale = updateDst();
-        synchronized (b) {
-            canvas.drawBitmap(b, null, dst, paint);
-        }
+        Link.draw(canvas, b, dst, paint);
         if (!composing.isEmpty() && typed == null) drawComposing(canvas, scale);
         if (ownPointer() && (!pointerHidden || hasPointerCapture())) drawCursor(canvas);
         tellPointer();

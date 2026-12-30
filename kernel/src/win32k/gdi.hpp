@@ -103,6 +103,7 @@ struct Dc : GdiObject {
     Dc() : GdiObject(GDI_DC) {}
     std::shared_ptr<Bitmap> surface;  // what it draws on
     u64 hwnd = 0;                     // a window DC
+    bool drew = false;                // on that window, since it last scrolled
     Rect bounds;                      // drawn on since the last reset, while bounds_on
     bool bounds_on = false;
     i32 base_x = 0, base_y = 0;       // device origin on the surface
