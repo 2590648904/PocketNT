@@ -891,7 +891,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
     }
     switch (code) {
         case 0x98000004: {  // SIO_KEEPALIVE_VALS {onoff, time, interval} in ms
-            if (data_len < 12) return st::INVALID_PARAMETER;
+            if (!data || data_len < 12) return st::INVALID_PARAMETER;
             int on = *gp<u32>(data) != 0;
             int idle = std::max<int>(1, *gp<u32>(data + 4) / 1000), every = std::max<int>(1, *gp<u32>(data + 8) / 1000);
             setsockopt(ep.fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
@@ -902,8 +902,9 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         case 0xC8000014: {  // SIO_ROUTING_INTERFACE_QUERY: the local address that reaches another
             sockaddr_storage a;
             socklen_t len;
-            if (data_len < 16 || !address_in(data, a, len)) return st::INVALID_PARAMETER;
+            if (!data || data_len < 16 || !address_in(data, a, len)) return st::INVALID_PARAMETER;
             int s = ::socket(a.ss_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+            if (s < 0) return net_status(errno);
             if (!reinterpret_cast<sockaddr_in&>(a).sin_port) reinterpret_cast<sockaddr_in&>(a).sin_port = htons(9);
             int rc = ::connect(s, reinterpret_cast<sockaddr*>(&a), len), e = errno;
             len = sizeof a;
@@ -915,10 +916,10 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         }
         case 0xC8000019: {  // SIO_ADDRESS_LIST_SORT {int count; {sockaddr_in6*; int length}[]}: the best to connect to first
             const u32 head = g_wow ? 4 : 8, each = g_wow ? 8 : 16;
-            if (data_len < head) return st::INVALID_PARAMETER;
+            if (!data || data_len < head) return st::INVALID_PARAMETER;
             const u64 count = *gp<u32>(data);
             if (count > (data_len - head) / each) return st::INVALID_PARAMETER;
-            if (out_len < head + count * each) return st::BUFFER_TOO_SMALL;
+            if (!out || out_len < head + count * each) return st::BUFFER_TOO_SMALL;
             std::vector<std::pair<int, std::string>> all;
             for (u64 i = 0; i < count; ++i) {
                 const Fields e{data + head + i * each};
@@ -940,6 +941,7 @@ NTSTATUS transport_ioctl(const Io& io, Endpoint& ep, u64 in, u32 in_len, u64 out
         case 0x9800000C: case 0x98000010: case 0x9800000F: case 0x88000009:  // UDP reset reports, loopback fast path
         case 0x98000011: case 0x98000017:  // the first retransmission's time, how often to acknowledge: Linux decides
         case 0x98000016:                   // SIO_TCP_SET_ICW (_WSAIOW(IOC_VENDOR, 22)): initial congestion window, Linux decides
+        case 0x98000022:                   // SIO_SET_COMPATIBILITY_MODE (_WSAIOW(IOC_VENDOR, 34)): Linux decides
             return done(io, st::SUCCESS);
         default: break;
     }
