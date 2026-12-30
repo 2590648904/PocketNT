@@ -77,7 +77,7 @@ esac
 for tool in $tools; do
     command -v $tool >/dev/null || fail "$tool is not installed."
 done
-[ -n "$image" ] || command -v curl >/dev/null || fail "curl is not installed."
+[ -n "$image" ] || [ $update = 1 ] || command -v curl >/dev/null || fail "curl is not installed."
 [ -f "$here/$needs" ] || fail "$needs is not beside this script: unpack the whole archive."
 
 # windows/ goes into the Windows of a disk, which its Linux does.
