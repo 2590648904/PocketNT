@@ -218,12 +218,18 @@ i32 text_width(FontInstance& f, const char16_t* s, size_t n, bool glyphs) {
 // One glyph with its picture's corner at gx, gy. Says what it covers of `all`.
 static Rect put_glyph(Dc& d, const Glyph& g, i32 gx, i32 gy, u32 pixel, const Rect& all) {
     Bitmap& bm = *d.surface;
+    if (g.width <= 0 || g.height <= 0 || g.alpha.size() < size_t(g.width) * g.height) return Rect{};
+    if (bm.width <= 0 || bm.height <= 0 || !bm.bits()) return Rect{};
     const bool mono = bm.bpp == 1;  // no smoothing: a point is on or off
     if (mono) pixel = (pixel >> 16 & 0xFF) + (pixel >> 8 & 0xFF) + (pixel & 0xFF) > 382 ? 0xFFFFFF : 0;
-    const Rect box = intersect(Rect{gx, gy, gx + g.width, gy + g.height}, all);
-    if (!box.empty()) for (const Rect& b : d.clips) {
+    const Rect surf{0, 0, bm.width, bm.height};
+    const Rect box = intersect(Rect{gx, gy, gx + g.width, gy + g.height}, intersect(all, surf));
+    if (!box.empty()) for (const Rect& clip : d.clips) {
+        const Rect b = intersect(clip, surf);
+        if (b.empty()) continue;
         const i32 yy0 = std::max(0, b.top - gy), yy1 = std::min(g.height, b.bottom - gy);
         const i32 xx0 = std::max(0, b.left - gx), xx1 = std::min(g.width, b.right - gx);
+        if (yy0 >= yy1 || xx0 >= xx1) continue;
         for (i32 yy = yy0; yy < yy1; ++yy) {
             u32* row = bm.row(gy + yy) + gx;
             const u8* a = g.alpha.data() + size_t(yy) * g.width;
@@ -263,6 +269,7 @@ Painter::Painter(Window* w, bool whole) {
     if (!w || w->dead || !really_visible(w)) return;
     Window* t = w->canvas();
     ensure_surface(t);
+    if (!t || !t->surf || t->surf_w <= 0 || t->surf_h <= 0) return;
     d.surface = std::make_shared<Bitmap>();
     d.surface->width = t->surf_w;
     d.surface->height = t->surf_h;
