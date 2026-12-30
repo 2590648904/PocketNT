@@ -84,6 +84,8 @@ Nothing of this needs a change on an ordinary Debian, Ubuntu or Fedora.
 - `kernel.yama.ptrace_scope` may be 0 or 1. With 2 or 3, processes cannot work together as those of Windows do, and `pocketnt` says so. Only an
   administrator can change it: `sudo sysctl kernel.yama.ptrace_scope=1`.
 - A program that lowers its priority and raises it again stays low, unless the user may do that (`ulimit -e`, set in `/etc/security/limits.conf`).
+- `ping.exe` prints "No resources." where users may not send pings. An administrator can allow it:
+  `sudo sysctl net.ipv4.ping_group_range="0 2147483647"`.
 
 ## What does not work yet
 

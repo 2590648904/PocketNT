@@ -35,8 +35,8 @@ def check(name, args, steps, code, texts):
     print("ok    " + name if good else f"WRONG {name}: code {got}, not {code}, or not {texts} in:\n{out.decode(errors='replace')}", flush=True)
 
 
-PING = b"Reply from"
-check("Ctrl+C, a program that handles it", ["ping.exe", "-n", "50", "127.0.0.1"], [(PING, b"\x03")], 58, [b"Control-C", b"Minimum"])
+PING = b"Pinging"  # some systems let nobody but root send pings: no reply, but it goes on for as long
+check("Ctrl+C, a program that handles it", ["ping.exe", "-n", "50", "127.0.0.1"], [(PING, b"\x03")], 58, [b"Control-C", b"Packets: Sent"])
 check("Ctrl+C, one that does not, as it reads", ["sort.exe"], [(b"[6n", b"line\r"), (b"line", b"\x03")], 58, [])
 check("Ctrl+C, in cmd.exe", ["cmd.exe"],
       [(b">", b"ping -n 50 127.0.0.1\r"), (PING, b"\x03"), (b">", b"\x03"), (b">", b"echo still %OS%\r"), (b"still Windows_NT", b"exit 6\r")], 6, [b"Control-C"])
