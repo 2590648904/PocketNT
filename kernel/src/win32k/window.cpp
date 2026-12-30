@@ -632,9 +632,9 @@ NTSYS(NtUserCreateWindowEx) {
     if (!w->child()) raise_window(w);
     if (!title.text.empty()) set_window_text(w, title.text);
 
-    // Default position and size. With CW_USEDEFAULT for x, y is a ShowWindow command.
+    // Default position and size, for overlapped windows: pop-ups and children get 0. With CW_USEDEFAULT for x, y is a ShowWindow command.
     u32 show_cmd = 5;
-    if (!w->child()) {
+    if (!(style & (WS_POPUP | WS_CHILD))) {
         if (x == CW_USEDEFAULT) {
             if (y != CW_USEDEFAULT && y) show_cmd = static_cast<u32>(y);
             // Each a little further down, as long as a window of the default size ends above the taskbar.
