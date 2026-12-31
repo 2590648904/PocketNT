@@ -1021,6 +1021,14 @@ void thread_gone(u32 tid) {
     }
 }
 
+// A window is shown and comes to the front, unless another program came there meanwhile: w has been in front, and its thread is yet to hear that it
+// no longer is; or w is the shell's desktop, which can take longer to start than a program. It took the keyboard from that.
+static void activate_shown(Call& c, Window* w) {
+    const Queue* front = find_queue(foreground_thread());
+    if (front && front->pid != w->pid && (queue_of(w->tid).active == w->hwnd || w == state().shell)) return;
+    activate(&c, w);
+}
+
 bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy, u32 flags) {
     if (!w || w == state().desktop || w->dead) return false;
     if ((flags & SWP_ASYNCWINDOWPOS) && leave_to_thread(c, w, Sent::Place, flags, hafter, Rect{x, y, x + cx, y + cy})) return true;
@@ -1116,7 +1124,7 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
     u32 done = flags | (moved ? 0 : 2u) | (sized ? 0 : 1u) | (client_sized ? 0 : 0x800u) | (client_moved ? 0 : 0x1000u);
     wp = WindowPos{h, hafter, x, y, cx, cy, done, 0};
     if (top && !(flags & 0x10 /*SWP_NOACTIVATE*/) && now_visible && !(flags & 0x4) && can_activate(w)) {
-        activate(&c, w);
+        activate_shown(c, w);
         if (w->dead) return false;
     }
     if (w->child() && !(flags & 0x10)) {  // how MDI learns which of its windows is the active one
@@ -1256,7 +1264,7 @@ bool show_window(Call& c, Window* w, u32 cmd) {
     if (minimize && cmd != 7) {
         if (queue_of(w->tid).active == w->hwnd) activate_next(&c, w);
     } else if (cmd != 0 && !(flags & 0x10)) {
-        activate(&c, w);
+        activate_shown(c, w);
     }
     return was;
 }
