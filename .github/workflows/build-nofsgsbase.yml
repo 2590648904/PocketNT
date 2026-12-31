@@ -1,0 +1,30 @@
+name: Build x64 kernel without fsgsbase
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch
+        run: |
+          cp pocketnt-no-fsgsbase.patch /tmp/fix.patch
+          git checkout 4ba8b6d
+          git apply /tmp/fix.patch
+
+      - name: Build
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          CPU=x64 scripts/build_kernel.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocketnt-x64-nofsgsbase
+          path: build/android-x64/pocketnt
