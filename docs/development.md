@@ -280,6 +280,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `protect` | Data protected as the first thing in a session, when `lsass.exe` is only starting |
 | `dpi` | What programs are told on a screen with 192 DPI, also those that free user32 and load it again |
 | `look` | What windows and controls look like; pictures stretched and scrolled; regions of polygons |
+| `datagrams` | Datagrams that come at once wait until the program reads them; asking for a socket's events again and again slows nothing down |
 
 ```bash
 ./scripts/test_gpu.sh
