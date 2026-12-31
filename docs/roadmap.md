@@ -295,7 +295,7 @@ Written after all 105 open issues were read on 2026-12-30. In this order, so tha
 
 - Setup ends at once on an OPPO phone: Android refuses the notification of the service that installs ([#889](https://github.com/everettjf/PocketNT/issues/889)).
 - The icons of programs are gone, on Adreno at least ([#895](https://github.com/everettjf/PocketNT/issues/895)).
-- The app closes when a browser shares the screen ([#682](https://github.com/everettjf/PocketNT/issues/682)).
+- The browser closes when it is to share the screen ([#682](https://github.com/everettjf/PocketNT/issues/682)).
 - The report names Windows 24H2 where the version was not noted.
 
 **2. Programs that end, where there is a lead**
