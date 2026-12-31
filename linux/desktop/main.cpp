@@ -438,9 +438,31 @@ struct App {
             clip = t;
             SDL_SetClipboardText(t.c_str());
         } else if (s.starts_with("I ")) take_picture(s);
+        else if (s.starts_with("N ")) show_notification(s);
         else if (s.starts_with("y ")) s == "y 1" ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
         else if (s.starts_with("s open http://") || s.starts_with("s open https://")) SDL_OpenURL(l + 7);
         else if (s.starts_with("x ")) ended = true, again = s != "x 0";
+    }
+
+    void show_notification(const std::string& s) const {
+        if (test) return;
+        const size_t tab = s.find('\t', 2);
+        std::string title = tab != s.npos ? s.substr(2, tab - 2) : s.substr(2);
+        std::string body = tab != s.npos ? s.substr(tab + 1) : "";
+        if (title.empty()) title = "PocketNT";
+        const std::string icon = home + "/pocketnt.png";
+        std::thread([icon, title = std::move(title), body = std::move(body)] {
+            const pid_t pid = fork();
+            if (pid == 0) {
+                const int devnull = ::open("/dev/null", O_WRONLY);
+                if (devnull >= 0) dup2(devnull, 1), dup2(devnull, 2), close(devnull);
+                execlp("gdbus", "gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
+                       "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify",
+                       "PocketNT", "0", icon.c_str(), title.c_str(), body.c_str(), "[]", "{}", "5000", static_cast<char*>(nullptr));
+                _exit(127);
+            }
+            if (pid > 0) waitpid(pid, nullptr, 0);
+        }).detach();
     }
 
     // ---- the clipboard ----

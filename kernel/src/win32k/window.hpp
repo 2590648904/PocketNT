@@ -617,6 +617,9 @@ struct Display {
     DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
+    std::atomic<u32> notify_seq{0};
+    char notify_title[256]{};
+    char notify_body[512]{};
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.
