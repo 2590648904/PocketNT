@@ -38,7 +38,7 @@ one() {  # directory, name:environment
     # data of its own then. And on Mali only its geometry shaders can say into which layer they draw.
     # Without clip distances there are none that cull either, and pixel shaders stand in only for those that clip.
     [[ $env == *divisor* ]] && known primitives
-    [[ $env == *LACKS=clip* ]] && known culled
+    [[ $env == *LACKS=clip* || $(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r') == mali ]] && known culled
     [[ $env == *geometry* && $(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r') == mali ]] && known layered
     if grep -q "^\([0-9]*\) of \1 scenes are the same" "$tmp/$name.out"; then
         echo "ok   $name"

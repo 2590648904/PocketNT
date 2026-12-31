@@ -268,6 +268,12 @@ int main(int argc, char** argv) {
             rounds /= 2;
         }
         passes = one > 0.01 ? std::max(0, int(std::lround((gpu - base) / one))) : 0;
+        // A GPU that changes its clock meanwhile makes one pass look like nothing, and then there are far too many of them.
+        for (int i = 0; i < 6 && passes > 0; ++i) {
+            const double is = median(frame_ms(passes, 6, 0));
+            if (is < gpu * 1.5) break;
+            passes = int(passes * gpu / is);
+        }
     }
     const double gpu_is = median(frame_ms(passes, 20, 0));
 

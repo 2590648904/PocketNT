@@ -85,9 +85,18 @@ i32 sys_metric(int i) { return sys_metric(i, system_dpi()); }
 
 u32 sys_color(int i) { return i >= 0 && i < 31 ? kColors[i] : 0; }
 
+// user32 answers SM_MIDEASTENABLED from a flag, not from the table of metrics.
+static void set_right_to_left(u64 psi) {
+    constexpr u32 kMidEast = 8;
+    const i32 on = sys_metric(74);
+    *gp<i32>(psi + srv::aiSysMet + 4 * 74) = on;
+    *gp<u32>(psi) = (*gp<u32>(psi) & ~kMidEast) | (on ? kMidEast : 0);
+}
+
 // The host can create the desktop before a Windows process has read the keyboard preload list.
 void update_keyboard_metric() {
-    if (session_has(SLOT_SHARED)) *gp<i32>(server_info() + srv::aiSysMet + 4 * 74) = sys_metric(74);
+    if (!session_has(SLOT_SHARED)) return;
+    set_right_to_left(server_info());
 }
 
 void fill_screen_metrics(u64 psi) {
@@ -111,6 +120,7 @@ void logfont(u64 p, i32 height, i32 weight, const char16_t* face) {
 
 void fill_server_metrics(u64 psi) {
     for (int i = 0; i < 0x60; ++i) *gp<i32>(psi + srv::aiSysMet + 4u * i) = sys_metric(i);
+    set_right_to_left(psi);
     for (u32 k = 0; k < srv::dpiSteps; ++k)
         for (auto& m : kDpiMetric)
             *gp<i32>(psi + srv::aiSysMetDpi + u64(k) * srv::dpiMetrics * 4 + 4u * m[1]) = sys_metric(m[0], step_dpi(k));

@@ -235,7 +235,8 @@ NTSTATUS gpu_escape(Escape& e) {
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
         if (g_header->sleeping) {
             g_header->sleeping = 0;
-            syscall(SYS_futex, &g_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
+            if (remote()) tell(g_sock, Remote::Wake, 0, 0, "");
+            else syscall(SYS_futex, &g_header->sleeping, FUTEX_WAKE, 1, nullptr, nullptr, 0);
         }
         const u64 start_100ns = interrupt_time_100ns();
         __atomic_fetch_add(&g_header->waiting, 1, __ATOMIC_SEQ_CST);
