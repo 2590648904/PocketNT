@@ -76,6 +76,16 @@ call :icon "Everything" "%ProgramFiles%\Everything\Everything.exe"
 del everything.zip
 goto done
 
+:openssh
+rem The archive has the client in a folder of its own: OpenSSH-ARM64, which becomes System32\OpenSSH.
+rd /s /q "%SystemRoot%\System32\OpenSSH" 2>nul
+rd /s /q "%SystemRoot%\System32\OpenSSH-ARM64" 2>nul
+%Z% x -y -bso0 -bsp1 openssh.zip -o"%SystemRoot%\System32" || goto failed
+ren "%SystemRoot%\System32\OpenSSH-ARM64" OpenSSH
+if not exist "%SystemRoot%\System32\OpenSSH\ssh.exe" goto failed
+del openssh.zip
+goto done
+
 :icon
 rem On the desktop and in the Start menu.
 powershell -NoProfile -Command "$s = New-Object -ComObject WScript.Shell; foreach ($d in 'Desktop', 'Programs') { $l = $s.CreateShortcut((Join-Path ([Environment]::GetFolderPath($d)) '%~1.lnk')); $l.TargetPath = '%~2'; $l.Arguments = '%~3'; $l.WorkingDirectory = Split-Path '%~2'; $l.Save() }"
