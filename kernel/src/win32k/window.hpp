@@ -627,6 +627,9 @@ struct Display {
     TrayIcon tray[16]{};
     u32 tray_count = 0;
     std::atomic<u32> tray_seq{0};
+    std::atomic<u32> notify_seq{0};
+    char notify_title[256]{};
+    char notify_body[512]{};
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.

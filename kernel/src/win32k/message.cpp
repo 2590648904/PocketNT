@@ -514,10 +514,41 @@ static void watch_tray(Window* w, u32 msg, u64 lp) {
     d.ev.notify_all();
 }
 
+// Records Shell_NotifyIconW balloon notifications (NIF_INFO) sent to Shell_TrayWnd so a desktop host can show native notifications.
+static void watch_notify(Window* w, u32 msg, u64 lp) {
+    if (msg != 0x4A || !lp || !w->cls || str(w->cls->name) != u"Shell_TrayWnd") return;
+    if (!AddressSpace::get().readable(lp, 24)) return;
+    const u64 dwData = *gp<u64>(lp);
+    const u32 cbData = *gp<u32>(lp + 8);
+    const u64 lpData = *gp<u64>(lp + 16);
+    if (dwData != 1 || !lpData || cbData < 940 || !AddressSpace::get().readable(lpData, cbData)) return;
+    if (*gp<u32>(lpData) != 0x34753423) return;
+    const u32 nim = *gp<u32>(lpData + 4);
+    const u32 flags = *gp<u32>(lpData + 20);
+    if ((nim != 0 /*NIM_ADD*/ && nim != 1 /*NIM_MODIFY*/) || !(flags & 0x10 /*NIF_INFO*/)) return;
+    auto clean = [](const char16_t* p, size_t max_chars) {
+        size_t len = 0;
+        while (len < max_chars && p[len]) ++len;
+        std::string s = cp_from_utf16(65001, std::u16string(p, len));
+        for (char& ch : s)
+            if (static_cast<unsigned char>(ch) < 0x20) ch = ' ';
+        return s;
+    };
+    const std::string body = clean(gp<char16_t>(lpData + 296), 256);
+    const std::string title = clean(gp<char16_t>(lpData + 812), 64);
+    if (title.empty() && body.empty()) return;
+    Display& d = display();
+    std::snprintf(d.notify_title, sizeof d.notify_title, "%s", title.c_str());
+    std::snprintf(d.notify_body, sizeof d.notify_body, "%s", body.c_str());
+    d.notify_seq.fetch_add(1);
+    d.ev.notify_all();
+}
+
 u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bool* ok, bool unless_hung) {
     if (ok) *ok = false;
     if (!w || w->dead) return 0;
     watch_tray(w, msg, lp);
+    watch_notify(w, msg, lp);
     u32 me = self(c);
     if (w->tid == me || w->tid == 0) {
         if (ok) *ok = true;

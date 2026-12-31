@@ -128,7 +128,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
 //   o <hwnd> <size> <hex>       an icon, BGRA
 //   h 1                         the shell is there, with its taskbar
-//   n <windows>, p <text>, a 1 (a program records), y <0|1> (the screen has to stay on), s <verb> <path>, x <1 to start again>
+//   n <windows>, p <text>, N <title><TAB><body>, a 1 (a program records), y <0|1> (the screen has to stay on), s <verb> <path>, x <1 to start again>
 
 struct Client {
     int fd = -1;
@@ -602,7 +602,7 @@ struct Outside {
         bool minimized;
         sstring title;
     };
-    u32 clip = 0;
+    u32 clip = 0, notify_seq = 0;
     i32 count = -1;
     bool records = false, shell = false;
     std::map<u64, Known> windows;
@@ -681,6 +681,10 @@ struct Outside {
             if (!seen_trays.contains(key))
                 out.push_back("t " + std::to_string(key.first) + " " + std::to_string(key.second));
         trays = std::move(seen_trays);
+        if (const u32 ns = display().notify_seq.load(); ns != notify_seq) {
+            notify_seq = ns;
+            out.push_back(std::string("N ") + display().notify_title + "\t" + display().notify_body);
+        }
     }
 };
 
