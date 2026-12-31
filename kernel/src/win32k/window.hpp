@@ -89,6 +89,8 @@ struct Window {
     bool frame_ours = true;    // WM_NCPAINT came to us; otherwise uxtheme draws the frame, but for the scroll bars
     bool nc_active = false;    // the caption shows the window as active
     bool dark = false;         // the program wants a dark caption
+    bool bar_own = false;      // it paints its menu bar itself, see menu_bar_by_program
+    bool bar_asked = false;    // it is painting it
     bool dark_bars = false;    // scroll bars, see match_scroll_bars
     u8 pressed = 0;            // the caption button that is held down, as a hit test code
     // DwmExtendFrameIntoClientArea: how far the frame shows through the client area where the program
@@ -407,6 +409,7 @@ i32 icon_pixels(u64 hicon, std::vector<u32>& bgra);  // its width and height, 0 
 
 i32 menu_bar_height(Window* w);
 void menu_bar_paint(Painter& p, Window* w, const Rect& bar);
+void menu_bar_by_program(Call& c, Window* w);  // after our own painting; the window can be gone after it
 
 // ---- thread state (message.cpp) -----------------------------------------------------------
 

@@ -991,6 +991,7 @@ NTSYS(NtUserSetWindowCompositionAttribute) {
     PN_TRACE("[win32k] window %llx: composition attribute %u", static_cast<unsigned long long>(w->hwnd), what);
     if (what == 26 && data && size >= 4 && w->dark != (*gp<u32>(data) != 0)) {
         w->dark = !w->dark;
+        if (w->menu && !w->child()) w->ncpaint = true, invalidate(w, nullptr, false, false);  // the program paints its bar, or does no more
         redraw_title(w);
         damage(w);
     }

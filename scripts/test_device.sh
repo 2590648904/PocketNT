@@ -124,6 +124,7 @@ if command -v zig >/dev/null; then
     guest menulook -luser32 -lgdi32
     guest openmenu -luser32 -lgdi32
     guest darkmenu -luser32 -lgdi32
+    guest darkbar -luser32 -lgdi32 -ldwmapi
     guest links -luser32
     guest sparse
     guest cases -ladvapi32 -luser32
