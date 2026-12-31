@@ -402,6 +402,7 @@ final class PanelView extends View {
         float size = dp(26 + 6 * z) * pointerSize / 100;  // as large as Android's own for a mouse, unless the user wants another
         boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
+        CursorArt.turn(this, cursorShape);
     }
 
     interface PointerSeen {
