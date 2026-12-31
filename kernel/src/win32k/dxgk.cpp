@@ -197,14 +197,18 @@ NTSYS(NtGdiDdDDIOpenAdapterFromLuid) {
     *gp<u32>(p + 8) = *gp<u32>(p) == kGpuLuidLow ? kGpu : kAdapter;
     return st::SUCCESS;
 }
-// D3DKMT_OPENADAPTERFROMHDC {hDc, hAdapter@8 out, LUID@0xC out, source@0x14 out}. Direct3D 9 finds its adapter
-// this way. It gets WARP, which has Direct3D 9's driver interface too: the GPU's driver is for 10 and 11.
+// D3DKMT_OPENADAPTERFROMHDC {hDc, hAdapter@8 out, LUID@0xC out, source@0x14 out}. Direct3D 9 and DirectDraw find their adapter
+// this way: the GPU if there is one, as with 10 and 11. POCKETNT_D3D9=warp has the processor draw.
 NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
     u64 p = c.arg(0);
     if (!p) return st::INVALID_PARAMETER;
-    *gp<u32>(p + 8) = kAdapter;
-    gp<u32>(p + 0xC)[0] = kLuidLow;
-    gp<u32>(p + 0xC)[1] = 0;
+    static const bool gpu = [] {
+        const char* v = std::getenv("POCKETNT_D3D9");
+        return !(v && *v == 'w') && have_gpu();
+    }();
+    *gp<u32>(p + 8) = gpu ? kGpu : kAdapter;
+    gp<u32>(p + 0xC)[0] = gpu ? kGpuLuidLow : kLuidLow;
+    gp<u32>(p + 0xC)[1] = kLuidHigh;
     *gp<u32>(p + 0x14) = 0;
     return st::SUCCESS;
 }
@@ -274,7 +278,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
         return st::SUCCESS;
     case 1:  // UMDRIVERNAME {version, name[260]}
         if (size < 0x20C) return st::BUFFER_TOO_SMALL;
-        if (gpu && *gp<u32>(data) > 2) return 0xC000000F;  // for Direct3D 10 and 11 only. STATUS_NO_SUCH_FILE
+        if (gpu && *gp<u32>(data) > 2) return 0xC000000F;  // for Direct3D 9, 10 and 11 only. STATUS_NO_SUCH_FILE
         put(data + 4, gpu ? u"C:\\Windows\\System32\\pntd3d.dll" : u"C:\\Windows\\System32\\d3d10warp.dll");
         return st::SUCCESS;
     case 2: {  // UMOPENGLINFO {name[260], version, flags}: what opengl32.dll loads for OpenGL after 1.1

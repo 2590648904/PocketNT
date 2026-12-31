@@ -496,6 +496,7 @@ void init_device() {
     auto s = g_props.limits.framebufferColorSampleCounts & g_props.limits.framebufferDepthSampleCounts;
     g_header->max_samples = s & 0xE;
     g_header->level_11_1 = g_can.logicOp && g_can.fragmentStoresAndAtomics;
+    g_header->wireframe = g_can.fillModeNonSolid;
     g_header->timestamp_frequency = u64(1e9 / g_props.limits.timestampPeriod);
 }
 
@@ -2178,6 +2179,15 @@ VkImageView make_view(const ViewCmd& c, Image& im, u32 dimension, VkFormat* form
     if (f.view == 1 && c.kind == ViewKind::Texture) i.components.a = VK_COMPONENT_SWIZZLE_ONE;
     if (f.view == 4 && c.kind == ViewKind::Texture) i.components = {VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_R};
     if (f.view == 5 && c.kind == ViewKind::Texture) i.components = {VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B};
+    if (c.swizzle && c.kind == ViewKind::Texture) {
+        const VkComponentSwizzle was[] = {i.components.r, i.components.g, i.components.b, i.components.a};
+        VkComponentSwizzle* now[] = {&i.components.r, &i.components.g, &i.components.b, &i.components.a};
+        for (u32 k = 0; k < 4; ++k) {
+            const u32 from = c.swizzle >> (8 * k) & 7;
+            if (from == 1 || from == 2) *now[k] = from == 1 ? VK_COMPONENT_SWIZZLE_ZERO : VK_COMPONENT_SWIZZLE_ONE;
+            else if (from >= 3) *now[k] = was[from - 3] ? was[from - 3] : VkComponentSwizzle(VK_COMPONENT_SWIZZLE_R + from - 3);
+        }
+    }
     if (im.is.dimension == 3 && c.kind != ViewKind::Target) i.viewType = VK_IMAGE_VIEW_TYPE_3D;
     bool volume = i.viewType == VK_IMAGE_VIEW_TYPE_3D;
     u32 layers = volume ? 1 : std::max(1u, c.count);
@@ -3448,6 +3458,7 @@ void run(const Command* c) {
         auto& k = as<BufferCmd>(c);
         if (Buffer* b = g_buffers.get(k.id)) {
             b->at = k.at;
+            if (k.size_bytes) b->size = k.size_bytes;
             if (b->bind & 3) g_rec.vertices = true;  // vertices or indices; constants are looked up for every draw
             if (b->bind & 0x88)
                 for (auto& s : x.stage) s.dirty = true;
@@ -3740,14 +3751,18 @@ void run(const Command* c) {
         auto v = g_views[k.all.view];
         if (!v || !v->view) break;
         VkClearAttachment a{VK_IMAGE_ASPECT_COLOR_BIT, 0, clear_value(k.all, *v)};
-        bool here = false;
-        for (u32 i = 0; i < 8 && g_rec.rendering; ++i)
+        const bool deep = v->is.kind == ViewKind::Depth;
+        if (deep) a.aspectMask = ((k.all.flags & 1 ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) | (k.all.flags & 2 ? VK_IMAGE_ASPECT_STENCIL_BIT : 0)) & v->image->aspects();
+        if (!a.aspectMask) break;
+        bool here = deep && g_rec.rendering && x.targets.depth == k.all.view;
+        for (u32 i = 0; i < 8 && g_rec.rendering && !deep; ++i)
             if (x.targets.target[i] == k.all.view) here = true, a.colorAttachment = i;
         if (!here) {
             // One that waits, through another view of the image, would come after this.
             if (std::any_of(g_clears.begin(), g_clears.end(), [&](auto& o) { return o.view != v && o.view->image == v->image; })) flush_clears();
             end_rendering();
-            render_to(&v, 1, nullptr, {});
+            if (deep) render_to(nullptr, 0, v, {});
+            else render_to(&v, 1, nullptr, {});
         }
         auto* r = reinterpret_cast<const int32_t(*)[4]>(&k + 1);
         for (u32 i = 0; i < k.count; ++i) {
