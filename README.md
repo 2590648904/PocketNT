@@ -67,7 +67,7 @@ in English, Chinese, Japanese, German and Arabic. We have no others to try it on
 | Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
 | System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
 | Network | Sockets, DNS, HTTPS and `ping` |
-| Graphics | Direct3D 11 and OpenGL 3.3 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 9 and 12 on the processor |
+| Graphics | Direct3D 9, Direct3D 11 and OpenGL 3.3 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 12 on the processor |
 | Sound | Programs play and record through Android's audio |
 
 PocketNT runs ARM64 programs, since 0.2.0 also x64 ones, and since 0.2.5 32-bit ones (x86), with them the installers of many

@@ -117,6 +117,9 @@ neither is one that crashed or hung twice before it had drawn anything: the phon
 `POCKETNT_VULKAN_DRIVER=/path/to/driver.so` chooses one in a shell; without it nothing is looked for. `POCKETNT_VULKAN_STRICT=1` does without
 the phone's own if that one does not load.
 
+`POCKETNT_VULKAN=1` registers the Vulkan driver for Windows programs (`driver/vkicd`), which is not finished. `POCKETNT_D3D9=warp` has the
+processor draw Direct3D 9.
+
 ```bash
 adb shell "am start -n com.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
 ```
@@ -192,7 +195,8 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | --- | --- |
 | `graphics` | Windows with Direct3D (both present models, whole frames and parts), Direct2D and DirectWrite, DirectComposition and Windows.UI.Composition: pixels on the screen, with WARP and with the GPU |
 | `gpu` | 53 scenes, drawn with WARP and with the GPU and compared. `gpu.exe SCENE -v` runs one, `gpu.exe -b` measures frame times |
-| `direct3d` | Direct3D 12 (30 frames) and Direct3D 9 in a window, by WARP |
+| `direct3d` | Direct3D 12 (30 frames) by WARP, and Direct3D 9 in a window |
+| `draw9` | 26 scenes with Direct3D 9: fixed stages, shaders of all models, states, formats. Each has to look as WARP draws it. `draw9.exe DIRECTORY` keeps the pictures and measures the speed |
 | `display` | The display through `QueryDisplayConfig` and DXGI and the pace of `WaitForVBlank` |
 | `pace`, `pace_gpu` | Programs that present with a sync interval, in a window and to DirectComposition, draw as many frames as the display shows, and slower ones no fewer than they can: with WARP, and with the GPU |
 | `signed` | Windows' own files are signed: their catalogs, and the database that finds the right one |
