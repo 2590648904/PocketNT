@@ -483,11 +483,12 @@ void set_token_package(Token& token, const std::u16string& path) {
     if (last_sep == std::u16string::npos) return;
     const std::u16string exe_dir = path.substr(0, last_sep);
     const std::u16string fallback = package_name(path);
+    if (fallback.empty()) return;  // a manifest elsewhere is only a file: Windows gives an identity to packages that are installed
 
     std::u16string manifest_dir = exe_dir;
     std::string raw_xml;
     bool found_manifest = read_manifest_file(exe_dir + u"\\AppxManifest.xml", raw_xml);
-    if (!found_manifest && !fallback.empty()) {
+    if (!found_manifest) {
         constexpr std::u16string_view marker = u"\\WINDOWSAPPS\\";
         const size_t at = upcase(path).find(marker);
         const size_t start = at + marker.size();
@@ -502,11 +503,9 @@ void set_token_package(Token& token, const std::u16string& path) {
     }
 
     if (!found_manifest) {
-        if (!fallback.empty()) {
-            token.package = fallback;
-            token.package_app_id = u"App";
-            token.package_family = family_from_full(fallback);
-        }
+        token.package = fallback;
+        token.package_app_id = u"App";
+        token.package_family = family_from_full(fallback);
         return;
     }
 
@@ -534,7 +533,7 @@ void set_token_package(Token& token, const std::u16string& path) {
     const std::u16string full = name + u"_" + ver + u"_" + arch + u"_" + res + u"_" + pub_id;
     const std::u16string family = name + u"_" + pub_id;
     if (std::count(full.begin(), full.end(), u'_') != 4) return;
-    if (!fallback.empty() && upcase(fallback) != upcase(full)) return;
+    if (upcase(fallback) != upcase(full)) return;
 
     std::u16string app_id;
     if (path.size() > manifest_dir.size() + 1) {
@@ -551,8 +550,6 @@ void set_token_package(Token& token, const std::u16string& path) {
         }
     }
     if (app_id.empty()) {
-        // Outside WindowsApps, an unrelated executable sharing a folder with AppxManifest.xml stays unpackaged.
-        if (fallback.empty()) return;
         app_id = u"App";
     }
 

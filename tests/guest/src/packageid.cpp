@@ -61,8 +61,11 @@ int main(int argc, char** argv) {
     ok = ok && !query(token, 39, data, size, &used) && size == used && valid(*reinterpret_cast<Info*>(data), packaged);
     printf("security attributes %s\n", ok ? "ok" : "failed");
     memset(data, 0, sizeof data);
-    ok = !attributes(token, nullptr, 0, data, sizeof data, &used) && used == size && valid(*reinterpret_cast<Info*>(data), packaged);
+    s = attributes(token, nullptr, 0, data, sizeof data, &used);
+    // (WOW64 says another number to a 32-bit program, that of its own form.)
+    ok = !s && (used == size || sizeof(void*) == 4) && valid(*reinterpret_cast<Info*>(data), packaged);
     printf("all attributes %s\n", ok ? "ok" : "failed");
+    if (!ok) printf("  %08lx, %lu bytes and not %lu\n", s, used, size);
     ok = missing(attributes, token, L"WP://SKUID", nullptr, 0) &&
          missing(attributes, token, L"XBOX://LI", nullptr, 0) &&
          missing(attributes, token, L"WIN://NONEXISTENT", nullptr, 0) &&
