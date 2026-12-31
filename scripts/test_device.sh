@@ -129,6 +129,7 @@ if command -v zig >/dev/null; then
     guest sparse
     guest cases -ladvapi32 -luser32
     guest terminal -Wl,--subsystem,windows
+    guest newconsole -Wl,--subsystem,windows
     guest openmsi -lshell32
     guest closing -luser32
     guest minimized -luser32 -municode
