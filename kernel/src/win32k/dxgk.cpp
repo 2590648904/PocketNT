@@ -25,6 +25,7 @@
 #include "../fs.hpp"
 #include "../hostgpu.hpp"
 #include "../hostinfo.hpp"
+#include "../ke.hpp"
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../syscall.hpp"
@@ -874,9 +875,11 @@ std::vector<Entry> shared_objects(u64 handle, NTSTATUS& s) {
 }  // namespace dxgk
 
 // NtUserHwndQueryRedirectionInfo(hwnd, type, out, size): DXGI, about to show a frame, asks what DWM
-// keeps of the window, and then whether there is a DWM at all.
+// keeps of the window, and then whether there is a DWM at all. Direct3D 8 with the screen for itself goes on only if there is
+// one: that this window has no surface there, and that its frames are shown without one, is what ERROR_INVALID_FUNCTION says.
 NTSYS(NtUserHwndQueryRedirectionInfo) {
-    show_composition(false);
+    if (g_has_screen) set_last_error(c, 1);
+    else show_composition(false);
     return 0;
 }
 
@@ -885,22 +888,23 @@ static timespec timespec_of(u64 clock) { return {time_t(clock / 1'000'000'000), 
 // Lets a program draw that many more frames. A frame that is to be seen for some pictures of the display keeps its place that
 // long, and the program waits for one when it has none left. Its frame is on the screen already, and one that comes late
 // takes nothing from the next: programs that are a little slower than the display are not held back to half its pace.
-// Returns until when the frame is to be seen.
-static u64 give_back(std::vector<std::shared_ptr<Semaphore>> places, u64 chain, u32 pictures) {
-    auto let_go = [](const std::vector<std::shared_ptr<Semaphore>>& all) {
+// Returns until when the frame is to be seen. An event is set then, for a program that waits for it if it wants to.
+static u64 give_back(std::vector<std::shared_ptr<pn::Object>> places, u64 chain, u32 pictures) {
+    auto let_go = [](const std::vector<std::shared_ptr<pn::Object>>& all) {
         std::lock_guard lk(wait_mutex());
-        for (auto& s : all) s->add(1, nullptr);
+        for (auto& o : all) o->type == pn::ObjType::Event ? static_cast<Event*>(o.get())->set(true) : void(static_cast<Semaphore*>(o.get())->add(1, nullptr));
     };
     if (!pictures) return let_go(places), 0;
     static auto& mu = *new std::mutex;  // never destroyed: the thread goes on
     static auto& cv = *new std::condition_variable;
-    static auto& kept = *new std::multimap<u64, std::vector<std::shared_ptr<Semaphore>>>;  // until when
+    static auto& kept = *new std::multimap<u64, std::vector<std::shared_ptr<pn::Object>>>;  // until when
     static auto& last = *new std::map<u64, u64>;  // when each swap chain's newest frame has been seen
     static bool there = false;
     std::lock_guard lk(mu);
     const u64 now = display_clock();
     if (last.size() > 32) std::erase_if(last, [&](auto& l) { return l.second < now; });
     u64& until = last[chain];
+    if (!places.empty() && places[0]->type == pn::ObjType::Event && until > now) return until;  // it will be set, and nobody waits for it now
     until = std::max(now, until + pictures * picture_time());
     const u64 seen = until;
     if (places.empty()) return seen;
@@ -942,7 +946,7 @@ static void sleep_until(u64 clock) {
 constexpr u32 kFrames = 3, kMostFrames = 16;  // under way: as a device has it from the start, and at the most
 static u64 frame_done(u64 p) {
     NTSTATUS s;
-    std::vector<std::shared_ptr<Semaphore>> places;
+    std::vector<std::shared_ptr<pn::Object>> places;
     if (u64 h = *gp<u64>(p + 0x1F8))
         if (auto o = ref_as<Shared>(h, pn::ObjType::Graphics, s))
             for (auto& f : o->objects)
@@ -1271,7 +1275,27 @@ NTSYS(NtGdiDdDDIPresent) {
     Window* w = whole ? whole_screen_window() : window(*gp<u64>(p + 8));
     if (!w && !whole) return st::INVALID_PARAMETER;
     auto done = [&] {
-        const u64 until = flags & 1 ? 0 : frame_done(p);
+        u64 until = flags & 1 ? 0 : frame_done(p);
+        if (g_has_screen && *gp<u64>(p + 8) && (flags & 0x10001) == 0x10001) {
+            const u64 hwnd = *gp<u64>(p + 8);
+            // Two that leave the pace to DWM when they have the screen for themselves. Direct3D 9, which numbers its frames, waits up to
+            // 30 ms for this event, unless the program wants no pace. Direct3D 8 has none, whatever the program asks for: old games
+            // would run many times too fast.
+            if (!(flags & 0x1000)) {
+                until = give_back({}, hwnd, 1) - picture_time();
+            } else {
+                char16_t name[80] = u"\\Sessions\\1\\BaseNamedObjects\\DwmDxBltEvent_";
+                size_t n = std::char_traits<char16_t>::length(name);
+                char digits[20];
+                for (int i = 0, k = snprintf(digits, sizeof digits, "%x", u32(hwnd)); i < k; ++i) name[n++] = char16_t(digits[i]);
+                std::shared_ptr<pn::Object> event;
+                {
+                    ke::Guard g;
+                    if (ke::Cell* cell = ke::find_name(std::u16string(name, n))) event = ke::proxy(cell);
+                }
+                if (event && event->type == pn::ObjType::Event) give_back({event}, hwnd, 1);
+            }
+        }
         lock.reset();
         sleep_until(until);
         return st::SUCCESS;
