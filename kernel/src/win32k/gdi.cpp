@@ -241,7 +241,7 @@ void make_stock_objects(Table& t) {
     auto bm = std::make_shared<Bitmap>();           // the 1x1 monochrome bitmap of a new memory DC
     bm->width = bm->height = 1;
     bm->bpp = 1;
-    bm->pixels.assign(1, 0);
+    bm->pixels = Pixels(1);
     put(21, bm);
     fill_server_brushes(server_info(), [&](u32 color) {
         t.mu.unlock();
@@ -253,7 +253,8 @@ void make_stock_objects(Table& t) {
     auto check = std::make_shared<Bitmap>();
     check->width = check->height = 8;
     check->bpp = 1;
-    for (int i = 0; i < 64; ++i) check->pixels.push_back((i + i / 8) & 1 ? 0xFFFFFF : 0);
+    check->pixels = Pixels(64);
+    for (int i = 0; i < 64; ++i) check->pixels[i] = (i + i / 8) & 1 ? 0xFFFFFF : 0;
     auto gray = new_brush(3, 0);
     gray->pattern = check;
     t.mu.unlock();
@@ -299,7 +300,7 @@ NTSYS(NtGdiCreateBitmap) {
     b->height = h;
     b->planes = static_cast<u16>(planes);
     b->bpp = static_cast<u16>(bpp * planes);
-    b->pixels.assign(size_t(w) * h, 0);
+    b->pixels = Pixels(size_t(w) * h);
     if (u64 bits = c.arg(4)) {  // rows of the given format, each padded to 16 bits
         u32 stride = ((u32(w) * b->bpp + 15) / 16) * 2;
         for (i32 y = 0; y < h; ++y) {
