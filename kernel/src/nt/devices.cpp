@@ -98,7 +98,7 @@ std::vector<ListedDevice> find_devices() {
         std::snprintf(id_buf, sizeof id_buf, "PCI\\VEN_%04X&DEV_%04X&SUBSYS_00000000&REV_00", vid, did);
         std::snprintf(short_buf, sizeof short_buf, "PCI\\VEN_%04X&DEV_%04X", vid, did);
         const std::u16string match_id = widen(id_buf);
-        disp.values[0].second = match_id + u'\0' + widen(short_buf) + u'\0' + disp.values[0].second;
+        disp.values[0].second = match_id + u'\0' + widen(short_buf) + u'\0' + u"ROOT\\DISPLAY";
         disp.values.push_back({u"CompatibleIDs", std::u16string(u"PCI\\CC_030000") + u'\0' + u"PCI\\CC_0300"});
         const std::u16string bios = hw.valid ? u"PocketNT Vulkan " + widen(hw.driver_name + (hw.driver_info.empty() ? "" : " " + hw.driver_info))
                                              : std::u16string(u"PocketNT");

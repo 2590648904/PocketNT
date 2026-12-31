@@ -104,6 +104,17 @@ int main() {
     printf("computer %d, a processor for each %d, display %d, disk %d, USB %d\n", devices(&computer, DIGCF_PRESENT),
            devices(&processor, DIGCF_PRESENT) == (int)si.dwNumberOfProcessors, devices(&display, DIGCF_PRESENT), devices(&disk, DIGCF_PRESENT),
            devices(&usb, DIGCF_PRESENT));
+    // The device that EnumDisplayDevices names is one that is there: browsers find the driver's version with it
+    DISPLAY_DEVICEW shown{sizeof shown};
+    EnumDisplayDevicesW(nullptr, 0, &shown, 0);
+    HDEVINFO same = SetupDiGetClassDevsW(nullptr, shown.DeviceID, nullptr, DIGCF_PRESENT | DIGCF_PROFILE | DIGCF_ALLCLASSES);
+    SP_DEVINFO_DATA card{sizeof card};
+    WCHAR card_key[300] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\", version[64] = L"";
+    DWORD room = sizeof version;
+    const size_t used = wcslen(card_key);
+    const bool found = SetupDiEnumDeviceInfo(same, 0, &card) && SetupDiGetDeviceRegistryPropertyW(same, &card, SPDRP_DRIVER, nullptr, (BYTE*)(card_key + used), sizeof card_key - used * 2, nullptr);
+    printf("the shown display: %d, version of its driver %d\n", found, !RegGetValueW(HKEY_LOCAL_MACHINE, card_key, L"DriverVersion", RRF_RT_REG_SZ, nullptr, version, &room) && version[0]);
+    SetupDiDestroyDeviceInfoList(same);
     printf("names: %d %d %d\n", named(processor, L"Processor"), named(display, L"Display"), named(disk, L"DiskDrive"));
     monitor();
 

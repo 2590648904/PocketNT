@@ -127,9 +127,17 @@ Object::~Object() {
     u64 whole = 0;
     if (owned) AddressSpace::get().free(memory, whole, MEM_RELEASE);
 }
+// As EnumDisplayDevices names it: programs look for the device with it, and find the version of the driver there.
+static std::u16string pci_id() {
+    u32 vendor = 0, device = 0;
+    adapter_ids(true, vendor, device);
+    char b[96];
+    std::snprintf(b, sizeof b, "PCI\\VEN_%04X&DEV_%04X&SUBSYS_00000000&REV_00", vendor, device);
+    return widen(b);
+}
 std::pair<std::u16string, std::u16string> shown_adapter() {
     const bool gpu = have_gpu();
-    return {adapter_name(gpu), gpu ? u"POCKETNT" : u"BASICRENDER"};
+    return {adapter_name(gpu), gpu ? pci_id() : std::u16string(u"BASICRENDER")};
 }
 std::mutex g_mu;
 std::condition_variable g_work_done;
@@ -369,14 +377,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
             if (want == u"DRIVERVERSION") return answer(driver_version);
             if (want == u"DRIVERDATE") return answer(u"1-1-2026");
             if (want == u"MATCHINGDEVICEID") {
-                if (gpu) {
-                    u32 vid = 0, did = 0;
-                    adapter_ids(true, vid, did);
-                    char id_buf[96];
-                    std::snprintf(id_buf, sizeof id_buf, "PCI\\VEN_%04X&DEV_%04X&SUBSYS_00000000&REV_00", vid, did);
-                    return answer(widen(id_buf));
-                }
-                return answer(u"ROOT\\BASICRENDER\\0000");
+                return answer(gpu ? dxgk::shown_adapter().second : std::u16string(u"ROOT\\BASICRENDER\\0000"));
             }
             if (want == u"HARDWAREINFORMATION.BIOSSTRING") {
                 const HostGpuInfo& hw = host_gpu_info();
@@ -659,7 +660,11 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         return st::SUCCESS;
     case 4:  // GET_ADAPTER_NAME
         if (size < 0x114) return st::INVALID_PARAMETER;
-        put(p + 0x14, gpu ? u"\\\\?\\ROOT#PocketNT#0000" : u"\\\\?\\ROOT#BasicRender#0000");
+        {
+            std::u16string id = dxgk::shown_adapter().second;
+            std::replace(id.begin(), id.end(), u'\\', u'#');
+            put(p + 0x14, gpu ? (u"\\\\?\\" + id + u"#0000").c_str() : u"\\\\?\\ROOT#BasicRender#0000");
+        }
         return st::SUCCESS;
     case 9:  // GET_ADVANCED_COLOR_INFO {flags, encoding: RGB, bits a channel}
         if (size < 0x20) return st::INVALID_PARAMETER;

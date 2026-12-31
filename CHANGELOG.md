@@ -6,6 +6,11 @@
 - **Sound comes sooner**, about 30 ms after the program instead of 90, without clicks when it starts, stops or changes its volume. Programs can also record what the speaker plays. By s32323, [#1015](https://github.com/everettjf/PocketNT/pull/1015).
 - **OpenSSH for Windows** connects; it ended with "Unexpected IO state". It is in *Get programs* now, and it accepts its own settings in the user's folder, because the files there belong to the user and no longer to everyone. By MosheL, [#1018](https://github.com/everettjf/PocketNT/pull/1018), [#1020](https://github.com/everettjf/PocketNT/pull/1020), [#1026](https://github.com/everettjf/PocketNT/pull/1026).
 - **UniGetUI and other programs with a see-through background** show what is in their windows, and stay dark when they are maximized or come back; programs made with .NET no longer end when a file is read to its end. By vthonte, [#993](https://github.com/everettjf/PocketNT/pull/993), [#994](https://github.com/everettjf/PocketNT/pull/994), [#995](https://github.com/everettjf/PocketNT/pull/995).
+- **Gamepads** work in games that ask Windows' newer interface for them, `Windows.Gaming.Input` ([#1017](https://github.com/everettjf/PocketNT/issues/1017), [#971](https://github.com/everettjf/PocketNT/issues/971)).
+- **Dark programs** paint their menu bar dark ([#1045](https://github.com/everettjf/PocketNT/issues/1045)).
+- **Start** closes on a tap beside it also in the first half minute ([#1016](https://github.com/everettjf/PocketNT/issues/1016)).
+- **Named pipes** keep the permissions that a program gives them ([#1028](https://github.com/everettjf/PocketNT/issues/1028)).
+- **Firefox** finds the version of the graphics driver, which it wants before it draws with an Adreno GPU ([#1034](https://github.com/everettjf/PocketNT/issues/1034)). Mali and PowerVR are not on its list: there it goes on to draw with the processor.
 
 ## 0.5.6
 
