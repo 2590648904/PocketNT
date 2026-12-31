@@ -301,15 +301,16 @@ In this order, so that what is finished can be released even if a later part tak
 
 **3. Graphics drivers**, one after the other, each measured on Mali and PowerVR before the next; Adreno is up to those who have one.
 
-- Compiled shaders that are kept ([#789](https://github.com/everettjf/PocketNT/pull/789)), commands in batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers as ARM64EC code ([#791](https://github.com/everettjf/PocketNT/pull/791)), textures as ASTC ([#807](https://github.com/everettjf/PocketNT/pull/807)).
+- Compiled shaders that are kept ([#789](https://github.com/everettjf/PocketNT/pull/789)), commands in batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers as ARM64EC code ([#791](https://github.com/everettjf/PocketNT/pull/791)).
+  Textures as ASTC ([#807](https://github.com/everettjf/PocketNT/pull/807)) wait for 0.5.3: they save memory, but on Mali some take longer than unpacked ones and lose quality.
 - A driver of one's own, such as Turnip for Adreno ([#848](https://github.com/everettjf/PocketNT/pull/848)). A driver that crashes must not keep Windows from starting.
-- Vulkan for Windows programs in windows ([#849](https://github.com/everettjf/PocketNT/pull/849)), which Blender and several games wait for.
+- Vulkan for Windows programs in windows ([#849](https://github.com/everettjf/PocketNT/pull/849)), which Blender and several games wait for. It is there, but off until what it promises
+  to programs is all true.
 
-**4. Direct3D 9 on the GPU.** The processor draws it now, which is right but far too slow for games: the demo of PES 2011 gets into the match at
-one frame in two seconds. The driver has to offer Windows' runtime the interface of Direct3D 9 beside that of 10 and 11. It is the largest part, and
-is worked on beside the others. If it is not ready when they are tested, it gets the next version to itself.
+**4. Direct3D 9 on the GPU.** Done: a second driver beside the one for 10 and 11, which translates the older shaders. The match in the demo of
+PES 2011 runs at some 16 frames a second on the Pixel 10 Pro, instead of one in two seconds; what holds it up now is the game's own 32-bit code.
 
-**5. As far as time allows**
+**5. Not reached; it comes next, in 0.5.3**
 
 - TongdaXin, whose memory is damaged while it runs ([#736](https://github.com/everettjf/PocketNT/issues/736)).
 - Edge's sign-in with an account, which ends with 0x80070490 ([#681](https://github.com/everettjf/PocketNT/issues/681)).
@@ -317,6 +318,9 @@ is worked on beside the others. If it is not ready when they are tested, it gets
 - The panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
 - What packers find different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
 - Pictures in the phone's camera folder that Paint.NET does not open ([#644](https://github.com/everettjf/PocketNT/issues/644)).
+
+Also for 0.5.3: Linux's tray and notifications for Windows programs ([#861](https://github.com/everettjf/PocketNT/pull/861), [#864](https://github.com/everettjf/PocketNT/pull/864)), files that open in Linux' own programs ([#863](https://github.com/everettjf/PocketNT/pull/863)), a
+gamepad on the screen ([#865](https://github.com/everettjf/PocketNT/pull/865), [#737](https://github.com/everettjf/PocketNT/issues/737)), and faster Direct3D 9.
 
 **Waiting for a log:** reports that cannot be followed without one are closed with the label [needs info](https://github.com/everettjf/PocketNT/issues?q=is%3Aissue+label%3A%22needs+info%22+is%3Aclosed),
 and are opened again when it comes. For hardware: CD and DVD drives on USB ([#124](https://github.com/everettjf/PocketNT/issues/124)).
