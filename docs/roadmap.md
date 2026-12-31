@@ -272,7 +272,7 @@ a keyboard with all the keys of a PC, and the GPU in Task Manager.
 
 A small one: in 0.3.2 File Explorer did not open ([#691](https://github.com/everettjf/PocketNT/issues/691)).
 
-## 0.5.1: Repairs (in work)
+## 0.5.1: Repairs (done)
 
 Most of it comes from contributors: 45 pull requests, among them Edge's menus, files that kept the end of an old text, File Explorer on
 Exynos phones, keyboards of several languages, and less memory for the desktop. Our own part is a fault in pipes that made `git clone` fail,
