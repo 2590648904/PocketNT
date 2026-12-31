@@ -117,6 +117,7 @@ neither is one that crashed or hung twice before it had drawn anything: the phon
 `POCKETNT_VULKAN_DRIVER=/path/to/driver.so` chooses one in a shell; without it nothing is looked for. `POCKETNT_VULKAN_STRICT=1` does without
 the phone's own if that one does not load.
 
+In an app that can be debugged, lines of `NAME=VALUE` in `files/environment.txt` are such variables, too.
 `POCKETNT_VULKAN=1` registers the Vulkan driver for Windows programs (`driver/vkicd`), which is not finished. `POCKETNT_D3D9=warp` has the
 processor draw Direct3D 9.
 

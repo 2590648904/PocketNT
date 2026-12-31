@@ -250,6 +250,16 @@ final class Kernel {
         pb.environment().put("POCKETNT_DPI", String.valueOf(dpi));
         pb.environment().put("POCKETNT_HZ", String.valueOf(Refresh.rate(ctx)));
         pb.environment().put("POCKETNT_LOG_LIMIT", "2000000");
+        // For development, in builds that can be debugged: lines of NAME=VALUE in files/environment.txt.
+        if ((ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            try {
+                for (String l : java.nio.file.Files.readAllLines(new java.io.File(ctx.getFilesDir(), "environment.txt").toPath())) {
+                    int i = l.indexOf('=');
+                    if (i > 0) pb.environment().put(l.substring(0, i), l.substring(i + 1));
+                }
+            } catch (java.io.IOException none) {
+            }
+        }
         pb.environment().put("POCKETNT_SERVICES", Services.setting(ctx));
         pb.environment().put("POCKETNT_KEYBOARD_EXTRA", KeyboardLayouts.setting(ctx));
         pb.environment().put("POCKETNT_CTRL_SHIFT_LAYOUT", KeyboardLayouts.switchWithCtrlShift(ctx) ? "1" : "0");
