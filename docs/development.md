@@ -256,6 +256,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `addresses` | Code runs at every address below 4 GB that a program can have it at, in 32-bit programs too |
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
+| `signals` | Signals while hundreds of threads wait for something else: none is lost, who waits longest is first, and they are as quick as without |
 | `newapc` | APCs for a thread that has just been made run before its own routine |
 | `killed` | Threads are terminated while their code is being translated, and new code still runs |
 | `threadends` | Threads leave no memory behind, whichever way they end, so that a 32-bit program does not run out of room for new ones |
