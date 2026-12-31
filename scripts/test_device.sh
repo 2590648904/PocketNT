@@ -274,7 +274,7 @@ for n in "${names[@]}"; do
         # Mali has no distances that cull: see test_gpu.sh. Only that one scene may differ for it.
         if [ "$n" = gpu ] && grep -q "^culled: DIFFERENT" "$tmp/$n.out" && [ "$(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r')" = mali ]; then
             sed -i.all -e '/^culled: DIFFERENT/,/pixels off/c\
-culled: same' -e 's/^54 of 55 scenes/55 of 55 scenes/' -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
+culled: same' -e 's/^55 of 56 scenes/56 of 56 scenes/' -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
         fi
         expected=tests/guest/$n.expected  # tests/guest/on_x64 has what a Windows for x64 says otherwise
         [ "$machine" = x86_64 ] && [ -f "tests/guest/on_x64/$n.expected" ] && expected=tests/guest/on_x64/$n.expected
