@@ -169,7 +169,7 @@ struct Command {
 std::mutex g_mu;
 std::deque<Command> g_queue;
 std::atomic<bool> g_stop{false};
-std::thread g_thread;
+std::thread& g_thread = *new std::thread;  // not destroyed: the program may end while it runs, as when the screen goes away
 Callback g_cb;
 
 void append_pixmap(DBusMessageIter* parent, int size, const std::vector<uint8_t>& bytes) {

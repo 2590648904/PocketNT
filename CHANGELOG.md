@@ -11,6 +11,7 @@
   - Old ones with a part that has to be at one address start ([#878](https://github.com/everettjf/PocketNT/issues/878)).
   - Games that bring half of Visual C++ 2005's runtime with them find the other half where it is installed ([#827](https://github.com/everettjf/PocketNT/issues/827)).
   - A program whose windows call each other often has as much room for it as an ARM64 one. It was ended before, as Java's installer was ([#875](https://github.com/everettjf/PocketNT/issues/875)).
+- **The end of a stack** is an exception that a program can handle, as in Windows. Before, it was ended without a word.
 - **A picture with less memory than it says** no longer ends the program, and no program gets more of one than it has room for. That is where TongdaXin failed ([#736](https://github.com/everettjf/PocketNT/issues/736)).
 
 **Windows and menus**

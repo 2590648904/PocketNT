@@ -209,6 +209,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
 | `speech` | Windows speaks a text aloud |
 | `shortdib` | Bitmaps with less memory than their headers say |
+| `stackend` | The end of a stack is an exception that programs can handle |
 | `nesting` | Messages from the kernel inside each other, 60 deep |
 | `fixeddll` | A DLL that can be at one address only gets it |
 | `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |
