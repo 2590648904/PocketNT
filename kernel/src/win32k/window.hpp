@@ -583,6 +583,13 @@ struct DisplayRequest {
     std::atomic<u64> until{0};
 };
 
+struct TrayIcon {
+    u64 hwnd = 0, icon = 0;
+    u32 id = 0, callback = 0, version = 0, seq = 0;
+    bool hidden = false;
+    char tip[256]{};
+};
+
 struct Display {
     i32 w = 0, h = 0;  // the screen
     std::atomic<u32> dpi{96};  // shared by the desktop and all its views
@@ -617,6 +624,9 @@ struct Display {
     DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
+    TrayIcon tray[16]{};
+    u32 tray_count = 0;
+    std::atomic<u32> tray_seq{0};
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.
