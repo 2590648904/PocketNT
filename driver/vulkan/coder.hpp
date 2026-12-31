@@ -469,7 +469,7 @@ void walk(C& c, VkPipelineViewportStateCreateInfo& v) {
 
 template <class C>
 void walk(C& c, VkGraphicsPipelineCreateInfo& v) {
-    bool vertices = true, shapes = true, pixels = true, tessellated = true;
+    bool vertices = true, assembly = true, shapes = true, pixels = true, tessellated = true;
     if constexpr (C::puts) {
         auto dynamic = [&](VkDynamicState s) {
             const auto* d = v.pDynamicState;
@@ -482,7 +482,8 @@ void walk(C& c, VkGraphicsPipelineCreateInfo& v) {
         if (auto* l = chained<VkGraphicsPipelineLibraryCreateInfoEXT>(v.pNext, VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT))
             parts = l->flags;
         shapes = parts & VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT;
-        vertices = (parts & VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT) && !dynamic(VK_DYNAMIC_STATE_VERTEX_INPUT_EXT);
+        assembly = parts & VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT;
+        vertices = assembly && !dynamic(VK_DYNAMIC_STATE_VERTEX_INPUT_EXT);
         const bool none = shapes && v.pRasterizationState && v.pRasterizationState->rasterizerDiscardEnable &&
                           !dynamic(VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE);
         pixels = !none;
@@ -498,7 +499,7 @@ void walk(C& c, VkGraphicsPipelineCreateInfo& v) {
     c.raw(v.stageCount);
     c.list(v.pStages, v.stageCount);
     c.list_if([&] { return vertices; }, v.pVertexInputState, 1);
-    c.list_if([&] { return vertices; }, v.pInputAssemblyState, 1);
+    c.list_if([&] { return assembly; }, v.pInputAssemblyState, 1);
     c.list_if([&] { return shapes && tessellated; }, v.pTessellationState, 1);
     c.list_if([&] { return shapes && pixels; }, v.pViewportState, 1);
     c.list_if([&] { return shapes; }, v.pRasterizationState, 1);

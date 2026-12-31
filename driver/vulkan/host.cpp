@@ -22,6 +22,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -311,6 +312,9 @@ std::vector<VkExtensionProperties> host_extensions(VkPhysicalDevice d) {
     std::vector<VkExtensionProperties> all(n);
     if (n) vk.EnumerateDeviceExtensionProperties(d, nullptr, &n, all.data());
     all.resize(n);
+    // For development: POCKETNT_VK_LACKS=VK_EXT_a,VK_EXT_b makes this driver one without these.
+    if (const char* lacks = getenv("POCKETNT_VK_LACKS"))
+        std::erase_if(all, [&](const auto& e) { return ("," + std::string(lacks) + ",").find("," + std::string(e.extensionName) + ",") != std::string::npos; });
     return all;
 }
 bool has(const std::vector<VkExtensionProperties>& all, const char* name) {
