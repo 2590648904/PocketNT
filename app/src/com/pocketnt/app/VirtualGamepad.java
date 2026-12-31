@@ -84,7 +84,7 @@ final class VirtualGamepad {
                 new DpadCluster(ctx, "dp", 110, 110, 0.25f, 0.78f),
                 new StickCluster(ctx, "rs", 128, 128, 0.74f, 0.80f, false),
                 new AbxyCluster(ctx, "ab", 132, 132, 0.95f, 0.78f),
-                new MenuCluster(ctx, "mn", 176, 38, 0.50f, 0.96f),
+                new MenuCluster(ctx, "mn", 176, 38, 0.50f, 0.84f),
         };
         for (Cluster c : clusters) {
             c.setVisibility(View.GONE);
