@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <climits>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -149,7 +150,7 @@ struct Session {
             if (getppid() != parent) _exit(1);
             setpgid(0, 0);  // Ctrl+C in the terminal is for this program, which then ends Windows
             setenv("POCKETNT_DPI", scale.c_str(), 1);
-            setenv("POCKETNT_HOST_REVEAL", "1", 1);
+            setenv("POCKETNT_DESKTOP_HOST", "1", 1);  // it shows icons of the tray, notifications and files
             dup2(open("/dev/null", O_RDONLY), 0);
             std::vector<const char*> v{program.c_str(), "--root", root.c_str(), "--no-console", "--log", log.c_str(), "--session", name.c_str()};
             if (getenv("POCKETNT_VERBOSE")) v.push_back("-v");
@@ -473,7 +474,7 @@ struct App {
         else if (s.starts_with("N ")) show_notification(s);
         else if (s.starts_with("y ")) s == "y 1" ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
         else if (s.starts_with("s open http://") || s.starts_with("s open https://") || s.starts_with("s open mailto:")) SDL_OpenURL(l + 7);
-        else if (s.starts_with("s open /")) SDL_OpenURL(file_uri(l + 7).c_str());
+        else if (s.starts_with("s open /")) runs(l + 7) ? reveal_path(l + 7) : void(SDL_OpenURL(file_uri(l + 7).c_str()));
         else if (s.starts_with("s reveal /")) reveal_path(l + 9);
         else if (s.starts_with("x ")) ended = true, again = s != "x 0";
     }
@@ -492,13 +493,31 @@ struct App {
                 if (devnull >= 0) dup2(devnull, 1), dup2(devnull, 2), close(devnull);
                 execlp("gdbus", "gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
                        "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify",
-                       "PocketNT", "0", icon.c_str(), title.c_str(), body.c_str(), "[]", "{}", "5000", static_cast<char*>(nullptr));
+                       "--", "PocketNT", "0", icon.c_str(), title.c_str(), body.c_str(), "[]", "{}", "5000", static_cast<char*>(nullptr));
                 _exit(127);
             }
             if (pid > 0) waitpid(pid, nullptr, 0);
         }).detach();
     }
 
+    // Whether the computer would start something of the file's own when it opens it. A program in Windows can ask for any file: such a one
+    // is only shown in its folder, and who wants to start it does so there.
+    static bool runs(const std::string& path) {
+        char real[PATH_MAX];
+        struct stat st{};
+        if (!realpath(path.c_str(), real) || stat(real, &st) != 0) return true;
+        if (S_ISDIR(st.st_mode)) return false;
+        if (!S_ISREG(st.st_mode) || (st.st_mode & 0111)) return true;
+        std::string name = real;
+        const size_t dot = name.find_last_of("./");
+        if (dot == name.npos || name[dot] == '/') return true;  // the computer looks into it for what it is
+        std::string end = name.substr(dot + 1);
+        for (char& c : end) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        static constexpr const char* kShown[] = {"txt", "log", "md", "csv", "pdf", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "epub",
+                                                 "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "heic", "avif", "svg", "ico", "mp3", "wav", "flac", "ogg",
+                                                 "opus", "m4a", "aac", "wma", "mp4", "mkv", "webm", "mov", "avi", "wmv", "m4v", "zip", "7z", "rar", "tar", "gz", "xz", "iso"};
+        return std::none_of(std::begin(kShown), std::end(kShown), [&](const char* k) { return end == k; });
+    }
     static std::string file_uri(const std::string& path) {
         std::string out = "file://";
         static const char kHex[] = "0123456789ABCDEF";

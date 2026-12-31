@@ -1500,6 +1500,10 @@ void end_session(bool restart) {
     display().ev.notify_all();
 }
 
+bool on_desktop() {
+    static const bool on = std::getenv("POCKETNT_DESKTOP_HOST") != nullptr;
+    return on;
+}
 bool theme_loader() { return std::getenv("POCKETNT_THEME_LOADER") != nullptr; }
 
 void want_theme() {

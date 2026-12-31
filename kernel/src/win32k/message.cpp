@@ -547,8 +547,7 @@ static void watch_notify(Window* w, u32 msg, u64 lp) {
 u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bool* ok, bool unless_hung) {
     if (ok) *ok = false;
     if (!w || w->dead) return 0;
-    watch_tray(w, msg, lp);
-    watch_notify(w, msg, lp);
+    if (msg == 0x4A /*WM_COPYDATA*/ && on_desktop()) watch_tray(w, msg, lp), watch_notify(w, msg, lp);
     u32 me = self(c);
     if (w->tid == me || w->tid == 0) {
         if (ok) *ok = true;

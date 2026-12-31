@@ -361,7 +361,7 @@ NTSYS(NtCreateUserProcess) {
     spec.cmdline = ustr(pp, kCmdLine, normalized);
     // On Linux desktops, redirect `explorer.exe /select,<path>` ("Show in Folder") to the host file manager
     // while leaving plain `explorer.exe` untouched so Windows File Explorer still works normally.
-    if (std::getenv("POCKETNT_HOST_REVEAL") && upcase(spec.image).ends_with(u"\\EXPLORER.EXE") && !spec.cmdline.empty()) {
+    if (win32k::on_desktop() && upcase(spec.image).ends_with(u"\\EXPLORER.EXE") && !spec.cmdline.empty()) {
         const std::u16string& args = spec.cmdline;
         size_t pos = 0;
         while (pos < args.size() && args[pos] == u' ') ++pos;
