@@ -8,6 +8,7 @@
 - **`git clone` over HTTPS** no longer fails now and then: a program that read from a pipe could get the beginning of the next message with the one it was waiting for.
 - **The download service, WMI and the service behind administrator prompts** no longer end five minutes after the start. By sinyuryuu, [#779](https://github.com/everettjf/PocketNT/pull/779).
 - **WPS Office for ARM64** starts again. By gggame2, [#761](https://github.com/everettjf/PocketNT/pull/761) ([#667](https://github.com/everettjf/PocketNT/issues/667)).
+- **Pages in Edge** no longer take 20 to 50 seconds now and then: Windows' list of root certificates was made again each time, and Edge closed its connections. By sinyuryuu, [#835](https://github.com/everettjf/PocketNT/pull/835).
 
 **Desktop and windows**
 
@@ -19,12 +20,14 @@
 - **Tooltips** come when the mouse rests on a button, and where it is. By asidko, [#753](https://github.com/everettjf/PocketNT/pull/753), and sinyuryuu, [#731](https://github.com/everettjf/PocketNT/pull/731).
 - **Restart** no longer ends with "Windows stopped". By VdanielVPL, [#828](https://github.com/everettjf/PocketNT/pull/828).
 - **AnyDesk's window** opens. By asidko, [#816](https://github.com/everettjf/PocketNT/pull/816) ([#751](https://github.com/everettjf/PocketNT/issues/751)).
+- **Task Manager closes at once**, and it and File Explorer no longer wait 40 seconds now and then. By sinyuryuu, [#837](https://github.com/everettjf/PocketNT/pull/837), [#840](https://github.com/everettjf/PocketNT/pull/840).
 
 **Phones, touch and keyboards**
 
 - **File Explorer and Task Manager open on Exynos phones** that do not tell the speed of their counter. By asidko, [#815](https://github.com/everettjf/PocketNT/pull/815) ([#706](https://github.com/everettjf/PocketNT/issues/706), [#797](https://github.com/everettjf/PocketNT/issues/797)).
 - **Keyboards of several languages**: choose them in the menu, and switch with Alt+Shift, or Ctrl+Shift, on a keyboard with keys. By MosheL, [#721](https://github.com/everettjf/PocketNT/pull/721).
 - **The phone is a keyboard and touchpad** while Windows is on an external display. By felix021, [#741](https://github.com/everettjf/PocketNT/pull/741).
+- **Windows goes on when its display goes away**, as that of Phone Link does when the computer disconnects. By sinyuryuu, [#838](https://github.com/everettjf/PocketNT/pull/838).
 - **Two-finger scrolling** goes on when one finger is lifted; in pointer mode, two resting fingers drag. A tap with three fingers can open the menu, if you turn that on. By BunnHack, [#775](https://github.com/everettjf/PocketNT/pull/775).
 
 **Graphics and sound**
@@ -46,6 +49,7 @@
 **Programs that crashed or hung**
 
 - After a thread was ended by force ([#817](https://github.com/everettjf/PocketNT/pull/817)), when a new thread was suspended ([#824](https://github.com/everettjf/PocketNT/pull/824)), and with a wrong thread address on Linux before 4.7 ([#812](https://github.com/everettjf/PocketNT/pull/812)). Threads that wait for the GPU let others in ([#825](https://github.com/everettjf/PocketNT/pull/825)). By asidko.
+- Who waits for something gets it, not who asks again at once: Citrix Workspace stopped at "Starting" ([#839](https://github.com/everettjf/PocketNT/pull/839)). Programs can ask how many processes, threads and handles there are ([#836](https://github.com/everettjf/PocketNT/pull/836)). By sinyuryuu.
 - Errors of Android while reading files are looked at in more places, and two more calls of Windows are there. By BaranBey1331, [#742](https://github.com/everettjf/PocketNT/pull/742), [#743](https://github.com/everettjf/PocketNT/pull/743), [#744](https://github.com/everettjf/PocketNT/pull/744), [#745](https://github.com/everettjf/PocketNT/pull/745), [#746](https://github.com/everettjf/PocketNT/pull/746).
 
 ## 0.5.0

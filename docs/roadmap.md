@@ -274,7 +274,7 @@ A small one: in 0.3.2 File Explorer did not open ([#691](https://github.com/ever
 
 ## 0.5.1: Repairs (done)
 
-Most of it comes from contributors: 39 pull requests, among them Edge's menus, files that kept the end of an old text, File Explorer on
+Most of it comes from contributors: 45 pull requests, among them Edge's menus, files that kept the end of an old text, File Explorer on
 Exynos phones, keyboards of several languages, and less memory for the desktop. Our own part is a fault in pipes that made `git clone` fail,
 and full-screen games with Direct3D 9. The [changelog](../CHANGELOG.md) has them all.
 
