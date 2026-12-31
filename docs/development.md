@@ -111,6 +111,12 @@ adb shell am start -n com.pocketnt.app/.MainActivity --es run notepad.exe
 To see how the app is on a phone whose GPU does not fit, or when there is a new version, start a debug build with
 `--es gpu "no test"` or `--es latest 9.9`.
 
+Both `pntgpu` and `pntvk` can load another Vulkan driver than the phone's, such as Mesa's Turnip for Adreno (`driver/common/vk_loader.cpp`).
+In the app it is imported under *GPU driver* in the menu, into `files/vulkan_drivers`. One that fails the test of `--probe` is not used, and
+neither is one that crashed or hung twice before it had drawn anything: the phone's own is used again, and the menu and the report say why.
+`POCKETNT_VULKAN_DRIVER=/path/to/driver.so` chooses one in a shell; without it nothing is looked for. `POCKETNT_VULKAN_STRICT=1` does without
+the phone's own if that one does not load.
+
 ```bash
 adb shell "am start -n com.pocketnt.app/.MainActivity --es own 'C:\\Windows\\regedit.exe'"
 ```
