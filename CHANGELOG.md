@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8 (not released yet)
+
+- **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
+
 ## 0.5.7
 
 **Graphics and games**
