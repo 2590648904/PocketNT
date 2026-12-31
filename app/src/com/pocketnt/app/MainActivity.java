@@ -498,7 +498,9 @@ public final class MainActivity extends PanelActivity {
 
     private void launch(String program, Runnable then) {
         Gpu.ask(this, () -> {
-            if (isDestroyed() || panel == null || !start(program)) return;
+            if (isDestroyed() || panel == null) return;
+            matchDriver();
+            if (!start(program)) return;
             if (then != null) then.run();
         });
     }
@@ -551,6 +553,12 @@ public final class MainActivity extends PanelActivity {
     }
 
     void onLost(String why) {
+        if (VulkanDrivers.consumeAutoRestart()) {
+            matchDriver();
+            Toast.makeText(this, R.string.driver_fallback_toast, Toast.LENGTH_LONG).show();
+            launch(null);
+            return;
+        }
         leaveStart();
         showLost(R.string.lost_title, why, () -> launch(null));
     }

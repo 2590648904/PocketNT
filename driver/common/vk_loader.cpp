@@ -609,8 +609,10 @@ bool init(bool verbose) {
     for (const auto& cand : candidates) {
         if (try_load_driver(cand.path, cand.source, true)) {
             g_initialized = true;
-            log_msg("[vk-loader] loaded custom Vulkan driver: %s (source=%s, abi=%s)", g_driver_path.c_str(),
-                    g_driver_source.c_str(), g_driver_abi.c_str());
+            if (g_verbose) {
+                log_msg("[vk-loader] loaded custom Vulkan driver: %s (source=%s, abi=%s)", g_driver_path.c_str(),
+                        g_driver_source.c_str(), g_driver_abi.c_str());
+            }
             return true;
         }
         log_msg("[vk-loader] custom driver '%s' failed (%s)", cand.path.c_str(), g_last_error.c_str());

@@ -25,7 +25,6 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -37,10 +36,13 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 
 /**
  * Manages optional custom Vulkan drivers (such as Mesa Turnip / AdrenoTools .zip packages or standalone
@@ -51,13 +53,26 @@ final class VulkanDrivers {
     static final int PICK = 3;  // request code for ACTION_OPEN_DOCUMENT
 
     private static final String PREF_KEY = "vulkan driver";
+    private static final String PREF_STARTING = "vulkan driver starting";
+    private static final String PREF_FALLBACK = "vulkan driver fallback";
+    private static final String PREF_FAILED_ID = "vulkan driver failed id";
+    private static final String PREF_FAILED_REASON = "vulkan driver failed reason";
     private static final String SYSTEM_ID = "system";
     private static final String DIR_NAME = "vulkan_drivers";
     private static final String MANIFEST = "driver.json";
-    private static final long MAX_IMPORT_BYTES = 256L << 20;
+    private static final long MAX_ZIP_BYTES = 128L << 20;
+    private static final long MAX_UNCOMPRESSED_BYTES = 256L << 20;
+    private static final long MAX_SINGLE_ENTRY_BYTES = 128L << 20;
+    private static final long MAX_META_BYTES = 256L << 10;
     private static final int MAX_ZIP_ENTRIES = 64;
     private static final int ELF_CLASS_64 = 2;
+    private static final int ELF_DATA_LSB = 1;
+    private static final int ET_DYN = 3;
     private static final int EM_AARCH64 = 183;
+
+    // In-memory fast paths so system-driver runs never touch SharedPreferences.
+    private static volatile boolean startingCustom;
+    private static volatile boolean autoRestartOnce;
 
     private static final String[] KNOWN_LIBS = {
         "libvulkan_freedreno.so",
@@ -110,7 +125,7 @@ final class VulkanDrivers {
         return e != null ? e.library.getAbsolutePath() : SYSTEM_ID;
     }
 
-    /** Short name shown under "Vulkan driver" in the menu and in diagnostic reports. */
+    /** Short name shown under "GPU driver" in the menu and in diagnostic reports. */
     static String activeLabel(Context ctx) {
         Entry e = activeEntry(ctx);
         return e != null ? e.name : ctx.getString(R.string.driver_system);
@@ -123,9 +138,104 @@ final class VulkanDrivers {
         return findById(ctx, id);
     }
 
+    /** Last automatic fallback summary ("Name (reason)"), or null if none. */
+    static String lastFallback(Context ctx) {
+        String s = prefs(ctx).getString(PREF_FALLBACK, "");
+        return (s == null || s.isEmpty()) ? null : s;
+    }
+
+    private static void clearFallback(Context ctx) {
+        prefs(ctx).edit()
+                .remove(PREF_STARTING)
+                .remove(PREF_FALLBACK)
+                .remove(PREF_FAILED_ID)
+                .remove(PREF_FAILED_REASON)
+                .apply();
+    }
+
+    /**
+     * Reverts from a broken custom driver to Android's system driver and records the reason for
+     * Report.java and the GPU driver dialog. Uses commit() so the revert survives an immediate crash.
+     */
+    static void fallbackToSystem(Context ctx, Entry failed, String reason) {
+        String cleanReason = (reason == null || reason.trim().isEmpty()) ? "startup failed" : reason.trim();
+        String summary = failed.name + " (" + cleanReason + ")";
+        startingCustom = false;
+        prefs(ctx).edit()
+                .putString(PREF_KEY, SYSTEM_ID)
+                .remove(PREF_STARTING)
+                .putString(PREF_FALLBACK, summary)
+                .putString(PREF_FAILED_ID, failed.id)
+                .putString(PREF_FAILED_REASON, cleanReason)
+                .commit();
+        Log.w(Kernel.TAG, "custom Vulkan driver failed, reverted to system: " + summary);
+    }
+
+    /**
+     * Checks whether the previous startup with the active custom driver ended before the desktop
+     * appeared (e.g. a crash or killed process). If so, reverts to the system driver once.
+     * Does nothing when the system driver is active.
+     */
+    static boolean recoverIfCrashedAtStart(Context ctx) {
+        Entry active = activeEntry(ctx);
+        if (active == null) return false;
+        String pending = prefs(ctx).getString(PREF_STARTING, "");
+        if (!active.id.equals(pending)) return false;
+        fallbackToSystem(ctx, active, "crashed during startup");
+        Gpu.reset(ctx);
+        return true;
+    }
+
+    /** Records that Windows is starting with a custom driver. No-op when using the system driver. */
+    static void markStarting(Context ctx) {
+        Entry active = activeEntry(ctx);
+        if (active == null) {
+            startingCustom = false;
+            return;
+        }
+        startingCustom = true;
+        prefs(ctx).edit().putString(PREF_STARTING, active.id).commit();
+    }
+
+    /** Clears the startup guard once the desktop is visible or the session was stopped intentionally. */
+    static void markReady(Context ctx) {
+        if (!startingCustom) return;
+        startingCustom = false;
+        autoRestartOnce = false;
+        prefs(ctx).edit().remove(PREF_STARTING).apply();
+    }
+
+    /**
+     * Called when the session process exits before the desktop is seen. If a custom driver was
+     * starting, reverts to the system driver and arms a single automatic restart.
+     */
+    static boolean handleEarlyExit(Context ctx, int exitCode) {
+        if (!startingCustom) return false;
+        startingCustom = false;
+        Entry active = activeEntry(ctx);
+        if (active == null) {
+            prefs(ctx).edit().remove(PREF_STARTING).apply();
+            return false;
+        }
+        String why = exitCode > 128
+                ? "crashed before desktop (signal " + (exitCode - 128) + ")"
+                : "stopped before desktop (exit " + exitCode + ")";
+        fallbackToSystem(ctx, active, why);
+        Gpu.reset(ctx);
+        autoRestartOnce = true;
+        return true;
+    }
+
+    /** Consumes the one-shot automatic restart flag armed by handleEarlyExit(). */
+    static boolean consumeAutoRestart() {
+        if (!autoRestartOnce) return false;
+        autoRestartOnce = false;
+        return true;
+    }
+
     private static Entry findById(Context ctx, String id) {
         if (id == null || id.isEmpty() || SYSTEM_ID.equals(id)) return null;
-        if (id.contains("/") || id.contains("..")) return null;
+        if (id.contains("/") || id.contains("\\") || id.contains("..") || id.indexOf('\0') >= 0) return null;
         return readEntry(new File(rootDir(ctx), id));
     }
 
@@ -183,6 +293,11 @@ final class VulkanDrivers {
         String[] selected = {initialSelection != null ? initialSelection : currentId};
         boolean[] mustRestart = {false};
 
+        SharedPreferences sp = prefs(a);
+        String lastFallback = lastFallback(a);
+        String failedId = sp.getString(PREF_FAILED_ID, "");
+        String failedReason = sp.getString(PREF_FAILED_REASON, "");
+
         float d = a.getResources().getDisplayMetrics().density;
         int pad = Math.round(20 * d);
         int rowPadV = Math.round(10 * d);
@@ -201,6 +316,15 @@ final class VulkanDrivers {
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         note.setPadding(0, 0, 0, Math.round(10 * d));
         listBox.addView(note);
+
+        if (lastFallback != null) {
+            TextView warn = new TextView(a);
+            warn.setText(a.getString(R.string.driver_fallback_notice, lastFallback));
+            warn.setTextColor(0xFFD97706);
+            warn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            warn.setPadding(0, 0, 0, Math.round(10 * d));
+            listBox.addView(warn);
+        }
 
         List<RadioButton> radios = new ArrayList<>();
         List<String> radioIds = new ArrayList<>();
@@ -235,7 +359,11 @@ final class VulkanDrivers {
             labels.addView(title);
 
             TextView sub = new TextView(a);
-            sub.setText(entry == null ? a.getString(R.string.driver_system_about) : entry.details);
+            String subText = entry == null ? a.getString(R.string.driver_system_about) : entry.details;
+            if (entry != null && entry.id.equals(failedId) && !failedReason.isEmpty()) {
+                subText = subText + " · " + failedReason;
+            }
+            sub.setText(subText);
             sub.setTextColor(faint);
             sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             labels.addView(sub);
@@ -261,8 +389,10 @@ final class VulkanDrivers {
                 del.setPadding(inset, inset, inset, inset);
                 del.setOnClickListener(v -> confirmRemove(a, entry, () -> {
                     boolean wasActive = entry.id.equals(currentId);
+                    if (entry.id.equals(failedId)) clearFallback(a);
                     if (wasActive) {
-                        prefs(a).edit().putString(PREF_KEY, SYSTEM_ID).apply();
+                        prefs(a).edit().putString(PREF_KEY, SYSTEM_ID).remove(PREF_STARTING).apply();
+                        startingCustom = false;
                         Gpu.reset(a);
                         a.matchDriver();
                         mustRestart[0] = true;
@@ -305,7 +435,8 @@ final class VulkanDrivers {
                     String next = selected[0];
                     boolean changed = mustRestart[0] || !next.equals(currentId);
                     if (!changed) return;
-                    prefs(a).edit().putString(PREF_KEY, next).apply();
+                    clearFallback(a);
+                    prefs(a).edit().putString(PREF_KEY, next).commit();
                     Gpu.reset(a);
                     a.matchDriver();
                     a.restart();
@@ -386,7 +517,7 @@ final class VulkanDrivers {
                 JSONObject meta = isZip ? extractZip(ctx, tmp, stage, fileName) : importSingleSo(ctx, tmp, stage, fileName);
                 String libName = meta.optString("library", "");
                 File mainLib = new File(stage, libName);
-                if (!mainLib.isFile() || !isArm64Elf(mainLib)) {
+                if (!mainLib.isFile() || Files.isSymbolicLink(mainLib.toPath()) || !isArm64Elf(mainLib)) {
                     throw new IOException(ctx.getString(R.string.driver_not_arm64));
                 }
                 chmodSoFiles(stage);
@@ -417,57 +548,86 @@ final class VulkanDrivers {
             long total = 0;
             for (int n; (n = in.read(buf)) > 0; ) {
                 total += n;
-                if (total > MAX_IMPORT_BYTES) throw new IOException(ctx.getString(R.string.driver_bad_file));
+                if (total > MAX_ZIP_BYTES) throw new IOException(ctx.getString(R.string.driver_bad_file));
                 out.write(buf, 0, n);
             }
         }
     }
 
+    /**
+     * Unpacks only meta.json and ARM64 ELF64 shared libraries (*.so) from a driver archive using ZipFile.
+     * ZipFile reads the central directory directly so unrelated entries are never inflated, and every
+     * extracted stream is strictly bounded by actual decompressed bytes to stop zip bombs and forged headers.
+     */
     private static JSONObject extractZip(Context ctx, File zipFile, File stage, String fileName) throws IOException, JSONException {
         JSONObject adrenoMeta = null;
+        boolean sawMeta = false;
         List<String> extractedSo = new ArrayList<>();
+        Set<String> seenLower = new HashSet<>();
+        if (Files.isSymbolicLink(stage.toPath())) throw new IOException(ctx.getString(R.string.driver_bad_file));
         String stagePrefix = stage.getCanonicalPath() + File.separator;
         long totalOut = 0;
         int entries = 0;
-        try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
-            for (ZipEntry ze; (ze = zin.getNextEntry()) != null; ) {
+        try (ZipFile zf = new ZipFile(zipFile)) {
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry ze = en.nextElement();
                 if (++entries > MAX_ZIP_ENTRIES) throw new IOException(ctx.getString(R.string.driver_bad_file));
                 if (ze.isDirectory()) continue;
+
                 String raw = ze.getName().replace('\\', '/');
-                if (raw.isEmpty() || raw.startsWith("/") || raw.indexOf('\0') >= 0) {
+                if (raw.isEmpty() || raw.startsWith("/") || raw.indexOf('\0') >= 0 || raw.indexOf(':') >= 0) {
                     throw new IOException(ctx.getString(R.string.driver_bad_file));
                 }
                 for (String seg : raw.split("/")) {
                     if (seg.equals("..")) throw new IOException(ctx.getString(R.string.driver_bad_file));
                 }
-                long declared = ze.getSize();
-                if (declared > MAX_IMPORT_BYTES) throw new IOException(ctx.getString(R.string.driver_bad_file));
+
                 int slash = raw.lastIndexOf('/');
                 String base = slash >= 0 ? raw.substring(slash + 1) : raw;
-                if (base.isEmpty() || base.equals(".") || base.equals("..") || base.contains("/")) continue;
-                File outFile = new File(stage, base);
+                if (!isSafeLeafName(base)) continue;
+
+                String lower = base.toLowerCase(Locale.ROOT);
+                boolean isMeta = lower.equals("meta.json");
+                boolean isSo = lower.endsWith(".so");
+                // Unrelated files (READMEs, __MACOSX, padding) are never decompressed at all.
+                if (!isMeta && !isSo) continue;
+
+                long declared = ze.getSize();
+                if (declared > MAX_SINGLE_ENTRY_BYTES) throw new IOException(ctx.getString(R.string.driver_bad_file));
+
+                File outFile = new File(stage, isMeta ? "meta.json" : base);
                 if (!outFile.getCanonicalPath().startsWith(stagePrefix) || Files.isSymbolicLink(outFile.toPath())) {
                     throw new IOException(ctx.getString(R.string.driver_bad_file));
                 }
-                String lower = base.toLowerCase(Locale.ROOT);
-                if (lower.equals("meta.json")) {
-                    long room = Math.min(256L * 1024L, MAX_IMPORT_BYTES - totalOut);
+
+                if (isMeta) {
+                    if (sawMeta) continue;
+                    sawMeta = true;
+                    long room = Math.min(MAX_META_BYTES, MAX_UNCOMPRESSED_BYTES - totalOut);
                     if (room <= 0) throw new IOException(ctx.getString(R.string.driver_bad_file));
-                    byte[] bytes = readLimited(zin, room);
+                    byte[] bytes;
+                    try (InputStream in = zf.getInputStream(ze)) {
+                        bytes = readLimited(in, room);
+                    }
                     totalOut += bytes.length;
-                    Files.write(new File(stage, "meta.json").toPath(), bytes);
+                    Files.write(outFile.toPath(), bytes);
                     try {
                         adrenoMeta = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
                     } catch (JSONException ignored) {
                         // Fall back to .so filename detection if meta.json is malformed.
                     }
-                } else if (lower.endsWith(".so")) {
-                    if (outFile.exists()) continue;
-                    long room = MAX_IMPORT_BYTES - totalOut;
+                } else {
+                    if (!seenLower.add(lower) || outFile.exists()) continue;
+                    long room = Math.min(MAX_SINGLE_ENTRY_BYTES, MAX_UNCOMPRESSED_BYTES - totalOut);
                     if (room <= 0) throw new IOException(ctx.getString(R.string.driver_bad_file));
-                    totalOut += writeLimited(zin, outFile, room);
-                    // Reject ZIP symlink stubs or non-ELF files masquerading as .so libraries.
-                    if (!isElfFile(outFile)) {
+                    long written;
+                    try (InputStream in = zf.getInputStream(ze)) {
+                        written = writeLimited(in, outFile, room);
+                    }
+                    totalOut += written;
+                    // Reject ZIP symlink stubs, non-ELF payloads, and non-ARM64 binaries.
+                    if (Files.isSymbolicLink(outFile.toPath()) || !isArm64Elf(outFile)) {
                         outFile.delete();
                         continue;
                     }
@@ -496,10 +656,20 @@ final class VulkanDrivers {
         return meta;
     }
 
+    private static boolean isSafeLeafName(String name) {
+        if (name.isEmpty() || name.length() > 128 || name.equals(".") || name.equals("..")) return false;
+        if (name.contains("/") || name.contains("\\") || name.contains("..")) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 0x20 || c == 0x7f) return false;
+        }
+        return true;
+    }
+
     private static JSONObject importSingleSo(Context ctx, File tmp, File stage, String fileName) throws IOException, JSONException {
         if (!isArm64Elf(tmp)) throw new IOException(ctx.getString(R.string.driver_not_arm64));
         String safe = fileName.replace('/', '_').replace('\\', '_').replace('\0', '_');
-        if (safe.isEmpty() || safe.equals(".") || safe.equals("..") || safe.contains("..")) safe = "driver.so";
+        if (!isSafeLeafName(safe)) safe = "driver.so";
         if (!safe.toLowerCase(Locale.ROOT).endsWith(".so")) safe += ".so";
         File dst = new File(stage, safe);
         if (!dst.getCanonicalPath().startsWith(stage.getCanonicalPath() + File.separator)) {
@@ -518,8 +688,7 @@ final class VulkanDrivers {
     private static String pickMainLibrary(JSONObject adrenoMeta, List<String> soFiles) {
         if (adrenoMeta != null) {
             String lib = adrenoMeta.optString("libraryName", "").trim();
-            if (!lib.isEmpty() && !lib.contains("/") && !lib.contains("\\")
-                    && !lib.contains("..") && lib.indexOf('\0') < 0) {
+            if (isSafeLeafName(lib)) {
                 for (String f : soFiles) if (f.equals(lib)) return f;
             }
         }
@@ -548,14 +717,7 @@ final class VulkanDrivers {
                 || lo.startsWith("libexpat") || lo.startsWith("libllvm") || lo.startsWith("libgsl");
     }
 
-    private static boolean isElfFile(File f) throws IOException {
-        byte[] hdr = new byte[4];
-        try (InputStream in = new FileInputStream(f)) {
-            if (in.read(hdr) < 4) return false;
-        }
-        return hdr[0] == 0x7f && hdr[1] == 'E' && hdr[2] == 'L' && hdr[3] == 'F';
-    }
-
+    /** Verifies 64-bit little-endian ARM64 ELF shared object (ET_DYN, EM_AARCH64). */
     private static boolean isArm64Elf(File f) throws IOException {
         byte[] hdr = new byte[20];
         try (InputStream in = new FileInputStream(f)) {
@@ -563,6 +725,9 @@ final class VulkanDrivers {
         }
         if (hdr[0] != 0x7f || hdr[1] != 'E' || hdr[2] != 'L' || hdr[3] != 'F') return false;
         if ((hdr[4] & 0xFF) != ELF_CLASS_64) return false;
+        if ((hdr[5] & 0xFF) != ELF_DATA_LSB) return false;
+        int type = (hdr[16] & 0xFF) | ((hdr[17] & 0xFF) << 8);
+        if (type != ET_DYN) return false;
         int machine = (hdr[18] & 0xFF) | ((hdr[19] & 0xFF) << 8);
         return machine == EM_AARCH64;
     }
@@ -619,8 +784,9 @@ final class VulkanDrivers {
             if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) b.append(c);
             else if (b.length() > 0 && b.charAt(b.length() - 1) != '-') b.append('-');
         }
-        int end = b.length();
-        while (end > 0 && b.charAt(end - 1) == '-') end--;
-        return end > 0 ? b.substring(0, end) : "driver";
+        String raw = b.toString();
+        int end = raw.length();
+        while (end > 0 && raw.charAt(end - 1) == '-') end--;
+        return end > 0 ? raw.substring(0, end) : "driver";
     }
 }

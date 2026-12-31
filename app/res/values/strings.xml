@@ -263,6 +263,8 @@
     <string name="driver_import_failed">Could not import driver: %1$s</string>
     <string name="driver_bad_file">Choose a valid Vulkan driver .zip package or .so file.</string>
     <string name="driver_not_arm64">This file is not an ARM64 Android library.</string>
+    <string name="driver_fallback_notice">Last custom driver failed: %1$s. Reverted to System driver.</string>
+    <string name="driver_fallback_toast">Custom GPU driver failed — restarting with System driver.</string>
     <string name="program_browser">Browse the web</string>
     <string name="program_video">Play videos and music</string>
     <string name="program_text">Write and edit text</string>

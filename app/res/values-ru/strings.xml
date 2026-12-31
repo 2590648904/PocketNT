@@ -250,6 +250,8 @@
     <string name="driver_import_failed">Не удалось импортировать драйвер: %1$s</string>
     <string name="driver_bad_file">Выберите корректный архив драйвера Vulkan (.zip) или файл .so.</string>
     <string name="driver_not_arm64">Этот файл не является библиотекой ARM64 для Android.</string>
+    <string name="driver_fallback_notice">Последний сторонний драйвер не запустился: %1$s. Автоматически возвращён системный драйвер.</string>
+    <string name="driver_fallback_toast">Сторонний драйвер GPU упал — перезапуск с системным драйвером.</string>
     <string name="program_browser">Просмотр сайтов</string>
     <string name="program_video">Просмотр видео и музыка</string>
     <string name="program_text">Создание и правка текстов</string>

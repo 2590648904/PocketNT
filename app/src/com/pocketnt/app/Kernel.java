@@ -240,6 +240,7 @@ final class Kernel {
                 .directory(ctx.getFilesDir())
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
+        VulkanDrivers.recoverIfCrashedAtStart(ctx);
         pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         pb.environment().put("POCKETNT_DATA_DIR", ctx.getFilesDir().getAbsolutePath());
         String vkDriver = VulkanDrivers.envValue(ctx);
@@ -261,17 +262,21 @@ final class Kernel {
         exit = null;
         seen = 0;
         began = SystemClock.elapsedRealtime();
+        VulkanDrivers.markStarting(ctx);
         Process p = proc = pb.start();
         new Thread(() -> {
             try {
                 int code = p.waitFor();
+                boolean earlyExit = false;
                 synchronized (this) {
                     if (proc != p) return;  // we ended it
                     why = lastLine();
                     exit = code;
+                    earlyExit = (seen == 0);
                     note("ended with " + code);
                     notifyAll();
                 }
+                if (earlyExit) VulkanDrivers.handleEarlyExit(ctx, code);
                 Log.i(TAG, "the session ended with " + code);
                 ended.run();
             } catch (InterruptedException ignored) {
@@ -285,6 +290,7 @@ final class Kernel {
     void hasDesktop() {
         if (seen != 0) return;
         seen = SystemClock.elapsedRealtime();
+        VulkanDrivers.markReady(ctx);
         note("the desktop is seen");
     }
 
@@ -354,6 +360,7 @@ final class Kernel {
     }
 
     synchronized void stop() {
+        VulkanDrivers.markReady(ctx);
         if (proc == null) return;
         proc.destroy();
         try {

@@ -227,6 +227,8 @@ final class Report {
         line(b, "Phone", phone() + ", " + chip());
         VulkanDrivers.Entry vkDriver = VulkanDrivers.activeEntry(a);
         if (vkDriver != null) line(b, "Vulkan driver", vkDriver.name + " (" + vkDriver.library.getName() + ")");
+        String vkFallback = VulkanDrivers.lastFallback(a);
+        if (vkFallback != null) line(b, "Driver fallback", vkFallback);
         line(b, "Android", Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + "), patch " + Build.VERSION.SECURITY_PATCH + ", " + Build.DISPLAY);
         line(b, "Linux", System.getProperty("os.version") + ", pages of " + Kernel.pageSize());
         line(b, "Memory", gb(memory.availMem) + " free of " + gb(memory.totalMem) + (memory.lowMemory ? ", low" : ""));
