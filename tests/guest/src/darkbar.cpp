@@ -6,7 +6,7 @@
 
 struct Bar { HMENU menu; HDC dc; DWORD flags; };
 struct Item { DRAWITEMSTRUCT what; Bar bar; int position; DWORD sizes[8], widths[4], widest; };
-static_assert(sizeof(Item) == (sizeof(void *) == 4 ? 112 : 144));
+static_assert(sizeof(Item) == (sizeof(void *) == 4 ? 116 : 144));
 
 static bool g_paints;
 static int g_bars, g_items;
