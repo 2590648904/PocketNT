@@ -149,6 +149,7 @@ struct Session {
             if (getppid() != parent) _exit(1);
             setpgid(0, 0);  // Ctrl+C in the terminal is for this program, which then ends Windows
             setenv("POCKETNT_DPI", scale.c_str(), 1);
+            setenv("POCKETNT_HOST_REVEAL", "1", 1);
             dup2(open("/dev/null", O_RDONLY), 0);
             std::vector<const char*> v{program.c_str(), "--root", root.c_str(), "--no-console", "--log", log.c_str(), "--session", name.c_str()};
             if (getenv("POCKETNT_VERBOSE")) v.push_back("-v");
@@ -471,7 +472,9 @@ struct App {
         else if (s.starts_with("t ")) tray_remove(s);
         else if (s.starts_with("N ")) show_notification(s);
         else if (s.starts_with("y ")) s == "y 1" ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
-        else if (s.starts_with("s open http://") || s.starts_with("s open https://")) SDL_OpenURL(l + 7);
+        else if (s.starts_with("s open http://") || s.starts_with("s open https://") || s.starts_with("s open mailto:")) SDL_OpenURL(l + 7);
+        else if (s.starts_with("s open /")) SDL_OpenURL(file_uri(l + 7).c_str());
+        else if (s.starts_with("s reveal /")) reveal_path(l + 9);
         else if (s.starts_with("x ")) ended = true, again = s != "x 0";
     }
 
@@ -493,6 +496,37 @@ struct App {
                 _exit(127);
             }
             if (pid > 0) waitpid(pid, nullptr, 0);
+        }).detach();
+    }
+
+    static std::string file_uri(const std::string& path) {
+        std::string out = "file://";
+        static const char kHex[] = "0123456789ABCDEF";
+        for (unsigned char c : path) {
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' || c == '/')
+                out += static_cast<char>(c);
+            else out += '%', out += kHex[c >> 4], out += kHex[c & 15];
+        }
+        return out;
+    }
+    static void reveal_path(const std::string& path) {
+        const std::string uri = file_uri(path);
+        const size_t slash = path.rfind('/');
+        const std::string parent = slash != path.npos && slash > 0 ? path.substr(0, slash) : "/";
+        std::thread([uri, parent] {
+            const std::string arg = "['" + uri + "']";
+            const pid_t pid = fork();
+            if (pid == 0) {
+                const int devnull = ::open("/dev/null", O_WRONLY);
+                if (devnull >= 0) dup2(devnull, 1), dup2(devnull, 2), close(devnull);
+                execlp("gdbus", "gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                       "--object-path", "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems",
+                       arg.c_str(), "", static_cast<char*>(nullptr));
+                _exit(127);
+            }
+            int status = 0;
+            if (pid < 0 || waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                SDL_OpenURL(file_uri(parent).c_str());
         }).detach();
     }
 
