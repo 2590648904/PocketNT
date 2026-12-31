@@ -257,6 +257,12 @@
     <string name="add32_working">%1$d %% finalizat.</string>
     <string name="add32_stop">Oprește</string>
     <string name="add32_again">Acest Windows nu este versiunea pe care o instalează acum PocketNT. Folosește „Reinstalează Windows” ca să ai una care rulează programe pe 32 de biți.</string>
+    <string name="add_net">.NET pentru programe x64</string>
+    <string name="add_net_here">Acest Windows a fost instalat cu un PocketNT mai vechi și nu are .NET Framework pentru programe x64, așa că unele nu pornesc. Se află în fișierul Windows de pe acest telefon și ocupă %1$s.</string>
+    <string name="add_net_download">Acest Windows a fost instalat cu un PocketNT mai vechi și nu are .NET Framework pentru programe x64, așa că unele nu pornesc. Pentru a-l adăuga se descarcă %1$s de pe serverul Microsoft; pe telefon ocupă %2$s. Între timp poți folosi Windows în continuare.</string>
+    <string name="add_net_begins">Se adaugă .NET Framework pentru programe x64. Poți folosi Windows în continuare.</string>
+    <string name="add_net_done">Programele x64 pot folosi acum .NET Framework.</string>
+    <string name="add_net_failed">.NET Framework pentru programe x64 nu a fost adăugat: %1$s</string>
     <string name="display_res_label">Rezoluție: %1$d × %2$d</string>
     <string name="display_res_native">Nativă</string>
     <string name="display_res_custom">Personalizată</string>

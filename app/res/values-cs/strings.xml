@@ -289,6 +289,12 @@
     <string name="add32_working">Hotovo %1$d %%.</string>
     <string name="add32_stop">Zastavit</string>
     <string name="add32_again">Tato verze Windows není ta, kterou PocketNT nyní instaluje. Chcete-li spouštět 32bitové programy, použijte „Přeinstalovat Windows“.</string>
+    <string name="add_net">.NET pro programy x64</string>
+    <string name="add_net_here">Tento Windows byl nainstalován starší verzí PocketNT a chybí mu .NET Framework pro programy x64, takže se některé nespustí. Je v souboru s Windows v tomto telefonu a zabere %1$s.</string>
+    <string name="add_net_download">Tento Windows byl nainstalován starší verzí PocketNT a chybí mu .NET Framework pro programy x64, takže se některé nespustí. K jeho přidání se ze serveru Microsoftu stáhne %1$s; v telefonu zabere %2$s. Windows můžete mezitím dál používat.</string>
+    <string name="add_net_begins">Přidává se .NET Framework pro programy x64. Windows můžete dál používat.</string>
+    <string name="add_net_done">Programy x64 teď mohou používat .NET Framework.</string>
+    <string name="add_net_failed">.NET Framework pro programy x64 nebyl přidán: %1$s</string>
     <string name="display_res_label">Rozlišení: %1$d × %2$d</string>
     <string name="display_res_native">Nativní</string>
     <string name="display_res_custom">Vlastní</string>

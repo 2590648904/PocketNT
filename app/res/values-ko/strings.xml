@@ -257,6 +257,12 @@
     <string name="add32_working">%1$d%% 완료되었습니다.</string>
     <string name="add32_stop">중지</string>
     <string name="add32_again">이 Windows는 현재 PocketNT가 설치하는 버전이 아닙니다. 32비트 프로그램을 실행하려면 ‘Windows 다시 설치’를 사용하세요.</string>
+    <string name="add_net">x64 프로그램용 .NET</string>
+    <string name="add_net_here">이 Windows는 이전 버전의 PocketNT로 설치되어 x64 프로그램용 .NET Framework가 없습니다. 그래서 일부 프로그램이 시작되지 않습니다. 이 휴대전화의 Windows 파일에 들어 있으며 %1$s의 공간을 차지합니다.</string>
+    <string name="add_net_download">이 Windows는 이전 버전의 PocketNT로 설치되어 x64 프로그램용 .NET Framework가 없습니다. 그래서 일부 프로그램이 시작되지 않습니다. 추가하려면 Microsoft 서버에서 %1$s를 다운로드하며, 휴대전화에서 %2$s를 차지합니다. 그동안 Windows를 계속 사용할 수 있습니다.</string>
+    <string name="add_net_begins">x64 프로그램용 .NET Framework를 추가하는 중입니다. Windows를 계속 사용할 수 있습니다.</string>
+    <string name="add_net_done">이제 x64 프로그램이 .NET Framework를 사용할 수 있습니다.</string>
+    <string name="add_net_failed">x64 프로그램용 .NET Framework를 추가하지 못했습니다: %1$s</string>
     <string name="display_res_label">해상도: %1$d × %2$d</string>
     <string name="display_res_native">기본</string>
     <string name="display_res_custom">사용자 지정</string>

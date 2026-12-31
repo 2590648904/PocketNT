@@ -257,6 +257,12 @@
     <string name="add32_working">已完成 %1$d %%。</string>
     <string name="add32_stop">停止</string>
     <string name="add32_again">這個 Windows 不是 PocketNT 目前安裝的版本。請使用「重新安裝 Windows」，以取得可執行 32 位元程式的版本。</string>
+    <string name="add_net">x64 程式的 .NET</string>
+    <string name="add_net_here">這個 Windows 是用舊版 PocketNT 安裝的，缺少 x64 程式所需的 .NET Framework，有些程式因此無法啟動。手機上的 Windows 檔案裡就有它，會占用 %1$s 空間。</string>
+    <string name="add_net_download">這個 Windows 是用舊版 PocketNT 安裝的，缺少 x64 程式所需的 .NET Framework，有些程式因此無法啟動。補上它需要從 Microsoft 伺服器下載 %1$s，在手機上占用 %2$s。期間可以繼續使用 Windows。</string>
+    <string name="add_net_begins">正在加入 x64 程式所需的 .NET Framework，可以繼續使用 Windows。</string>
+    <string name="add_net_done">x64 程式現在可以使用 .NET Framework 了。</string>
+    <string name="add_net_failed">未能加入 x64 程式所需的 .NET Framework：%1$s</string>
     <string name="display_res_label">解析度：%1$d × %2$d</string>
     <string name="display_res_native">原生</string>
     <string name="display_res_custom">自訂</string>

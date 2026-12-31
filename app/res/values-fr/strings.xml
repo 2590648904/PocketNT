@@ -289,6 +289,12 @@
     <string name="add32_working">%1$d %% effectués.</string>
     <string name="add32_stop">Arrêter</string>
     <string name="add32_again">Cette installation de Windows n\'a pas la version que PocketNT installe maintenant. Utilisez « Réinstaller Windows » pour en obtenir une qui exécute les programmes 32 bits.</string>
+    <string name="add_net">.NET pour les programmes x64</string>
+    <string name="add_net_here">Ce Windows a été installé avec une ancienne version de PocketNT et n’a pas .NET Framework pour les programmes x64 : certains ne démarrent donc pas. Il se trouve dans le fichier Windows de ce téléphone et occupe %1$s.</string>
+    <string name="add_net_download">Ce Windows a été installé avec une ancienne version de PocketNT et n’a pas .NET Framework pour les programmes x64 : certains ne démarrent donc pas. Pour l’ajouter, %1$s sont téléchargés depuis le serveur de Microsoft ; il occupe %2$s sur le téléphone. Vous pouvez continuer à utiliser Windows.</string>
+    <string name="add_net_begins">Ajout de .NET Framework pour les programmes x64. Vous pouvez continuer à utiliser Windows.</string>
+    <string name="add_net_done">Les programmes x64 peuvent maintenant utiliser .NET Framework.</string>
+    <string name="add_net_failed">.NET Framework pour les programmes x64 n’a pas été ajouté : %1$s</string>
     <string name="display_res_label">Résolution : %1$d × %2$d</string>
     <string name="display_res_native">Native</string>
     <string name="display_res_custom">Personnalisée</string>

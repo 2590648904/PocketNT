@@ -289,6 +289,12 @@
     <string name="add32_working">%%%1$d tamamlandı.</string>
     <string name="add32_stop">Durdur</string>
     <string name="add32_again">Bu Windows, PocketNT\'nin şimdi kurduğu sürüm değil. 32 bit programları çalıştırabilen bir Windows için \"Windows\'u yeniden kur\" seçeneğini kullanın.</string>
+    <string name="add_net">x64 programları için .NET</string>
+    <string name="add_net_here">Bu Windows daha eski bir PocketNT ile yüklendi ve x64 programları için .NET Framework içermiyor; bu yüzden bazıları açılmıyor. Bu telefondaki Windows dosyasında var ve %1$s yer kaplar.</string>
+    <string name="add_net_download">Bu Windows daha eski bir PocketNT ile yüklendi ve x64 programları için .NET Framework içermiyor; bu yüzden bazıları açılmıyor. Eklemek için Microsoft sunucusundan %1$s indirilir; telefonda %2$s yer kaplar. Bu sırada Windows’u kullanmaya devam edebilirsiniz.</string>
+    <string name="add_net_begins">x64 programları için .NET Framework ekleniyor. Windows’u kullanmaya devam edebilirsiniz.</string>
+    <string name="add_net_done">x64 programları artık .NET Framework kullanabilir.</string>
+    <string name="add_net_failed">x64 programları için .NET Framework eklenemedi: %1$s</string>
     <string name="display_res_label">Çözünürlük: %1$d × %2$d</string>
     <string name="display_res_native">Yerel</string>
     <string name="display_res_custom">Özel</string>

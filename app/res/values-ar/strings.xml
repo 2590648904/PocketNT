@@ -286,6 +286,12 @@
     <string name="add32_working">اكتمل %1$d%%.</string>
     <string name="add32_stop">إيقاف</string>
     <string name="add32_again">هذا الويندوز ليس من الإصدار الذي يثبّته PocketNT الآن. أعد تثبيت ويندوز لتشغيل برامج 32 بت.</string>
+    <string name="add_net">.NET لبرامج x64</string>
+    <string name="add_net_here">ثُبِّت نظام Windows هذا بإصدار أقدم من PocketNT وينقصه .NET Framework لبرامج x64، لذلك لا يعمل بعضها. وهو موجود في ملف Windows على هذا الهاتف ويشغل %1$s.</string>
+    <string name="add_net_download">ثُبِّت نظام Windows هذا بإصدار أقدم من PocketNT وينقصه .NET Framework لبرامج x64، لذلك لا يعمل بعضها. لإضافته يُنزَّل %1$s من خادم Microsoft، ويشغل على الهاتف %2$s. يمكنك متابعة استخدام Windows أثناء ذلك.</string>
+    <string name="add_net_begins">تجري إضافة .NET Framework لبرامج x64. يمكنك متابعة استخدام Windows.</string>
+    <string name="add_net_done">يمكن لبرامج x64 الآن استخدام .NET Framework.</string>
+    <string name="add_net_failed">لم تتم إضافة .NET Framework لبرامج x64: %1$s</string>
     <string name="display_res_label">الدقة: %1$d × %2$d</string>
     <string name="display_res_native">الأصلية</string>
     <string name="display_res_custom">مخصصة</string>

@@ -257,6 +257,12 @@
     <string name="add32_working">%1$d %% selesai.</string>
     <string name="add32_stop">Hentikan</string>
     <string name="add32_again">Windows ini bukan versi yang sekarang diinstal PocketNT. Gunakan “Instal ulang Windows” untuk mendapatkan versi yang dapat menjalankan program 32-bit.</string>
+    <string name="add_net">.NET untuk program x64</string>
+    <string name="add_net_here">Windows ini dipasang dengan PocketNT versi lama dan tidak memiliki .NET Framework untuk program x64, sehingga sebagian tidak bisa dibuka. Berkasnya ada di file Windows di ponsel ini dan memakan %1$s.</string>
+    <string name="add_net_download">Windows ini dipasang dengan PocketNT versi lama dan tidak memiliki .NET Framework untuk program x64, sehingga sebagian tidak bisa dibuka. Untuk menambahkannya, %1$s diunduh dari server Microsoft; di ponsel memakan %2$s. Sementara itu Windows tetap bisa dipakai.</string>
+    <string name="add_net_begins">Menambahkan .NET Framework untuk program x64. Windows tetap bisa dipakai.</string>
+    <string name="add_net_done">Program x64 sekarang bisa memakai .NET Framework.</string>
+    <string name="add_net_failed">.NET Framework untuk program x64 tidak ditambahkan: %1$s</string>
     <string name="display_res_label">Resolusi: %1$d × %2$d</string>
     <string name="display_res_native">Asli</string>
     <string name="display_res_custom">Khusus</string>

@@ -289,6 +289,12 @@
     <string name="add32_working">Выполнено %1$d %%.</string>
     <string name="add32_stop">Остановить</string>
     <string name="add32_again">Версия этой Windows отличается от той, которую PocketNT устанавливает сейчас. Чтобы запускать 32-разрядные программы, выберите «Переустановить Windows».</string>
+    <string name="add_net">.NET для программ x64</string>
+    <string name="add_net_here">Эта Windows установлена более старой версией PocketNT, и в ней нет .NET Framework для программ x64, поэтому некоторые не запускаются. Он есть в файле Windows на этом телефоне и займёт %1$s.</string>
+    <string name="add_net_download">Эта Windows установлена более старой версией PocketNT, и в ней нет .NET Framework для программ x64, поэтому некоторые не запускаются. Чтобы его добавить, с сервера Microsoft будет загружено %1$s; на телефоне он займёт %2$s. Windows можно пользоваться и в это время.</string>
+    <string name="add_net_begins">Добавляется .NET Framework для программ x64. Windows можно пользоваться дальше.</string>
+    <string name="add_net_done">Программы x64 теперь могут использовать .NET Framework.</string>
+    <string name="add_net_failed">.NET Framework для программ x64 не добавлен: %1$s</string>
     <string name="display_res_label">Разрешение: %1$d × %2$d</string>
     <string name="display_res_native">Родное</string>
     <string name="display_res_custom">Своё</string>

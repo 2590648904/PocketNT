@@ -257,6 +257,12 @@
     <string name="add32_working">%1$d %% 完了しました。</string>
     <string name="add32_stop">中止</string>
     <string name="add32_again">この Windows は、現在の PocketNT がインストールするバージョンと異なります。32 ビット プログラムを使うには、「Windows を再インストール」を実行してください。</string>
+    <string name="add_net">x64 プログラム用の .NET</string>
+    <string name="add_net_here">この Windows は古い PocketNT でインストールされ、x64 プログラム用の .NET Framework がないため、一部のプログラムが起動しません。このスマートフォンの Windows ファイルに含まれていて、%1$s の空き容量が必要です。</string>
+    <string name="add_net_download">この Windows は古い PocketNT でインストールされ、x64 プログラム用の .NET Framework がないため、一部のプログラムが起動しません。追加するには Microsoft のサーバーから %1$s をダウンロードします。スマートフォンでは %2$s を使います。その間も Windows を使えます。</string>
+    <string name="add_net_begins">x64 プログラム用の .NET Framework を追加しています。Windows はそのまま使えます。</string>
+    <string name="add_net_done">x64 プログラムで .NET Framework を使えるようになりました。</string>
+    <string name="add_net_failed">x64 プログラム用の .NET Framework を追加できませんでした: %1$s</string>
     <string name="display_res_label">解像度: %1$d × %2$d</string>
     <string name="display_res_native">ネイティブ</string>
     <string name="display_res_custom">カスタム</string>
