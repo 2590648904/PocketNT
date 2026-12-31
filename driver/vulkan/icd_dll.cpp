@@ -2288,6 +2288,10 @@ VkResult VKAPI_CALL pnt_vkMapMemory(VkInstance device, uint64_t memory, VkDevice
     }
     pntvk::IcdClient* c = get_client();
     if (!c) return VK_ERROR_DEVICE_LOST;
+    {
+        std::lock_guard lk(g_maps_mu);
+        if (g_maps.find(memory) != g_maps.end()) return VK_ERROR_MEMORY_MAP_FAILED;
+    }
     auto* dev = reinterpret_cast<DispatchableObject*>(device);
 
     // Prefer true zero-copy dma-buf mapping into guest VA when supported by the host Vulkan driver.

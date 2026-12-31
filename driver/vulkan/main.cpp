@@ -634,7 +634,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
                 }
             }
             std::puts("ok");
-        } else {
+        } else if (host_diag_enabled() || std::getenv("POCKETNT_VK_TRACE")) {
             std::fprintf(stderr, "[vk] %s, Vulkan %u.%u.%u\n",
                          first ? first->props.deviceName : "unknown",
                          VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v));
@@ -682,6 +682,102 @@ struct VulkanDaemon final : ControlHandler, Backend {
         if (std::strcmp(name, VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME) == 0)
             return st.has_ext_create_renderpass2;
         return false;
+    }
+
+    // Verifies that an exported memory FD maps directly to the same backing pages at offset 0 as
+    // vkMapMemory. Some drivers (e.g. Mesa llvmpipe OPAQUE_FD) place driver-private metadata at the
+    // start of the exported FD; when detected, disable direct FD export so vkMapMemory cleanly falls
+    // back to ReadMemory/WriteMemory via host vkMapMemory.
+    static bool verify_direct_export_fd(LogicalDeviceState& dev) {
+        if (!dev.p_get_memory_fd || dev.export_handle_type == 0) return false;
+        constexpr u64 kProbeBytes = 4096;
+        VkExternalMemoryBufferCreateInfo embci{
+            VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
+            static_cast<VkExternalMemoryHandleTypeFlags>(dev.export_handle_type)};
+        VkBufferCreateInfo bci{};
+        bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        bci.pNext = &embci;
+        bci.size = kProbeBytes;
+        bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        VkBuffer buf = VK_NULL_HANDLE;
+        if (vkCreateBuffer(dev.device, &bci, nullptr, &buf) != VK_SUCCESS || buf == VK_NULL_HANDLE) return false;
+
+        VkMemoryRequirements mr{};
+        vkGetBufferMemoryRequirements(dev.device, buf, &mr);
+        u32 mem_type = ~0u;
+        bool coherent = false;
+        for (int pass = 0; pass < 2 && mem_type == ~0u; ++pass) {
+            const VkMemoryPropertyFlags want = pass == 0
+                ? (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
+                : VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+            for (u32 i = 0; i < dev.memory.memoryTypeCount; ++i) {
+                if ((mr.memoryTypeBits & (1u << i)) && (dev.memory.memoryTypes[i].propertyFlags & want) == want) {
+                    mem_type = i;
+                    coherent = (dev.memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+                    break;
+                }
+            }
+        }
+        if (mem_type == ~0u) {
+            vkDestroyBuffer(dev.device, buf, nullptr);
+            return false;
+        }
+        const u64 alloc_size = (std::max<u64>(mr.size, kProbeBytes) + 4095ull) & ~4095ull;
+        VkExportMemoryAllocateInfo emai{
+            VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, nullptr,
+            static_cast<VkExternalMemoryHandleTypeFlags>(dev.export_handle_type)};
+        VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &emai, alloc_size, mem_type};
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+        if (vkAllocateMemory(dev.device, &mai, nullptr, &mem) != VK_SUCCESS || mem == VK_NULL_HANDLE) {
+            vkDestroyBuffer(dev.device, buf, nullptr);
+            return false;
+        }
+        bool same = false;
+        int fd = -1;
+        void* m = nullptr;
+        void* other = MAP_FAILED;
+        if (vkBindBufferMemory(dev.device, buf, mem, 0) == VK_SUCCESS) {
+            VkMemoryGetFdInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, nullptr, mem, dev.export_handle_type};
+            if (dev.p_get_memory_fd(dev.device, &gi, &fd) == VK_SUCCESS && fd >= 0 &&
+                vkMapMemory(dev.device, mem, 0, VK_WHOLE_SIZE, 0, &m) == VK_SUCCESS && m != nullptr) {
+                other = mmap(nullptr, static_cast<size_t>(alloc_size), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+                if (other != MAP_FAILED) {
+                    auto* here = static_cast<volatile u32*>(m);
+                    auto* there = static_cast<volatile u32*>(other);
+                    const u64 last = kProbeBytes / 4 - 1;
+                    same = true;
+                    for (u64 at : {u64(0), last / 2, last}) {
+                        const u32 pat1 = 0x504E5400u + static_cast<u32>(at);
+                        here[at] = pat1;
+                        __sync_synchronize();
+                        if (!coherent) {
+                            VkMappedMemoryRange rng{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, mem, 0, VK_WHOLE_SIZE};
+                            vkFlushMappedMemoryRanges(dev.device, 1, &rng);
+                        }
+                        if (there[at] != pat1) { same = false; break; }
+                        const u32 pat2 = 0xA5A50000u + static_cast<u32>(at);
+                        there[at] = pat2;
+                        __sync_synchronize();
+                        if (!coherent) {
+                            VkMappedMemoryRange rng{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, mem, 0, VK_WHOLE_SIZE};
+                            vkInvalidateMappedMemoryRanges(dev.device, 1, &rng);
+                        }
+                        if (here[at] != pat2) { same = false; break; }
+                        here[at] = 0;
+                    }
+                    munmap(other, static_cast<size_t>(alloc_size));
+                }
+            }
+        }
+        if (m) vkUnmapMemory(dev.device, mem);
+        if (fd >= 0) ::close(fd);
+        vkDestroyBuffer(dev.device, buf, nullptr);
+        vkFreeMemory(dev.device, mem, nullptr);
+        if (!same) {
+            host_diag_once("export_fd_mismatch", "direct export FD does not match vkMapMemory at offset 0; using shadow fallback");
+        }
+        return same;
     }
 
     static u64 read_handle(const u8* in, u32 in_size) {
@@ -953,7 +1049,12 @@ struct VulkanDaemon final : ControlHandler, Backend {
             st->non_coherent_atom = pd->props.limits.nonCoherentAtomSize ? pd->props.limits.nonCoherentAtomSize : 1ull;
             if (export_htype) {
                 st->p_get_memory_fd = reinterpret_cast<PFN_vkGetMemoryFdKHR>(vkGetDeviceProcAddr(dev, "vkGetMemoryFdKHR"));
-                if (st->p_get_memory_fd) st->export_handle_type = export_htype;
+                if (st->p_get_memory_fd) {
+                    st->export_handle_type = export_htype;
+                    if (!verify_direct_export_fd(*st)) {
+                        st->export_handle_type = static_cast<VkExternalMemoryHandleTypeFlagBits>(0);
+                    }
+                }
             }
             vkGetDeviceQueue(dev, qfam, 0, &st->queue);
             const u64 dh = devices.insert(std::move(st));
@@ -1112,7 +1213,12 @@ struct VulkanDaemon final : ControlHandler, Backend {
             load_dev_proc(st->p_create_render_pass2, "vkCreateRenderPass2", "vkCreateRenderPass2KHR");
             if (export_htype) {
                 load_dev_proc(st->p_get_memory_fd, "vkGetMemoryFdKHR", nullptr);
-                if (st->p_get_memory_fd) st->export_handle_type = export_htype;
+                if (st->p_get_memory_fd) {
+                    st->export_handle_type = export_htype;
+                    if (!verify_direct_export_fd(*st)) {
+                        st->export_handle_type = static_cast<VkExternalMemoryHandleTypeFlagBits>(0);
+                    }
+                }
             }
             vkGetDeviceQueue(dev, qfam, 0, &st->queue);
             const u64 dh = devices.insert(std::move(st));
