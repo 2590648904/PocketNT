@@ -326,7 +326,7 @@ Older games in full screen, frames without a copy, and most of what had a known 
 
 ## 0.5.9: Graphics and games, the rest
 
-- Vulkan for Windows programs, complete enough to be on: [#717](https://github.com/everettjf/PocketNT/issues/717), Blender and others wait for it.
+- Vulkan for Windows programs, complete enough to be on: [#717](https://github.com/everettjf/PocketNT/issues/717), Blender for ARM64 ([#713](https://github.com/everettjf/PocketNT/issues/713)) and others wait for it. OpenGL 4.3 comes after it, for programs that know nothing else.
 - Cloud Genshin, whose test of video decoding fails ([#707](https://github.com/everettjf/PocketNT/issues/707)).
 - Edge and Chrome end on newer Huawei phones, always at the same place ([#991](https://github.com/everettjf/PocketNT/issues/991)).
 - .NET programs whose window paints only where something moves ([#897](https://github.com/everettjf/PocketNT/issues/897), [#417](https://github.com/everettjf/PocketNT/issues/417)).
@@ -340,7 +340,7 @@ Older games in full screen, frames without a copy, and most of what had a known 
 - The part that draws ends by itself on the Mali-G610 and G68 ([#404](https://github.com/everettjf/PocketNT/issues/404), [#449](https://github.com/everettjf/PocketNT/issues/449)).
 - Less memory for programs before the whole phone stands still ([#409](https://github.com/everettjf/PocketNT/issues/409)).
 
-**Programs that end.** Each has to be installed and looked at by itself: Blender 3.6 for x64 ([#695](https://github.com/everettjf/PocketNT/issues/695)), Argus ([#533](https://github.com/everettjf/PocketNT/issues/533), [#883](https://github.com/everettjf/PocketNT/issues/883)), Edge's sign-in ([#681](https://github.com/everettjf/PocketNT/issues/681)), Navicat ([#647](https://github.com/everettjf/PocketNT/issues/647)), AVEVA E3D ([#722](https://github.com/everettjf/PocketNT/issues/722)),
+**Programs that end.** Each has to be installed and looked at by itself: Argus ([#533](https://github.com/everettjf/PocketNT/issues/533), [#883](https://github.com/everettjf/PocketNT/issues/883)), Edge's sign-in ([#681](https://github.com/everettjf/PocketNT/issues/681)), Navicat ([#647](https://github.com/everettjf/PocketNT/issues/647)), AVEVA E3D ([#722](https://github.com/everettjf/PocketNT/issues/722)),
 DICloak ([#660](https://github.com/everettjf/PocketNT/issues/660)), MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)), Douyin and Soda Music ([#627](https://github.com/everettjf/PocketNT/issues/627), [#448](https://github.com/everettjf/PocketNT/issues/448)), Steam's window ([#529](https://github.com/everettjf/PocketNT/issues/529)), pictures from the phone's camera ([#644](https://github.com/everettjf/PocketNT/issues/644)), UltraViewer ([#909](https://github.com/everettjf/PocketNT/issues/909)), and what packers find
 different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
 

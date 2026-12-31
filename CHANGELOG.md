@@ -16,6 +16,8 @@
 
 **Programs**
 
+- **Blender 3.6** for x64 opens, on the phone's GPU: its scene can be seen, turned and changed ([#695](https://github.com/everettjf/PocketNT/issues/695)). Rendering a picture was not tried.
+- **OpenGL in x64 programs**: those that write to a buffer in place (`glMapBufferRange`) got a wrong address and ended.
 - **Sublime Text** starts, and so may other programs that ended while they loaded their icon ([#985](https://github.com/everettjf/PocketNT/issues/985)).
 - **Dark programs** paint their menu bar dark ([#1045](https://github.com/everettjf/PocketNT/issues/1045)).
 - **UniGetUI and other programs with a see-through background** show what is in their windows, and stay dark when they are maximized or come back; programs made with .NET no longer end when a file is read to its end. By vthonte, [#993](https://github.com/everettjf/PocketNT/pull/993), [#994](https://github.com/everettjf/PocketNT/pull/994), [#995](https://github.com/everettjf/PocketNT/pull/995).
