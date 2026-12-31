@@ -1434,6 +1434,20 @@ NTSYS(NtUserSetActiveWindow) {
     return old;
 }
 
+// NtUserZapActiveAndFocus(): the thread has neither an active window nor the focus any more
+NTSYS(NtUserZapActiveAndFocus) {
+    Queue& q = queue_of(w32(c).tid);
+    if (q.focus) set_focus(c, nullptr);
+    if (Window* w = window(q.active)) {
+        q.active = 0;
+        send_message(c, w, 0x86 /*WM_NCACTIVATE*/, 0, 0);
+        if (!w->dead) send_message(c, w, 0x06 /*WM_ACTIVATE*/, 0, 0);
+        publish_foreground();
+        sync_cti(c, q);
+    }
+    return 1;
+}
+
 NTSYS(NtUserGetForegroundWindow) { return *gp<u64>(server_info() + srv::ForegroundWindow); }
 
 NTSYS(NtUserSetForegroundWindow) {

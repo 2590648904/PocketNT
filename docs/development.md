@@ -208,6 +208,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `timer` | The frequency that the processor says is the one that Windows says, whichever core a program runs on, and locks hold that many threads fight for, as ntdll counts on that frequency there |
 | `sound` | Playing by WASAPI, waveOut, DirectSound and Media Foundation, and what comes out |
 | `speech` | Windows speaks a text aloud |
+| `shortdib` | Bitmaps with less memory than their headers say |
 | `nesting` | Messages from the kernel inside each other, 60 deep |
 | `fixeddll` | A DLL that can be at one address only gets it |
 | `forms` | A WinForms and a WPF window, compiled on the device: controls act, pixels are right |

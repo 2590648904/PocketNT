@@ -569,7 +569,9 @@ NTSYS(NtUserCreateWindowEx) {
     // The versioned name, from the activation context, is the one that counts.
     WndClass* k = find_class(vname.atom || !vname.text.empty() ? vname : cname, hinst);
     if (!k) {
-        PN_INFO("[win32k] CreateWindowEx: no class '%s' '%s' (atom %x)", narrow(cname.text).c_str(),
+        // Usual with a versioned name: the DLL then registers it, and user32 asks again.
+        if (!vname.text.empty()) PN_TRACE("    no class '%s' yet", narrow(vname.text).c_str());
+        else PN_INFO("[win32k] CreateWindowEx: no class '%s' '%s' (atom %x)", narrow(cname.text).c_str(),
                 narrow(vname.text).c_str(), cname.atom);
         set_last_error(c, 1407);  // ERROR_CANNOT_FIND_WND_CLASS: user32 then loads the class's DLL
         return 0;
