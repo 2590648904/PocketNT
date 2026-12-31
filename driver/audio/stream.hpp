@@ -56,7 +56,8 @@ public:
     void write(const BYTE* data, UINT32 frames);  // null: silence
     UINT64 written() const { return written_; }
     UINT64 played();                              // of these, how many the phone has taken
-    UINT32 latency();                             // and how many of those are not heard yet
+    UINT32 latency();
+    UINT32 cushion() { return status().cushion; }  // in the device's frames                             // and how many of those are not heard yet
 
     // Recording.
     UINT32 recorded();                            // frames there to be read

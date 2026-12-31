@@ -56,7 +56,7 @@ void ends(int sig, siginfo_t*, void*) {
     raise(sig);
 }
 
-bool g_say = false;  // POCKETNT_VK_DIAG=1: what it found
+bool g_say = false;  // POCKETNT_VK_DIAG=1: what it found, and calls that fail
 
 void load_device(VkDevice d) {
     // Those of the driver itself are quicker, and it alone knows its newer extensions.
@@ -410,6 +410,15 @@ VkResult make_device(VkPhysicalDevice pd, const VkDeviceCreateInfo& asked, VkDev
                 g_way == Way::Copies ? "two copies" : g_way == Way::Linux ? "Linux'" : g_way == Way::Ours ? "ours"
                                      : g_kind == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT ? "the driver's" : "a dma-buf");
     return VK_SUCCESS;
+}
+
+template <class T>
+T& said(T& r) {
+    return r;
+}
+VkResult& said(VkResult& r) {
+    if (r < 0 && g_say) fprintf(stderr, "[vulkan] %s: %d\n", kNames[size_t(t_call)], int(r));
+    return r;
 }
 
 bool carried(Call call, Get& c, Put<false>& out, VkCommandBuffer cmd) {

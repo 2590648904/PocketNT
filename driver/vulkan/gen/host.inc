@@ -43,7 +43,7 @@ case Call::GetPhysicalDeviceImageFormatProperties: {
     c.room(pImageFormatProperties, 1);
     if (c.failed || !vk.GetPhysicalDeviceImageFormatProperties) return false;
     auto r = vk.GetPhysicalDeviceImageFormatProperties(physicalDevice, format, type, tiling, usage, flags, pImageFormatProperties);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pImageFormatProperties, 1);
     break;
 }
@@ -82,7 +82,7 @@ case Call::QueueSubmit: {
     if (c.failed || !vk.QueueSubmit) return false;
     std::lock_guard turn(g_queue);
     auto r = vk.QueueSubmit(queue, submitCount, pSubmits, fence);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::QueueWaitIdle: {
@@ -90,7 +90,7 @@ case Call::QueueWaitIdle: {
     c.handle(queue);
     if (c.failed || !vk.QueueWaitIdle) return false;
     auto r = vk.QueueWaitIdle(queue);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::DeviceWaitIdle: {
@@ -98,7 +98,7 @@ case Call::DeviceWaitIdle: {
     c.handle(device);
     if (c.failed || !vk.DeviceWaitIdle) return false;
     auto r = vk.DeviceWaitIdle(device);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetDeviceMemoryCommitment: {
@@ -124,7 +124,7 @@ case Call::BindBufferMemory: {
     c.raw(memoryOffset);
     if (c.failed || !vk.BindBufferMemory) return false;
     auto r = vk.BindBufferMemory(device, buffer, memory, memoryOffset);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::BindImageMemory: {
@@ -138,7 +138,7 @@ case Call::BindImageMemory: {
     c.raw(memoryOffset);
     if (c.failed || !vk.BindImageMemory) return false;
     auto r = vk.BindImageMemory(device, image, memory, memoryOffset);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetBufferMemoryRequirements: {
@@ -215,7 +215,7 @@ case Call::QueueBindSparse: {
     if (c.failed || !vk.QueueBindSparse) return false;
     std::lock_guard turn(g_queue);
     auto r = vk.QueueBindSparse(queue, bindInfoCount, pBindInfo, fence);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CreateFence: {
@@ -227,7 +227,7 @@ case Call::CreateFence: {
     c.room(pFence, 1);
     if (c.failed || !vk.CreateFence) return false;
     auto r = vk.CreateFence(device, pCreateInfo, nullptr, pFence);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pFence, 1);
     break;
 }
@@ -249,7 +249,7 @@ case Call::ResetFences: {
     c.list(pFences, fenceCount);
     if (c.failed || !vk.ResetFences) return false;
     auto r = vk.ResetFences(device, fenceCount, pFences);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetFenceStatus: {
@@ -259,7 +259,7 @@ case Call::GetFenceStatus: {
     c.raw(fence);
     if (c.failed || !vk.GetFenceStatus) return false;
     auto r = vk.GetFenceStatus(device, fence);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CreateSemaphore: {
@@ -271,7 +271,7 @@ case Call::CreateSemaphore: {
     c.room(pSemaphore, 1);
     if (c.failed || !vk.CreateSemaphore) return false;
     auto r = vk.CreateSemaphore(device, pCreateInfo, nullptr, pSemaphore);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pSemaphore, 1);
     break;
 }
@@ -293,7 +293,7 @@ case Call::CreateEvent: {
     c.room(pEvent, 1);
     if (c.failed || !vk.CreateEvent) return false;
     auto r = vk.CreateEvent(device, pCreateInfo, nullptr, pEvent);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pEvent, 1);
     break;
 }
@@ -313,7 +313,7 @@ case Call::GetEventStatus: {
     c.raw(event);
     if (c.failed || !vk.GetEventStatus) return false;
     auto r = vk.GetEventStatus(device, event);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::SetEvent: {
@@ -323,7 +323,7 @@ case Call::SetEvent: {
     c.raw(event);
     if (c.failed || !vk.SetEvent) return false;
     auto r = vk.SetEvent(device, event);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::ResetEvent: {
@@ -333,7 +333,7 @@ case Call::ResetEvent: {
     c.raw(event);
     if (c.failed || !vk.ResetEvent) return false;
     auto r = vk.ResetEvent(device, event);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CreateQueryPool: {
@@ -345,7 +345,7 @@ case Call::CreateQueryPool: {
     c.room(pQueryPool, 1);
     if (c.failed || !vk.CreateQueryPool) return false;
     auto r = vk.CreateQueryPool(device, pCreateInfo, nullptr, pQueryPool);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pQueryPool, 1);
     break;
 }
@@ -377,7 +377,7 @@ case Call::GetQueryPoolResults: {
     c.raw(flags);
     if (c.failed || !vk.GetQueryPoolResults) return false;
     auto r = vk.GetQueryPoolResults(device, queryPool, firstQuery, queryCount, dataSize, pData, stride, flags);
-    out.raw(r);
+    out.raw(said(r));
     out.bytes(pData, dataSize);
     break;
 }
@@ -390,7 +390,7 @@ case Call::CreateBuffer: {
     c.room(pBuffer, 1);
     if (c.failed || !vk.CreateBuffer) return false;
     auto r = vk.CreateBuffer(device, pCreateInfo, nullptr, pBuffer);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pBuffer, 1);
     break;
 }
@@ -412,7 +412,7 @@ case Call::CreateBufferView: {
     c.room(pView, 1);
     if (c.failed || !vk.CreateBufferView) return false;
     auto r = vk.CreateBufferView(device, pCreateInfo, nullptr, pView);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pView, 1);
     break;
 }
@@ -434,7 +434,7 @@ case Call::CreateImage: {
     c.room(pImage, 1);
     if (c.failed || !vk.CreateImage) return false;
     auto r = vk.CreateImage(device, pCreateInfo, nullptr, pImage);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pImage, 1);
     break;
 }
@@ -470,7 +470,7 @@ case Call::CreateImageView: {
     c.room(pView, 1);
     if (c.failed || !vk.CreateImageView) return false;
     auto r = vk.CreateImageView(device, pCreateInfo, nullptr, pView);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pView, 1);
     break;
 }
@@ -492,7 +492,7 @@ case Call::CreateShaderModule: {
     c.room(pShaderModule, 1);
     if (c.failed || !vk.CreateShaderModule) return false;
     auto r = vk.CreateShaderModule(device, pCreateInfo, nullptr, pShaderModule);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pShaderModule, 1);
     break;
 }
@@ -514,7 +514,7 @@ case Call::CreatePipelineCache: {
     c.room(pPipelineCache, 1);
     if (c.failed || !vk.CreatePipelineCache) return false;
     auto r = vk.CreatePipelineCache(device, pCreateInfo, nullptr, pPipelineCache);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pPipelineCache, 1);
     break;
 }
@@ -538,7 +538,7 @@ case Call::GetPipelineCacheData: {
     c.room(pData, (pDataSize ? *pDataSize : 0));
     if (c.failed || !vk.GetPipelineCacheData) return false;
     auto r = vk.GetPipelineCacheData(device, pipelineCache, pDataSize, pData);
-    out.raw(r);
+    out.raw(said(r));
     out.count(pDataSize);
     out.bytes(pData, (pDataSize ? *pDataSize : 0));
     break;
@@ -554,7 +554,7 @@ case Call::MergePipelineCaches: {
     c.list(pSrcCaches, srcCacheCount);
     if (c.failed || !vk.MergePipelineCaches) return false;
     auto r = vk.MergePipelineCaches(device, dstCache, srcCacheCount, pSrcCaches);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CreateGraphicsPipelines: {
@@ -570,7 +570,7 @@ case Call::CreateGraphicsPipelines: {
     c.room(pPipelines, createInfoCount);
     if (c.failed || !vk.CreateGraphicsPipelines) return false;
     auto r = vk.CreateGraphicsPipelines(device, pipelineCache, createInfoCount, pCreateInfos, nullptr, pPipelines);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pPipelines, createInfoCount);
     break;
 }
@@ -587,7 +587,7 @@ case Call::CreateComputePipelines: {
     c.room(pPipelines, createInfoCount);
     if (c.failed || !vk.CreateComputePipelines) return false;
     auto r = vk.CreateComputePipelines(device, pipelineCache, createInfoCount, pCreateInfos, nullptr, pPipelines);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pPipelines, createInfoCount);
     break;
 }
@@ -609,7 +609,7 @@ case Call::CreatePipelineLayout: {
     c.room(pPipelineLayout, 1);
     if (c.failed || !vk.CreatePipelineLayout) return false;
     auto r = vk.CreatePipelineLayout(device, pCreateInfo, nullptr, pPipelineLayout);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pPipelineLayout, 1);
     break;
 }
@@ -631,7 +631,7 @@ case Call::CreateSampler: {
     c.room(pSampler, 1);
     if (c.failed || !vk.CreateSampler) return false;
     auto r = vk.CreateSampler(device, pCreateInfo, nullptr, pSampler);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pSampler, 1);
     break;
 }
@@ -653,7 +653,7 @@ case Call::CreateDescriptorSetLayout: {
     c.room(pSetLayout, 1);
     if (c.failed || !vk.CreateDescriptorSetLayout) return false;
     auto r = vk.CreateDescriptorSetLayout(device, pCreateInfo, nullptr, pSetLayout);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pSetLayout, 1);
     break;
 }
@@ -675,7 +675,7 @@ case Call::CreateDescriptorPool: {
     c.room(pDescriptorPool, 1);
     if (c.failed || !vk.CreateDescriptorPool) return false;
     auto r = vk.CreateDescriptorPool(device, pCreateInfo, nullptr, pDescriptorPool);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pDescriptorPool, 1);
     break;
 }
@@ -697,7 +697,7 @@ case Call::ResetDescriptorPool: {
     c.raw(flags);
     if (c.failed || !vk.ResetDescriptorPool) return false;
     auto r = vk.ResetDescriptorPool(device, descriptorPool, flags);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::AllocateDescriptorSets: {
@@ -709,7 +709,7 @@ case Call::AllocateDescriptorSets: {
     c.room(pDescriptorSets, pAllocateInfo->descriptorSetCount);
     if (c.failed || !vk.AllocateDescriptorSets) return false;
     auto r = vk.AllocateDescriptorSets(device, pAllocateInfo, pDescriptorSets);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pDescriptorSets, pAllocateInfo->descriptorSetCount);
     break;
 }
@@ -724,7 +724,7 @@ case Call::FreeDescriptorSets: {
     c.list(pDescriptorSets, descriptorSetCount);
     if (c.failed || !vk.FreeDescriptorSets) return false;
     auto r = vk.FreeDescriptorSets(device, descriptorPool, descriptorSetCount, pDescriptorSets);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::UpdateDescriptorSets: {
@@ -751,7 +751,7 @@ case Call::CreateFramebuffer: {
     c.room(pFramebuffer, 1);
     if (c.failed || !vk.CreateFramebuffer) return false;
     auto r = vk.CreateFramebuffer(device, pCreateInfo, nullptr, pFramebuffer);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pFramebuffer, 1);
     break;
 }
@@ -773,7 +773,7 @@ case Call::CreateRenderPass: {
     c.room(pRenderPass, 1);
     if (c.failed || !vk.CreateRenderPass) return false;
     auto r = vk.CreateRenderPass(device, pCreateInfo, nullptr, pRenderPass);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pRenderPass, 1);
     break;
 }
@@ -807,7 +807,7 @@ case Call::CreateCommandPool: {
     c.room(pCommandPool, 1);
     if (c.failed || !vk.CreateCommandPool) return false;
     auto r = vk.CreateCommandPool(device, pCreateInfo, nullptr, pCommandPool);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pCommandPool, 1);
     break;
 }
@@ -820,7 +820,7 @@ case Call::ResetCommandPool: {
     c.raw(flags);
     if (c.failed || !vk.ResetCommandPool) return false;
     auto r = vk.ResetCommandPool(device, commandPool, flags);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::ResetCommandBuffer: {
@@ -830,7 +830,7 @@ case Call::ResetCommandBuffer: {
     c.raw(flags);
     if (c.failed || !vk.ResetCommandBuffer) return false;
     auto r = vk.ResetCommandBuffer(commandBuffer, flags);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CmdBindPipeline: {
@@ -1344,7 +1344,7 @@ case Call::BindBufferMemory2: {
     c.list(pBindInfos, bindInfoCount);
     if (c.failed || !vk.BindBufferMemory2) return false;
     auto r = vk.BindBufferMemory2(device, bindInfoCount, pBindInfos);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::BindImageMemory2: {
@@ -1356,7 +1356,7 @@ case Call::BindImageMemory2: {
     c.list(pBindInfos, bindInfoCount);
     if (c.failed || !vk.BindImageMemory2) return false;
     auto r = vk.BindImageMemory2(device, bindInfoCount, pBindInfos);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetDeviceGroupPeerMemoryFeatures: {
@@ -1467,7 +1467,7 @@ case Call::GetPhysicalDeviceImageFormatProperties2: {
     c.room(pImageFormatProperties, 1);
     if (c.failed || !vk.GetPhysicalDeviceImageFormatProperties2) return false;
     auto r = vk.GetPhysicalDeviceImageFormatProperties2(physicalDevice, pImageFormatInfo, pImageFormatProperties);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pImageFormatProperties, 1);
     break;
 }
@@ -1529,7 +1529,7 @@ case Call::CreateSamplerYcbcrConversion: {
     c.room(pYcbcrConversion, 1);
     if (c.failed || !vk.CreateSamplerYcbcrConversion) return false;
     auto r = vk.CreateSamplerYcbcrConversion(device, pCreateInfo, nullptr, pYcbcrConversion);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pYcbcrConversion, 1);
     break;
 }
@@ -1631,7 +1631,7 @@ case Call::CreateRenderPass2: {
     c.room(pRenderPass, 1);
     if (c.failed || !vk.CreateRenderPass2) return false;
     auto r = vk.CreateRenderPass2(device, pCreateInfo, nullptr, pRenderPass);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pRenderPass, 1);
     break;
 }
@@ -1679,7 +1679,7 @@ case Call::GetSemaphoreCounterValue: {
     c.room(pValue, 1);
     if (c.failed || !vk.GetSemaphoreCounterValue) return false;
     auto r = vk.GetSemaphoreCounterValue(device, semaphore, pValue);
-    out.raw(r);
+    out.raw(said(r));
     out.list(pValue, 1);
     break;
 }
@@ -1690,7 +1690,7 @@ case Call::SignalSemaphore: {
     c.list(pSignalInfo, 1);
     if (c.failed || !vk.SignalSemaphore) return false;
     auto r = vk.SignalSemaphore(device, pSignalInfo);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetBufferDeviceAddress: {
@@ -1700,7 +1700,7 @@ case Call::GetBufferDeviceAddress: {
     c.list(pInfo, 1);
     if (c.failed || !vk.GetBufferDeviceAddress) return false;
     auto r = vk.GetBufferDeviceAddress(device, pInfo);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetBufferOpaqueCaptureAddress: {
@@ -1710,7 +1710,7 @@ case Call::GetBufferOpaqueCaptureAddress: {
     c.list(pInfo, 1);
     if (c.failed || !vk.GetBufferOpaqueCaptureAddress) return false;
     auto r = vk.GetBufferOpaqueCaptureAddress(device, pInfo);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetDeviceMemoryOpaqueCaptureAddress: {
@@ -1720,7 +1720,7 @@ case Call::GetDeviceMemoryOpaqueCaptureAddress: {
     c.list(pInfo, 1);
     if (c.failed || !vk.GetDeviceMemoryOpaqueCaptureAddress) return false;
     auto r = vk.GetDeviceMemoryOpaqueCaptureAddress(device, pInfo);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::GetPhysicalDeviceToolProperties: {
@@ -1732,7 +1732,7 @@ case Call::GetPhysicalDeviceToolProperties: {
     c.room(pToolProperties, (pToolCount ? *pToolCount : 0));
     if (c.failed || !vk.GetPhysicalDeviceToolProperties) return false;
     auto r = vk.GetPhysicalDeviceToolProperties(physicalDevice, pToolCount, pToolProperties);
-    out.raw(r);
+    out.raw(said(r));
     out.count(pToolCount);
     out.list(pToolProperties, (pToolCount ? *pToolCount : 0));
     break;
@@ -1791,7 +1791,7 @@ case Call::QueueSubmit2: {
     if (c.failed || !vk.QueueSubmit2) return false;
     std::lock_guard turn(g_queue);
     auto r = vk.QueueSubmit2(queue, submitCount, pSubmits, fence);
-    out.raw(r);
+    out.raw(said(r));
     break;
 }
 case Call::CmdCopyBuffer2: {
@@ -2012,7 +2012,7 @@ case Call::GetPhysicalDeviceFragmentShadingRatesKHR: {
     c.room(pFragmentShadingRates, (pFragmentShadingRateCount ? *pFragmentShadingRateCount : 0));
     if (c.failed || !vk.GetPhysicalDeviceFragmentShadingRatesKHR) return false;
     auto r = vk.GetPhysicalDeviceFragmentShadingRatesKHR(physicalDevice, pFragmentShadingRateCount, pFragmentShadingRates);
-    out.raw(r);
+    out.raw(said(r));
     out.count(pFragmentShadingRateCount);
     out.list(pFragmentShadingRates, (pFragmentShadingRateCount ? *pFragmentShadingRateCount : 0));
     break;

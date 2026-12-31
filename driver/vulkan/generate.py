@@ -598,7 +598,7 @@ def main():
                 sl.append("    std::lock_guard turn(g_queue);")
             sl.append("    %svk.%s(%s);" % ("" if rt == "void" else "auto r = ", c[2:], args))
             if rt != "void":
-                sl.append("    out.raw(r);")
+                sl.append("    out.raw(said(r));")
             sl += ["    out.%s;" % x for x in reply]
             sl += ["    break;", "}"]
         for p in ps:
