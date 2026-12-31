@@ -3081,6 +3081,7 @@ bool step_instances(u32 first, u32 count) {
         if (!any) outside();
         any = true;
         ScratchSlice s = scratch(u64(first + count) * v.stride);
+        if (r.size() < count || r.back().size < v.stride) memset(s.map, 0, size_t(first + count) * v.stride);  // beyond the buffer are zeros, not what was here before
         for (auto& c : r) c.dstOffset += s.offset;
         vkCmdCopyBuffer(g_cmd, g_arenas[q->at.arena].buffer, s.buffer, u32(r.size()), r.data());
         g_stepped[at] = {s.buffer, s.offset};
