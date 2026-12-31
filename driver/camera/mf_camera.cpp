@@ -274,6 +274,7 @@ private:
         const DWORD cap = static_cast<DWORD>(sizeof(camera::FrameHeader) + camera::kMaxFrameBytes);
         std::vector<BYTE> buf(cap);
         UINT64 last_seq = 0;
+        UINT64 first_ts_ns = 0;
 
         for (;;) {
             IUnknown* token = nullptr;
@@ -323,6 +324,8 @@ private:
                 memcpy(&h, buf.data(), sizeof h);
                 if (!h.seq || !h.bytes || got < sizeof(camera::FrameHeader) + h.bytes) continue;
                 last_seq = h.seq;
+                if (!first_ts_ns) first_ts_ns = h.timestamp_ns;
+                UINT64 rel_ts_ns = h.timestamp_ns >= first_ts_ns ? h.timestamp_ns - first_ts_ns : 0;
 
                 IMFSample* sample = nullptr;
                 IMFMediaBuffer* mbuf = nullptr;
@@ -333,7 +336,7 @@ private:
                         mbuf->Unlock();
                         mbuf->SetCurrentLength(h.bytes);
                         sample->AddBuffer(mbuf);
-                        sample->SetSampleTime(static_cast<LONGLONG>(h.timestamp_ns / 100));
+                        sample->SetSampleTime(static_cast<LONGLONG>(rel_ts_ns / 100));
                         sample->SetSampleDuration(static_cast<LONGLONG>(10000000ull / std::max<UINT32>(fps, 1)));
                         if (token) sample->SetUnknown(kSampleExtToken, token);
                         std::lock_guard lk(mu_);

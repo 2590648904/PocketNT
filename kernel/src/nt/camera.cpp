@@ -43,6 +43,9 @@ void wake_daemon(Shared* all) {
 
 struct Open {
     int slot = -1;
+    bool opened = false;
+    u32 open_cam = 0;
+    u64 open_seq = 0;
     ~Open() {
         if (slot < 0) return;
         Shared* all = shared();
@@ -70,10 +73,11 @@ int take_slot(Shared* all) {
     return -1;
 }
 
-bool read_latest_frame(Shared* all, u64 after_seq, u64 out, u32 out_len, u64& info) {
+bool read_latest_frame(Shared* all, Open& open, u64 after_seq, u64 out, u32 out_len, u64& info) {
     if (out_len < sizeof(FrameHeader)) return false;
+    const u64 min_seq = std::max(after_seq, open.open_seq);
     const u64 latest = all->frame_seq.load(std::memory_order_acquire);
-    if (latest == 0 || latest <= after_seq) {
+    if (latest == 0 || latest <= min_seq) {
         FrameHeader empty{};
         std::memcpy(gp<void>(out), &empty, sizeof empty);
         info = sizeof empty;
@@ -83,10 +87,10 @@ bool read_latest_frame(Shared* all, u64 after_seq, u64 out, u32 out_len, u64& in
     // Try newest slot first, falling back briefly if the writer is overwriting it.
     for (u32 attempt = 0; attempt < 3; ++attempt) {
         const u64 want = all->frame_seq.load(std::memory_order_acquire);
-        if (want == 0 || want <= after_seq) break;
+        if (want == 0 || want <= min_seq) break;
         FrameSlot* fs = camera::slot(all, static_cast<u32>(want));
         const u64 seq1 = fs->seq.load(std::memory_order_acquire);
-        if (seq1 == 0 || seq1 <= after_seq) continue;
+        if (seq1 == 0 || seq1 <= min_seq) continue;
 
         FrameHeader h{};
         h.seq = seq1;
@@ -97,6 +101,12 @@ bool read_latest_frame(Shared* all, u64 after_seq, u64 out, u32 out_len, u64& in
         h.format = fs->format.load(std::memory_order_relaxed);
         h.bytes = fs->bytes.load(std::memory_order_relaxed);
         h.cam_index = fs->cam_index.load(std::memory_order_relaxed);
+
+        // Discard in-flight frames from a previous camera before the reopen finishes.
+        if (open.opened && h.cam_index != open.open_cam) {
+            open.open_seq = std::max(open.open_seq, seq1);
+            break;
+        }
 
         if (h.bytes > camera::kMaxFrameBytes || out_len < sizeof(FrameHeader) + h.bytes) {
             // Return header only so caller knows required dimensions/size.
@@ -165,7 +175,10 @@ NTSTATUS camera_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_le
             }
             const u32 w = r.width ? std::min<u32>(r.width, camera::kMaxWidth) : camera::kDefaultWidth;
             const u32 h = r.height ? std::min<u32>(r.height, camera::kMaxHeight) : camera::kDefaultHeight;
-            const u32 fps = r.fps ? std::clamp<u32>(r.fps, 10, 30) : camera::kDefaultFps;
+            const u32 fps = r.fps ? std::clamp<u32>(r.fps, 10, 60) : camera::kDefaultFps;
+            open->opened = true;
+            open->open_cam = r.cam;
+            open->open_seq = all->frame_seq.load(std::memory_order_acquire);
             ClientSlot& c = all->clients[open->slot];
             c.cam.store(r.cam, std::memory_order_relaxed);
             c.width.store(w, std::memory_order_relaxed);
@@ -194,8 +207,9 @@ NTSTATUS camera_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_le
             return st::SUCCESS;
         }
         case camera::kWaitFrame: {
+            const u64 min_seq = std::max(r.after_seq, open->open_seq);
             const u32 seen = all->tick.load(std::memory_order_acquire);
-            if (all->frame_seq.load(std::memory_order_acquire) <= r.after_seq) {
+            if (all->frame_seq.load(std::memory_order_acquire) <= min_seq) {
                 timespec ts{0, 100'000'000};
                 futex(all->tick, FUTEX_WAIT, seen, &ts);
             }
@@ -203,7 +217,7 @@ NTSTATUS camera_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_le
         }
         case camera::kReadFrame: {
             if (!out || out_len < sizeof(FrameHeader)) return st::BUFFER_TOO_SMALL;
-            if (!read_latest_frame(all, r.after_seq, out, out_len, info))
+            if (!read_latest_frame(all, *open, r.after_seq, out, out_len, info))
                 return st::BUFFER_TOO_SMALL;
             if (info > sizeof(FrameHeader) && r.after_seq == 0)
                 PN_INFO("[camera] delivered first frame (%llu bytes)", (unsigned long long)info);

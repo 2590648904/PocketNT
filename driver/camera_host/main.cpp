@@ -32,6 +32,9 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#if defined(__ARM_NEON) || defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 #include "../common/camera.hpp"
 
@@ -198,7 +201,10 @@ std::vector<CameraMeta> discover_cameras(ACameraManager* mgr) {
     return out;
 }
 
+static std::atomic<uint32_t> g_diag_frames{0};
+
 void write_nv12_from_image(AImage* img, uint32_t cam_index) {
+    const uint64_t t_start = now_ns();
     int32_t w = 0, h = 0;
     if (AImage_getWidth(img, &w) != AMEDIA_OK || AImage_getHeight(img, &h) != AMEDIA_OK) return;
     w &= ~1;
@@ -234,26 +240,80 @@ void write_nv12_from_image(AImage* img, uint32_t cam_index) {
     dst->seq.store(0, std::memory_order_release);
 
     uint8_t* out_y = dst->data;
-    for (uint32_t r = 0; r < uh; ++r) {
-        const uint8_t* src_row = y_data + size_t(r) * size_t(y_stride);
-        if (y_pstride == 1) {
-            memcpy(out_y + size_t(r) * uw, src_row, uw);
-        } else {
-            uint8_t* dst_row = out_y + size_t(r) * uw;
-            for (uint32_t c = 0; c < uw; ++c) dst_row[c] = src_row[size_t(c) * size_t(y_pstride)];
+    if (y_pstride == 1 && static_cast<uint32_t>(y_stride) == uw) {
+        memcpy(out_y, y_data, size_t(uw) * size_t(uh));
+    } else {
+        for (uint32_t r = 0; r < uh; ++r) {
+            const uint8_t* src_row = y_data + size_t(r) * size_t(y_stride);
+            if (y_pstride == 1) {
+                memcpy(out_y + size_t(r) * uw, src_row, uw);
+            } else {
+                uint8_t* dst_row = out_y + size_t(r) * uw;
+                for (uint32_t c = 0; c < uw; ++c) dst_row[c] = src_row[size_t(c) * size_t(y_pstride)];
+            }
         }
     }
 
     uint8_t* out_uv = dst->data + size_t(uw) * size_t(uh);
-    uint32_t half_h = uh / 2;
-    uint32_t half_w = uw / 2;
-    for (uint32_t r = 0; r < half_h; ++r) {
-        const uint8_t* su = u_data + size_t(r) * size_t(u_stride);
-        const uint8_t* sv = v_data + size_t(r) * size_t(v_stride);
-        uint8_t* duv = out_uv + size_t(r) * uw;
-        for (uint32_t c = 0; c < half_w; ++c) {
-            duv[c * 2] = su[size_t(c) * size_t(u_pstride)];
-            duv[c * 2 + 1] = sv[size_t(c) * size_t(v_pstride)];
+    const uint32_t half_h = uh / 2;
+    const uint32_t half_w = uw / 2;
+    const bool semi_nv12 = (u_pstride == 2 && v_pstride == 2 && u_stride == v_stride && v_data == u_data + 1);
+    const bool semi_nv21 = (u_pstride == 2 && v_pstride == 2 && u_stride == v_stride && u_data == v_data + 1);
+    const bool planar_i420 = (u_pstride == 1 && v_pstride == 1);
+    const char* layout = semi_nv12 ? "NV12" : semi_nv21 ? "NV21" : planar_i420 ? "I420" : "generic";
+
+    if (semi_nv12) {
+        // Already tightly interleaved U,V pairs: copy whole plane or row directly.
+        if (static_cast<uint32_t>(u_stride) == uw) {
+            memcpy(out_uv, u_data, size_t(uw) * size_t(half_h));
+        } else {
+            for (uint32_t r = 0; r < half_h; ++r)
+                memcpy(out_uv + size_t(r) * uw, u_data + size_t(r) * size_t(u_stride), uw);
+        }
+    } else if (semi_nv21) {
+        // Already interleaved V,U pairs: swap pairs into U,V.
+        for (uint32_t r = 0; r < half_h; ++r) {
+            const uint8_t* src = v_data + size_t(r) * size_t(v_stride);
+            uint8_t* duv = out_uv + size_t(r) * uw;
+            uint32_t c = 0;
+#if defined(__ARM_NEON) || defined(__aarch64__)
+            for (; c + 16 <= half_w; c += 16) {
+                uint8x16x2_t vu = vld2q_u8(src + size_t(c) * 2);
+                uint8x16x2_t uv{vu.val[1], vu.val[0]};
+                vst2q_u8(duv + size_t(c) * 2, uv);
+            }
+#endif
+            for (; c < half_w; ++c) {
+                duv[c * 2] = src[c * 2 + 1];
+                duv[c * 2 + 1] = src[c * 2];
+            }
+        }
+    } else if (planar_i420) {
+        for (uint32_t r = 0; r < half_h; ++r) {
+            const uint8_t* su = u_data + size_t(r) * size_t(u_stride);
+            const uint8_t* sv = v_data + size_t(r) * size_t(v_stride);
+            uint8_t* duv = out_uv + size_t(r) * uw;
+            uint32_t c = 0;
+#if defined(__ARM_NEON) || defined(__aarch64__)
+            for (; c + 16 <= half_w; c += 16) {
+                uint8x16x2_t uv{vld1q_u8(su + c), vld1q_u8(sv + c)};
+                vst2q_u8(duv + size_t(c) * 2, uv);
+            }
+#endif
+            for (; c < half_w; ++c) {
+                duv[c * 2] = su[c];
+                duv[c * 2 + 1] = sv[c];
+            }
+        }
+    } else {
+        for (uint32_t r = 0; r < half_h; ++r) {
+            const uint8_t* su = u_data + size_t(r) * size_t(u_stride);
+            const uint8_t* sv = v_data + size_t(r) * size_t(v_stride);
+            uint8_t* duv = out_uv + size_t(r) * uw;
+            for (uint32_t c = 0; c < half_w; ++c) {
+                duv[c * 2] = su[size_t(c) * size_t(u_pstride)];
+                duv[c * 2 + 1] = sv[size_t(c) * size_t(v_pstride)];
+            }
         }
     }
 
@@ -267,6 +327,12 @@ void write_nv12_from_image(AImage* img, uint32_t cam_index) {
     dst->seq.store(next_seq, std::memory_order_release);
     g_shared->frame_seq.store(next_seq, std::memory_order_release);
     notify_tick();
+
+    if (g_diag_frames.fetch_add(1, std::memory_order_relaxed) == 0) {
+        CAM_LOG("first frame %ux%u cam=%u layout=%s y=%d/%d u=%d/%d v=%d/%d copy=%llu us",
+                uw, uh, cam_index, layout, y_stride, y_pstride, u_stride, u_pstride, v_stride, v_pstride,
+                static_cast<unsigned long long>((now_ns() - t_start) / 1000));
+    }
 }
 
 struct ActiveStream {
@@ -397,24 +463,31 @@ struct ActiveStream {
             return false;
         }
 
-        int32_t fps = static_cast<int32_t>(std::clamp<uint32_t>(want_fps ? want_fps : kDefaultFps, 10, 30));
-        // Only force an AE FPS range if the device advertises it; otherwise keep the sensor default.
+        int32_t fps = static_cast<int32_t>(std::clamp<uint32_t>(want_fps ? want_fps : kDefaultFps, 10, 60));
+        // Prefer an exact fixed range [fps, fps] so auto-exposure does not drop frame rate indoors;
+        // otherwise pick the highest minimum FPS with upper bound == fps.
         ACameraMetadata* meta = nullptr;
+        int32_t chosen_lo = 0, chosen_hi = 0;
         if (ACameraManager_getCameraCharacteristics(mgr, cm.id.c_str(), &meta) == ACAMERA_OK && meta) {
             ACameraMetadata_const_entry ranges{};
             if (ACameraMetadata_getConstEntry(meta, ACAMERA_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES, &ranges) == ACAMERA_OK) {
-                int32_t best_lo = 0, best_hi = 0;
+                std::string list;
                 for (uint32_t j = 0; j + 1 < ranges.count; j += 2) {
                     int32_t lo = ranges.data.i32[j], hi = ranges.data.i32[j + 1];
-                    if (hi == fps && (!best_hi || lo < best_lo)) best_lo = lo, best_hi = hi;
+                    char tmp[24];
+                    snprintf(tmp, sizeof tmp, "[%d,%d] ", lo, hi);
+                    list += tmp;
+                    if (hi == fps && (!chosen_hi || lo > chosen_lo)) chosen_lo = lo, chosen_hi = hi;
                 }
-                if (best_hi) {
-                    int32_t chosen_range[2] = {best_lo, best_hi};
+                if (chosen_hi) {
+                    int32_t chosen_range[2] = {chosen_lo, chosen_hi};
                     ACaptureRequest_setEntry_i32(request, ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, 2, chosen_range);
                 }
+                CAM_LOG("cam %s fps ranges: %s-> chosen [%d,%d]", cm.id.c_str(), list.c_str(), chosen_lo, chosen_hi);
             }
             ACameraMetadata_free(meta);
         }
+        g_diag_frames.store(0, std::memory_order_relaxed);
 
         ACameraCaptureSession_stateCallbacks ses_cb{this, on_session_closed, on_session_ready, on_session_active};
         cr = ACameraDevice_createCaptureSession(device, outputs, &ses_cb, &session);
