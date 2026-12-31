@@ -204,10 +204,22 @@ void write_text(const std::u16string& text, bool emit) {
     std::string s;
     bool vt = c.out_mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING;
     bool processed = c.out_mode & ENABLE_PROCESSED_OUTPUT;
+    bool wrap = c.out_mode & ENABLE_WRAP_AT_EOL_OUTPUT;
     std::u16string run;
     auto flush = [&] {
         if (!run.empty() && emit) s += cp_from_utf16(65001, run);
         run.clear();
+    };
+    // At the end of a row: the next one, or without wrapping the last column again, which the next character writes
+    // over. The terminal would wrap there by itself, so it is told where the cursor stays.
+    auto row_full = [&](int stay) {
+        flush();
+        if (wrap) {
+            newline(s, emit);
+            return;
+        }
+        c.cx = std::max(stay, 0);
+        if (emit) s += cup(c.cx, c.cy);
     };
     for (size_t i = 0; i < text.size(); ++i) {
         char16_t ch = text[i];
@@ -250,10 +262,7 @@ void write_text(const std::u16string& text, bool emit) {
             }
         }
         int wd = width_of(ch);
-        if (c.cx + wd > c.w) {
-            flush();
-            newline(s, emit);
-        }
+        if (c.cx + wd > c.w) row_full(c.w - wd);
         if (run.empty()) {
             if (emit) emit_attr(s, c.attr);
         }
@@ -261,10 +270,7 @@ void write_text(const std::u16string& text, bool emit) {
         if (wd == 2 && c.cx + 1 < c.w) c.at(c.cx + 1, c.cy) = Cell{0, c.attr};
         c.cx += wd;
         run += ch;
-        if (c.cx >= c.w && (c.out_mode & ENABLE_WRAP_AT_EOL_OUTPUT)) {
-            flush();
-            newline(s, emit);
-        }
+        if (c.cx >= c.w) row_full(c.w - 1);
     }
     flush();
     if (emit && !s.empty()) out(s);
