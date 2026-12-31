@@ -381,6 +381,28 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
                 return answer(u"PocketNT");
             }
             if (want == u"HARDWAREINFORMATION.DACTYPE") return answer(gpu ? u"Integrated" : u"Software");
+            if (gpu && vulkan_offered()) {
+                // VulkanDriverName is queried as REG_MULTI_SZ (double-null-terminated)
+                // by the Khronos Vulkan loader; return exact REG_MULTI_SZ framing when requested.
+                auto answer_multi = [&](const std::u16string& value) -> NTSTATUS {
+                    const u32 bytes = static_cast<u32>((value.size() + 2) * 2);
+                    *gp<u32>(data + 0x218) = bytes;
+                    if (bytes > room) {
+                        *gp<u32>(data + 0x21C) = 1;
+                        return st::SUCCESS;
+                    }
+                    std::memcpy(gp<void>(out), value.c_str(), (value.size() + 1) * 2);
+                    *gp<u16>(out + (value.size() + 1) * 2) = 0;
+                    *gp<u32>(data + 0x21C) = 0;
+                    return st::SUCCESS;
+                };
+                if (want == u"VULKANDRIVERNAME") {
+                    ResolvedPath rp;
+                    if (nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\pntvk.json", rp)) && rp.exists)
+                        return answer_multi(u"C:\\Windows\\System32\\pntvk.json");
+                }
+                // VulkanDriverNameWow is intentionally omitted until 32-bit x86 pntvk32.dll is stable.
+            }
         }
         *gp<u32>(data + 0x218) = 0;
         *gp<u32>(data + 0x21C) = 2;  // D3DDDI_QUERYREGISTRY_STATUS_FAIL
@@ -1341,7 +1363,7 @@ NTSYS(NtGdiDdDDIEscape) {
     if (code == 4) return st::SUCCESS;
     if (*gp<u32>(p) == kGpu && have_gpu() && code == ::gpu::Escape::kMagic && size >= sizeof(::gpu::Escape))
         return gpu_escape(*gp<::gpu::Escape>(data));
-    if (*gp<u32>(p) == kGpu && vulkan_available() && code == ::pntvk::Escape::kMagic && size >= sizeof(::pntvk::Escape))
+    if (*gp<u32>(p) == kGpu && have_gpu() && vulkan_available() && code == ::pntvk::Escape::kMagic && size >= sizeof(::pntvk::Escape))
         return vulkan_escape(*gp<::pntvk::Escape>(data));
     PN_INFO("[dxgk] escape type %u code %x, %u bytes, is not known", gp<u32>(p)[2], code, size);
     return st::NOT_SUPPORTED;
