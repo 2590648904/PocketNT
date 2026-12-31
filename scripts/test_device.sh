@@ -110,7 +110,7 @@ if command -v zig >/dev/null; then
     guest known -luser32 tests/guest/src/known.rc
     guest sharing
     guest shorter
-    guest assemblies
+    guest assemblies tests/guest/src/assemblies.rc
     guest regfree -lole32 -loleaut32 -luuid tests/guest/src/regfree.rc
     guest hotkeys -luser32
     guest idle -luser32
