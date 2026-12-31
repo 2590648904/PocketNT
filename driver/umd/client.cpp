@@ -46,10 +46,10 @@ bool Client::connect() {
     cached_tail_ = __atomic_load_n(&header_->tail, __ATOMIC_ACQUIRE);
     cached_completed_ = __atomic_load_n(&header_->completed, __ATOMIC_ACQUIRE);
     serial_ = __atomic_load_n(&header_->submitted, __ATOMIC_ACQUIRE) + 1;
+    wait_wakes_ = (b & 1) != 0;
     used_.resize(8192);
     for (auto& pool : pools_)
         for (auto& fl : pool.free) fl.reserve(256);
-    wait_wakes_ = (b & 1) != 0;
     return true;
 }
 
@@ -126,11 +126,14 @@ u32 Client::flush(bool wake_now) {
 
 bool Client::wait(u32 serial) {
     const bool flushed = int(serial - serial_) >= 0;
+    if (!flushed && done(serial)) return true;
     if (flushed) {
         flush(!wait_wakes_);
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
     } else if (published_head_ != head_) {
-        wake();
+        publish();
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        if (!wait_wakes_) wake();
     }
     if (!__atomic_load_n(&header_->sleeping, __ATOMIC_RELAXED)) {
         for (int i = 0; i < 500; ++i) {
