@@ -12,6 +12,7 @@
   - Games that bring half of Visual C++ 2005's runtime with them find the other half where it is installed ([#827](https://github.com/everettjf/PocketNT/issues/827)).
   - A program whose windows call each other often has as much room for it as an ARM64 one. It was ended before, as Java's installer was ([#875](https://github.com/everettjf/PocketNT/issues/875)).
 - **The end of a stack** is an exception that a program can handle, as in Windows. Before, it was ended without a word.
+- **Only the wallpaper, at each start**: a list that Windows keeps could stay empty when the app was ended while it was written, and every program that read it failed ([#913](https://github.com/everettjf/PocketNT/issues/913)).
 - **A picture with less memory than it says** no longer ends the program, and no program gets more of one than it has room for. That is where TongdaXin failed ([#736](https://github.com/everettjf/PocketNT/issues/736)).
 
 **Windows and menus**
@@ -20,7 +21,7 @@
 - **LINE** no longer has a second title bar, or a white window after it was minimized. By sinyuryuu, [#901](https://github.com/everettjf/PocketNT/pull/901), [#903](https://github.com/everettjf/PocketNT/pull/903).
 - **Task Manager's menus** have thin lines between their groups again. By sinyuryuu, [#902](https://github.com/everettjf/PocketNT/pull/902).
 - **File Explorer in dark mode**: the buttons of the title bar are in its middle, and there are no white lines at its edges. By JamieJiami, [#898](https://github.com/everettjf/PocketNT/pull/898).
-- **Consoles**: a status line that fills the last row stays there. By akhandagrwl-29, [#906](https://github.com/everettjf/PocketNT/pull/906).
+- **Consoles**: a status line that fills the last row stays there. By akhandagrwl-29, [#906](https://github.com/everettjf/PocketNT/pull/906). What is on the screen of a console can be read back by programs; they got nothing before.
 
 **Phones and touch**
 

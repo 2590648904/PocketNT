@@ -804,9 +804,10 @@ NTSTATUS dispatch(File& target, Msg& m) {
                 m.set<u32>(8, n);
                 repaint(y0, y);
             } else {
-                u32 want = m.get<u32>(8);
+                // As many as there is room for: the program's side leaves the number for the answer.
+                const size_t want = m.out.empty() ? 0 : m.out[0].second / (type == kAscii ? 1 : 2);
                 std::u16string chars;
-                for (u32 n = 0; n < want && y < c.h; ++n) {
+                for (size_t n = 0; n < want && y < c.h; ++n) {
                     Cell& cell = c.at(x, y);
                     chars += type == kAttribute ? static_cast<char16_t>(cell.attr) : (cell.ch ? cell.ch : u' ');
                     if (++x >= c.w) { x = 0; ++y; }
