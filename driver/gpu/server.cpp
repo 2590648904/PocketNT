@@ -56,6 +56,7 @@ struct AHardwareBuffer;
 #include <vector>
 
 #include "../common/linux_memory.hpp"
+#include "../common/spirv.hpp"
 #include "../common/protocol.hpp"
 #include "bptc.hpp"
 #include "dxbc.hpp"
@@ -1517,6 +1518,7 @@ void only_read(dxbc::Key& key, const Variant& v) {
     });
 }
 
+spirv::Modules g_modules;
 VkShaderModule module_of(const std::vector<u32>& spirv) {
     if (const char* to = getenv("POCKETNT_GPU_SPIRV")) {  // for looking at them
         static int n = 0;
@@ -1525,6 +1527,7 @@ VkShaderModule module_of(const std::vector<u32>& spirv) {
     VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, spirv.size() * 4, spirv.data()};
     VkShaderModule m;
     VK(vkCreateShaderModule(g_dev, &mi, nullptr, &m));
+    if (g_props.vendorID == spirv::kPowerVR) g_modules.add(m, spirv.data(), spirv.size());
     return m;
 }
 
@@ -1588,6 +1591,34 @@ struct BytesHash {
     size_t operator()(const Bytes& k) const { return hash(k.b.data(), k.b.size()); }
 };
 VkPipelineCache g_cache;
+
+// A driver that fails without a reason gets the shaders once more in other words (spirv.hpp).
+template <class Make>
+VkResult once_more(VkResult r, const VkPipelineShaderStageCreateInfo* stages, u32 count, Make make) {
+    if (r != VK_ERROR_UNKNOWN) return r;
+    r = g_modules.again(r, stages, count, [](const spirv::Code& code) {
+        VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4, code.data()};
+        VkShaderModule m{};
+        return vkCreateShaderModule(g_dev, &mi, nullptr, &m) == VK_SUCCESS ? m : VkShaderModule{};
+    }, [](VkShaderModule m) { vkDestroyShaderModule(g_dev, m, nullptr); }, make);
+    if (r == VK_SUCCESS) log("[gpu] the driver took a pipeline only in other words");
+    return r;
+}
+VkResult make_pipeline(const VkComputePipelineCreateInfo& ci, VkPipeline* out) {
+    return once_more(vkCreateComputePipelines(g_dev, g_cache, 1, &ci, nullptr, out), &ci.stage, 1, [&](const VkPipelineShaderStageCreateInfo* s) {
+        VkComputePipelineCreateInfo other = ci;
+        other.stage = *s;
+        return vkCreateComputePipelines(g_dev, g_cache, 1, &other, nullptr, out);
+    });
+}
+VkResult make_pipeline(const VkGraphicsPipelineCreateInfo& gi, VkPipeline* out) {
+    return once_more(vkCreateGraphicsPipelines(g_dev, g_cache, 1, &gi, nullptr, out), gi.pStages, gi.stageCount, [&](const VkPipelineShaderStageCreateInfo* s) {
+        VkGraphicsPipelineCreateInfo other = gi;
+        other.pStages = s;
+        return vkCreateGraphicsPipelines(g_dev, g_cache, 1, &other, nullptr, out);
+    });
+}
+
 u32 g_cache_new = 0;
 constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
 
@@ -1859,7 +1890,7 @@ Merged* merged(Shader* vertex, Shader* geometry, dxbc::Key* keys, u32 layout, u3
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, m.vertex.module, "main", nullptr};
         ci.layout = m.pipeline_layout;
-        if (VkResult r = vkCreateComputePipelines(g_dev, g_cache, 1, &ci, nullptr, &m.pipeline)) {
+        if (VkResult r = make_pipeline(ci, &m.pipeline)) {
             log("[gpu] a pipeline for stream output cannot be made (%d)", r);
             return nullptr;
         }
@@ -2118,7 +2149,7 @@ Pipeline make_pipeline(const PipelineKey& k) {
     }
     Compiling now{k.stage[0], k.stage[1], k.stage[2], k.stage[3], k.stage[4]};
     if (!now.may) return p;
-    if (VkResult r = vkCreateGraphicsPipelines(g_dev, g_cache, 1, &gi, nullptr, &p.pipeline)) {
+    if (VkResult r = make_pipeline(gi, &p.pipeline)) {
         log("[gpu] a pipeline cannot be made (%d)", r);
         p.pipeline = {};
     } else {
@@ -2138,7 +2169,7 @@ Pipeline& compute_pipeline(Variant* v) {
         ci.layout = p.layout;
         Compiling now{v};
         if (!now.may) return p;
-        if (VkResult r = vkCreateComputePipelines(g_dev, g_cache, 1, &ci, nullptr, &p.pipeline)) log("[gpu] a compute pipeline cannot be made (%d)", r);
+        if (VkResult r = make_pipeline(ci, &p.pipeline)) log("[gpu] a compute pipeline cannot be made (%d)", r);
         else ++g_cache_new;
     }
     return p;

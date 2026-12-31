@@ -25,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../common/linux_memory.hpp"
@@ -32,6 +33,8 @@
 #include "gen/calls.hpp"
 #include "host_loader.hpp"
 #include "protocol.hpp"
+
+#include "../common/spirv.hpp"  // needs the types
 
 using namespace pntvk;
 
@@ -327,6 +330,79 @@ bool has(const std::vector<VkExtensionProperties>& all, const char* name) {
     return std::any_of(all.begin(), all.end(), [&](const auto& e) { return !strcmp(e.extensionName, name); });
 }
 
+// A driver that fails without a reason gets the shaders once more in other words (spirv.hpp). These stand between the calls and the driver.
+spirv::Modules g_modules;
+decltype(vk.CreateShaderModule) g_make_module;
+decltype(vk.DestroyShaderModule) g_drop_module;
+decltype(vk.CreateComputePipelines) g_make_compute;
+decltype(vk.CreateGraphicsPipelines) g_make_graphics;
+
+VkResult VKAPI_PTR make_module(VkDevice d, const VkShaderModuleCreateInfo* i, const VkAllocationCallbacks* a, VkShaderModule* m) {
+    const VkResult r = g_make_module(d, i, a, m);
+    if (r == VK_SUCCESS) g_modules.add(*m, i->pCode, i->codeSize / 4);
+    return r;
+}
+
+void VKAPI_PTR drop_module(VkDevice d, VkShaderModule m, const VkAllocationCallbacks* a) {
+    g_modules.drop(m);
+    g_drop_module(d, m, a);
+}
+
+template <class Info, class Make>
+VkResult pipelines(VkDevice d, VkPipelineCache cache, uint32_t n, const Info* p, VkPipeline* out, Make make) {
+    VkResult all = make(d, cache, n, p, nullptr, out);
+    if (all != VK_ERROR_UNKNOWN) return all;
+    all = VK_SUCCESS;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (out[i]) continue;
+        // Parts that are compiled already are put together without another look at them all.
+        if (Info other = p[i]; other.flags & VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT) {
+            other.flags &= ~VkPipelineCreateFlags(VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT);
+            const VkResult r = make(d, cache, 1, &other, nullptr, out + i);
+            if (g_say) fprintf(stderr, "[vulkan] a pipeline put together as it is: %d\n", int(r));
+            if (r >= 0) continue;
+        }
+        const VkPipelineShaderStageCreateInfo* stages;
+        uint32_t count = 1;
+        if constexpr (requires { p->pStages; }) stages = p[i].pStages, count = p[i].stageCount;
+        else stages = &p[i].stage;
+        const VkResult r = g_modules.again(VK_ERROR_UNKNOWN, stages, count, [&](const spirv::Code& code) {
+            VkShaderModuleCreateInfo mi{};
+            mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+            mi.codeSize = code.size() * 4;
+            mi.pCode = code.data();
+            VkShaderModule m{};
+            return g_make_module(d, &mi, nullptr, &m) == VK_SUCCESS ? m : VkShaderModule{};
+        }, [&](VkShaderModule m) { g_drop_module(d, m, nullptr); }, [&](const VkPipelineShaderStageCreateInfo* s) {
+            Info other = p[i];
+            if constexpr (requires { p->pStages; }) other.pStages = s;
+            else other.stage = *s;
+            return make(d, cache, 1, &other, nullptr, out + i);
+        });
+        if (g_say) {
+            fprintf(stderr, "[vulkan] a pipeline in other words: %d; flags %x,", int(r), unsigned(p[i].flags));
+            for (auto* x = static_cast<const VkBaseInStructure*>(p[i].pNext); x; x = x->pNext) fprintf(stderr, " %d", int(x->sType));
+            for (uint32_t k = 0; k < count; ++k) {
+                fprintf(stderr, "; stage %x, module %llx,", unsigned(stages[k].stage), static_cast<unsigned long long>(stages[k].module));
+                for (auto* x = static_cast<const VkBaseInStructure*>(stages[k].pNext); x; x = x->pNext) fprintf(stderr, " %d", int(x->sType));
+            }
+            fprintf(stderr, "\n");
+        }
+        if (r < 0) all = r;
+    }
+    return all;
+}
+
+VkResult VKAPI_PTR make_compute(VkDevice d, VkPipelineCache cache, uint32_t n, const VkComputePipelineCreateInfo* p, const VkAllocationCallbacks*,
+                                VkPipeline* out) {
+    return pipelines(d, cache, n, p, out, g_make_compute);
+}
+
+VkResult VKAPI_PTR make_graphics(VkDevice d, VkPipelineCache cache, uint32_t n, const VkGraphicsPipelineCreateInfo* p, const VkAllocationCallbacks*,
+                                 VkPipeline* out) {
+    return pipelines(d, cache, n, p, out, g_make_graphics);
+}
+
 std::mutex g_devices_lock;
 std::map<VkDevice, VkQueue> g_first;  // a queue of each device
 
@@ -359,6 +435,14 @@ VkResult make_device(VkPhysicalDevice pd, const VkDeviceCreateInfo& asked, VkDev
         return r;
     }
     load_device(*out);
+    VkPhysicalDeviceProperties of{};
+    vk.GetPhysicalDeviceProperties(pd, &of);
+    if (of.vendorID == spirv::kPowerVR && vk.CreateShaderModule != make_module) {
+        g_make_module = std::exchange(vk.CreateShaderModule, make_module);
+        g_drop_module = std::exchange(vk.DestroyShaderModule, drop_module);
+        g_make_compute = std::exchange(vk.CreateComputePipelines, make_compute);
+        g_make_graphics = std::exchange(vk.CreateGraphicsPipelines, make_graphics);
+    }
     VkQueue q = nullptr;
     const auto& first = asked.pQueueCreateInfos[0];
     if (first.flags) {
