@@ -36,7 +36,17 @@ struct Header {
     u8 formats[192];         // Features of each DXGI format
     u32 wireframe;           // it draws only the edges of triangles if told so
     volatile u32 answers, answer;  // Remote: how many arenas were asked for and answered, and the number of the last one or 0
+    // Android zero-readback AHardwareBuffer direct present state (shared between pntd3d, kernel, and pntgpu).
+    u32 direct_present;            // 1 when pntgpu supports AHardwareBuffer direct swapchains
+    volatile u32 direct_swap_id;   // active direct swapchain ID (0 = fallback to normal CPU readback)
+    volatile u32 direct_width;
+    volatile u32 direct_height;
+    volatile u32 direct_last_serial;
+    volatile u32 direct_last_slot;
+    volatile u32 direct_last_swap;
+    volatile u32 direct_pad;
 };
+constexpr u32 kDirectSlots = 3;
 enum Features : u8 { Sampled = 1, Target = 2, Blendable = 4, Depth = 8, Vertex = 16, Storage = 32, NoBuffers = 64, Filtered = 128 };
 
 // D3DKMTEscape on the GPU adapter: driver-private data for the kernel.
@@ -65,8 +75,9 @@ struct Remote {
     char file[48];
 };
 enum ArenaKind : u32 {
-    Upload,    // write-combined: fast to write, slow to read
-    Readback,  // cached
+    Upload,      // write-combined: fast to write, slow to read
+    Readback,    // cached
+    DirectSwap,  // Android AHardwareBuffer triple-buffered swapchain: size = (width << 32) | height
 };
 
 struct Place {  // memory in an arena
@@ -81,7 +92,7 @@ enum class Op : u32 {
     VertexBuffers, IndexBuffer, Topology, Layout, Shader, Constants, Textures, Samplers, Targets, ComputeUavs, Viewports, Scissors, Blend,
     DepthState, Raster, StreamTargets,
     ClearTarget, ClearDepth, ClearUav, ClearRects, Draw, DrawIndexed, DrawIndirect, Dispatch, DispatchIndirect, DrawAuto, BeginQuery, EndQuery, Predicate,
-    CreateQuery, DestroyQuery, CopyCount,
+    CreateQuery, DestroyQuery, CopyCount, DirectPresent,
 };
 
 struct Command {
@@ -94,6 +105,7 @@ struct FlushCmd : Command { u32 serial, pad; };
 struct ContextCmd : Command { u32 id, end; };
 struct ObjectCmd : Command { u32 id, value; };
 struct PresentCmd : Command { u32 image, layer; Place to; u32 pitch, width, height, pad; };
+struct DirectPresentCmd : Command { u32 image, layer, width, height, slot, swap_id; };
 struct ImageCmd : Command {
     u32 id, format, dimension;  // 1 to 3
     u32 width, height, depth, mips, layers, samples, bind, misc, pad;

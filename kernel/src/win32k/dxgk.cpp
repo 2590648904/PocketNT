@@ -1195,8 +1195,11 @@ NTSYS(NtGdiDdDDIPresent) {
     // reads when it commits, formats that are converted, and any frame while an earlier one is under way. Only a frame in
     // memory that the driver gave is the GPU's: one in the kernel's own is WARP's and is ready, whatever the GPU still draws.
     const bool gpu = !src->owned;
+    const bool has_win = whole || *gp<u64>(p + 8) != 0;
     const u32 serial = gpu_submitted();
-    const bool later = gpu && !(flags & 1) && (whole || *gp<u64>(p + 8)) && !other_bits && !gpu_done(serial);
+    u32 direct_swap = 0, direct_slot = 0;
+    const bool was_direct = gpu && has_win && !other_bits && gpu_direct_take_frame(serial, direct_swap, direct_slot);
+    const bool later = gpu && has_win && !other_bits && (was_direct || (!(flags & 1) && !gpu_done(serial)));
     if (gpu && !later) frames_shown(), gpu_wait(serial);
     std::vector<u32> made;
     if (other_bits) to_8_bits(a, src->memory, made);
@@ -1227,6 +1230,36 @@ NTSYS(NtGdiDdDDIPresent) {
         if (!part.empty()) from = part;
         if (*gp<float>(p + 0x1F0) > 0 && cx > 0 && cy > 0) beside = to, to = Rect{0, 0, cx, cy};
     }
+    const bool direct_ok = gpu && has_win && !other_bits && beside.empty() &&
+                           gpu_direct_supported() && !w->layered && !w->overlays && w->visible() &&
+                           display().direct_blocked.load(std::memory_order_acquire) != w->hwnd &&
+                           to.left == 0 && to.top == 0 &&
+                           to.width() == w->client().width() && to.height() == w->client().height() &&
+                           from.left == 0 && from.top == 0 &&
+                           from.width() == static_cast<i32>(a.width) && from.height() == static_cast<i32>(a.height);
+    if (was_direct) {
+        if (!direct_ok) gpu_direct_disable();
+        auto show = [direct_swap, direct_slot, hwnd = w->hwnd, pid = current_pid()] {
+            UserGuard lock;
+            Window* w = window(hwnd);
+            if (!w || !w->visible()) return;
+            Rect cr = w->view_w ? Rect{0, 0, w->view_w, w->view_h} : w->client();
+            auto& df = display().direct_flip;
+            df.swap_id = direct_swap;
+            df.slot = direct_slot;
+            df.pid = pid;
+            df.hwnd = hwnd;
+            df.rect = cr;
+            df.seq.fetch_add(1, std::memory_order_release);
+            display().ev.notify_all();
+        };
+        if (later) show_later(serial, w->hwnd, std::move(show));
+        else if (!gpu_lost()) show();
+        return done();
+    }
+    if (direct_ok) gpu_direct_ensure(a.width, a.height, w->hwnd);
+    else if (gpu) gpu_direct_disable();
+
     auto b = std::make_shared<Bitmap>();
     b->width = static_cast<i32>(a.width);
     b->height = static_cast<i32>(a.height);

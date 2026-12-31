@@ -59,6 +59,7 @@ final class PanelView extends View {
     private float padRippleX = -1, padRippleY = -1;
     private final RectF padRect = new RectF();
     private final RectF dst = new RectF();
+    private final RectF directDst = new RectF();
     private final int slop;
     private volatile Bitmap shown;
     private final Rect caret = new Rect(), caretWindow = new Rect();
@@ -259,7 +260,23 @@ final class PanelView extends View {
         Bitmap b = shown;
         if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
         float scale = updateDst();
-        Link.draw(canvas, b, dst, paint);
+        Bitmap direct = link != null ? link.directFrame() : null;
+        Rect dr = link != null ? link.directRect() : null;
+        if (direct != null && dr != null && !dr.isEmpty() && b.getWidth() > 0 && b.getHeight() > 0) {
+            boolean coversAll = dr.left <= 0 && dr.top <= 0 && dr.right >= b.getWidth() && dr.bottom >= b.getHeight();
+            if (coversAll) {
+                canvas.drawBitmap(direct, null, dst, paint);
+            } else {
+                Link.draw(canvas, b, dst, paint);
+                float sx = dst.width() / b.getWidth();
+                float sy = dst.height() / b.getHeight();
+                directDst.set(dst.left + dr.left * sx, dst.top + dr.top * sy,
+                        dst.left + dr.right * sx, dst.top + dr.bottom * sy);
+                canvas.drawBitmap(direct, null, directDst, paint);
+            }
+        } else {
+            Link.draw(canvas, b, dst, paint);
+        }
         if (!composing.isEmpty() && typed == null) drawComposing(canvas, scale);
         if (ownPointer() && (!pointerHidden || hasPointerCapture())) drawCursor(canvas);
         tellPointer();

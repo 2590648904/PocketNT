@@ -48,6 +48,7 @@ sed -E "s/com\.pocketnt\.app\.(files|documents)\"/$ID.\1\"/" "$ROOT/app/AndroidM
 cp "$KERNEL" "$OUT/apk/lib/arm64-v8a/libpocketnt.so"
 cp "$ROOT/build/android/pntgpu" "$OUT/apk/lib/arm64-v8a/libpntgpu.so"
 cp "$ROOT/build/android/pntvk" "$OUT/apk/lib/arm64-v8a/libpntvk.so"
+[[ -f "$ROOT/build/android/libpntbuf.so" ]] && cp "$ROOT/build/android/libpntbuf.so" "$OUT/apk/lib/arm64-v8a/libpntbuf.so"
 cp "$ROOT/build/android/pntsound" "$OUT/apk/lib/arm64-v8a/libpntsound.so"
 cp "$ROOT/build/android/pntsetup" "$OUT/apk/lib/arm64-v8a/libpntsetup.so"
 for f in pntshell.exe pnt{d3d,audio,sxs,ui,gl,vk}{,64,32}.dll; do

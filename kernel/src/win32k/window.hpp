@@ -617,6 +617,17 @@ struct Display {
     DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
+    // Zero-readback AHardwareBuffer direct present coordination between guest processes and session host.
+    char session_socket[96];
+    std::atomic<u32> direct_clients{0};
+    std::atomic<u32> direct_next_id{1};
+    std::atomic<u64> direct_blocked{0};
+    struct DirectFlip {
+        std::atomic<u32> seq{0};
+        u32 swap_id = 0, slot = 0, pid = 0;
+        u64 hwnd = 0;
+        Rect rect{};
+    } direct_flip;
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.

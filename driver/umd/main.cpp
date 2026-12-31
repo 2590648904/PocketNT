@@ -113,6 +113,7 @@ struct Device {
     Resource* vertices;      // in slot 0, for DrawAuto
     UINT vertex_stride, vertex_offset;
     Pace pace;
+    u32 direct_slot;
     u32 cur_shader[6];
     u32 cur_cb[6][16], cur_cb_off[6][16];
     u32 cur_srv[6][128];
@@ -1310,8 +1311,36 @@ HRESULT WINAPI present(PresentArgs* a) {
     // The GPU starts on the frame, and nobody waits for it here: the kernel does, in the call or after it (NtGdiDdDDIPresent), while
     // the program records the next frame. There is one copy for the kernel to read, so the frame before has to be read first.
     d.pace.before(*d.client);
-    if (HRESULT e = copy_out(d, r, a->from_sub); e < 0) return e;
-    if (Use u(d); r.surface->serial = u.c.flush(), u.c.lost()) return HRESULT(0x887A0005);
+    const auto& hdr = d.client->header();
+    const u32 active_swap = hdr.direct_swap_id;
+    const bool fmt_ok = (r.format >= 87 && r.format <= 88) || (r.format >= 90 && r.format <= 93) || (r.format >= 27 && r.format <= 29);
+    const bool use_direct = active_swap != 0 && fmt_ok && !a->to.p &&
+                            r.width == hdr.direct_width && r.height == hdr.direct_height;
+    if (use_direct) {
+        if (!r.surface)
+            if (HRESULT e = make_surface(d, r, nullptr); e < 0) return e;
+        const u32 slot = d.direct_slot++ % kDirectSlots;
+        {
+            Use u(d);
+            auto& k = u.add<DirectPresentCmd>(Op::DirectPresent);
+            k.image = r.id;
+            k.layer = a->from_sub / r.mips;
+            k.width = r.width;
+            k.height = r.height;
+            k.slot = slot;
+            k.swap_id = active_swap;
+            u.c.push();
+            r.surface->serial = u.c.flush();
+            if (u.c.lost()) return HRESULT(0x887A0005);
+        }
+        auto& mhdr = const_cast<Header&>(hdr);
+        mhdr.direct_last_slot = slot;
+        mhdr.direct_last_swap = active_swap;
+        __atomic_store_n(&mhdr.direct_last_serial, r.surface->serial, __ATOMIC_RELEASE);
+    } else {
+        if (HRESULT e = copy_out(d, r, a->from_sub); e < 0) return e;
+        if (Use u(d); r.surface->serial = u.c.flush(), u.c.lost()) return HRESULT(0x887A0005);
+    }
     const LONGLONG sent = ticks();
     PresentCallbackArgs p;
     memset(&p, 0, sizeof p);

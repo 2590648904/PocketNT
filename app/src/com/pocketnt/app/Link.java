@@ -125,6 +125,10 @@ final class Link {
     private Rect last = new Rect();  // what changed between the two
     private int stride;
     private int[] row = new int[0];
+    private volatile int ahbFd = -1;
+    private DirectFrame.Swapchain directSwap;
+    private volatile Bitmap directFrame;
+    private volatile Rect directRect;
 
     Link(String name, long window, int width, int height, Listener listener) {
         this.name = name;
@@ -188,8 +192,30 @@ final class Link {
         return frame;
     }
 
+    /** Zero-copy GPU HardwareBuffer overlay frame when active, or null. */
+    Bitmap directFrame() {
+        return directFrame;
+    }
+
+    /** Desktop-space rect for the active direct GPU frame, or null. */
+    Rect directRect() {
+        return directRect;
+    }
+
+    private void closeDirect() {
+        directFrame = null;
+        directRect = null;
+        DirectFrame.Swapchain old = directSwap;
+        directSwap = null;
+        if (old != null) old.close();
+        int fd = ahbFd;
+        ahbFd = -1;
+        if (fd >= 0) DirectFrame.close(fd);
+    }
+
     void close() {
         open = false;
+        closeDirect();
         LocalSocket s = socket;
         try {
             if (s != null) s.close();
@@ -207,6 +233,7 @@ final class Link {
             try {
                 s.connect(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
                 s.getOutputStream().write((hello() + "\ng\n").getBytes(StandardCharsets.UTF_8));
+                if (DirectFrame.available()) ahbFd = DirectFrame.connect(name, window);
                 synchronized (connected) {
                     socket = s;
                     connected.notifyAll();
@@ -215,6 +242,7 @@ final class Link {
             } catch (IOException | RuntimeException e) {
                 if (socket != null) Log.i(Kernel.TAG, "link: " + e);
             }
+            closeDirect();
             boolean lost = socket != null && open && !ended;
             socket = null;
             if (lost) listener.onLost();
@@ -297,6 +325,33 @@ final class Link {
             case 'd': {
                 int[] v = numbers(line);
                 copy(v[0], v[1], v[2], v[3]);
+                break;
+            }
+            case 'H': {
+                int[] v = numbers(line);
+                if (v.length >= 4 && ahbFd >= 0) {
+                    DirectFrame.Swapchain sw = DirectFrame.receive(ahbFd, v[0], v[3]);
+                    if (sw != null) {
+                        DirectFrame.Swapchain prev = directSwap;
+                        directFrame = null;
+                        directRect = null;
+                        directSwap = sw;
+                        if (prev != null) prev.close();
+                    }
+                }
+                break;
+            }
+            case 'D': {
+                int[] v = numbers(line);
+                if (v.length < 6 || v[0] == 0) {
+                    directFrame = null;
+                    directRect = null;
+                    if (frame != null) listener.onFrame(frame);
+                } else if (directSwap != null && directSwap.id == v[0] && v[1] >= 0 && v[1] < directSwap.bitmaps.length) {
+                    directFrame = directSwap.bitmaps[v[1]];
+                    directRect = new Rect(v[2], v[3], v[2] + v[4], v[3] + v[5]);
+                    if (frame != null) listener.onFrame(frame);
+                }
                 break;
             }
             case 'i': {

@@ -25,6 +25,19 @@ bool gpu_done(u32 serial);
 bool gpu_lost();  // the Vulkan process has ended: what it was drawing is not whole
 void gpu_wait(u32 serial);
 
+struct DirectSwapWire {
+    u32 swap_id = 0;
+    u32 width = 0;
+    u32 height = 0;
+    u32 count = 0;
+    u64 hwnd = 0;
+};
+
+bool gpu_direct_supported();
+bool gpu_direct_take_frame(u32 serial, u32& swap_id, u32& slot);
+u32 gpu_direct_ensure(u32 width, u32 height, u64 hwnd);
+void gpu_direct_disable();
+
 bool gpu_enabled();
 u32 gpu_luid_low();
 u32 gpu_luid_high();
