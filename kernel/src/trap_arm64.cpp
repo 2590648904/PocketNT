@@ -103,6 +103,7 @@ void raise_exception(ucontext_t* uc, const ExceptionRecord& rec) {
     if (!AddressSpace::get().writable(sp, 0x450)) {
         logf("[exception] %08x at %llx: no room on the stack, terminating", rec.ExceptionCode,
              (unsigned long long)rec.ExceptionAddress);
+        dump_state(uc, 0);
         exit_process(rec.ExceptionCode);
     }
     std::memcpy(gp<void>(sp), &ctx, sizeof(ctx));

@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -426,7 +427,11 @@ NTSTATUS setup_thread_memory(Thread* th, u64 reserve, u64 commit) {
         reserve = rounded >= commit ? rounded : commit;
     }
     const u64 reserve32 = reserve;
-    if (g_wow) reserve = 0x40000;  // of the ARM64 code
+    // The 64-bit code of a 32-bit program has a stack of its own. Every message that the kernel sends to a window from inside another
+    // takes 7 KB of it, and as many can be inside each other as in other programs (64). Wow64's code wants it below 4 GB, where the
+    // program needs the room itself: threads after the first, which seldom have windows, get less.
+    static std::atomic<bool> first{true};
+    if (g_wow) reserve = first.exchange(false) ? 0x100000 : 0x80000;
     reserve = align_up(reserve, kAllocationGranularity);
     u64 sb = 0, ss = reserve;
     s = as.allocate(sb, ss, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
