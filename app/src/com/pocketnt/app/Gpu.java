@@ -64,7 +64,13 @@ final class Gpu {
 
     /** What an answer is good for. */
     private static String version(Context ctx) {
-        return Updates.version(ctx) + " " + Build.FINGERPRINT;
+        return Updates.version(ctx) + " " + Build.FINGERPRINT + " " + VulkanDrivers.activeId(ctx);
+    }
+
+    /** Clears the cached probe so the newly selected Vulkan driver is probed on the next start. */
+    static void reset(Context ctx) {
+        text = null;
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().remove("gpu asked").remove("gpu").apply();
     }
 
     static boolean fits() {
@@ -112,8 +118,12 @@ final class Gpu {
         StringBuilder said = new StringBuilder();
         Process p;
         try {
-            p = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntgpu.so").getAbsolutePath(), "--probe")
-                    .redirectErrorStream(true).start();
+            ProcessBuilder pb = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntgpu.so").getAbsolutePath(), "--probe")
+                    .redirectErrorStream(true);
+            pb.environment().put("POCKETNT_DATA_DIR", ctx.getFilesDir().getAbsolutePath());
+            String vkDriver = VulkanDrivers.envValue(ctx);
+            if (vkDriver != null) pb.environment().put("POCKETNT_VULKAN_DRIVER", vkDriver);
+            p = pb.start();
         } catch (IOException e) {
             return "no " + e.getMessage();
         }

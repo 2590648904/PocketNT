@@ -241,6 +241,9 @@ final class Kernel {
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
         pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
+        pb.environment().put("POCKETNT_DATA_DIR", ctx.getFilesDir().getAbsolutePath());
+        String vkDriver = VulkanDrivers.envValue(ctx);
+        if (vkDriver != null) pb.environment().put("POCKETNT_VULKAN_DRIVER", vkDriver);
         pb.environment().put("POCKETNT_SCREEN_SIZE", width + "x" + height);
         pb.environment().put("POCKETNT_PRIVATE_GROUP", "1");
         pb.environment().put("POCKETNT_DPI", String.valueOf(dpi));

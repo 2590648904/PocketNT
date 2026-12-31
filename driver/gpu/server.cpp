@@ -27,11 +27,11 @@
 #include <sys/syscall.h>
 #endif
 #include <unistd.h>
-#include <vulkan/vulkan.h>
 #ifdef __ANDROID__
 #include <android/hardware_buffer.h>
-#include <vulkan/vulkan_android.h>
+#include "../common/vk_loader.hpp"
 #else
+#include <vulkan/vulkan.h>
 struct AHardwareBuffer;
 #endif
 
@@ -247,6 +247,35 @@ VkPhysicalDevice choose_device(VkInstance instance) {
 }
 
 void init_device() {
+#ifdef __ANDROID__
+    if (!pnt_vk_loader::init(g_probe || g_verbose)) die(pnt_vk_loader::last_error());
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        app.apiVersion = VK_API_VERSION_1_3;
+        VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        ic.pApplicationInfo = &app;
+        g_instance = VK_NULL_HANDLE;
+        VkResult r = vkCreateInstance(&ic, nullptr, &g_instance);
+        if (r != VK_SUCCESS || !g_instance) {
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("vkCreateInstance failed")) continue;
+            die("vkCreateInstance", r);
+        }
+        if (!pnt_vk_loader::load_instance(g_instance)) {
+            if (vkDestroyInstance) vkDestroyInstance(g_instance, nullptr);
+            g_instance = VK_NULL_HANDLE;
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("load_instance failed")) continue;
+            die("load_instance");
+        }
+        g_physical = choose_device(g_instance);
+        if (!g_physical) {
+            if (vkDestroyInstance) vkDestroyInstance(g_instance, nullptr);
+            g_instance = VK_NULL_HANDLE;
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("no Vulkan device")) continue;
+            die("no Vulkan device");
+        }
+        break;
+    }
+#else
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
@@ -254,17 +283,34 @@ void init_device() {
     VK(vkCreateInstance(&ic, nullptr, &g_instance));
     g_physical = choose_device(g_instance);
     if (!g_physical) die("no Vulkan device");
+#endif
     u32 n = 0;
     vkGetPhysicalDeviceProperties(g_physical, &g_props);
     if (g_probe) {
         auto v = g_props.apiVersion;
+#ifdef __ANDROID__
+        printf("gpu %s\nvulkan %u.%u.%u\ndriver %x\nvk_driver %s (%s, %s)\n", g_props.deviceName, VK_API_VERSION_MAJOR(v),
+               VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v), g_props.driverVersion, pnt_vk_loader::driver_path(),
+               pnt_vk_loader::driver_source(), pnt_vk_loader::driver_abi());
+#else
         printf("gpu %s\nvulkan %u.%u.%u\ndriver %x\n", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
                VK_API_VERSION_PATCH(v), g_props.driverVersion);
+#endif
         fflush(stdout);  // it may crash after this
-    } else if (g_verbose) {
+    } else if (g_verbose
+#ifdef __ANDROID__
+               || pnt_vk_loader::is_custom()
+#endif
+    ) {
         auto v = g_props.apiVersion;
+#ifdef __ANDROID__
+        log("[gpu] %s, Vulkan %u.%u.%u, driver %x, vk_driver=%s (%s/%s)", g_props.deviceName, VK_API_VERSION_MAJOR(v),
+            VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v), g_props.driverVersion, pnt_vk_loader::driver_path(),
+            pnt_vk_loader::driver_source(), pnt_vk_loader::driver_abi());
+#else
         log("[gpu] %s, Vulkan %u.%u.%u, driver %x", g_props.deviceName, VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
             VK_API_VERSION_PATCH(v), g_props.driverVersion);
+#endif
     }
     if (lacks("texels")) g_props.limits.maxTexelBufferElements = 65536;
     g_view_bits = std::min<u32>(27, u32(std::bit_width(g_props.limits.maxTexelBufferElements)) - 1);
@@ -383,6 +429,9 @@ void init_device() {
     dc.enabledExtensionCount = u32(use.size());
     dc.ppEnabledExtensionNames = use.data();
     VK(vkCreateDevice(g_physical, &dc, nullptr, &g_dev));
+#ifdef __ANDROID__
+    if (!pnt_vk_loader::load_device(g_dev)) die("load_device");
+#endif
     vkGetDeviceQueue(g_dev, 0, 0, &g_queue);
     later_vk::load();
     auto proc = [&](auto& p, const char* name) { p = reinterpret_cast<std::remove_reference_t<decltype(p)>>(vkGetDeviceProcAddr(g_dev, name)); };
@@ -3958,6 +4007,36 @@ static DeviceInfo query_device_info() {
     while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {}
     if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) return out;
 #endif
+#ifdef __ANDROID__
+    if (!pnt_vk_loader::init(false)) return out;
+    VkInstance instance = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        app.apiVersion = VK_API_VERSION_1_3;
+        VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        ic.pApplicationInfo = &app;
+        instance = VK_NULL_HANDLE;
+        if (vkCreateInstance(&ic, nullptr, &instance) != VK_SUCCESS || !instance) {
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("vkCreateInstance failed")) continue;
+            return out;
+        }
+        if (!pnt_vk_loader::load_instance(instance)) {
+            if (vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+            instance = VK_NULL_HANDLE;
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("load_instance failed")) continue;
+            return out;
+        }
+        physical = choose_device(instance);
+        if (!physical) {
+            if (vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+            instance = VK_NULL_HANDLE;
+            if (attempt == 0 && pnt_vk_loader::fallback_to_system("no Vulkan device")) continue;
+            return out;
+        }
+        break;
+    }
+#else
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
@@ -3970,6 +4049,7 @@ static DeviceInfo query_device_info() {
         vkDestroyInstance(instance, nullptr);
         return out;
     }
+#endif
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(physical, &props);
 

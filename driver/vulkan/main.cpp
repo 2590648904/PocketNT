@@ -12,7 +12,11 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include "../common/vk_loader.hpp"
+#else
 #include <vulkan/vulkan.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -205,6 +209,74 @@ struct VulkanDaemon final : ControlHandler, Backend {
     u32 next_mem_id = 1;
 
     bool init(bool probe) {
+#ifdef __ANDROID__
+        if (!pnt_vk_loader::init(probe)) {
+            if (probe) std::printf("no: vulkan loader init failed (%s)\n", pnt_vk_loader::last_error());
+            return false;
+        }
+        std::vector<VkPhysicalDevice> devs;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            api_version = VK_API_VERSION_1_0;
+            instance_exts.clear();
+            if (vkGetInstanceProcAddr) {
+                if (auto enum_ver = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+                        vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"))) {
+                    if (enum_ver(&api_version) != VK_SUCCESS) api_version = VK_API_VERSION_1_0;
+                }
+            }
+            u32 ext_count = 0;
+            if (vkEnumerateInstanceExtensionProperties &&
+                vkEnumerateInstanceExtensionProperties(nullptr, &ext_count, nullptr) == VK_SUCCESS && ext_count) {
+                instance_exts.resize(ext_count);
+                if (vkEnumerateInstanceExtensionProperties(nullptr, &ext_count, instance_exts.data()) != VK_SUCCESS) {
+                    instance_exts.clear();
+                } else {
+                    instance_exts.resize(ext_count);
+                }
+            }
+
+            VkApplicationInfo app{};
+            app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+            app.pApplicationName = "PocketNT pntvk";
+            app.apiVersion = api_version;
+
+            VkInstanceCreateInfo ci{};
+            ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+            ci.pApplicationInfo = &app;
+            instance = VK_NULL_HANDLE;
+            if (vkCreateInstance(&ci, nullptr, &instance) != VK_SUCCESS || instance == VK_NULL_HANDLE) {
+                if (attempt == 0 && pnt_vk_loader::fallback_to_system("vkCreateInstance failed")) continue;
+                if (probe) std::puts("no: vkCreateInstance failed");
+                return false;
+            }
+            if (!pnt_vk_loader::load_instance(instance)) {
+                if (vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+                instance = VK_NULL_HANDLE;
+                if (attempt == 0 && pnt_vk_loader::fallback_to_system("load_instance failed")) continue;
+                if (probe) std::puts("no: load_instance failed");
+                return false;
+            }
+
+            u32 dev_count = 0;
+            if (vkEnumeratePhysicalDevices(instance, &dev_count, nullptr) != VK_SUCCESS || dev_count == 0) {
+                if (vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+                instance = VK_NULL_HANDLE;
+                if (attempt == 0 && pnt_vk_loader::fallback_to_system("no Vulkan physical device")) continue;
+                if (probe) std::puts("no: no Vulkan physical device");
+                return false;
+            }
+            devs.resize(dev_count);
+            if (vkEnumeratePhysicalDevices(instance, &dev_count, devs.data()) != VK_SUCCESS || dev_count == 0) {
+                if (vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+                instance = VK_NULL_HANDLE;
+                if (attempt == 0 && pnt_vk_loader::fallback_to_system("vkEnumeratePhysicalDevices failed")) continue;
+                if (probe) std::puts("no: vkEnumeratePhysicalDevices failed");
+                return false;
+            }
+            devs.resize(dev_count);
+            break;
+        }
+#else
         if (auto enum_ver = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
                 vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"))) {
             if (enum_ver(&api_version) != VK_SUCCESS) api_version = VK_API_VERSION_1_0;
@@ -243,6 +315,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
             return false;
         }
         devs.resize(dev_count);
+#endif
 
         for (VkPhysicalDevice pd : devs) {
             auto st = std::make_shared<PhysicalDeviceState>();
@@ -264,10 +337,18 @@ struct VulkanDaemon final : ControlHandler, Backend {
         if (probe) {
             auto first = physicals.get(physical_handles[0]);
             const u32 v = first ? first->props.apiVersion : api_version;
+#ifdef __ANDROID__
+            std::printf("gpu %s\nvulkan %u.%u.%u\nvk_driver %s (%s, %s)\ndevices %zu\nok\n",
+                        first ? first->props.deviceName : "unknown",
+                        VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v),
+                        pnt_vk_loader::driver_path(), pnt_vk_loader::driver_source(), pnt_vk_loader::driver_abi(),
+                        physical_handles.size());
+#else
             std::printf("gpu %s\nvulkan %u.%u.%u\ndevices %zu\nok\n",
                         first ? first->props.deviceName : "unknown",
                         VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v),
                         physical_handles.size());
+#endif
         }
         return !physical_handles.empty();
     }
@@ -406,6 +487,9 @@ struct VulkanDaemon final : ControlHandler, Backend {
             dci.pQueueCreateInfos = &qci;
             VkDevice dev = VK_NULL_HANDLE;
             if (vkCreateDevice(pd->device, &dci, nullptr, &dev) != VK_SUCCESS || dev == VK_NULL_HANDLE) return -1;
+#ifdef __ANDROID__
+            if (!pnt_vk_loader::load_device(dev)) return -1;
+#endif
             auto st = std::make_shared<LogicalDeviceState>();
             st->device = dev;
             st->queue_family = qfam;
