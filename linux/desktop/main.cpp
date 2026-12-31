@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -843,6 +844,13 @@ int main(int argc, char** argv) {
     if (app.root[0] != '/')
         if (char* here = getcwd(nullptr, 0)) app.root = std::string(here) + "/" + app.root, std::free(here);
     signal(SIGPIPE, SIG_IGN);
+    // Desktop launchers often start with a soft limit of 1024 descriptors; raise it so pocketnt and the Windows
+    // programs it runs do not hit EMFILE while loading DLLs or databases.
+    rlimit nofile{};
+    if (getrlimit(RLIMIT_NOFILE, &nofile) == 0 && nofile.rlim_cur < nofile.rlim_max) {
+        const rlim_t want = std::min<rlim_t>(nofile.rlim_max, 65536);
+        if (want > nofile.rlim_cur) nofile.rlim_cur = want, setrlimit(RLIMIT_NOFILE, &nofile);
+    }
     bool given;
     const int door = only_one(app.root, files, given);
     if (given) return 0;
