@@ -31,6 +31,7 @@
 #include "../../driver/sound/device.hpp"
 #include "setup.hpp"
 #include "text.hpp"
+#include "tray.hpp"
 #include "updates.hpp"
 
 namespace {
@@ -262,6 +263,33 @@ struct App {
     // clipboard
     std::string clip;
     SDL_Gamepad* pads[4] = {};
+    void tray_update(const std::string& s) {
+        if (test) return;
+        const size_t tab = s.find('\t');
+        std::string tip = tab != s.npos ? s.substr(tab + 1) : "";
+        unsigned long long hwnd = 0;
+        unsigned id = 0;
+        int sz = 0, off = 0;
+        if (std::sscanf(s.c_str(), "T %llu %u %d %n", &hwnd, &id, &sz, &off) != 3) return;
+        const size_t end = tab != s.npos ? tab : s.size();
+        std::vector<uint32_t> px;
+        if (sz > 0 && sz <= 256 && off > 0 && end >= static_cast<size_t>(off) + static_cast<size_t>(sz) * static_cast<size_t>(sz) * 8) {
+            px.resize(static_cast<size_t>(sz) * static_cast<size_t>(sz));
+            auto hex = [](char c) -> uint32_t { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; };
+            const char* p = s.c_str() + off;
+            for (uint32_t& v : px) {
+                uint32_t u = 0;
+                for (int i = 0; i < 8; ++i) u = (u << 4) | hex(*p++);
+                v = u;
+            }
+        }
+        tray::update(hwnd, id, sz, std::move(px), std::move(tip));
+    }
+    void tray_remove(const std::string& s) {
+        unsigned long long hwnd = 0;
+        unsigned id = 0;
+        if (std::sscanf(s.c_str(), "t %llu %u", &hwnd, &id) == 2) tray::remove(hwnd, id);
+    }
 
     void send(const std::string& s) const { if (session) session->send(s); }
     template <class... T> void send(const char* format, T... v) const {
@@ -439,6 +467,8 @@ struct App {
             clip = t;
             SDL_SetClipboardText(t.c_str());
         } else if (s.starts_with("I ")) take_picture(s);
+        else if (s.starts_with("T ")) tray_update(s);
+        else if (s.starts_with("t ")) tray_remove(s);
         else if (s.starts_with("y ")) s == "y 1" ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
         else if (s.starts_with("s open http://") || s.starts_with("s open https://")) SDL_OpenURL(l + 7);
         else if (s.starts_with("x ")) ended = true, again = s != "x 0";
@@ -913,6 +943,12 @@ int main(int argc, char** argv) {
             SDL_PushEvent(&e);
         }
     }).detach();
+    if (!app.test) tray::start([](uint64_t hwnd, uint32_t id, int action) {
+        SDL_Event e{};
+        e.type = g_event + 1, e.user.code = 5;
+        e.user.data1 = new std::string("T " + std::to_string(hwnd) + " " + std::to_string(id) + " " + std::to_string(action));
+        SDL_PushEvent(&e);
+    });
     SDL_StartTextInput(app.window);
     app.begin();
     if (!app.test || std::getenv("POCKETNT_PRETEND_LATEST")) updates::look(state, [](const std::string& version) {
@@ -933,6 +969,12 @@ int main(int argc, char** argv) {
             if (e.user.code == 2) {
                 if (app.test) std::printf("new version %s\n", s->c_str()), std::fflush(stdout);
                 else updates::offer(app.window, state, *s);
+                continue;
+            }
+            if (e.user.code == 5) {
+                SDL_ShowWindow(app.window), SDL_RaiseWindow(app.window);
+                if (tray_toggle) SDL_SetTrayEntryLabel(tray_toggle, "Hide");
+                app.send(*s);
                 continue;
             }
             if (e.user.code == 1) {
@@ -966,6 +1008,7 @@ int main(int argc, char** argv) {
         if (app.dirty && !app.leaving) app.draw();
     }
     if (app.session) app.session->end();
+    tray::stop();
     if (tray) SDL_DestroyTray(tray);
     SDL_Quit();
     return 0;
