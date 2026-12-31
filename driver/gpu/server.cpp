@@ -828,9 +828,9 @@ struct DirectSwapchain {
 std::mutex g_direct_mu;
 DirectSwapchain g_direct;
 std::vector<DirectSwapchain> g_direct_retire;
-u32 g_direct_next_id = 1;
+[[maybe_unused]] u32 g_direct_next_id = 1;
 
-void retire_direct_locked() {
+[[maybe_unused]] void retire_direct_locked() {
     if (g_direct.id) {
         g_direct_retire.push_back(g_direct);
         g_direct = {};
@@ -3871,7 +3871,7 @@ void direct_present(const DirectPresentCmd& c) {
 }
 
 // A frame that went to the display directly is needed in memory after all: something is to be seen over it, or it stays.
-void direct_read() {
+[[maybe_unused]] void direct_read() {
     const u32 want = __atomic_load_n(&g_header->direct_want, __ATOMIC_ACQUIRE);
     DirectFrame f;
     memcpy(&f, const_cast<DirectFrame*>(&g_header->direct_read), sizeof f);
