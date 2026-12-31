@@ -919,6 +919,8 @@ struct Variant {
     VkDescriptorSetLayout set = {};
     std::vector<VkDescriptorPoolSize> sizes;
     std::vector<dxbc::Slot> constants;  // in the order of their bindings
+    u64 code = 0;   // a hash of its SPIR-V, and its length
+    u32 words = 0;
     VkDescriptorSetLayout fetch = {};   // of a merged shader: its set for the vertices
 };
 struct Shader {
@@ -1282,6 +1284,8 @@ void make_set(Variant& v, VkShaderStageFlags stages) {
     VK(vkCreateDescriptorSetLayout(g_dev, &li, nullptr, &v.set));
 }
 
+u64 hash(const void* p, size_t n, u64 h = 0xcbf29ce484222325);
+
 Variant* variant(Shader& s, dxbc::Key& key) {
     if (s.failed) return nullptr;
     if (!s.variants.empty()) only_read(key, *s.variants[0]);
@@ -1303,12 +1307,14 @@ Variant* variant(Shader& s, dxbc::Key& key) {
     only_read(key, *v);
     v->key.texels = key.texels;
     v->module = module_of(spirv);
+    v->code = hash(spirv.data(), spirv.size() * 4);
+    v->words = u32(spirv.size());
     make_set(*v, kStageBits[int(s.stage)]);
     s.variants.push_back(std::move(v));
     return s.variants.back().get();
 }
 
-u64 hash(const void* p, size_t n, u64 h = 0xcbf29ce484222325) {
+u64 hash(const void* p, size_t n, u64 h) {
     auto* b = static_cast<const u8*>(p);
     for (; n >= 8; n -= 8, b += 8) {
         u64 v;
@@ -1349,6 +1355,61 @@ bool valid_pipeline_cache_header(const std::vector<u8>& data) {
     if (vendor != g_props.vendorID || device != g_props.deviceID) return false;
     return memcmp(data.data() + 16, g_props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
 }
+
+// ---- shaders on which the driver crashes ----
+// A driver's compiler may crash on a shader, and this process ends with it. The handler writes down which shaders these were, and the next time
+// their draws are left out: the program then goes on without them. Another version of the driver is asked again.
+
+std::vector<u64> g_crashed;
+int g_crash_file = -1;
+volatile u64 g_compiling = 0;
+struct sigaction g_before[NSIG];
+
+void crashed(int sig, siginfo_t*, void*) {
+    if (const u64 h = g_compiling; h && g_crash_file >= 0) (void)!write(g_crash_file, &h, sizeof h);
+    sigaction(sig, &g_before[sig], nullptr);  // the fault comes again, and whoever reports crashes sees it
+    if (sig == SIGABRT) raise(sig);
+}
+
+void init_crashes() {
+    const std::string path = pipeline_cache_path() + ".crashed";
+    g_crash_file = open(path.c_str(), O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (g_crash_file < 0) return;
+    for (u64 h; g_crashed.size() < 4096 && read(g_crash_file, &h, sizeof h) == sizeof h;) g_crashed.push_back(h);
+    if (!g_crashed.empty()) log("[gpu] this driver has crashed on %zu shaders: what they draw is left out", g_crashed.size());
+    struct sigaction sa{};
+    sa.sa_sigaction = crashed;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    for (int sig : {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE}) sigaction(sig, &sa, &g_before[sig]);
+}
+
+// Around a call that compiles these shaders. False if the driver is known to crash on them.
+struct Compiling {
+    bool may = true;
+    explicit Compiling(std::initializer_list<const Variant*> stages) {
+        static const u64 driver = hash(g_props.pipelineCacheUUID, VK_UUID_SIZE, hash(&g_props.driverVersion, 4));
+        u64 h = driver;
+        for (auto* v : stages) {
+            const u64 code = v ? v->code : 0;
+            h = hash(&code, sizeof code, h);
+        }
+        if (std::find(g_crashed.begin(), g_crashed.end(), h) != g_crashed.end()) {
+            may = false;
+            static std::vector<u64> told;
+            if (std::find(told.begin(), told.end(), h) != told.end()) return;
+            told.push_back(h);
+            std::string sizes;
+            for (auto* v : stages) sizes += " " + std::to_string(v ? v->words : 0);
+            log("[gpu] a pipeline is left out, the driver crashed on it: %016llx, words in each stage:%s", static_cast<unsigned long long>(h), sizes.c_str());
+            return;
+        }
+        g_compiling = h;
+        static const char* test = getenv("POCKETNT_GPU_CRASH");  // for the tests: the crash of a driver at the n-th pipeline
+        static int left = test ? atoi(test) : 0;
+        if (left && !--left) raise(SIGSEGV);
+    }
+    ~Compiling() { g_compiling = 0; }
+};
 
 void init_pipeline_cache() {
     std::vector<u8> initial;
@@ -1524,6 +1585,8 @@ Merged* merged(Shader* vertex, Shader* geometry, dxbc::Key* keys, u32 layout, u3
         return nullptr;
     }
     m.vertex.module = module_of(spirv);
+    m.vertex.code = hash(spirv.data(), spirv.size() * 4);
+    m.vertex.words = u32(spirv.size());
     const VkShaderStageFlags stage = so ? VK_SHADER_STAGE_COMPUTE_BIT : VK_SHADER_STAGE_VERTEX_BIT;
     make_set(m.vertex, stage);
     if (geometry) make_set(m.geometry, stage);
@@ -1798,6 +1861,8 @@ Pipeline make_pipeline(const PipelineKey& k) {
         gi.pNext = nullptr;
         gi.renderPass = render_pass(pass);
     }
+    Compiling now{k.stage[0], k.stage[1], k.stage[2], k.stage[3], k.stage[4]};
+    if (!now.may) return p;
     if (VkResult r = vkCreateGraphicsPipelines(g_dev, g_cache, 1, &gi, nullptr, &p.pipeline)) {
         log("[gpu] a pipeline cannot be made (%d)", r);
         p.pipeline = {};
@@ -1816,6 +1881,8 @@ Pipeline& compute_pipeline(Variant* v) {
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, v->module, "main", nullptr};
         ci.layout = p.layout;
+        Compiling now{v};
+        if (!now.may) return p;
         if (VkResult r = vkCreateComputePipelines(g_dev, g_cache, 1, &ci, nullptr, &p.pipeline)) log("[gpu] a compute pipeline cannot be made (%d)", r);
         else ++g_cache_new;
     }
@@ -4276,6 +4343,7 @@ int main(int argc, char** argv) {
     g_ring = static_cast<u8*>(m) + kHeader;
     init_device();
     init_pipeline_cache();
+    init_crashes();
     begin();
     std::thread(socket_thread).detach();
     g_header->ready = 1;

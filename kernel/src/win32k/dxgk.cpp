@@ -93,7 +93,16 @@ u32 blank_lines(u32 height) { return height / 24 + 1; }
 u64 memory_for_pictures() { return host_memory().total / 2; }
 
 // A phone's GPU has no memory of its own. Games ask for some all the same, as a PC's sets some aside: with none, DirectDraw tells of 32 MB.
-u64 memory_aside() { return std::min<u64>(host_memory().total / 8, 1ull << 30) & ~u64{0xFFFFF}; }
+// A graphics card of a computer has, and says how much.
+u64 memory_aside() {
+    if (auto& g = host_gpu_info(); g.valid && g.device_type == 2) {  // VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+        u64 most = 0;
+        for (auto& h : g.heaps)
+            if (h.flags & 1) most = std::max(most, h.size);  // VK_MEMORY_HEAP_DEVICE_LOCAL_BIT
+        if (most) return most & ~u64{0xFFFFF};
+    }
+    return std::min<u64>(host_memory().total / 8, 1ull << 30) & ~u64{0xFFFFF};
+}
 
 void put(u64 at, std::u16string_view v) {
     std::memcpy(gp<void>(at), v.data(), v.size() * 2);

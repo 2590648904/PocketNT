@@ -959,6 +959,13 @@ NTSYS(NtUserGetActiveProcessesDpis) {  // (count of what follows, *u32): one
 }
 NTSYS(NtUserThreadMessageQueueAttached) { return 0; }
 
+// GetPointerDevices({count} in and out, devices): no touch screen or pen, as with GetSystemMetrics. Some games take the count without looking at the answer.
+NTSYS(NtUserGetPointerDevices) {
+    u32* n = gp<u32>(c.arg(0));
+    if (!n) return set_last_error(c, 87), 0;  // ERROR_INVALID_PARAMETER
+    *n = 0;
+    return 1;
+}
 NTSYS(NtUserRegisterTouchHitTestingWindow) { return 1; }
 NTSYS(NtUserModifyWindowTouchCapability) { return 1; }        // RegisterTouchWindow: a finger is a mouse here
 NTSYS(NtUserSetProcessLaunchForegroundPolicy) { return 1; }  // any program may bring its window to the front

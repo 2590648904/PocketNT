@@ -188,6 +188,8 @@ if command -v zig >/dev/null; then
     guest addresses
     guest pieces
     guest unanswered -lrpcrt4
+    guest pointers -luser32
+    guest clrhost
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
     guest networks -lws2_32 -liphlpapi
     guest devices -lsetupapi -lcfgmgr32 -ladvapi32 -luser32
