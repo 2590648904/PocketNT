@@ -72,4 +72,19 @@ int main() {
     GetIconInfo(icon, &info);
     GetObjectW(info.hbmColor, sizeof b, &b);
     printf("the icon: %ldx%ld\n", b.bmWidth, b.bmHeight);
+    // The small icon of a class, which Windows makes of the large one, is an icon too, and no cursor with a place that points.
+    WNDCLASSEXW c{};
+    c.cbSize = sizeof c;
+    c.lpfnWndProc = DefWindowProcW;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.lpszClassName = L"pnt icons";
+    c.hIcon = icon;
+    RegisterClassExW(&c);
+    c.hIconSm = nullptr;
+    GetClassInfoExW(c.hInstance, c.lpszClassName, &c);
+    HICON copy = static_cast<HICON>(CopyImage(LoadCursorW(nullptr, IDC_CROSS), IMAGE_CURSOR, 0, 0, 0));
+    ICONINFO small{}, cursor{};
+    GetIconInfo(c.hIconSm, &small);
+    GetIconInfo(copy, &cursor);
+    printf("a class's small icon is one: %d, a copied cursor: %d\n", int(small.fIcon), int(cursor.fIcon));
 }
