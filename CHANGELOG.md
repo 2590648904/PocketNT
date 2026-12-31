@@ -5,6 +5,7 @@
 - **On a Mac**, Windows is installed also when PocketNT is in *Applications*. The last step ended with "the drivers could not be added" ([#986](https://github.com/everettjf/PocketNT/issues/986)). Windows that is there already is not touched.
 - **LibreOffice in dark colors** shows what is in its windows and menus. It painted them again without end, and other programs may have done the same ([#982](https://github.com/everettjf/PocketNT/issues/982)).
 - **Setup on a phone** goes on where the folder *Download* has a file with the name PocketNT, for example an app that was saved without its ending ([#990](https://github.com/everettjf/PocketNT/issues/990), [#954](https://github.com/everettjf/PocketNT/issues/954)).
+- **The gamepad on the screen, and any other,** work in games that bring an XInput library of their own (`xinput1_1.dll` to `xinput1_3.dll`), or use `xinput9_1_0.dll`. Such games saw none ([#971](https://github.com/everettjf/PocketNT/issues/971)).
 
 **Sound,** all by sinyuryuu
 
