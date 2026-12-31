@@ -191,6 +191,7 @@ if command -v zig >/dev/null; then
     guest fibers
     guest stackroom -lntdll
     guest ownguard
+    guest knowndll
     guest addresses
     guest pieces
     guest unanswered -lrpcrt4
