@@ -212,9 +212,30 @@ final class Programs {
                     return;
                 }
                 if (then != null) then.run();
-                else a.launch("C:\\Windows\\System32\\cmd.exe\t/c\t" + run);
+                else {
+                    a.launch("C:\\Windows\\System32\\cmd.exe\t/c\t" + run);
+                    if (p == OPENSSH) withSsh(a, p);
+                }
             });
         }, "pocketnt-program").start();
+    }
+
+    /** OpenSSH: when its installer is done, a console of its own with ssh in it, which prints how it is used. */
+    private void withSsh(PanelActivity a, Program p) {
+        final File done = new File(root, "ProgramData/PocketNT/" + p.id + ".done");
+        final long until = System.currentTimeMillis() + 120_000;
+        new Thread(() -> {
+            while (System.currentTimeMillis() < until && !done.isFile()) {
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            if (!done.isFile()) return;
+            done.delete();
+            a.runOnUiThread(() -> a.launch("C:\\Windows\\System32\\cmd.exe\t/k\tssh"));
+        }, "pocketnt-install").start();
     }
 
     private void fail(Program p, String why) {
