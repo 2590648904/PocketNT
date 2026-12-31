@@ -98,6 +98,28 @@ struct Splits {
                 of[m] = uint16_t(++count);
             }
     }
+
+    // Those with the fewest texels besides the ones asked for, from 1, then nought. Leaves have the same few shapes over and over.
+    static constexpr int kClose = 8;
+    const uint16_t* close_to(uint16_t mask) {
+        uint16_t* const have = close[mask];
+        if (known[mask]) return have;
+        int extra[kClose], n = 0;
+        for (int i = 0; i < count; ++i) {
+            if (mask & ~all[i].mask) continue;
+            const int more = std::popcount(uint16_t(all[i].mask & ~mask));
+            if (n == kClose && more >= extra[n - 1]) continue;
+            int at = n < kClose ? n++ : n - 1;
+            for (; at && extra[at - 1] > more; --at) extra[at] = extra[at - 1], have[at] = have[at - 1];
+            extra[at] = more, have[at] = uint16_t(i + 1);
+        }
+        known[mask] = true;
+        return have;
+    }
+
+private:
+    uint16_t close[65536][kClose] = {};
+    bool known[65536] = {};
 };
 
 void one_color(const Rgb& c, int alpha, uint8_t out[16]) {
@@ -162,7 +184,7 @@ void transcode_bc1(const uint8_t block[8], uint8_t out[16]) {
 
     // What is nothing gets a partition of its own. If there is none of its shape, one that has more: these texels are all of one color then,
     // so the best is where they are most alike. What is transparent stays so and black, and nothing else does.
-    static const Splits splits;
+    static Splits splits;  // only the thread that uploads is here
     const Split* best = nullptr;
     Rgb mean{};
     if (const uint16_t at = splits.of[nothing]) {
@@ -176,9 +198,9 @@ void transcode_bc1(const uint8_t block[8], uint8_t out[16]) {
             return float(4 * n1 + n2) - float(sum * sum) / float(n);
         };
         float least = spread(0xFFFF, &mean);
-        for (int i = 0; i < splits.count && least > 0; ++i) {
-            const Split& s = splits.all[i];
-            if (nothing & ~s.mask) continue;
+        const uint16_t* close = splits.close_to(nothing);
+        for (int i = 0; i < Splits::kClose && close[i] && least > 0; ++i) {
+            const Split& s = splits.all[close[i] - 1];
             if (const float v = spread(s.mask, nullptr); v < least) least = v, best = &s;
         }
         if (!best) return color_or_nothing(mean, nothing, out);
