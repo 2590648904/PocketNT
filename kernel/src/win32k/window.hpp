@@ -667,6 +667,7 @@ void fill_screen_metrics(u64 psi);  // sysparams.cpp
 void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list
 u64 view_of(Window* w);             // the window whose view shows this one, 0: the desktop does
+Window* dialog_of(Window* w);       // the window in a view that this one belongs to and is shown with, null: none
 bool in_front_view(Window* w);      // whether it is where the input goes
 Rect screen_for(Window* w);         // what a maximized window without a caption covers
 void set_view(Window* w, i32 cx, i32 cy);  // 0, 0: back to the desktop
