@@ -72,9 +72,11 @@ In a Windows program, **Alt+Shift** changes the input language and **Ctrl+Right 
 **Ctrl+Left Shift** to the previous one, as on Windows. One keyboard per language is enough. The focused window hears
 `WM_INPUTLANGCHANGE`. Android keeps **Alt+Space**, **Ctrl+Space** and **Meta+Space**.
 
-**Ctrl+Shift** switching can be turned off with *Ctrl+Shift switches keyboards* in the same menu. With it on, the keys both
-reach the program (for editors that use Ctrl+Shift for paragraph direction) and switch the keyboard; with it off only the
-program sees them. PocketNT shows the keyboard name after each switch.
+In editors that support paragraph direction, **Ctrl+Right Shift** sets the paragraph right-to-left (RTL) and
+**Ctrl+Left Shift** left-to-right (LTR): the chord still reaches the program, and the keyboard switches too.
+**Ctrl+Shift** switching can be turned off with *Ctrl+Shift switches keyboards* in the same menu; with it off,
+Ctrl+Right Shift / Ctrl+Left Shift only reach the program, so they set the paragraph direction and the keyboard
+stays as it is. PocketNT shows the keyboard name after each switch.
 
 *Mouse and trackpad for Windows only* is in the menu while one is connected. Android then keeps no gestures and no edges of the screen for
 itself, and the pointer is the one of the virtual mouse. Choose it again to go back. Games that keep the mouse in their window need this; a
