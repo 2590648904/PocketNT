@@ -204,7 +204,7 @@ struct Mode {  // D3DKMT_DISPLAYMODE, which has grown by a word at the end
 };
 static_assert(sizeof(Mode) == 0x2C);
 static Mode mode_of(i32 w, i32 h, u32 format) {
-    return {u32(w), u32(h), format, 60, {60, 1}, 1 /*progressive*/, 1 /*upright*/, 0, 1 /*the monitor can*/, 0};
+    return {u32(w), u32(h), format, refresh_rate(), {refresh_rate(), 1}, 1 /*progressive*/, 1 /*upright*/, 0, 1 /*the monitor can*/, 0};
 }
 
 // D3DKMT_QUERYADAPTERINFO {hAdapter, type, data, size:32}
@@ -487,7 +487,7 @@ NTSYS(NtUserQueryDisplayConfig) {
     u32& n = *gp<u32>(c.arg(1));
     if (n < 1) return st::BUFFER_TOO_SMALL;
     n = 1;
-    const u32 w = u32(screen()->width), h = u32(screen()->height), all_w = w + 160, all_h = h + blank_lines(h), rate = all_w * all_h * 60;
+    const u32 w = u32(screen()->width), h = u32(screen()->height), all_w = w + 160, all_h = h + blank_lines(h), rate = all_w * all_h * refresh_rate();
     struct Path {
         u32 valid[2], unknown0[2], luid[2], source, target;
         u32 pixel_rate[2], lines[2], pictures[2], active[2], total[2], standard, order;  // DISPLAYCONFIG_VIDEO_SIGNAL_INFO
@@ -500,7 +500,7 @@ NTSYS(NtUserQueryDisplayConfig) {
     q.target = kTarget;
     q.pixel_rate[0] = rate;
     q.lines[0] = rate, q.lines[1] = all_w;
-    q.pictures[0] = 60, q.pictures[1] = 1;
+    q.pictures[0] = refresh_rate(), q.pictures[1] = 1;
     q.active[0] = w, q.active[1] = h, q.total[0] = all_w, q.total[1] = all_h;
     q.standard = 255, q.order = 1;  // none, progressive
     q.technology = 0x80000000;      // built in
@@ -584,7 +584,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
             gp<Rect>(p + 0x66C)[0] = {0, 0, i32(w), i32(h)};
             put(p + 0x67C, u"\\\\.\\DISPLAY1");
             // {target, in use, width, height, format, pictures a second x 2, rotation, scaling, rectangle, .., bits a channel}
-            const u32 shown[] = {kTarget, 1, w, h, 4, 60, 1, 1, 1, 0, 0, w, h, 0, 0, 8};
+            const u32 shown[] = {kTarget, 1, w, h, 4, refresh_rate(), 1, 1, 1, 0, 0, w, h, 0, 0, 8};
             std::memcpy(gp<void>(p + 0x77C), shown, sizeof shown);
             // Red, green, blue and white of sRGB in 1/1024; the darkest, the brightest and the brightest whole picture in 1/10000 nit.
             const u32 colours[] = {655, 338, 307, 614, 154, 61, 320, 337, 5000, 2700000, 2700000};
@@ -802,7 +802,7 @@ static u64 give_back(std::vector<std::shared_ptr<Semaphore>> places, u64 chain, 
     const u64 now = display_clock();
     if (last.size() > 32) std::erase_if(last, [&](auto& l) { return l.second < now; });
     u64& until = last[chain];
-    until = std::max(now, until + pictures * kPicture);
+    until = std::max(now, until + pictures * picture_time());
     const u64 seen = until;
     if (places.empty()) return seen;
     kept.emplace(seen, std::move(places));
@@ -866,7 +866,7 @@ static u64 frame_done(u64 p) {
     if (auto f = !whose && chain ? shown_frame(*gp<u64>(p + 0x180)) : nullptr) whose = 1ull << 63 | f->surface;
     const u64 seen = give_back(std::move(places), whose, interval);
     // The object of a chain may be there and the program not wait for it: then it has more under way than there are places.
-    return interval ? seen - std::min(seen, (waited ? kMostFrames : kFrames - 1) * interval * kPicture) : 0;
+    return interval ? seen - std::min(seen, (waited ? kMostFrames : kFrames - 1) * interval * picture_time()) : 0;
 }
 
 // Memory for a frame, of an earlier one of the same size if there is one: new memory for each has to be cleared by
@@ -1065,12 +1065,12 @@ NTSYS(NtGdiDdDDIPresent) {
 }
 
 // D3DKMT_GETSCANLINE {hAdapter, source, in the vertical blank:8 @8 out, line@0xC out}: Direct3D 9 asks until
-// the picture is where it wants to present. There is no such beam: a clock tells, at 60 pictures a second.
+// the picture is where it wants to present. There is no such beam: a clock tells, at refresh_rate().
 NTSYS(NtGdiDdDDIGetScanLine) {
     u64 p = c.arg(0);
     if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
     u64 height = static_cast<u64>(screen()->height), blank = blank_lines(u32(height));
-    u64 line = display_clock() % kPicture * (height + blank) / kPicture;
+    u64 line = display_clock() % picture_time() * (height + blank) / picture_time();
     *gp<u8>(p + 8) = line >= height;
     *gp<u32>(p + 0xC) = static_cast<u32>(line >= height ? 0 : line);
     return st::SUCCESS;
@@ -1082,7 +1082,7 @@ NTSYS(NtGdiDdDDIWaitForVerticalBlankEvent) {
     u64 p = c.arg(0);
     if (!p || !is_adapter(*gp<u32>(p)) || *gp<u32>(p + 8)) return st::INVALID_PARAMETER;
     const u64 now = display_clock(), height = static_cast<u64>(screen()->height), all = height + blank_lines(u32(height));
-    const u64 blank = now / kPicture * kPicture + kPicture * height / all, until = blank > now ? blank : blank + kPicture;
+    const u64 blank = now / picture_time() * picture_time() + picture_time() * height / all, until = blank > now ? blank : blank + picture_time();
     sleep_until(until);
     return st::SUCCESS;
 }
