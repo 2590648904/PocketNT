@@ -31,8 +31,15 @@ rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
 
 ID="${POCKETNT_APP_ID:-com.pocketnt.app}"
+RES="$ROOT/app/res"
+if [ "$ID" != "com.pocketnt.app" ]; then
+  # A build beside the usual one says so in its name.
+  cp -r "$ROOT/app/res" "$OUT/resrc"
+  sed -i -E "s/(<string name=\"app_name\"[^>]*>)[^<]*/\1PocketNT dev/" "$OUT/resrc/values/strings.xml"
+  RES="$OUT/resrc"
+fi
 sed -E "s/com\.pocketnt\.app\.(files|documents)\"/$ID.\1\"/" "$ROOT/app/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
-"$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
+"$BT/aapt2" compile --dir "$RES" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \
   $([[ -n "${POCKETNT_RELEASE:-}" ]] || echo --debug-mode) \
