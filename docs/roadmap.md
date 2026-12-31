@@ -284,7 +284,20 @@ and full-screen games with Direct3D 9. The [changelog](../CHANGELOG.md) has them
 frame in two seconds. The driver has to offer Windows' runtime the interface of Direct3D 9 beside that of 10 and 11.
 
 **Graphics drivers** from open pull requests, which need tests on Adreno, Mali and PowerVR: compiled shaders that are kept ([#789](https://github.com/everettjf/PocketNT/pull/789)), commands in
-batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers as ARM64EC code ([#791](https://github.com/everettjf/PocketNT/pull/791)), and textures as ASTC ([#807](https://github.com/everettjf/PocketNT/pull/807)).
+batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers as ARM64EC code ([#791](https://github.com/everettjf/PocketNT/pull/791)), and textures as ASTC ([#807](https://github.com/everettjf/PocketNT/pull/807)). Also a driver of
+one's own, such as Turnip for Adreno ([#848](https://github.com/everettjf/PocketNT/pull/848)), and Vulkan for Windows programs in windows ([#849](https://github.com/everettjf/PocketNT/pull/849)); a driver that crashes must not keep Windows from starting.
+
+**The screen:** as many frames as it can show, not 60 only, and no black bar beside the camera ([#851](https://github.com/everettjf/PocketNT/pull/851)); a pointer that shows when a program is busy ([#854](https://github.com/everettjf/PocketNT/pull/854)).
+
+**Linux:** fonts for Chinese, Japanese and Korean on Fedora ([#853](https://github.com/everettjf/PocketNT/pull/853)), more open files ([#855](https://github.com/everettjf/PocketNT/pull/855)), an icon in the tray ([#857](https://github.com/everettjf/PocketNT/pull/857)), and the real size of the graphics card's memory
+([#856](https://github.com/everettjf/PocketNT/issues/856)).
+
+**Causes that are known from logs:**
+
+- Huawei's Android ends the desktop with `setjmp checksum mismatch` ([#471](https://github.com/everettjf/PocketNT/issues/471)): the kernel gets a way of its own to go back to an earlier place.
+- An x64 program that starts .NET Framework itself says that it has to be installed again, as UltraViewer's setup does ([#654](https://github.com/everettjf/PocketNT/issues/654)).
+- Edge's sign-in with an account ends with 0x80070490 ([#681](https://github.com/everettjf/PocketNT/issues/681)).
+- Chinese with a keyboard with keys, on Huawei's own input method ([#678](https://github.com/everettjf/PocketNT/issues/678)).
 
 
 **Windows:** the panels of MetaTrader's Expert Advisors ([#605](https://github.com/everettjf/PocketNT/issues/605)).
@@ -293,7 +306,6 @@ batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers
 
 - Douyin and Soda Music ([#627](https://github.com/everettjf/PocketNT/issues/627)) on phones other than ours, Argus ([#533](https://github.com/everettjf/PocketNT/issues/533)), Steam's menus and the
   border of its window ([#529](https://github.com/everettjf/PocketNT/issues/529)).
-- Two large pictures in an embedded browser, in 32-bit programs ([#610](https://github.com/everettjf/PocketNT/issues/610)).
 - What packers find different from Windows ([#613](https://github.com/everettjf/PocketNT/issues/613), [#433](https://github.com/everettjf/PocketNT/issues/433)), as far as it is a plain fault of ours. Protections are not worked around.
 - Office's setup that ends with 30015-11 ([#634](https://github.com/everettjf/PocketNT/issues/634), [#637](https://github.com/everettjf/PocketNT/issues/637)): the same step that stops Paint, see below.
 - Pictures in the phone's camera folder that Paint.NET does not open ([#644](https://github.com/everettjf/PocketNT/issues/644)); Kontakt's window ([#645](https://github.com/everettjf/PocketNT/issues/645)).
@@ -303,8 +315,6 @@ batches ([#790](https://github.com/everettjf/PocketNT/pull/790)), 64-bit drivers
   Signing in with the QR code works.
 
 - Blender 3.6 for x64, which ends while it starts ([#695](https://github.com/everettjf/PocketNT/issues/695)).
-
-**Desktop:** *This PC* on it ([#699](https://github.com/everettjf/PocketNT/issues/699)).
 
 **Input:** clicks of a mouse or touchpad that come several times ([#625](https://github.com/everettjf/PocketNT/issues/625)). They come once on our phones, with a simulated USB mouse and with
 the touchpad on the screen; the log now says which event of Android brought each click, and we need one from a phone where it happens.
