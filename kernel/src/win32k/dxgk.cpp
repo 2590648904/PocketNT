@@ -600,6 +600,7 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
     std::vector<Mode> all;
     for (const ScreenMode& m : screen_modes()) {
         auto add = [&](u32 format) { all.push_back(mode_of(m.w, m.h, format)); };
+        if (m.bits == 8) continue;  // is DirectDraw's
         if (m.bits == 16) add(23 /*R5G6B5*/);
         else add(21 /*A8R8G8B8*/), add(32 /*A8B8G8R8*/);
     }
@@ -671,6 +672,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         gp<u32>(p + 0x14)[0] = gp<u32>(p + 0x14)[1] = 0;
         gp<u32>(p + 0x14)[2] = 8;
         return st::SUCCESS;
+    case -2:   // to Direct3D 9, which gives the card's name and numbers to programs from it
     case -21:  // to DXGI: the adapter, first as the one that shows, then as the one that draws
         if (size < 0x808) return st::INVALID_PARAMETER;
         std::memset(gp<void>(p + 0x14), 0, size - 0x14);
@@ -1005,7 +1007,7 @@ static std::shared_ptr<Frame> new_frame(size_t pixels, u64 surface, Stamp& has) 
 }
 
 // Frames of more or less than 8 bits a colour become 8-bit ones: R10G10B10A2, R16G16B16A16_FLOAT, which has linear light, and
-// B5G6R5, which older games draw.
+// B5G6R5, which older games draw. P8, of still older ones, has its colours in the palette that DirectDraw has realized.
 static void to_8_bits(const decltype(Object::what)& a, u64 memory, std::vector<u32>& out) {
     out.resize(size_t(a.width) * a.height);
     static const auto& curve = *[] {  // of sRGB, for 0..1 in 4096 steps
@@ -1016,9 +1018,14 @@ static void to_8_bits(const decltype(Object::what)& a, u64 memory, std::vector<u
         }
         return t;
     }();
+    std::array<u32, 256> colors;
+    if (a.format == 113) colors = screen_palette();
     for (u32 y = 0; y < a.height; ++y) {
         u32* to = out.data() + size_t(y) * a.width;
-        if (a.format == 85) {
+        if (a.format == 113) {
+            const u8* in = gp<u8>(memory + u64(y) * a.pitch);
+            for (u32 x = 0; x < a.width; ++x) to[x] = colors[in[x]];
+        } else if (a.format == 85) {
             const u16* in = gp<u16>(memory + u64(y) * a.pitch);
             for (u32 x = 0; x < a.width; ++x) {
                 const u32 v = in[x], r = v >> 11, g = v >> 5 & 0x3F, b = v & 0x1F;
@@ -1242,7 +1249,7 @@ NTSYS(NtGdiDdDDIPresent) {
     auto& a = src->what;
     // DXGI formats: B8G8R8A8, B8G8R8X8 and R8G8B8A8, each with their sRGB and typeless kin.
     bool bgra = (a.format >= 87 && a.format <= 88) || (a.format >= 90 && a.format <= 93), rgba = a.format >= 27 && a.format <= 29;
-    const bool other_bits = a.format == 10 || (a.format >= 23 && a.format <= 24) || a.format == 85;
+    const bool other_bits = a.format == 10 || (a.format >= 23 && a.format <= 24) || a.format == 85 || a.format == 113;
     if (!bgra && !rgba && !other_bits) {
         PN_INFO("[dxgk] a frame of format %u is not supported", a.format);
         return st::NOT_SUPPORTED;
