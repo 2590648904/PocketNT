@@ -140,6 +140,7 @@ bool g_divisor = false, g_null = false;
 // A GPU before Vulkan 1.3, or without what this needs of it: render passes and framebuffers instead of dynamic
 // rendering, the state in the pipelines, and things with nothing in them where a descriptor would be null.
 bool g_old = false;
+bool g_host_reset = true;  // the processor may reset queries; else the commands do
 bool g_dma_buf = false;
 PFN_vkGetMemoryFdPropertiesKHR p_fd_types;
 #ifdef __ANDROID__
@@ -359,13 +360,15 @@ void init_device() {
         f.pNext = &demote;
         tail = &draw.pNext;
         const bool in_1_2 = g_props.apiVersion >= VK_API_VERSION_1_2;  // which took in all but the last
-        for (const char* name : {"VK_KHR_shader_float_controls", "VK_KHR_spirv_1_4", "VK_EXT_host_query_reset"})
-            if (!want(name) && !in_1_2) die(name);
+        const bool newer = (want("VK_KHR_shader_float_controls") && want("VK_KHR_spirv_1_4")) || in_1_2;  // the second needs the first
+        want("VK_EXT_host_query_reset");
         if (!want("VK_EXT_shader_demote_to_helper_invocation")) f.pNext = &reset;
         want("VK_KHR_sampler_mirror_clamp_to_edge");
         want("VK_EXT_shader_viewport_index_layer");
-        dxbc::write_older();
+        dxbc::write_older(newer && !lacks("spirv14"));
         dxbc::check_buffers();
+    } else if (lacks("spirv14")) {
+        dxbc::write_older(false);
     }
     VkPhysicalDeviceTransformFeedbackFeaturesEXT xfb{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT};
     VkPhysicalDeviceRobustness2FeaturesEXT robust{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
@@ -397,7 +400,7 @@ void init_device() {
     g_divisor = divisor.vertexAttributeInstanceRateDivisor && !lacks("divisor");
     g_null = robust.nullDescriptor && !lacks("null");
     if (!v13.dynamicRendering) g_old = true;
-    if (!new_api && !reset.hostQueryReset) die("queries cannot be reset");
+    g_host_reset = (new_api || reset.hostQueryReset) && !lacks("reset");
     if ((new_api ? !v13.shaderDemoteToHelperInvocation : !demote.shaderDemoteToHelperInvocation) || lacks("demote")) dxbc::kill_pixels();
     // Qualcomm's own driver 512.615, and no other: many phones have a 512, and only this one was tried. The first number has 10 bits, more
     // than VK_API_VERSION_MAJOR takes.
@@ -1138,6 +1141,8 @@ Table<SamplerState> g_samplers;
 
 // ---- submissions ----
 
+VkCommandBuffer g_cmd;
+
 enum PoolKind { OcclusionPool, TimestampPool, StreamPool, kPools };
 constexpr u32 kQuerySlots = 4096;  // of one pool
 struct FreeSlot {
@@ -1162,7 +1167,7 @@ struct QuerySlot {
     PoolKind pool;
     VkQueryPool in;
     u32 at;
-    explicit QuerySlot(PoolKind p) : pool(p) {
+    explicit QuerySlot(PoolKind p) : pool(p) {  // outside of a rendering
         {
             std::lock_guard lk(g_slot_mu);
             auto& f = g_free_slots[p];
@@ -1172,7 +1177,8 @@ struct QuerySlot {
             in = f.back().in, at = f.back().at;
             f.pop_back();
         }
-        vkResetQueryPool(g_dev, in, at, 1);
+        if (g_host_reset) vkResetQueryPool(g_dev, in, at, 1);
+        else vkCmdResetQueryPool(g_cmd, in, at, 1);
     }
     ~QuerySlot() {
         std::lock_guard lk(g_slot_mu);
@@ -1361,7 +1367,6 @@ void completion_thread() {
 
 Submission* g_now;
 u64 g_begun = 0;  // submissions so far: g_now may be the same object again, and its serial too (flush_and_wait)
-VkCommandBuffer g_cmd;
 
 // Clean even a destination before submitting: a dirty CPU line must not evict
 // over the GPU's result. Only GPU writes need a second pass after the fence.
@@ -4406,6 +4411,7 @@ void run(const Command* c) {
         auto& k = as<QueryCmd>(c);
         Finished f{QueryType(k.type), k.result, {}, {}};
         if (f.type == QueryType::Timestamp) {
+            if (!g_host_reset) end_rendering();
             f.slots.push_back(std::make_shared<QuerySlot>(TimestampPool));
             vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f.slots[0]->in, f.slots[0]->at);
         } else {

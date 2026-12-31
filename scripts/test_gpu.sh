@@ -21,7 +21,7 @@ kinds=(
     "no-geometry:POCKETNT_GPU_LACKS=geometry,streams"
     "vulkan11:POCKETNT_GPU_OLD=1"
     "vulkan11-mali:POCKETNT_GPU_OLD=1 POCKETNT_GPU_MEMORY=imported POCKETNT_GPU_LACKS=null,divisor,streamed,bc,rgtc,bptc"
-    "vulkan11-bare:POCKETNT_GPU_OLD=1 POCKETNT_GPU_LACKS=null,divisor,d24,4444,rgb32,demote,texels"
+    "vulkan11-bare:POCKETNT_GPU_OLD=1 POCKETNT_GPU_LACKS=null,divisor,d24,4444,rgb32,demote,texels,spirv14,reset"
 )
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
