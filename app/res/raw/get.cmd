@@ -6,7 +6,7 @@ cd /d "%~dp0"
 set Z="%ProgramFiles%\7-Zip\7z.exe"
 title Installing...
 echo.
-echo   Installing. This window closes by itself when it is done.
+if "%1"=="openssh" (echo   Installing OpenSSH...) else echo   Installing. This window closes by itself when it is done.
 echo.
 goto %1
 
@@ -99,3 +99,10 @@ exit /b 1
 
 :done
 echo ok>%1.done
+if "%1"=="openssh" (
+    endlocal
+    cd /d "%USERPROFILE%"
+    title OpenSSH
+    cls
+    ssh
+)
