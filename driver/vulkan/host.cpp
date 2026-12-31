@@ -179,15 +179,21 @@ VkResult allocate(VkDevice d, VkMemoryAllocateInfo info, VkDeviceMemory* out) {
         m.size = (info.allocationSize + 4095) & ~4095ull;
         m.fd = linux_memory(m.size, cached);
         VkMemoryFdPropertiesKHR fp{VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR, nullptr, 0};
-        if (m.fd >= 0 && cached == !m.coherent && vk.GetMemoryFdPropertiesKHR(d, g_kind, m.fd, &fp) == VK_SUCCESS &&
-            (fp.memoryTypeBits >> info.memoryTypeIndex & 1)) {
+        uint32_t type = info.memoryTypeIndex;
+        if (m.fd >= 0 && cached == !m.coherent && vk.GetMemoryFdPropertiesKHR(d, g_kind, m.fd, &fp) == VK_SUCCESS && fp.memoryTypeBits) {
+            // Mali takes it only as its cached kind. What is not cached is the same for the processor and the GPU all the same.
+            if (!(fp.memoryTypeBits >> type & 1)) type = uint32_t(__builtin_ctz(fp.memoryTypeBits));
             VkImportMemoryFdInfoKHR im{VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, info.pNext, g_kind, dup(m.fd)};
             VkMemoryAllocateInfo with = info;
             with.pNext = &im;
             with.allocationSize = m.size;
+            with.memoryTypeIndex = type;
             r = vk.AllocateMemory(d, &with, nullptr, out);
             if (r != VK_SUCCESS) close(im.fd);  // otherwise it is the driver's
         }
+        if (r != VK_SUCCESS && g_say)
+            fprintf(stderr, "[vulkan] Linux' memory of %llu bytes is not taken as type %u: descriptor %d, cached %d, types %x\n", (unsigned long long)m.size,
+                    info.memoryTypeIndex, m.fd, cached, fp.memoryTypeBits);
         if (r != VK_SUCCESS && m.fd >= 0) close(m.fd), m.fd = -1;
         m.given = r == VK_SUCCESS;
     } else if (seen && g_way == Way::Ours) {

@@ -150,6 +150,7 @@ final class Kernel {
             // Where 32-bit programs look for the same names.
             {"pntshell.exe", "SysWOW64/pntshell.exe"}, {"pntd3d32.dll", "SysWOW64/pntd3d.dll"}, {"pntaudio32.dll", "SysWOW64/pntaudio.dll"},
             {"pntsxs32.dll", "SysWOW64/pntsxs.dll"}, {"pntui32.dll", "SysWOW64/pntui.dll"}, {"pntgl32.dll", "SysWOW64/pntgl.dll"},
+            {"pntvk32.dll", "SysWOW64/pntvk.dll"}, {"pntvk.json", "SysWOW64/pntvk.json"},
         };
         for (String[] one : ours) {
             String name = one[0];

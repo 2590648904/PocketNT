@@ -406,7 +406,11 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
                     if (nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\System32\\pntvk.json", rp)) && rp.exists)
                         return answer_multi(u"C:\\Windows\\System32\\pntvk.json");
                 }
-                // VulkanDriverNameWow is intentionally omitted until 32-bit x86 pntvk32.dll is stable.
+                if (want == u"VULKANDRIVERNAMEWOW") {
+                    ResolvedPath rp;
+                    if (nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\SysWOW64\\pntvk.json", rp)) && rp.exists)
+                        return answer_multi(u"C:\\Windows\\SysWOW64\\pntvk.json");
+                }
             }
         }
         *gp<u32>(data + 0x218) = 0;

@@ -1810,8 +1810,7 @@ static void load_display_keys() {
     g_replaying = prev;
 }
 
-// Registers PocketNT's Vulkan ICD manifest under HKLM\SOFTWARE\Khronos\Vulkan\Drivers
-// when both the host pntvk daemon and the Windows ICD files are present.
+// Where Windows' Vulkan library looks for drivers: ours, when it is there.
 static void load_vulkan_keys() {
     if (g_vulkan_keys_loaded || !g_root) return;
     g_vulkan_keys_loaded = true;
@@ -1826,8 +1825,12 @@ static void load_vulkan_keys() {
         if (RegNode* sw = reg_child(*machine, u"SOFTWARE")) {
             RegNode& drv64 = ensure(ensure(ensure(*sw, u"Khronos", true), u"Vulkan", true), u"Drivers", true);
             set_dword(drv64, u"C:\\Windows\\System32\\pntvk.json", 0);
-            // WOW6432Node is intentionally not registered until 32-bit x86 pntvk32.dll is stable,
-            // so 32-bit apps probing Vulkan fall back cleanly to Direct3D/OpenGL instead of crashing.
+            ResolvedPath j32, d32;
+            if (nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\SysWOW64\\pntvk.json", j32)) && j32.exists &&
+                nt_success(resolve_nt_path(u"\\??\\C:\\Windows\\SysWOW64\\pntvk.dll", d32)) && d32.exists) {
+                RegNode& wow = ensure(*sw, u"WOW6432Node", false);
+                set_dword(ensure(ensure(ensure(wow, u"Khronos", true), u"Vulkan", true), u"Drivers", true), u"C:\\Windows\\SysWOW64\\pntvk.json", 0);
+            }
         }
     }
     g_replaying = prev;
