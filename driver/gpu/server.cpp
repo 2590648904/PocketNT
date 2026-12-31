@@ -809,6 +809,30 @@ int make_arena(const ArenaRequest& q) {
     return fd;
 }
 
+struct DirectSlot {
+    AHardwareBuffer* ahb = nullptr;
+    VkImage image = {};
+    VkDeviceMemory memory = {};
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    u32 w = 0, h = 0;
+};
+struct DirectSwapchain {
+    u32 id = 0;
+    u32 w = 0, h = 0;
+    DirectSlot slots[kDirectSlots];
+};
+std::mutex g_direct_mu;
+DirectSwapchain g_direct;
+std::vector<DirectSwapchain> g_direct_retire;
+u32 g_direct_next_id = 1;
+
+void retire_direct_locked() {
+    if (g_direct.id) {
+        g_direct_retire.push_back(g_direct);
+        g_direct = {};
+    }
+}
+
 #ifdef __APPLE__
 std::vector<std::string> g_files;
 
@@ -846,30 +870,6 @@ void socket_thread() {
 }
 #else
 [[noreturn]] void end();
-struct DirectSlot {
-    AHardwareBuffer* ahb = nullptr;
-    VkImage image = {};
-    VkDeviceMemory memory = {};
-    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    u32 w = 0, h = 0;
-};
-struct DirectSwapchain {
-    u32 id = 0;
-    u32 w = 0, h = 0;
-    DirectSlot slots[kDirectSlots];
-};
-std::mutex g_direct_mu;
-DirectSwapchain g_direct;
-std::vector<DirectSwapchain> g_direct_retire;
-u32 g_direct_next_id = 1;
-
-void retire_direct_locked() {
-    if (g_direct.id) {
-        g_direct_retire.push_back(g_direct);
-        g_direct = {};
-    }
-}
-
 #ifdef __ANDROID__
 u32 make_direct_swapchain(u32 swap_id, u32 w, u32 h, AHardwareBuffer* out_ahbs[kDirectSlots]) {
     if (!p_android || !swap_id || !w || !h || w > 8192 || h > 8192) return 0;

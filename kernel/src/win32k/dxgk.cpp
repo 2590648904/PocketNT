@@ -224,7 +224,7 @@ NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
 NTSYS(NtGdiDdDDIOpenAdapterFromDeviceName) {
     u64 p = c.arg(0);
     if (!p) return st::INVALID_PARAMETER;
-    const u64 name_ptr = g_wow ? *gp<u32>(p) : *gp<u64>(p);
+    const u64 name_ptr = *gp<u64>(p);  // a 32-bit program's, too: wow64win.dll made it one of 64 bits
     if (!name_ptr) return st::INVALID_PARAMETER;
     std::u16string name;
     for (u32 i = 0; i < 260; ++i) {
@@ -233,10 +233,9 @@ NTSYS(NtGdiDdDDIOpenAdapterFromDeviceName) {
         name.push_back(ch);
     }
     const bool gpu = have_gpu() && upcase(name).find(u"BASICRENDER") == std::u16string::npos;
-    const u64 out_off = g_wow ? 4 : 8;
-    *gp<u32>(p + out_off) = gpu ? kGpu : kAdapter;
-    gp<u32>(p + out_off + 4)[0] = gpu ? kGpuLuidLow : kLuidLow;
-    gp<u32>(p + out_off + 4)[1] = kLuidHigh;
+    *gp<u32>(p + 8) = gpu ? kGpu : kAdapter;
+    gp<u32>(p + 12)[0] = gpu ? kGpuLuidLow : kLuidLow;
+    gp<u32>(p + 12)[1] = kLuidHigh;
     return st::SUCCESS;
 }
 // D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME {DeviceName[32], hAdapter@0x40 out, AdapterLuid@0x44 out, VidPnSourceId@0x4C out}

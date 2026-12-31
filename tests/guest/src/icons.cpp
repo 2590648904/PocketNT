@@ -82,9 +82,9 @@ int main() {
     RegisterClassExW(&c);
     c.hIconSm = nullptr;
     GetClassInfoExW(c.hInstance, c.lpszClassName, &c);
-    HICON copy = static_cast<HICON>(CopyImage(LoadCursorW(nullptr, IDC_CROSS), IMAGE_CURSOR, 0, 0, 0));
+    HICON copy = static_cast<HICON>(CopyImage(LoadCursorW(nullptr, MAKEINTRESOURCEW(32515)), IMAGE_CURSOR, 0, 0, 0));
     ICONINFO small{}, cursor{};
     GetIconInfo(c.hIconSm, &small);
     GetIconInfo(copy, &cursor);
-    printf("a class's small icon is one: %d, a copied cursor: %d\n", int(small.fIcon), int(cursor.fIcon));
+    printf("a class's small icon is one: %d, a copied cursor: %d\n", c.hIconSm ? int(small.fIcon) : -1, int(cursor.fIcon));
 }

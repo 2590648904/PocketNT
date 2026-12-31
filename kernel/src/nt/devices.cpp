@@ -108,6 +108,9 @@ std::vector<ListedDevice> find_devices() {
         disp.driver.push_back({u"HardwareInformation.ChipType", adapter});
         disp.driver.push_back({u"HardwareInformation.DacType", u"Integrated"});
         disp.driver.push_back({u"HardwareInformation.BiosString", bios});
+        disp.driver.push_back({u"UserModeDriverName", u"C:\\Windows\\System32\\pntd3d.dll"});  // what DxDiag tells games as the driver
+        disp.driver.push_back({u"UserModeDriverNameWow", u"C:\\Windows\\SysWOW64\\pntd3d.dll"});
+        disp.driver.push_back({u"InstalledDisplayDrivers", u"pntd3d"});
     }
     const std::u16string shows = disp.id;
     add({u"DISPLAY\\PNT0001", kMonitor, u"Monitor", u"Generic PnP Monitor", u"", u"(Standard monitor types)", u"1&0&UID0", 0, shows}).values[0].second = u"MONITOR\\PNT0001";
