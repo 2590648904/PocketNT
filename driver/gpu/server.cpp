@@ -467,6 +467,9 @@ void init_device() {
     constexpr VkFormatFeatureFlags kTexture = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     g_decode_bc = lacks("bc") || missing({VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC1_RGBA_SRGB_BLOCK, VK_FORMAT_BC2_UNORM_BLOCK, VK_FORMAT_BC2_SRGB_BLOCK,
                                           VK_FORMAT_BC3_UNORM_BLOCK, VK_FORMAT_BC3_SRGB_BLOCK}, kTexture);
+    // BC2 to BC7 lose more as ASTC, or gain nothing.
+    g_astc_bc1 = g_decode_bc && !lacks("transcode") && g_can.textureCompressionASTC_LDR &&
+                 !missing({VK_FORMAT_ASTC_4x4_UNORM_BLOCK, VK_FORMAT_ASTC_4x4_SRGB_BLOCK}, kTexture | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT);
     g_decode_rgtc = lacks("rgtc") || missing({VK_FORMAT_BC4_UNORM_BLOCK, VK_FORMAT_BC4_SNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC5_SNORM_BLOCK}, kTexture);
     g_decode_bptc = lacks("bptc") || missing({VK_FORMAT_BC6H_UFLOAT_BLOCK, VK_FORMAT_BC6H_SFLOAT_BLOCK, VK_FORMAT_BC7_UNORM_BLOCK, VK_FORMAT_BC7_SRGB_BLOCK}, kTexture);
     g_no_d24 = lacks("d24") || missing({VK_FORMAT_D24_UNORM_S8_UINT}, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
@@ -475,6 +478,7 @@ void init_device() {
     g_no_rgb32 = lacks("rgb32") || missing({VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32_SINT}, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT);
     if (tell && (g_decode_bc || g_decode_rgtc || g_decode_bptc))
         log("[gpu] unpacks%s%s%s itself", g_decode_bc ? " BC1-3" : "", g_decode_rgtc ? " BC4-5" : "", g_decode_bptc ? " BC6-7" : "");
+    if (tell && g_astc_bc1) log("[gpu] has BC1 as ASTC");
     if (tell && g_no_d24) log("[gpu] depth of 24 bits is of 32");
     for (u32 i = 1; i < 132; ++i) {
         Format x = format_of(i);
@@ -2447,7 +2451,7 @@ VkImageViewType view_type(u32 dim) {
 }
 
 VkImageView make_view(const ViewCmd& c, Image& im, u32 dimension, VkFormat* format) {
-    Format f = image_format(c.format);
+    Format f = image_format(c.format, im.format.astc);
     VkImageViewCreateInfo i{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     i.image = im.image;
     i.viewType = view_type(dimension);
@@ -3512,19 +3516,25 @@ VkBufferImageCopy region(const TransferCmd& c, const Image& im) {
     return r;
 }
 
-void upload_decoded(const TransferCmd& k, Image& im) {
+void upload_decoded(const TransferCmd& k, Image& im, const u8* data) {
     static constexpr u32 kTexel[8] = {0, 4, 4, 4, 1, 2, 8, 4};
-    u32 which = im.format.decode, texel = kTexel[which], block = im.format.bytes, bw = (k.w + 3) / 4, bh = (k.h + 3) / 4, row = bw * 4 * texel;
-    ScratchSlice s = scratch(u64(row) * bh * 4 * k.d);
+    u32 which = im.format.decode, texel = kTexel[which], block = im.format.bytes, bw = (k.w + 3) / 4, bh = (k.h + 3) / 4;
+    const bool astc = im.format.astc;
+    const u32 row = astc ? bw * 16 : bw * 4 * texel;
+    ScratchSlice s = scratch(u64(row) * bh * (astc ? 1 : 4) * k.d);
     auto* to = static_cast<u8*>(s.map);
     std::vector<u8> line(bw * block);
     for (u32 z = 0; z < k.d; ++z)
         for (u32 y = 0; y < bh; ++y) {
-            memcpy(line.data(), g_arenas[k.at.arena].map + k.at.offset + u64(z) * k.slice_pitch + u64(y) * k.row_pitch, line.size());
+            memcpy(line.data(), data + u64(z) * k.slice_pitch + u64(y) * k.row_pitch, line.size());
             for (u32 x = 0; x < bw; ++x) {
                 u8 a[16][4];
                 u16 h[16][4];
                 const u8* from = &line[x * block];
+                if (astc) {
+                    bptc::transcode_bc1(from, to + (u64(z) * bh + y) * row + x * 16);
+                    continue;
+                }
                 bool is_signed = im.is.format == 81 || im.is.format == 84 || im.is.format == 96;
                 switch (which) {
                 case 4: bptc::decode_bc4(from, is_signed, a[0], 1); break;
@@ -3548,7 +3558,8 @@ void upload_decoded(const TransferCmd& k, Image& im) {
     r.bufferImageHeight = bh * 4;
     r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, k.mip, k.layer, 1};
     r.imageOffset = {int(k.x), int(k.y), int(k.z)};
-    r.imageExtent = {std::min(k.w, im.width(k.mip) - k.x), std::min(k.h, im.height(k.mip) - k.y), k.d};  // whole blocks may reach over the edge
+    const u32 w = astc ? bw * 4 : k.w, h = astc ? bh * 4 : k.h;
+    r.imageExtent = {std::min(w, im.width(k.mip) - k.x), std::min(h, im.height(k.mip) - k.y), k.d};  // whole blocks may reach over the edge
     vkCmdCopyBufferToImage(g_cmd, s.buffer, im.image, im.layout, 1, &r);
 }
 
@@ -3578,10 +3589,74 @@ void transfer_padded(const TransferCmd& k, Image& im, bool up) {
     release_staging(held_staging);
 }
 
+// Copies to or from an image whose BC1 is ASTC.
+void copy_astc(const CopyImageCmd& k, Image& to, Image& from) {
+    const VkImageSubresourceLayers in{VK_IMAGE_ASPECT_COLOR_BIT, k.from_mip, k.from_layer, 1}, out{VK_IMAGE_ASPECT_COLOR_BIT, k.to_mip, k.to_layer, 1};
+    const VkOffset3D at{int(k.fx), int(k.fy), int(k.fz)}, goes{int(k.x), int(k.y), int(k.z)};
+    auto prepare = [&] {
+        if (&from == &to) return transition(from, VK_IMAGE_LAYOUT_GENERAL);
+        std::pair<Image*, VkImageLayout> tr[2] = {{&from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL}, {&to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL}};
+        transition_batch(tr, 2);
+    };
+    if (from.format.astc && to.format.astc) {
+        prepare();
+        // Whole blocks, or up to the edge. A level of 2x2 is a block too, but of another size than one of 4x4: then they go through a buffer.
+        const u32 w = (k.w + 3) / 4 * 4, h = (k.h + 3) / 4 * 4;
+        const VkExtent3D takes{std::min(w, from.width(k.from_mip) - k.fx), std::min(h, from.height(k.from_mip) - k.fy), k.d},
+                         gets{std::min(w, to.width(k.to_mip) - k.x), std::min(h, to.height(k.to_mip) - k.y), k.d};
+        if (takes.width == gets.width && takes.height == gets.height) {
+            const VkImageCopy r{in, at, out, goes, takes};
+            vkCmdCopyImage(g_cmd, from.image, from.layout, to.image, to.layout, 1, &r);
+            return;
+        }
+        ScratchSlice s = scratch(u64(w) * h * k.d);  // 16 bytes for 16 texels
+        const VkBufferImageCopy a{s.offset, w, h, in, at, takes}, b{s.offset, w, h, out, goes, gets};
+        vkCmdCopyImageToBuffer(g_cmd, from.image, from.layout, s.buffer, 1, &a);
+        barrier();
+        vkCmdCopyBufferToImage(g_cmd, s.buffer, to.image, to.layout, 1, &b);
+    } else if (to.format.astc && from.format.block == 1 && from.format.bytes == 8 && !from.deep) {
+        // Shaders that compress write blocks as numbers, each a texel, and have them copied.
+        ScratchSlice s = scratch(u64(k.w) * k.h * k.d * 8);
+        transition(from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        const VkBufferImageCopy r{s.offset, 0, 0, in, at, {k.w, k.h, k.d}};
+        vkCmdCopyImageToBuffer(g_cmd, from.image, from.layout, s.buffer, 1, &r);
+        const VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
+        vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
+        std::vector<StagingSlab> held;
+        held.swap(g_now->staging);  // keep it mapped until it is read
+        flush_and_wait();
+        TransferCmd t{};
+        t.mip = k.to_mip, t.layer = k.to_layer, t.x = k.x, t.y = k.y, t.z = k.z, t.w = k.w * 4, t.h = k.h * 4, t.d = k.d;
+        t.row_pitch = k.w * 8, t.slice_pitch = t.row_pitch * k.h;
+        upload_decoded(t, to, static_cast<const u8*>(s.map));
+        release_staging(held);
+    } else {
+        log("[gpu] copying format %u to %u is not implemented", from.is.format, to.is.format);
+    }
+}
+
+// Blocks cannot be cleared, only written. A few of them are enough: they are copied to one place after the other.
+void clear_astc(Image& im) {
+    constexpr u32 kSide = 256;
+    const u16 full = lacks("zero") ? 0xFFFF : 0;
+    const u16 block[8] = {0xFDFC, 0xFFFF, 0xFFFF, 0xFFFF, full, 0, full, full};  // one color
+    const u32 n = (std::min(im.width(0), kSide) + 3) / 4 * ((std::min(im.height(0), kSide) + 3) / 4);
+    ScratchSlice s = scratch(u64(n) * sizeof block);
+    for (u32 i = 0; i < n; ++i) memcpy(static_cast<u8*>(s.map) + i * sizeof block, block, sizeof block);
+    std::vector<VkBufferImageCopy> all;
+    for (u32 m = 0; m < im.is.mips; ++m)
+        for (u32 l = 0; l < im.is.layers; ++l)
+            for (u32 y = 0; y < im.height(m); y += kSide)
+                for (u32 x = 0; x < im.width(m); x += kSide)
+                    all.push_back({s.offset, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, m, l, 1}, {int(x), int(y), 0},
+                                   {std::min(kSide, im.width(m) - x), std::min(kSide, im.height(m) - y), 1}});
+    vkCmdCopyBufferToImage(g_cmd, s.buffer, im.image, im.layout, u32(all.size()), all.data());
+}
+
 void create_image(const ImageCmd& c) {
     auto im = std::make_shared<Image>();
     im->is = c;
-    im->format = image_format(c.format);
+    im->format = image_format(c.format, c.dimension != 1 && c.dimension != 3 && !(c.bind & 0xA0));  // only flat images can be of ASTC, and none is drawn on
     im->deep = (c.bind & 0x40) && im->format.depth;  // D3D11_BIND_DEPTH_STENCIL
     if (!im->vk()) im->deep = im->format.depth != VK_FORMAT_UNDEFINED;
     if (!im->vk()) {
@@ -3597,7 +3672,7 @@ void create_image(const ImageCmd& c) {
     const bool pair = spoiled && (im->vk() == VK_FORMAT_B8G8R8A8_UNORM || im->vk() == VK_FORMAT_B8G8R8A8_SRGB);
     // A pair has no VK_IMAGE_CREATE_ALIAS_BIT, which Vulkan wants here: with it the driver spoils them again.
     i.flags = im->deep || pair ? 0 : VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
-    if (im->format.block > 1 && !im->format.decode) i.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+    if (im->format.blocks()) i.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
     if (c.misc & 4) i.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;  // D3D11_RESOURCE_MISC_TEXTURECUBE
     if (c.dimension == 3 && (c.bind & 0x20)) i.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
     std::vector<VkFormat> formats;
@@ -3616,7 +3691,7 @@ void create_image(const ImageCmd& c) {
     if (im->deep && (c.bind & 0x40)) i.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (c.bind & 0x80) i.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     VkImageCompressionControlEXT plain{VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT, i.pNext, VK_IMAGE_COMPRESSION_DISABLED_EXT};
-    if (g_uncompressed) {
+    if (g_uncompressed && !im->format.astc) {
         if (g_compression_control) i.pNext = &plain;
         // What shaders write to at any place is not compressed either, and every driver knows that.
         VkImageFormatProperties p;
@@ -3645,7 +3720,12 @@ void create_image(const ImageCmd& c) {
     im->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     // Windows hands out memory that is zero, and programs count on it. Here it can be what an image before left, or, with the
     // compression of Mali, what is no picture at all. Blocks cannot be cleared.
-    if (im->format.block == 1 || im->format.decode) {
+    if (im->format.astc) {
+        end_rendering();
+        transition(*im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        clear_astc(*im);
+        g_dirty = true;
+    } else if (!im->format.blocks()) {
         end_rendering();
         transition(*im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         const VkImageSubresourceRange all{im->aspects(), 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
@@ -4071,7 +4151,7 @@ void run(const Command* c) {
         outside();
         if (im->format.decode) {
             if (im->format.decode == 8) transfer_padded(k, *im, up), g_dirty = true;
-            else if (up) upload_decoded(k, *im), g_dirty = true;
+            else if (up) upload_decoded(k, *im, g_arenas[k.at.arena].map + k.at.offset), g_dirty = true;
             else log("[gpu] reading back format %u is not implemented", im->is.format);
             break;
         }
@@ -4129,6 +4209,11 @@ void run(const Command* c) {
         Image *to = g_images.get(k.to), *from = g_images.get(k.from);
         if (!to || !from) break;
         outside();
+        if (to->format.astc || from->format.astc) {
+            copy_astc(k, *to, *from);
+            g_dirty = true;
+            break;
+        }
         if (from == to) {
             transition(*from, VK_IMAGE_LAYOUT_GENERAL);
         } else {
