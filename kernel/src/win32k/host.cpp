@@ -1099,7 +1099,7 @@ struct CameraProcess {
                                              [](auto& c) { return c.pid.load(std::memory_order_acquire) && c.running.load(std::memory_order_acquire); }) ? 1 : 0,
                                  std::memory_order_release);
         }
-        if (!g_camera_perm && (shared->perm_needed.load(std::memory_order_acquire) || shared->wanted.load(std::memory_order_acquire))) g_camera_perm = true;
+        // Only for a program that opens a camera: many, browsers above all, merely ask which ones there are.
         if (!g_camera_perm)
             g_camera_perm = std::any_of(std::begin(shared->clients), std::end(shared->clients),
                                         [](auto& c) { return c.pid.load(std::memory_order_acquire) && c.running.load(std::memory_order_acquire); });
@@ -1113,8 +1113,9 @@ struct CameraProcess {
         std::string path;
         for (const char* name : {"pntcamera", "libpntcamera.so"})
             if (path.empty() && access((dir + name).c_str(), X_OK) == 0) path = dir + name;
-        if (path.empty()) {
-            logf("[camera] daemon binary not found next to %s", dir.c_str());
+        if (path.empty()) {  // as on Linux and macOS: there are no cameras, and nobody has to wait for them
+            if (!shared->enum_ready.exchange(1)) logf("[camera] no pntcamera next to %s: no cameras", dir.c_str());
+            shared->wanted.store(0, std::memory_order_release);
             return;
         }
         pid = fork();

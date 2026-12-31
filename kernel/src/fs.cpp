@@ -415,8 +415,9 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out, struct 
             redirect(cur.substr(0, cur.rfind('.')) + "64.dll");  // if there is one
     }
     if (sxs) redirect(cur.substr(0, cur.rfind('/') + 1) + (ec_view() && ieq(comps[1], u"System32") ? "pntsxs64.dll" : "pntsxs.dll"));
-    if (mf) redirect(cur.substr(0, cur.rfind('/') + 1) + (ec_view() && ieq(comps[1], u"System32") ? "pntmf64.dll" : "pntmf.dll"));
-    if (devenum) redirect(cur.substr(0, cur.rfind('/') + 1) + (ec_view() && ieq(comps[1], u"System32") ? "pntdevenum64.dll" : "pntdevenum.dll"));
+    // Only where Windows has them: ours pass almost everything on to them.
+    if (mf && out.exists) redirect(cur.substr(0, cur.rfind('/') + 1) + (ec_view() && ieq(comps[1], u"System32") ? "pntmf64.dll" : "pntmf.dll"));
+    if (devenum && out.exists) redirect(cur.substr(0, cur.rfind('/') + 1) + (ec_view() && ieq(comps[1], u"System32") ? "pntdevenum64.dll" : "pntdevenum.dll"));
     // The Windows Update Agent ends the program that asks it if its other files are missing, as in a root made before 0.2.6:
     // there, there is no such agent, which programs take for an answer.
     struct stat agent;

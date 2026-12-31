@@ -88,7 +88,7 @@ rm -f build/guest/pntaudio64.lib build/guest/pntaudio64.pdb
 echo "[driver] build/guest/pntaudio64.dll (arm64ec)"
 arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -s -static -mguard=cf -fno-exceptions -fno-rtti -fms-extensions -shared \
     -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
-    -o build/guest/pntcamera64.dll driver/camera/*.cpp driver/camera/pntcamera.def -lole32 -loleaut32 -lmfplat -lmfuuid -luser32
+    -o build/guest/pntcamera64.dll driver/camera/*.cpp driver/camera/pntcamera.def -lole32 -loleaut32 -lmfplat -lmfuuid -luser32 -luuid
 rm -f build/guest/pntcamera64.lib build/guest/pntcamera64.pdb
 echo "[driver] build/guest/pntcamera64.dll (arm64ec)"
 arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -s -static -mguard=cf -fms-extensions -shared \

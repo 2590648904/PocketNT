@@ -4,6 +4,11 @@
 // Intercepts MFEnumDeviceSources, MFCreateDeviceSource, and MFCreateDeviceSourceActivate
 // for video capture (MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID). All other source
 // types (e.g. audio capture) are forwarded transparently to pntmf1.dll (Windows' mf.dll).
+// IMFMediaSourceEx is only declared for Windows 8 and later; llvm-mingw's headers ask WINVER for it.
+#undef WINVER
+#undef _WIN32_WINNT
+#define WINVER 0x0A00
+#define _WIN32_WINNT 0x0A00
 #include <initguid.h>
 
 #include "../audio/com.hpp"
@@ -699,7 +704,8 @@ bool resolve_requested_camera(IMFAttributes* attrs, UINT32& out_idx, camera::Inf
     bool vidcap = is_vidcap_request(attrs);
     LPWSTR sym = nullptr;
     UINT32 want_idx = 0;
-    bool has_sym = SUCCEEDED(attrs->GetAllocatedString(kDevSourceVidCapSymLink, &sym, nullptr)) && sym;
+    UINT32 sym_len = 0;
+    bool has_sym = SUCCEEDED(attrs->GetAllocatedString(kDevSourceVidCapSymLink, &sym, &sym_len)) && sym;
     bool is_ours = has_sym && parse_camera_symlink(sym, want_idx);
     if (sym) CoTaskMemFree(sym);
     if (!is_ours && !vidcap) return false;

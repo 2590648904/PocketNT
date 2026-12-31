@@ -146,9 +146,9 @@ NTSTATUS camera_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_le
     switch (code) {
         case camera::kEnum: {
             if (!out || out_len < sizeof(camera::EnumResult)) return st::BUFFER_TOO_SMALL;
-            if (!all->alive.load(std::memory_order_acquire)) {
-                wake_daemon(all);
-                // Wait briefly on first enumeration so Camera2 populates the list.
+            if (!all->alive.load(std::memory_order_acquire)) wake_daemon(all);
+            if (!all->enum_ready.load(std::memory_order_acquire)) {
+                // Wait briefly on first enumeration so Camera2 populates the list, also if another program has just started it.
                 const u64 deadline = win32k::now_ms() + 3000;
                 while (!all->enum_ready.load(std::memory_order_acquire) && win32k::now_ms() < deadline) {
                     const u32 seen = all->tick.load(std::memory_order_acquire);
