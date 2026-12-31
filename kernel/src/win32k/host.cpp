@@ -132,6 +132,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 struct Client {
     int fd = -1;
     bool known = false, gone = false, fresh = false;
+    bool rgba = false;  // client requested pre-swizzled R8G8B8A8 shared frame
     u64 view = 0;
     i32 w = 0, h = 0;  // what it asks for
     std::atomic<u32> new_dpi{0};
@@ -143,6 +144,7 @@ struct Client {
     int memory = -1;
     u8* frame = nullptr;
     i32 frame_w = 0, frame_h = 0;
+    std::vector<u32> compose_buf;  // BGRA scratch when view && rgba so DrawnCaret stays in BGRA
     Rect caret, caret_in;
     bool away = false;  // a view that was not drawn, since nobody saw it
     DrawnCaret drawn;
@@ -660,8 +662,10 @@ void look_at(Client& c, std::vector<std::string>& out) {
     }
     Rect k, in;
     if (!caret_position(k, &in)) {
-        const u8* frame = c.view ? c.frame : g_frame;
-        if (!frame || !c.drawn.position(reinterpret_cast<const u32*>(frame + kFrameHeader), c.view ? c.frame_w : g_w, c.view ? c.frame_h : g_h, k, in)) k = in = Rect{};
+        const u32* px = c.view ? (c.rgba && !c.compose_buf.empty() ? c.compose_buf.data()
+                                                                   : (c.frame ? reinterpret_cast<const u32*>(c.frame + kFrameHeader) : nullptr))
+                               : (g_frame ? reinterpret_cast<const u32*>(g_frame + kFrameHeader) : nullptr);
+        if (!px || !c.drawn.position(px, c.view ? c.frame_w : g_w, c.view ? c.frame_h : g_h, k, in)) k = in = Rect{};
     }
     if (std::memcmp(&k, &c.caret, sizeof k) != 0 || std::memcmp(&in, &c.caret_in, sizeof in) != 0) {
         c.caret = k;
@@ -717,6 +721,32 @@ void look_at(Client& c, std::vector<std::string>& out) {
 
 bool send_frame(Client& c, int memory, i32 w, i32 h);
 
+void swap_rb_rect(u32* dst, const u32* src, i32 stride, const Rect& r) {
+    for (i32 y = r.top; y < r.bottom; ++y) {
+        const size_t off = size_t(y) * stride + r.left;
+        swap_rb_row(dst + off, src + off, r.width());
+    }
+}
+
+bool ensure_client_frame(Client& c, i32 w, i32 h, const char* name) {
+    if (w <= 0 || h <= 0) return false;
+    if (c.frame && c.frame_w == w && c.frame_h == h) return true;
+    if (c.frame) munmap(c.frame, kFrameHeader + size_t(c.frame_w) * c.frame_h * 4);
+    if (c.memory >= 0) ::close(c.memory);
+    const size_t size = kFrameHeader + size_t(w) * h * 4;
+    c.memory = static_cast<int>(syscall(SYS_memfd_create, name, 1 /*MFD_CLOEXEC*/));
+    c.frame = nullptr;
+    c.frame_w = w;
+    c.frame_h = h;
+    if (c.memory < 0 || ftruncate(c.memory, static_cast<off_t>(size)) != 0) return false;
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, c.memory, 0);
+    if (p == MAP_FAILED) return false;
+    c.frame = static_cast<u8*>(p);
+    if (c.view && c.rgba) c.compose_buf.assign(size_t(w) * h, 0);
+    else c.compose_buf.clear();
+    return true;
+}
+
 // Gives the screen and the views the sizes they are to have.
 void arrange(std::vector<std::shared_ptr<Client>>& all) {
     static std::vector<std::shared_ptr<Client>> before;
@@ -726,7 +756,8 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
                 c->fresh = false;
                 if (c->w > 0) own_screen(c->w, c->h, c->new_dpi.exchange(0));
                 g_w = screen_w(), g_h = screen_h();
-                send_frame(*c, kFrameFd, g_w, g_h);
+                if (c->rgba && !ensure_client_frame(*c, g_w, g_h, "pocketnt-rgba")) c->rgba = false;
+                send_frame(*c, c->rgba ? c->memory : kFrameFd, g_w, g_h);
             }
         return;
     }
@@ -754,17 +785,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
                 vw = screen_w(), vh = screen_h();
             if (vw <= 0 || vh <= 0) continue;
             if (vw != c->frame_w || vh != c->frame_h || !c->frame) {
-                if (c->frame) munmap(c->frame, kFrameHeader + size_t(c->frame_w) * c->frame_h * 4);
-                if (c->memory >= 0) ::close(c->memory);
-                const size_t size = kFrameHeader + size_t(vw) * vh * 4;
-                c->memory = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-view", 1 /*MFD_CLOEXEC*/));
-                c->frame = nullptr;
-                c->frame_w = vw;
-                c->frame_h = vh;
-                if (c->memory < 0 || ftruncate(c->memory, static_cast<off_t>(size)) != 0) continue;
-                void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, c->memory, 0);
-                if (p == MAP_FAILED) continue;
-                c->frame = static_cast<u8*>(p);
+                if (!ensure_client_frame(*c, vw, vh, "pocketnt-view")) continue;
                 c->fresh = true;
                 set_view(w, vw, vh);
             } else if (!w->view_w) {
@@ -793,7 +814,10 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             c->fresh |= other;
             continue;
         }
-        if (!c->view && (c->fresh || other)) send_frame(*c, kFrameFd, g_w, g_h);
+        if (!c->view && (c->fresh || other)) {
+            if (c->rgba && !ensure_client_frame(*c, g_w, g_h, "pocketnt-rgba")) c->rgba = false;
+            send_frame(*c, c->rgba ? c->memory : kFrameFd, g_w, g_h);
+        }
         if (c->view && c->fresh && c->frame) send_frame(*c, c->memory, c->frame_w, c->frame_h);
         if (c->fresh || (other && !c->view)) display().dirty = Rect{0, 0, g_w, g_h};
         c->fresh = false;
@@ -954,10 +978,14 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
                     held = desktop_held = true;
                 }
                 if (c->frame && !part.empty()) {
-                    g_to = {reinterpret_cast<u32*>(c->frame + kFrameHeader), c->frame_w, c->frame_h, c->view};
+                    u32* bgra = c->rgba && !c->compose_buf.empty() ? c->compose_buf.data()
+                                                                   : reinterpret_cast<u32*>(c->frame + kFrameHeader);
+                    g_to = {bgra, c->frame_w, c->frame_h, c->view};
                     c->drawn.before(g_to.pixels, g_to.w, g_to.h, c->view, part);
                     compose(part);
                     if (c->drawn.after(g_to.pixels, g_to.w)) ev->notify_all();
+                    if (c->rgba && !c->compose_buf.empty())
+                        swap_rb_rect(reinterpret_cast<u32*>(c->frame + kFrameHeader), bgra, c->frame_w, part);
                     own[c.get()].push_back(changed(*c, part));
                 }
                 look_at(*c, own[c.get()]);
@@ -1007,7 +1035,12 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
             h->frames.fetch_add(1, std::memory_order_release);
             // Not to one that does not know the frame's size yet.
             for (auto& c : all)
-                if (c->known && !c->view && !c->fresh) say(*c, changed(*c, dirty));
+                if (c->known && !c->view && !c->fresh) {
+                    if (c->rgba && c->frame && c->frame_w == g_w && c->frame_h == g_h)
+                        swap_rb_rect(reinterpret_cast<u32*>(c->frame + kFrameHeader),
+                                     reinterpret_cast<const u32*>(g_frame + kFrameHeader), g_w, dirty);
+                    say(*c, changed(*c, dirty));
+                }
             unwritten = true;
         }
         if (const int needed = (power_required(now_ms()) & kDisplayRequired) != 0; desk && needed != awake) {
@@ -1215,6 +1248,19 @@ void take_line(const std::string& line, Client* from = nullptr) {
         display().ev.notify_all();
         return;
     }
+    if (from && line[0] == 'F') {
+        int fmt = 0;
+        if (std::sscanf(line.c_str(), "F %d", &fmt) == 1) {
+            std::lock_guard lk(g_clients_mu);
+            const bool want = fmt != 0;
+            if (from->rgba != want) {
+                from->rgba = want;
+                if (from->known) from->fresh = true;
+            }
+        }
+        if (from->known) display().ev.notify_all();
+        return;
+    }
     if (from && line[0] == 'g') {
         ++from->copied;
         if (from->held) display().ev.notify_all();
@@ -1306,7 +1352,8 @@ void follow_input_file(std::string p) {
 }
 
 bool send_frame(Client& c, int memory, i32 w, i32 h) {
-    std::string s = numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)}) + "\n";
+    std::string s = c.rgba ? numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader), 1}) + "\n"
+                           : numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)}) + "\n";
     iovec io{s.data(), s.size()};
     char ctl[CMSG_SPACE(sizeof(int))] = {};
     msghdr m{};
