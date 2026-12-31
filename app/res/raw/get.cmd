@@ -84,6 +84,8 @@ rd /s /q "%SystemRoot%\System32\OpenSSH-ARM64" 2>nul
 ren "%SystemRoot%\System32\OpenSSH-ARM64" OpenSSH
 if not exist "%SystemRoot%\System32\OpenSSH\ssh.exe" goto failed
 del openssh.zip
+rem A console of its own with ssh in it: without arguments it prints how it is used.
+start "" "%SystemRoot%\System32\cmd.exe" /k ssh
 goto done
 
 :icon
