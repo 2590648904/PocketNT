@@ -286,6 +286,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `dpi` | What programs are told on a screen with 192 DPI, also those that free user32 and load it again |
 | `look` | What windows and controls look like; pictures stretched and scrolled; regions of polygons |
 | `datagrams` | Datagrams that come at once wait until the program reads them; asking for a socket's events again and again slows nothing down |
+| `refused` | Datagrams to a place where nobody listens: a receive says so, and nothing if the program has turned that off; sends go on |
 
 ```bash
 ./scripts/test_gpu.sh
