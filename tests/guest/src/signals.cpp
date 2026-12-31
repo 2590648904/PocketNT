@@ -36,6 +36,7 @@ static bool wait(Ball& b, int me, int how) {
     }
     return r < 3;
 }
+static DWORD WINAPI idler(void* h) { return WaitForSingleObject(h, INFINITE); }
 template <int me>
 static DWORD WINAPI player(void* a) {
     Ball& b = *(Ball*)a;
@@ -92,10 +93,10 @@ int main(int n, char** a) {
     }
     const double before = signals();
     HANDLE idle = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    for (int i = 0; i < 300; ++i) CloseHandle(run([](void* h) -> DWORD { return WaitForSingleObject(h, INFINITE); }, idle));
+    for (int i = 0; i < 300; ++i) CloseHandle(run(idler, idle));
     Sleep(300);
     const double after = signals();
-    const bool quick = after < before * 2;
+    const bool quick = after < before * 2 || after < 4;  // looking through all of them took 6 us and more
     printf("300 threads wait for something else: signals as quick as before: %s\n", quick ? "yes" : "NO");
     if (!quick || GetEnvironmentVariableW(L"SIGNALS_TIMES", nullptr, 0)) printf("  %.2f us, then %.2f us\n", before, after);
 
