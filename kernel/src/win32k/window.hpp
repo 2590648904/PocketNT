@@ -634,6 +634,21 @@ struct Display {
     std::atomic<u32> notify_seq{0};
     char notify_title[256]{};
     char notify_body[512]{};
+    // Zero-readback AHardwareBuffer direct present coordination between guest processes and session host.
+    char session_socket[96];
+    std::atomic<u32> direct_clients{0};
+    std::atomic<u32> direct_next_id{1};
+    std::atomic<u64> direct_blocked{0};  // the window that is not to do so, as something is over it
+    std::atomic<u64> direct_watched{0};  // when somebody last read the screen, or a window of another program
+    // The window whose frames the display has directly from the GPU. What is composed has an old frame there, until `copied`.
+    struct DirectFlip {
+        std::atomic<u32> seq{0};     // of the last frame,
+        std::atomic<u32> copied{0};  // the last one that is in the window's own pixels too,
+        std::atomic<u32> ended{0};   // and the last one that a frame of the usual kind followed
+        u32 swap_id = 0, slot = 0, pid = 0;
+        u64 hwnd = 0, at = 0;        // when, in now_ms()
+        Rect rect{};
+        } direct_flip;
 };
 Display& display();
 // Draws the caret; r: the part of the frame being composed.

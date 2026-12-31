@@ -132,6 +132,11 @@ final class Link {
     private byte[] patchBytes = new byte[0];
     private ByteBuffer patchBuf;
     private Bitmap patch;
+    private volatile int ahbFd = -1;
+    private DirectFrame.Swapchain directSwap;
+    private volatile Bitmap directFrame;
+    private volatile Rect directRect;
+    private volatile int directLeft, directRight;  // what its edges fill beside a window that is maximized
 
     Link(String name, long window, int width, int height, Listener listener) {
         this.name = name;
@@ -195,6 +200,29 @@ final class Link {
         return frame;
     }
 
+    /** Draws that frame where it is on the desktop, of which one pixel is sx by sy large and begins at x, y. */
+    void drawDirect(Canvas canvas, float x, float y, float sx, float sy, Paint paint) {
+        Bitmap b = directFrame;
+        Rect r = directRect;
+        if (b == null || r == null || r.isEmpty()) return;
+        float left = x + r.left * sx, top = y + r.top * sy, right = x + r.right * sx, bottom = y + r.bottom * sy;
+        int w = b.getWidth(), h = b.getHeight();
+        if (directLeft > 0) canvas.drawBitmap(b, new Rect(0, 0, 1, h), new RectF(left - directLeft * sx, top, left, bottom), paint);
+        if (directRight > 0) canvas.drawBitmap(b, new Rect(w - 1, 0, w, h), new RectF(right, top, right + directRight * sx, bottom), paint);
+        canvas.drawBitmap(b, null, new RectF(left, top, right, bottom), paint);
+    }
+
+    private void closeDirect() {
+        directFrame = null;
+        directRect = null;
+        DirectFrame.Swapchain old = directSwap;
+        directSwap = null;
+        if (old != null) old.close();
+        int fd = ahbFd;
+        ahbFd = -1;
+        if (fd >= 0) DirectFrame.close(fd);
+    }
+
     void close() {
         open = false;
         LocalSocket s = socket;
@@ -214,6 +242,7 @@ final class Link {
             try {
                 s.connect(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
                 s.getOutputStream().write(("F 1\n" + hello() + "\ng\n").getBytes(StandardCharsets.UTF_8));
+                if (DirectFrame.available()) ahbFd = DirectFrame.connect(name, window);
                 synchronized (connected) {
                     socket = s;
                     connected.notifyAll();
@@ -222,6 +251,7 @@ final class Link {
             } catch (IOException | RuntimeException e) {
                 if (socket != null) Log.i(Kernel.TAG, "link: " + e);
             }
+            closeDirect();
             boolean lost = socket != null && open && !ended;
             socket = null;
             if (lost) listener.onLost();
@@ -311,6 +341,35 @@ final class Link {
             case 'd': {
                 int[] v = numbers(line);
                 copy(v[0], v[1], v[2], v[3]);
+                break;
+            }
+            case 'H': {
+                int[] v = numbers(line);
+                if (v.length >= 4 && ahbFd >= 0) {
+                    DirectFrame.Swapchain sw = DirectFrame.receive(ahbFd, v[0], v[3]);
+                    if (sw != null) {
+                        DirectFrame.Swapchain prev = directSwap;
+                        directFrame = null;
+                        directRect = null;
+                        directSwap = sw;
+                        if (prev != null) prev.close();
+                    }
+                }
+                break;
+            }
+            case 'D': {
+                int[] v = numbers(line);
+                if (v.length < 6 || v[0] == 0) {
+                    directFrame = null;
+                    directRect = null;
+                    if (frame != null) listener.onFrame(frame);
+                } else if (directSwap != null && directSwap.id == v[0] && v[1] >= 0 && v[1] < directSwap.bitmaps.length) {
+                    directFrame = directSwap.bitmaps[v[1]];
+                    directRect = new Rect(v[2], v[3], v[2] + v[4], v[3] + v[5]);
+                    directLeft = v.length > 7 ? v[6] : 0;
+                    directRight = v.length > 7 ? v[7] : 0;
+                    if (frame != null) listener.onFrame(frame);
+                }
                 break;
             }
             case 'i': {

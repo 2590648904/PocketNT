@@ -498,6 +498,9 @@ void init_device() {
     g_header->level_11_1 = g_can.logicOp && g_can.fragmentStoresAndAtomics;
     g_header->wireframe = g_can.fillModeNonSolid;
     g_header->timestamp_frequency = u64(1e9 / g_props.limits.timestampPeriod);
+#ifdef __ANDROID__
+    if (p_android) g_header->direct_present = 1;
+#endif
 }
 
 // ---- memory ----
@@ -840,6 +843,106 @@ void socket_thread() {
 }
 #else
 [[noreturn]] void end();
+struct DirectSlot {
+    AHardwareBuffer* ahb = nullptr;
+    VkImage image = {};
+    VkDeviceMemory memory = {};
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    u32 w = 0, h = 0;
+};
+struct DirectSwapchain {
+    u32 id = 0;
+    u32 w = 0, h = 0;
+    DirectSlot slots[kDirectSlots];
+};
+std::mutex g_direct_mu;
+DirectSwapchain g_direct;
+std::vector<DirectSwapchain> g_direct_retire;
+u32 g_direct_next_id = 1;
+
+void retire_direct_locked() {
+    if (g_direct.id) {
+        g_direct_retire.push_back(g_direct);
+        g_direct = {};
+    }
+}
+
+#ifdef __ANDROID__
+u32 make_direct_swapchain(u32 swap_id, u32 w, u32 h, AHardwareBuffer* out_ahbs[kDirectSlots]) {
+    if (!p_android || !swap_id || !w || !h || w > 8192 || h > 8192) return 0;
+    DirectSwapchain sw{};
+    sw.w = w;
+    sw.h = h;
+    auto cleanup = [&](const char* why) {
+        if (why) log("[gpu] direct swapchain %ux%u failed: %s", w, h, why);
+        for (auto& s : sw.slots) {
+            if (s.image) vkDestroyImage(g_dev, s.image, nullptr);
+            if (s.memory) vkFreeMemory(g_dev, s.memory, nullptr);
+            if (s.ahb) AHardwareBuffer_release(s.ahb);
+        }
+    };
+    for (u32 i = 0; i < kDirectSlots; ++i) {
+        AHardwareBuffer_Desc desc{};
+        desc.width = w;
+        desc.height = h;
+        desc.layers = 1;
+        desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM;
+        desc.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        AHardwareBuffer* ahb = nullptr;
+        if (AHardwareBuffer_allocate(&desc, &ahb) != 0 || !ahb) {
+            desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+            if (AHardwareBuffer_allocate(&desc, &ahb) != 0 || !ahb) {
+                cleanup("AHardwareBuffer_allocate");
+                return 0;
+            }
+        }
+        sw.slots[i].ahb = ahb;
+        VkAndroidHardwareBufferPropertiesANDROID props{VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
+        if (p_android(g_dev, ahb, &props) != VK_SUCCESS || !props.allocationSize) {
+            cleanup("vkGetAndroidHardwareBufferPropertiesANDROID");
+            return 0;
+        }
+        VkExternalMemoryImageCreateInfo emi{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr,
+                                            VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID};
+        VkImageCreateInfo ic{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, &emi};
+        ic.imageType = VK_IMAGE_TYPE_2D;
+        ic.format = VK_FORMAT_R8G8B8A8_UNORM;
+        ic.extent = {w, h, 1};
+        ic.mipLevels = 1;
+        ic.arrayLayers = 1;
+        ic.samples = VK_SAMPLE_COUNT_1_BIT;
+        ic.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ic.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        if (vkCreateImage(g_dev, &ic, nullptr, &sw.slots[i].image) != VK_SUCCESS) {
+            cleanup("vkCreateImage");
+            return 0;
+        }
+        u32 mem_type = find_memory(props.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (mem_type == ~0u) mem_type = find_memory(props.memoryTypeBits, 0);
+        if (mem_type == ~0u) {
+            cleanup("no memory type");
+            return 0;
+        }
+        VkMemoryDedicatedAllocateInfo ded{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, nullptr, sw.slots[i].image, VK_NULL_HANDLE};
+        VkImportAndroidHardwareBufferInfoANDROID imp{VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, &ded, ahb};
+        VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &imp, props.allocationSize, mem_type};
+        if (vkAllocateMemory(g_dev, &ma, nullptr, &sw.slots[i].memory) != VK_SUCCESS ||
+            vkBindImageMemory(g_dev, sw.slots[i].image, sw.slots[i].memory, 0) != VK_SUCCESS) {
+            cleanup("vkAllocateMemory/vkBindImageMemory");
+            return 0;
+        }
+        sw.slots[i].w = w;
+        sw.slots[i].h = h;
+        sw.slots[i].layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        out_ahbs[i] = ahb;
+    }
+    std::lock_guard lk(g_direct_mu);
+    retire_direct_locked();
+    sw.id = swap_id;
+    g_direct = sw;
+    return sw.id;
+}
+#endif
 
 // The kernel's requests, on a thread of their own: whoever asks is about to write to that memory.
 void socket_thread() {
@@ -849,6 +952,20 @@ void socket_thread() {
         do n = recv(kSocketFd, &q, sizeof q, 0);
         while (n < 0 && errno == EINTR);
         if (n != sizeof q) end();
+#ifdef __ANDROID__
+        if (q.kind == DirectSwap) {
+            const u32 w = u32(q.size >> 32), h = u32(q.size & 0xFFFFFFFFu);
+            AHardwareBuffer* ahbs[kDirectSlots] = {};
+            const u32 swap_id = make_direct_swapchain(q.pad ? q.pad : g_direct_next_id++, w, h, ahbs);
+            if (send(kSocketFd, &swap_id, sizeof swap_id, MSG_NOSIGNAL) != sizeof swap_id) end();
+            if (swap_id) {
+                for (u32 i = 0; i < kDirectSlots; ++i) {
+                    if (AHardwareBuffer_sendHandleToUnixSocket(ahbs[i], kSocketFd) != 0) end();
+                }
+            }
+            continue;
+        }
+#endif
         int fd = make_arena(q);
         u32 number = fd < 0 ? 0 : g_arena_count.load();
         msghdr m{};
@@ -3583,6 +3700,124 @@ static Image* resolve_target(const Image& im) {
     return g_resolve_image.get();
 }
 
+void drain_direct_retired() {
+    std::vector<DirectSwapchain> old;
+    {
+        std::lock_guard lk(g_direct_mu);
+        if (g_direct_retire.empty()) return;
+        old.swap(g_direct_retire);
+    }
+    later([old = std::move(old)] {
+        for (const auto& sw : old) {
+            for (const auto& s : sw.slots) {
+                if (s.image) vkDestroyImage(g_dev, s.image, nullptr);
+                if (s.memory) vkFreeMemory(g_dev, s.memory, nullptr);
+                if (s.ahb) AHardwareBuffer_release(s.ahb);
+            }
+        }
+    });
+}
+
+void direct_present(const DirectPresentCmd& c) {
+    drain_direct_retired();
+    if (!c.width || !c.height || c.slot >= kDirectSlots) return;
+    Image* im = g_images.get(c.image);
+    if (!im) return;
+    VkImage dst_img = VK_NULL_HANDLE;
+    VkImageLayout dst_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    u32 dst_w = 0, dst_h = 0;
+    {
+        std::lock_guard lk(g_direct_mu);
+        if (!g_direct.id || g_direct.id != c.swap_id) return;
+        const auto& s = g_direct.slots[c.slot];
+        dst_img = s.image;
+        dst_layout = s.layout;
+        dst_w = s.w;
+        dst_h = s.h;
+    }
+    if (!dst_img) return;
+    outside();
+    Image* src_im = im;
+    const bool msaa = im->is.samples > 1;
+    if (msaa) {
+        Image* flat = resolve_target(*im);
+        if (!flat) return;
+        VkImageResolve q{{VK_IMAGE_ASPECT_COLOR_BIT, 0, c.layer, 1}, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {c.width, c.height, 1}};
+        transition(*im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL), transition(*flat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        vkCmdResolveImage(g_cmd, im->image, im->layout, flat->image, flat->layout, 1, &q);
+        barrier();
+        src_im = flat;
+    }
+    transition(*src_im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    const VkImageSubresourceRange dst_range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageMemoryBarrier to_dst{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
+                                dst_layout == VK_IMAGE_LAYOUT_UNDEFINED ? 0u : VK_ACCESS_MEMORY_WRITE_BIT,
+                                VK_ACCESS_TRANSFER_WRITE_BIT, dst_layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, dst_img, dst_range};
+    vkCmdPipelineBarrier(g_cmd, dst_layout == VK_IMAGE_LAYOUT_UNDEFINED ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &to_dst);
+    const u32 src_layer = msaa ? 0 : c.layer;
+    const VkFormat src_fmt = src_im->vk();
+    const bool same_rgba = src_fmt == VK_FORMAT_R8G8B8A8_UNORM || src_fmt == VK_FORMAT_R8G8B8A8_SRGB;
+    if (same_rgba && c.width == dst_w && c.height == dst_h) {
+        VkImageCopy cp{{VK_IMAGE_ASPECT_COLOR_BIT, 0, src_layer, 1}, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {dst_w, dst_h, 1}};
+        vkCmdCopyImage(g_cmd, src_im->image, src_im->layout, dst_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    } else {
+        VkImage src_vk = (src_fmt == VK_FORMAT_B8G8R8A8_SRGB && src_im->other) ? src_im->other : src_im->image;
+        VkImageBlit bl{};
+        bl.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, src_layer, 1};
+        bl.srcOffsets[1] = {int(c.width), int(c.height), 1};
+        bl.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        bl.dstOffsets[1] = {int(dst_w), int(dst_h), 1};
+        vkCmdBlitImage(g_cmd, src_vk, src_im->layout, dst_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
+                       (c.width == dst_w && c.height == dst_h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+    }
+    VkImageMemoryBarrier to_ext{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
+                                VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, dst_img, dst_range};
+    vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &to_ext);
+    {
+        std::lock_guard lk(g_direct_mu);
+        if (g_direct.id == c.swap_id) g_direct.slots[c.slot].layout = VK_IMAGE_LAYOUT_GENERAL;
+    }
+    if (msaa) barrier();
+    g_dirty = true;
+}
+
+// A frame that went to the display directly is needed in memory after all: something is to be seen over it, or it stays.
+void direct_read() {
+    const u32 want = __atomic_load_n(&g_header->direct_want, __ATOMIC_ACQUIRE);
+    DirectFrame f;
+    memcpy(&f, const_cast<DirectFrame*>(&g_header->direct_read), sizeof f);
+    VkImage from = {};
+    {
+        std::lock_guard lk(g_direct_mu);
+        if (const auto& s = g_direct.slots[f.slot % kDirectSlots]; g_direct.id && g_direct.id == f.swap_id && s.w == f.width && s.h == f.height && s.layout == VK_IMAGE_LAYOUT_GENERAL) from = s.image;
+    }
+    if (from) {
+        outside();
+        const u64 bytes = u64(f.pitch) * f.height;
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                               VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, from, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        VkBufferImageCopy r{};
+        r.bufferOffset = f.at.offset;
+        r.bufferRowLength = f.pitch / 4;
+        r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        r.imageExtent = {f.width, f.height, 1};
+        track(f.at, bytes, true);
+        sync_range(f.at, bytes, true);
+        vkCmdCopyImageToBuffer(g_cmd, from, VK_IMAGE_LAYOUT_GENERAL, g_arenas[f.at.arena].buffer, 1, &r);
+        g_dirty = true;
+        g_now->read_at.push_back(f.at);
+        g_now->read_size.push_back(bytes);
+        flush_and_wait();
+    }
+    __atomic_store_n(&g_header->direct_have, want, __ATOMIC_RELEASE);
+    wake(&g_header->direct_have);
+}
+
 void present(const PresentCmd& c) {
     if (!c.width || !c.height) return;
     Image* im = g_images.get(c.image);
@@ -3726,6 +3961,7 @@ void run(const Command* c) {
         break;
     }
     case Op::Present: present(as<PresentCmd>(c)); break;
+    case Op::DirectPresent: direct_present(as<DirectPresentCmd>(c)); break;
 
     case Op::CreateImage: create_image(as<ImageCmd>(c)); break;
     case Op::DestroyImage: {
@@ -4193,11 +4429,12 @@ void run(const Command* c) {
 
 [[noreturn]] void ring_loop() {
     u32 tail = g_header->tail;
+    auto asked = [] { return __atomic_load_n(&g_header->direct_want, __ATOMIC_ACQUIRE) != g_header->direct_have; };
     for (;;) {
         u32 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
         if (head == tail) {
             // A little patience first: waking takes longer than most waits.
-            for (int i = 0; i < 2000 && head == tail; ++i) {
+            for (int i = 0; i < 2000 && head == tail && !asked(); ++i) {
 #ifdef __aarch64__
                 asm volatile("yield");
 #else
@@ -4205,24 +4442,29 @@ void run(const Command* c) {
 #endif
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
-            while (head == tail) {
+            while (head == tail && !asked()) {
                 if (g_cache_new >= 8) save_pipeline_cache();
                 __atomic_store_n(&g_header->sleeping, 1u, __ATOMIC_RELAXED);
                 __atomic_thread_fence(__ATOMIC_SEQ_CST);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
-                if (head != tail) break;
+                if (head != tail || asked()) break;
                 sleep_while_one(&g_header->sleeping);
                 head = __atomic_load_n(&g_header->head, __ATOMIC_ACQUIRE);
             }
             __atomic_store_n(&g_header->sleeping, 0u, __ATOMIC_RELAXED);
         }
+#ifndef __APPLE__
+        if (asked()) direct_read();
+#endif
         while (tail != head) {
             auto* c = reinterpret_cast<const Command*>(g_ring + (tail & (kRingSize - 1)));
             if (c->size < sizeof(Command) || c->size > kRingSize || (c->size & 7)) die("a broken command", int(c->op));
             if (g_verbose) log("[gpu] command %u, %u bytes", u32(c->op), c->size);
+            const auto op = c->op;
             run(c);
             tail += c->size;
             __atomic_store_n(&g_header->tail, tail, __ATOMIC_RELEASE);
+            if (op == Op::Flush && asked()) break;  // between two submissions, however many wait
         }
     }
 }

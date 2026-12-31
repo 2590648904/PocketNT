@@ -66,6 +66,7 @@
 #include "../nt/pad.hpp"
 #include "../nt/power.hpp"
 #include "draw.hpp"
+#include "gpu.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -159,7 +160,14 @@ struct Client {
     Rect unseen;           // of a view: what changed since it was drawn
     u64 told_at = 0;
     bool late = false;     // it took too long to copy, and is not waited for until it has caught up
+    int ahb_fd = -1;       // companion SOCK_SEQPACKET for direct AHardwareBuffer handles
+    bool direct_shown = false;
+    std::vector<std::string> direct_msgs;  // queued "H ..." lines to send on fd from compose thread
     ~Client() {
+        if (ahb_fd >= 0) {
+            ::close(ahb_fd);
+            if (session_has(SLOT_DISPLAY)) display().direct_clients.fetch_sub(1, std::memory_order_acq_rel);
+        }
         if (frame) munmap(frame, kFrameHeader + size_t(frame_w) * frame_h * 4);
         if (memory >= 0) ::close(memory);
         if (fd >= 0) ::close(fd);
@@ -167,6 +175,146 @@ struct Client {
 };
 std::mutex g_clients_mu;
 std::vector<std::shared_ptr<Client>> g_clients;
+
+struct DirectPacket {
+    std::vector<u8> data;
+    std::vector<int> fds;
+    ~DirectPacket() {
+        for (int fd : fds) ::close(fd);
+    }
+};
+
+bool recv_direct_packet(int sock, DirectPacket& out) {
+    out.data.resize(4096);
+    alignas(cmsghdr) char ctl[CMSG_SPACE(16 * sizeof(int))] = {};
+    iovec io{out.data.data(), out.data.size()};
+    msghdr m{};
+    m.msg_iov = &io;
+    m.msg_iovlen = 1;
+    m.msg_control = ctl;
+    m.msg_controllen = sizeof ctl;
+    ssize_t n;
+    do n = ::recvmsg(sock, &m, MSG_CMSG_CLOEXEC);
+    while (n < 0 && errno == EINTR);
+    if (n <= 0) return false;
+    out.data.resize(static_cast<size_t>(n));
+    for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        const size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+        for (size_t i = 0; i < count; ++i) {
+            int fd = -1;
+            std::memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+            if (fd >= 0) out.fds.push_back(fd);
+        }
+    }
+    return true;
+}
+
+bool send_direct_packet(int sock, const DirectPacket& in) {
+    iovec io{const_cast<u8*>(in.data.data()), in.data.size()};
+    std::vector<char> ctl(in.fds.empty() ? 0 : CMSG_SPACE(in.fds.size() * sizeof(int)), 0);
+    msghdr m{};
+    m.msg_iov = &io;
+    m.msg_iovlen = 1;
+    if (!in.fds.empty()) {
+        m.msg_control = ctl.data();
+        m.msg_controllen = ctl.size();
+        cmsghdr* c = CMSG_FIRSTHDR(&m);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(in.fds.size() * sizeof(int));
+        std::memcpy(CMSG_DATA(c), in.fds.data(), in.fds.size() * sizeof(int));
+    }
+    ssize_t n;
+    do n = ::sendmsg(sock, &m, MSG_NOSIGNAL);
+    while (n < 0 && errno == EINTR);
+    return n == static_cast<ssize_t>(in.data.size());
+}
+
+void accept_direct_android(int listener) {
+    for (;;) {
+        int fd = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
+        if (fd < 0) {
+            ::usleep(100000);
+            continue;
+        }
+        ucred who{};
+        socklen_t n = sizeof who;
+        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0 || who.uid != getuid()) {
+            ::close(fd);
+            continue;
+        }
+        u64 view_hwnd = 0;
+        ssize_t got;
+        do got = ::recv(fd, &view_hwnd, sizeof view_hwnd, 0);
+        while (got < 0 && errno == EINTR);
+        if (got != sizeof view_hwnd) {
+            ::close(fd);
+            continue;
+        }
+        bool attached = false;
+        for (int tries = 0; !attached && tries < 20; ++tries) {
+            {
+                std::lock_guard lk(g_clients_mu);
+                for (auto it = g_clients.rbegin(); it != g_clients.rend(); ++it) {
+                    auto& c = *it;
+                    if (c->gone || c->view != view_hwnd || c->ahb_fd >= 0) continue;
+                    c->ahb_fd = fd;
+                    attached = true;
+                    if (session_has(SLOT_DISPLAY)) display().direct_clients.fetch_add(1, std::memory_order_acq_rel);
+                    break;
+                }
+            }
+            if (!attached) ::usleep(10000);
+        }
+        if (!attached) ::close(fd);
+    }
+}
+
+void accept_direct_guest(int listener) {
+    for (;;) {
+        int fd = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
+        if (fd < 0) {
+            ::usleep(100000);
+            continue;
+        }
+        ucred who{};
+        socklen_t n = sizeof who;
+        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0 || who.uid != getuid()) {
+            ::close(fd);
+            continue;
+        }
+        DirectSwapWire wire{};
+        ssize_t got;
+        do got = ::recv(fd, &wire, sizeof wire, 0);
+        while (got < 0 && errno == EINTR);
+        if (got != sizeof wire || !wire.swap_id || wire.count == 0 || wire.count > ::gpu::kDirectSlots) {
+            ::close(fd);
+            continue;
+        }
+        std::vector<DirectPacket> pkts(wire.count);
+        bool ok = true;
+        for (u32 i = 0; ok && i < wire.count; ++i) ok = recv_direct_packet(fd, pkts[i]);
+        ::close(fd);
+        if (!ok) continue;
+        const std::string msg = numbers('H', {static_cast<i32>(wire.swap_id), static_cast<i32>(wire.width),
+                                              static_cast<i32>(wire.height), static_cast<i32>(wire.count)});
+        bool any = false;
+        {
+            std::lock_guard lk(g_clients_mu);
+            for (auto& c : g_clients) {
+                if (c->gone || c->ahb_fd < 0) continue;
+                bool sent = true;
+                for (u32 i = 0; sent && i < wire.count; ++i) sent = send_direct_packet(c->ahb_fd, pkts[i]);
+                if (sent) {
+                    c->direct_msgs.push_back(msg);
+                    any = true;
+                }
+            }
+        }
+        if (any && session_has(SLOT_DISPLAY)) display().ev.notify_all();
+    }
+}
 
 std::vector<std::shared_ptr<Client>> clients() {
     std::lock_guard lk(g_clients_mu);
@@ -971,6 +1119,74 @@ i64 now_us() {
 
 volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the session has ended (linux/desktop)
 
+// Whether all of a window's client area, dr, is to be seen, with nothing over it. With the user lock held.
+bool seen_whole(Window* w, u64 view, const Rect& dr) {
+    Window* top = w->top();
+    if (dr.empty() || !top->visible() || (top->style() & WS_MINIMIZE)) return false;
+    auto over = [&](Window* first, Window* end) {
+        for (Window* o = first; o && o != end; o = o->next())
+            if (o->visible() && !o->destroying && !intersect(o->rect(), dr).empty()) return true;
+        return false;
+    };
+    for (Window* o = desktop()->first_child(); o && o != top; o = o->next())
+        if (o->visible() && !o->destroying && view_of(o) == view && !(o->layered && !(o->layered & 8)) && !intersect(o->rect(), dr).empty()) return false;
+    for (Window* c = w; c != top && c->parent(); c = c->parent())
+        if (over(c->parent()->first_child(), c)) return false;
+    return !over(w->first_child(), nullptr);
+}
+
+// Tells the displays of a frame that they have from the GPU (Display::DirectFlip), and to take it away once what is composed has it too.
+// True: it is to go, and the program has not copied it yet.
+bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
+    if (!ready()) return false;
+    auto& d = display();
+    auto& f = d.direct_flip;
+    const bool shown = std::any_of(all.begin(), all.end(), [](auto& c) { return c->direct_shown; });
+    if (!shown && f.seq.load(std::memory_order_acquire) == last && !d.direct_blocked) return false;
+    std::vector<std::pair<Client*, std::string>> tell;
+    bool waits = false;
+    {
+        UserGuard g;
+        const u32 seq = f.seq;
+        Window* w = f.hwnd ? window(f.hwnd) : nullptr;
+        const bool there = w && w->visible() && !w->destroying && !(w->style() & WS_MINIMIZE) && process_alive(f.pid);
+        Rect r;
+        u64 view = 0;
+        bool whole = false;
+        if (there) {
+            Window* top = w->top();
+            view = top->view_w ? top->hwnd : 0;
+            r = w->view_w ? Rect{0, 0, w->view_w, w->view_h} : w->client();
+            whole = seen_whole(w, view, r) && (view || (r.left >= 0 && r.top >= 0 && r.right <= g_w && r.bottom <= g_h));
+        }
+        d.direct_blocked.store(there && !whole ? f.hwnd : 0, std::memory_order_release);
+        const bool watched = now_ms() - d.direct_watched < 2000;
+        const bool gone = !there || f.ended == seq || ((!whole || watched) && f.copied == seq);
+        // A program that does not answer is not waited for.
+        if (gone || (!whole && now_ms() - f.at > 500 && f.copied != seq && shown)) {
+            for (auto& c : all)
+                if (std::exchange(c->direct_shown, false)) tell.emplace_back(c.get(), "D 0");
+            last = seq;
+        } else if (!whole) {
+            waits = shown;
+        } else if (seq != last || shown) {
+            const std::string line = numbers('D', {static_cast<i32>(f.swap_id), static_cast<i32>(f.slot), r.left, r.top, r.width(), r.height(),
+                                               w->parent() == desktop() ? beside_maximized(w, 0).width() : 0, w->parent() == desktop() ? beside_maximized(w, 1).width() : 0});
+            const bool moved = std::memcmp(&r, &f.rect, sizeof r) != 0;
+            if (seq != last || moved)
+                for (auto& c : all) {
+                    if (!c->known || c->ahb_fd < 0 || c->hidden || c->view != view) continue;
+                    c->direct_shown = true;
+                    tell.emplace_back(c.get(), line);
+                }
+            f.rect = r;
+            last = seq;
+        }
+    }
+    for (auto& [c, line] : tell) say(*c, line);
+    return waits;
+}
+
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
@@ -984,6 +1200,8 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
     Rect unseen;
     int shaking[4] = {};  // what it was told of the motors of game controllers
     int awake = -1;  // what the desktop's display was told of the screen
+    u32 last_direct_seq = 0;
+    bool direct_waits = false;
     SoundProcess sounds;
     ShmEvent* ev;
     {
@@ -1079,8 +1297,16 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
                 if (drawn && drawn->after(g_to.pixels, g_w)) ev->notify_all();  // to be told of
             }
         }
-        for (auto& c : all)
+        for (auto& c : all) {
+            std::vector<std::string> dmsgs;
+            {
+                std::lock_guard lk(g_clients_mu);
+                dmsgs.swap(c->direct_msgs);
+            }
+            for (auto& dm : dmsgs) say(*c, dm);
             for (auto& l : own[c.get()]) say(*c, l);
+        }
+        if (show_direct(all, last_direct_seq)) direct_waits = true;
         if (!dirty.empty()) {
             h->width = static_cast<u32>(g_w);
             h->height = static_cast<u32>(g_h);
@@ -1233,7 +1459,7 @@ volatile sig_atomic_t g_told_to_end;  // SIGTERM came: the display of the sessio
         if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
         else if (held) ::usleep(1000);  // not at once again for each thing that a program draws
         const u64 most = display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 || manager > 0 || present > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250;
-        ev->wait(seen, blank ? std::min(blank, most) : most);
+        ev->wait(seen, std::exchange(direct_waits, false) ? 4 : blank ? std::min(blank, most) : most);
     }
 }
 
@@ -1607,6 +1833,25 @@ void host_main(int liveness, int liveness_write, int w, int h, const std::string
         if (s < 0 || ::bind(s, reinterpret_cast<sockaddr*>(&a), len) != 0 || ::listen(s, 4) != 0)
             fatal("session socket %s: %s", socket.c_str(), strerror(errno));
         std::thread(accept_all, s).detach();
+        if (session_has(SLOT_DISPLAY)) {
+            std::snprintf(display().session_socket, sizeof display().session_socket, "%s", socket.c_str());
+            auto make_seq_listener = [&](const std::string& suffix) {
+                std::string full = socket + suffix;
+                int ls = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+                if (ls < 0) return -1;
+                sockaddr_un la{};
+                la.sun_family = AF_UNIX;
+                std::strncpy(la.sun_path + 1, full.c_str(), sizeof la.sun_path - 2);
+                const socklen_t llen = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + std::min(full.size(), sizeof la.sun_path - 2));
+                if (::bind(ls, reinterpret_cast<sockaddr*>(&la), llen) != 0 || ::listen(ls, 8) != 0) {
+                    ::close(ls);
+                    return -1;
+                }
+                return ls;
+            };
+            if (int ls = make_seq_listener(".ahb"); ls >= 0) std::thread(accept_direct_android, ls).detach();
+            if (int ls = make_seq_listener(".in"); ls >= 0) std::thread(accept_direct_guest, ls).detach();
+        }
         static ShmEvent* ev;
         ev = &display().ev;
         signal(SIGTERM, [](int) { g_told_to_end = true, ev->notify_all(); });

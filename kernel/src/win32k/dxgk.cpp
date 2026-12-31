@@ -1097,6 +1097,34 @@ std::condition_variable g_coming_cv;
 std::deque<Coming> g_coming;
 std::atomic<bool> g_any_coming{false};  // for frames_shown, which most often has nothing to wait for
 std::atomic<u64> g_last_shown{0};       // when the last one got into its window, by display_clock
+// The last frame that went to the display directly (DirectPresentCmd), while the window's own pixels do not have it. They get it when
+// something is to be seen over the window, when somebody reads it, or when no other frame follows for a while.
+struct Uncopied {
+    ::gpu::DirectFrame frame{};
+    u64 hwnd = 0, since = 0;
+    u32 seq = 0;
+    std::function<void()> put;  // from the memory into the window
+};
+Uncopied g_uncopied;  // with g_coming_mu
+bool wanted(u64 hwnd) {
+    auto& d = display();
+    return d.direct_blocked.load(std::memory_order_acquire) == hwnd || now_ms() - d.direct_watched.load(std::memory_order_acquire) < 2000;
+}
+void copy_direct() {
+    Uncopied u;
+    {
+        std::lock_guard lk(g_coming_mu);
+        std::swap(u, g_uncopied);
+    }
+    if (!u.hwnd) return;
+    const bool read = gpu_direct_read(u.frame);
+    UserGuard lock;
+    auto& f = display().direct_flip;
+    if (read && !(f.hwnd == u.hwnd && f.ended == u.seq)) u.put();  // unless a later frame is there
+    if (f.hwnd == u.hwnd) f.copied = u.seq;
+    display().ev.notify_all();
+}
+
 void show_later(u32 serial, u64 hwnd, std::function<void()> show) {
     std::lock_guard lk(g_coming_mu);
     g_coming.push_back({serial, hwnd, std::move(show)});
@@ -1107,7 +1135,18 @@ void show_later(u32 serial, u64 hwnd, std::function<void()> show) {
     std::thread([] {
         std::unique_lock lk(g_coming_mu);
         for (;;) {
-            g_coming_cv.wait(lk, [] { return !g_coming.empty(); });
+            while (g_coming.empty()) {
+                if (!g_uncopied.hwnd) {
+                    g_coming_cv.wait(lk);
+                    continue;
+                }
+                const timespec soon = timespec_of(display_clock() + 8000000);
+                pthread_cond_timedwait_monotonic_np(g_coming_cv.native_handle(), g_coming_mu.native_handle(), &soon);
+                if (!g_coming.empty() || (!wanted(g_uncopied.hwnd) && now_ms() - g_uncopied.since < 100)) continue;
+                lk.unlock();
+                copy_direct();
+                lk.lock();
+            }
             auto& f = g_coming.front();  // stays there until it is shown: that is what frames_shown waits for
             lk.unlock();
             gpu_wait(f.serial);
@@ -1136,6 +1175,25 @@ u32 frames_shown(u32 limit) {
 // before it. Such a service has a DC among its arguments, those of user32 that draw may have a window instead: the frame's window,
 // one inside it, or one around it that draws over its children. Other windows are drawn on without a wait.
 bool frame_coming(Call& c, const char* service) {
+    if (service && display().direct_flip.hwnd && (!std::strcmp(service, "NtGdiBitBlt") || !std::strcmp(service, "NtGdiStretchBlt"))) {
+        // From the screen, or from a window of another program: its frame may be with the display only.
+        const auto from = gdi_get_as<Dc>(c.arg(5), GDI_DC);
+        bool reads = from && from->surface && from->surface->external;
+        if (Window* const w = reads && from->hwnd ? window(from->hwnd) : nullptr; w && w != desktop()) {
+            Window* shown = window(display().direct_flip.hwnd);
+            while (shown && shown != w) shown = shown->parent();
+            reads = shown;
+        }
+        if (reads) {
+            auto& f = display().direct_flip;
+            display().direct_watched = now_ms();
+            for (int i = 0; i < 50 && f.copied != f.seq && process_alive(f.pid); ++i) {
+                user_unlock();
+                ::usleep(4000);
+                user_lock();
+            }
+        }
+    }
     if (!g_any_coming || !service) return false;
     static const char* const draw[] = {"NtUserBeginPaint", "NtUserDrawIconEx", "NtUserFillWindow", "NtUserScrollDC", "NtUserScrollWindowEx"};
     const bool gdi = !std::strncmp(service, "NtGdi", 5);
@@ -1200,8 +1258,12 @@ NTSYS(NtGdiDdDDIPresent) {
     // reads when it commits, formats that are converted, and any frame while an earlier one is under way. Only a frame in
     // memory that the driver gave is the GPU's: one in the kernel's own is WARP's and is ready, whatever the GPU still draws.
     const bool gpu = !src->owned;
+    const bool has_win = whole || *gp<u64>(p + 8) != 0;
     const u32 serial = gpu_submitted();
-    const bool later = gpu && !(flags & 1) && (whole || *gp<u64>(p + 8)) && !other_bits && !gpu_done(serial);
+    ::gpu::DirectFrame direct{};
+    const bool was_direct = gpu && gpu_direct_take_frame(src->memory, a.size, a.mips, direct);
+    const bool later = gpu && has_win && !other_bits && (was_direct || (!(flags & 1) && !gpu_done(serial)));
+    if (was_direct && !later) gpu_direct_read(direct);  // for another way to present than the one before
     if (gpu && !later) frames_shown(), gpu_wait(serial);
     std::vector<u32> made;
     if (other_bits) to_8_bits(a, src->memory, made);
@@ -1232,6 +1294,16 @@ NTSYS(NtGdiDdDDIPresent) {
         if (!part.empty()) from = part;
         if (*gp<float>(p + 0x1F0) > 0 && cx > 0 && cy > 0) beside = to, to = Rect{0, 0, cx, cy};
     }
+    const bool direct_ok = gpu && has_win && !other_bits && beside.empty() &&
+                           gpu_direct_supported() && !w->layered && !w->overlays && w->visible() &&
+                           !wanted(w->hwnd) && gpu_direct_turn(w->hwnd) &&
+                           to.left == 0 && to.top == 0 &&
+                           to.width() == w->client().width() && to.height() == w->client().height() &&
+                           from.left == 0 && from.top == 0 &&
+                           from.width() == static_cast<i32>(a.width) && from.height() == static_cast<i32>(a.height);
+    if (direct_ok) gpu_direct_ensure(a.width, a.height, w->hwnd);
+    else if (gpu) gpu_direct_disable();
+
     auto b = std::make_shared<Bitmap>();
     b->width = static_cast<i32>(a.width);
     b->height = static_cast<i32>(a.height);
@@ -1241,7 +1313,7 @@ NTSYS(NtGdiDdDDIPresent) {
     if (beside.right > to.right || beside.bottom > to.bottom)
         for (u32 i = 0; i < 3; ++i) color = color << 8 | static_cast<u32>(std::clamp(gp<float>(p + 0x1E4)[i], 0.0f, 1.0f) * 255 + 0.5f);
     // By value: a frame that comes later is shown after this call has returned. src keeps its memory until then.
-    auto show = [src, b, hwnd = w->hwnd, to, from, beside, color, rgba] {
+    auto show = [src, b, hwnd = w->hwnd, to, from, beside, color, rgba = rgba || was_direct] {
         UserGuard lock;
         Window* w = window(hwnd);
         if (!w) return;  // closed meanwhile
@@ -1255,8 +1327,36 @@ NTSYS(NtGdiDdDDIPresent) {
         }
         release_dc(h);
     };
-    if (later) show_later(serial, w->hwnd, std::move(show));
-    else if (!gpu || !gpu_lost()) show();  // or the GPU's frame is not whole
+    if (was_direct) {
+        show_later(direct.serial, w->hwnd, [direct, direct_ok, hwnd = w->hwnd, show = std::move(show)] {
+            u32 seq;
+            {
+                UserGuard lock;
+                Window* w = window(hwnd);
+                if (!w) return;
+                auto& f = display().direct_flip;
+                f.swap_id = direct.swap_id, f.slot = direct.slot, f.pid = current_pid(), f.hwnd = hwnd, f.at = now_ms();
+                f.rect = w->view_w ? Rect{0, 0, w->view_w, w->view_h} : w->client();
+                seq = f.seq.fetch_add(1, std::memory_order_release) + 1;
+            }
+            {
+                std::lock_guard lk(g_coming_mu);
+                g_uncopied = {direct, hwnd, now_ms(), seq, show};
+            }
+            if (!direct_ok || wanted(hwnd)) copy_direct();
+            else display().ev.notify_all();
+        });
+        return done();
+    }
+    auto usual = [hwnd = w->hwnd, show = std::move(show)] {
+        show();
+        UserGuard lock;
+        if (auto& f = display().direct_flip; f.hwnd == hwnd) f.copied = f.ended = f.seq.load();
+        std::lock_guard lk(g_coming_mu);
+        if (g_uncopied.hwnd == hwnd) g_uncopied = {};
+    };
+    if (later) show_later(serial, w->hwnd, std::move(usual));
+    else if (!gpu || !gpu_lost()) usual();  // or the GPU's frame is not whole
     return done();
 }
 
