@@ -148,6 +148,7 @@ struct Session {
             if (getppid() != parent) _exit(1);
             setpgid(0, 0);  // Ctrl+C in the terminal is for this program, which then ends Windows
             setenv("POCKETNT_DPI", scale.c_str(), 1);
+            setenv("POCKETNT_HOST_REVEAL", "1", 1);
             dup2(open("/dev/null", O_RDONLY), 0);
             std::vector<const char*> v{program.c_str(), "--root", root.c_str(), "--no-console", "--log", log.c_str(), "--session", name.c_str()};
             if (getenv("POCKETNT_VERBOSE")) v.push_back("-v");
@@ -440,8 +441,101 @@ struct App {
             SDL_SetClipboardText(t.c_str());
         } else if (s.starts_with("I ")) take_picture(s);
         else if (s.starts_with("y ")) s == "y 1" ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
-        else if (s.starts_with("s open http://") || s.starts_with("s open https://")) SDL_OpenURL(l + 7);
+        else if (s.starts_with("s open http://") || s.starts_with("s open https://") || s.starts_with("s open mailto:")) SDL_OpenURL(l + 7);
+        else if (s.starts_with("s open /")) open_host_file(l + 7);
+        else if (s.starts_with("s reveal /")) reveal_path(l + 9);
         else if (s.starts_with("x ")) ended = true, again = s != "x 0";
+    }
+
+    static bool has_exec_ext(const std::string& path) {
+        const size_t slash = path.rfind('/');
+        const size_t dot = path.rfind('.');
+        if (dot == path.npos || (slash != path.npos && dot < slash)) return false;
+        std::string ext = path.substr(dot);
+        for (char& c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        static const char* const kExts[] = {
+            ".desktop", ".directory", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".fish",
+            ".py", ".pyw", ".pl", ".rb", ".js", ".mjs", ".cjs", ".php", ".lua", ".jar",
+            ".appimage", ".run", ".bin", ".out", ".so", ".elf", ".command", ".tool", ".flatpakref",
+            ".exe", ".bat", ".cmd", ".com", ".msi", ".vbs", ".ps1", ".scr", ".pif", ".lnk",
+        };
+        for (const char* k : kExts) if (ext == k) return true;
+        return false;
+    }
+    static bool may_execute(const std::string& path, const struct stat& st) {
+        if (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) return true;
+        if (has_exec_ext(path)) return true;
+        if (char* real = ::realpath(path.c_str(), nullptr)) {
+            const bool bad = has_exec_ext(real);
+            std::free(real);
+            if (bad) return true;
+        }
+        const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            char head[64]{};
+            const ssize_t n = read(fd, head, sizeof head);
+            close(fd);
+            if (n >= 2 && head[0] == '#' && head[1] == '!') return true;
+            if (n >= 4 && head[0] == 0x7F && head[1] == 'E' && head[2] == 'L' && head[3] == 'F') return true;
+            if (n > 0 && std::string_view(head, static_cast<size_t>(n)).find("[Desktop Entry]") != std::string_view::npos) return true;
+        }
+        return false;
+    }
+    void open_host_file(const std::string& path) {
+        struct stat st{};
+        if (stat(path.c_str(), &st) != 0) return;
+        if (S_ISDIR(st.st_mode)) {
+            SDL_OpenURL(file_uri(path).c_str());
+            return;
+        }
+        if (!S_ISREG(st.st_mode)) return;
+        if (may_execute(path, st)) {
+            if (test) return;
+            const SDL_MessageBoxButtonData buttons[] = {
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Cancel"},
+                {0, 1, "Show in Folder"},
+                {0, 2, "Open"},
+            };
+            const std::string text = "A Windows program asked to open this file on Linux:\n\n" + path + "\n\nOpening it may run a program or script.";
+            const SDL_MessageBoxData box{SDL_MESSAGEBOX_WARNING, window, "Open executable file?", text.c_str(), SDL_arraysize(buttons), buttons, nullptr};
+            int chosen = 0;
+            if (!SDL_ShowMessageBox(&box, &chosen)) return;
+            if (chosen == 1) reveal_path(path);
+            else if (chosen == 2) SDL_OpenURL(file_uri(path).c_str());
+            return;
+        }
+        SDL_OpenURL(file_uri(path).c_str());
+    }
+
+    static std::string file_uri(const std::string& path) {
+        std::string out = "file://";
+        static const char kHex[] = "0123456789ABCDEF";
+        for (unsigned char c : path) {
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' || c == '/')
+                out += static_cast<char>(c);
+            else out += '%', out += kHex[c >> 4], out += kHex[c & 15];
+        }
+        return out;
+    }
+    static void reveal_path(const std::string& path) {
+        const std::string uri = file_uri(path);
+        const size_t slash = path.rfind('/');
+        const std::string parent = slash != path.npos && slash > 0 ? path.substr(0, slash) : "/";
+        std::thread([uri, parent] {
+            const std::string arg = "['" + uri + "']";
+            const pid_t pid = fork();
+            if (pid == 0) {
+                const int devnull = ::open("/dev/null", O_WRONLY);
+                if (devnull >= 0) dup2(devnull, 1), dup2(devnull, 2), close(devnull);
+                execlp("gdbus", "gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                       "--object-path", "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems",
+                       arg.c_str(), "", static_cast<char*>(nullptr));
+                _exit(127);
+            }
+            int status = 0;
+            if (pid < 0 || waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                SDL_OpenURL(file_uri(parent).c_str());
+        }).detach();
     }
 
     // ---- the clipboard ----
