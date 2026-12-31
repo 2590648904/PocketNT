@@ -124,6 +124,7 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 //   e | m                       a view's window is gone | was minimized
 // and, for the desktop:
 //   l <hwnd> <1 if minimized><TAB>program<TAB>title   a window, new or changed;  - <hwnd>   it is gone
+//   T <hwnd> <id> <size> <hex><TAB>tip                a Windows tray icon, new or changed;  t <hwnd> <id>   it is gone
 //   w <hwnd>                    the window in front, 0 for none;  u <hwnd>   the same, but it has a view
 //   o <hwnd> <size> <hex>       an icon, BGRA
 //   h 1                         the shell is there, with its taskbar
@@ -605,6 +606,7 @@ struct Outside {
     i32 count = -1;
     bool records = false, shell = false;
     std::map<u64, Known> windows;
+    std::map<std::pair<u64, u32>, u32> trays;
     void look(std::vector<std::string>& out) {
         if (!ready()) return;
         if (session_has(SLOT_CLIPBOARD) && clipboard_sequence() != clip) {
@@ -644,6 +646,41 @@ struct Outside {
             records = true;
             out.push_back(numbers('a', {1}));
         }
+        Display& d = display();
+        for (u32 i = 0; i < d.tray_count;) {
+            if (!window(d.tray[i].hwnd)) {
+                for (u32 j = i + 1; j < d.tray_count; ++j) d.tray[j - 1] = d.tray[j];
+                --d.tray_count;
+            } else {
+                ++i;
+            }
+        }
+        std::map<std::pair<u64, u32>, u32> seen_trays;
+        for (u32 i = 0; i < d.tray_count; ++i) {
+            const TrayIcon& t = d.tray[i];
+            if (t.hidden) continue;
+            const std::pair<u64, u32> key{t.hwnd, t.id};
+            seen_trays.emplace(key, t.seq);
+            auto old = trays.find(key);
+            if (old != trays.end() && old->second == t.seq) continue;
+            std::vector<u32> px;
+            i32 size = t.icon ? icon_pixels(t.icon, px) : 0;
+            if (!size)
+                if (Window* tw = window(t.hwnd))
+                    for (u64 ic : {tw->icon, tw->cls ? tw->cls->icon : 0, tw->icon_small, tw->cls ? tw->cls->icon_small : 0})
+                        if (ic && !size) size = icon_pixels(ic, px);
+            std::string line = "T " + std::to_string(t.hwnd) + " " + std::to_string(t.id) + " " + std::to_string(size) + " ";
+            static const char kHex[] = "0123456789abcdef";
+            for (u32 v : px)
+                for (int sh = 28; sh >= 0; sh -= 4) line += kHex[v >> sh & 15];
+            line += '\t';
+            line += t.tip;
+            out.push_back(std::move(line));
+        }
+        for (auto& [key, seq] : trays)
+            if (!seen_trays.contains(key))
+                out.push_back("t " + std::to_string(key.first) + " " + std::to_string(key.second));
+        trays = std::move(seen_trays);
     }
 };
 
