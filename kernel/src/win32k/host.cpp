@@ -246,6 +246,9 @@ void show_glass(Window* w, const Rect& r0) {
             const u32* from = w->surf + size_t(y - wr.top) * w->surf_w - wr.left;
             u32* to = frame_pixels() + size_t(y) * g_to.w;
             for (i32 x = r.left; x < r.right; ++x) {
+                // Newly exposed glass has no client pixels yet. Its allocation marker
+                // is not a premultiplied colour and must not be added to the frame.
+                if (from[x] == kUndrawn) continue;
                 u32 f = from[x], back = mix(0, to[x], f >> 24), out = 0;
                 for (int sh : {16, 8, 0}) out |= std::min<u32>(255, (f >> sh & 0xFF) + (back >> sh & 0xFF)) << sh;
                 to[x] = out;
