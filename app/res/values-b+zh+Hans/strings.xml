@@ -235,7 +235,7 @@
     <string name="bar_programs">获取程序</string>
     <string name="bar_features">Windows 功能</string>
     <string name="bar_driver">GPU 驱动</string>
-    <string name="driver_about">选择 Windows 使用的 Vulkan 驱动。可以导入 AdrenoTools 的 .zip 驱动包或 ARM64 .so 文件。切换驱动会重启 Windows，请先保存其中的工作。</string>
+    <string name="driver_about">选择 Windows 使用的 Vulkan 驱动。请导入为这部手机的 GPU 制作的 .zip 驱动包或 ARM64 .so 文件，并且只使用你信任的人提供的：驱动能做 PocketNT 能做的一切。切换驱动会重启 Windows，请先保存其中的工作。</string>
     <string name="driver_system">系统驱动</string>
     <string name="driver_system_about">Android 内置的 Vulkan 驱动</string>
     <string name="driver_import">导入</string>

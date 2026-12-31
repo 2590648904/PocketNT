@@ -237,7 +237,7 @@
     <string name="bar_programs">Завантажити програми</string>
     <string name="bar_features">Компоненти Windows</string>
     <string name="bar_driver">Драйвер GPU</string>
-    <string name="driver_about">Виберіть Vulkan-драйвер для запуску Windows. Можна імпортувати архів AdrenoTools (.zip) або файл ARM64 .so. Зміна драйвера перезапускає Windows, тож спершу збережіть роботу.</string>
+    <string name="driver_about">Виберіть Vulkan-драйвер для Windows. Імпортуйте архів .zip або бібліотеку ARM64 .so для GPU цього телефона, і лише від того, кому довіряєте: драйвер може все, що може PocketNT. Зміна драйвера перезапускає Windows, тож спершу збережіть роботу.</string>
     <string name="driver_system">Системний драйвер</string>
     <string name="driver_system_about">Вбудований Vulkan-драйвер Android</string>
     <string name="driver_import">Імпортувати</string>
