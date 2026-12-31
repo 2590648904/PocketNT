@@ -81,6 +81,7 @@ if command -v zig >/dev/null; then
     guest changes
     guest keysecurity -ladvapi32 -municode
     guest keyrights -ladvapi32 -lntdll
+    guest packageid -ladvapi32
     guest handover
     guest starting
     guest errormode -lntdll
