@@ -286,6 +286,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `times` | The processor time of processes, threads and jobs, also of those that have ended |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
 | `todesktop` | A hidden child moved to the desktop with `SetParent`: it and the windows raised after it stay behind the topmost ones |
+| `reframe` | A frame that changed: only the frame is painted again, and what is in it where the client area became another one, the program asks for it (`WVR_REDRAW`) or the window has another shape |
 | `style` | The visual style is there when the user is logged on before it is loaded |
 | `themedparts` | A part of a themed frame looks as it does in the whole one: a group box that leaves its text out, a button, the page of a tab |
 | `protect` | Data protected as the first thing in a session, when `lsass.exe` is only starting |
