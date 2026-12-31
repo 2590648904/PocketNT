@@ -55,6 +55,7 @@ struct AHardwareBuffer;
 #include <unordered_map>
 #include <vector>
 
+#include "../common/linux_memory.hpp"
 #include "../common/protocol.hpp"
 #include "bptc.hpp"
 #include "dxbc.hpp"
@@ -527,49 +528,6 @@ std::atomic<u32> g_arena_count{0};
 #ifdef __APPLE__
 constexpr int MAP_POPULATE = 0;
 int linux_memory(u64, bool&) { return -1; }
-#else
-// Linux' own memory, for drivers that import memory but export none (Mali). What is not cached needs no flushing,
-// although Vulkan may have only a cached type for it. Since Linux 5.10 there is a file for each kind of memory, before
-// it was all /dev/ion (this interface of it is that of Linux 4.12). Says whether what it got is cached.
-int linux_memory(u64 size, bool& cached) {
-    size = (size + 0xFFF) & ~u64(0xFFF);
-    struct {
-        u64 size;
-        u32 fd, fd_flags;
-        u64 heap_flags;
-    } h{size, 0, O_RDWR | O_CLOEXEC, 0};
-    static const int heaps[2] = {open("/dev/dma_heap/system-uncached", O_RDONLY | O_CLOEXEC), open("/dev/dma_heap/system", O_RDONLY | O_CLOEXEC)};
-    if (!cached && heaps[0] >= 0 && ioctl(heaps[0], _IOWR('H', 0, decltype(h)), &h) == 0) return int(h.fd);
-    if (heaps[1] >= 0 && ioctl(heaps[1], _IOWR('H', 0, decltype(h)), &h) == 0) return cached = true, int(h.fd);
-
-    static const int ion = open("/dev/ion", O_RDONLY | O_CLOEXEC);
-    if (ion < 0) return -1;
-    struct Heap {
-        char name[32];
-        u32 type, id, reserved[3];
-    };
-    struct Heaps {
-        u32 count, reserved0;
-        u64 at;
-        u32 reserved1, reserved2;
-    };
-    struct Request {
-        u64 size;
-        u32 heaps, flags, fd, unused;
-    };
-    static const u32 system_heaps = [] {
-        Heap h[32]{};
-        Heaps q{32, 0, reinterpret_cast<u64>(h), 0, 0};
-        u32 r = 0;
-        if (ioctl(ion, _IOWR('I', 8, Heaps), &q) == 0)
-            for (u32 i = 0; i < std::min(q.count, 32u); ++i)
-                if (h[i].type == 0 && h[i].id < 32) r |= 1u << h[i].id;
-        return r;
-    }();
-    Request r{size, system_heaps, cached ? 1u : 0u, 0, 0};
-    if (!system_heaps || ioctl(ion, _IOWR('I', 0, Request), &r) != 0) return -1;
-    return int(r.fd);
-}
 #endif
 
 #ifdef __ANDROID__

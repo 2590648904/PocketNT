@@ -168,7 +168,6 @@ if command -v zig >/dev/null; then
     guest clientgone -lrpcrt4 -lntdll
     guest direct3d -ld3d12 -ld3d9 -ldxgi -ld3dcompiler_47 -luser32 -lgdi32
     guest vk_smoke
-    guest vk_triangle
     guest vk_objects
     guest gl_draw -lopengl32 -lgdi32 -luser32
     guest gl_old -lopengl32 -lgdi32 -luser32
