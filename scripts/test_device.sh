@@ -31,7 +31,7 @@ if [ ${#names[@]} -eq 0 ]; then
         n=$(basename "$f" .cmd)
         [[ $n == _* ]] && continue  # helpers that tests call
         [[ $n == imagecow && -z "${X86:-}" ]] && continue  # PE32 image data
-        [[ -n "${X86:-}" && ( $n == atomics || $n == answers || $n == manufacturing || $n == appxgraph ) ]] && continue  # these know 64-bit processors, structures and DLLs only
+        [[ -n "${X86:-}" && ( $n == atomics || $n == answers || $n == manufacturing || $n == appxgraph || $n == ctxwhere ) ]] && continue  # these know 64-bit processors, structures and DLLs only
         [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
         names+=("$n")
     done
