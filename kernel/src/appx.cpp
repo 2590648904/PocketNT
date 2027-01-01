@@ -496,6 +496,8 @@ void register_one_package(const AppxPackage& pkg, const std::u16string& base_key
             std::shared_ptr<RegNode> k;
             bool created = false;
             if (!nt_success(reg_create(base_key + u"\\" + cls.id, reg::OPTION_VOLATILE, u"", k, created)) || !k) continue;
+            // All programs see these keys. What Windows has registered itself stays as it is.
+            if (!created && !k->is_volatile) continue;
             set_reg_sz(*k, u"DllPath", srv.dll_path);
             set_reg_dword(*k, u"ActivationType", 0);
             set_reg_dword(*k, u"Threading", cls.threading);

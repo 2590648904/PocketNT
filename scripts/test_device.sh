@@ -87,6 +87,9 @@ if command -v zig >/dev/null; then
     guest newkey -ladvapi32
     guest keyrights -ladvapi32 -lntdll
     guest packageid -ladvapi32
+    guest appxgraph -ladvapi32
+    [ tests/guest/src/appxgraph_dll.cpp -nt $dir/appxgraph_dll.dll ] && built $dir/appxgraph_dll.dll zig c++ -target $cpu-windows-gnu -O1 -s -w -shared tests/guest/src/appxgraph_dll.cpp
+    adb push -q $dir/appxgraph_dll.dll "$PNT_DIR/rootfs/t/"
     guest handover
     guest handedover
     guest handedmessages -luser32
