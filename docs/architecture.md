@@ -252,6 +252,10 @@ GDI. It lives in `kernel/src/win32k`.
   that died. When the session ends it asks every program first (`WM_QUERYENDSESSION`), and waits
   for answers but not for programs that hang. The display goes to the app through shared memory,
   or to a BMP file. A comment in the file describes what app and host say to each other.
+  On the desktop the host keeps a bounded set of pictures of captioned windows. It moves and scales
+  them on open, close, minimize, maximize and restore without sending intermediate sizes to programs.
+  The taskbar publishes the centre of each icon in screen pixels in the PocketNT.TaskbarIcon property.
+  Set POCKETNT_TRACE_MOTION=1 to log each transition's HWND, kind, elapsed milliseconds and four edges.
 - **Views** (`view.cpp`). The desktop can change its size at any time. A program's main window can leave it
   for a view: a screen of its own, which the window fills and where its menus and dialogs open. The app shows each
   view as an Android window.

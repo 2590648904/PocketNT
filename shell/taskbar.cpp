@@ -28,6 +28,7 @@ static constexpr UINT_PTR kClock = 1;
 struct Button {
     HWND window;
     bool alert;  // it wants to be looked at
+    ULONG_PTR anchor = 0;
 };
 static HWND g_window, g_desktop, g_active, g_tip;
 static std::vector<Button> g_buttons;
@@ -355,11 +356,18 @@ static void draw(HDC to) {
     c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
-        const Button &b = g_buttons[i];
+        Button &b = g_buttons[i];
         RECT r = rect_of({Part::Window, i});
         bool active = b.window == g_active && !IsIconic(b.window), hover = g_hover == Place{Part::Window, i};
         if (active || hover || b.alert) back(r, b.alert ? ui::kAlert : active ? ui::kActive : ui::kHover);
         int side = px(16), x = r.left + px(10);
+        // Publish the actual icon centre in desktop pixels, including centred and crowded layouts.
+        POINT pt{x + side / 2, r.bottom / 2};
+        if (ClientToScreen(g_window, &pt)) {
+            const ULONG_PTR anchor = MAKELONG(pt.x, pt.y);
+            if (anchor != b.anchor && SetPropW(b.window, L"PocketNT.TaskbarIcon", reinterpret_cast<HANDLE>(anchor)))
+                b.anchor = anchor;
+        }
         c.icon(icon_of(b.window), x, (r.bottom - side) / 2, side);
         wchar_t title[128];
         title_of(b.window, title);
