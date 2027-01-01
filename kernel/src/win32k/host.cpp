@@ -584,15 +584,16 @@ float frame_distance(const Rect& b, int x, int y, int radius) {
     return std::sqrt((dx - 0.5f) * (dx - 0.5f) + (dy - 0.5f) * (dy - 0.5f)) - radius;
 }
 
-void compose_frame(Window* w, const Rect& b, const Rect& clip) {
-    const int radius = dp(8), drop = dp(5), reach = dp(20);
-    const u32 line = w->nc_active ? 0x737373 : 0xA8A8A8;
-    const int strength = w->nc_active ? 66 : 35;
+template<class Paint>
+void compose_frame(bool active, const Rect& b, const Rect& clip, Paint paint) {
+    const int radius = std::min({dp(8), b.width() / 2, b.height() / 2}), drop = dp(5), reach = dp(20);
+    const u32 line = active ? 0x737373 : 0xA8A8A8;
+    const int strength = active ? 66 : 35;
     const Rect body = intersect(b, clip);
     const Rect center{b.left + radius, b.top + radius, b.right - radius, b.bottom - radius};
     if (!body.empty() && body.top >= center.top && body.bottom <= center.bottom &&
         clip.left > b.left && clip.right < b.right) {
-        opaque_window(w, body);
+        paint(body);
         return;
     }
 
@@ -606,7 +607,7 @@ void compose_frame(Window* w, const Rect& b, const Rect& clip) {
             for (int x = body.left; x < std::min(body.right, center.left); ++x) corners.push_back(row[x]);
             for (int x = std::max(body.left, center.right); x < body.right; ++x) corners.push_back(row[x]);
         }
-        opaque_window(w, body);
+        paint(body);
     }
     size_t at = 0;
     for (int y = clip.top; y < clip.bottom; ++y) {
@@ -659,13 +660,250 @@ bool awaits_picture(Window* w) {
     return blank;
 }
 
+// Geometry sampled from a 960 x 540 test window on Windows 11 build 26300.
+// Fractions of the journey at equal time intervals. Size changes have a fast
+// middle, whereas the trip to the taskbar accelerates almost to the end.
+enum class Motion { Still, Open, Close, Resize, Minimize, Restore };
+
+float progress(Motion kind, u64 elapsed) {
+    auto sample = [elapsed](int duration, std::initializer_list<float> points) {
+        if (elapsed >= u64(duration)) return 1.f;
+        float pos = float(elapsed) * (points.size() - 1) / duration;
+        int i = int(pos);
+        auto p = points.begin() + i;
+        return p[0] + (p[1] - p[0]) * (pos - i);
+    };
+    switch (kind) {
+    case Motion::Open: return sample(200, {0, .34f, .57f, .74f, .85f, .93f, .97f, .99f, 1});
+    case Motion::Close: return sample(100, {0, .08f, .24f, .52f, 1});
+    case Motion::Resize: return sample(300, {0, .004f, .014f, .035f, .08f, .19f, .62f, .84f, .92f, .96f, .985f, .996f, 1});
+    case Motion::Minimize: return sample(200, {0, .002f, .01f, .027f, .06f, .13f, .25f, .43f, .68f, 1});
+    case Motion::Restore: return sample(180, {0, .38f, .60f, .74f, .84f, .91f, .96f, .99f, 1});
+    default: return 1;
+    }
+}
+
+Rect inset_picture(Rect b, int percent) {
+    int dx = b.width() * percent / 200, dy = b.height() * percent / 200;
+    return {b.left + dx, b.top + dy, b.right - dx, b.bottom - dy};
+}
+
+Rect task_icon(Window* w, Rect b) {
+    const Rect work = work_area();
+    int x = (work.left + work.right) / 2, y = (work.bottom + g_to.h) / 2;
+    u16 atom;
+    if (nt_success(atom_find(global_atoms(), u"PocketNT.TaskbarIcon", atom))) {
+        auto it = w->props.find(atom);
+        if (it != w->props.end()) {
+            x = std::clamp(int(it->second & 65535), 0, g_to.w);
+            y = std::clamp(int(it->second >> 16 & 65535), 0, g_to.h);
+        }
+    }
+    int dx = dp(8), dy = std::max(1, dx * b.height() / std::max(1, b.width()));
+    return {x - dx, y - dy, x + dx, y + dy};
+}
+
+// Owned only by the session host. No guest surface or Window pointer is
+// retained across frames: destruction can free both before the next tick.
+struct Picture {
+    Rect source, from, to, box;
+    std::vector<u32> pixels;
+    Motion kind = Motion::Still;
+    u64 start = 0, below = 0;
+    bool minimized = false, maximized = false, active = false, seen = false;
+
+    void begin(Motion next, Rect a, Rect b, u64 now) {
+        kind = next;
+        start = now;
+        box = from = a;
+        to = b;
+    }
+
+    void step(u64 now) {
+        float p = progress(kind, now - start);
+        auto at = [p](int a, int b) { return int(std::lround(a + (b - a) * p)); };
+        box = {at(from.left, to.left), at(from.top, to.top), at(from.right, to.right), at(from.bottom, to.bottom)};
+        if (p >= 1) kind = Motion::Still;
+    }
+
+    void draw(Rect clip) const {
+        // Pixel-centred bilinear sampling keeps text stable during small changes in scale.
+        auto coord = [](int i, int src, int dst) {
+            return std::clamp(int((2LL * i + 1) * src * 128 / dst) - 128, 0, (src - 1) * 256);
+        };
+        int width = source.width(), height = source.height();
+        std::vector<int> columns(size_t(clip.width()));
+        for (int x = clip.left; x < clip.right; ++x)
+            columns[x - clip.left] = coord(x - box.left, width, box.width());
+        for (int y = clip.top; y < clip.bottom; ++y) {
+            int v = coord(y - box.top, height, box.height());
+            auto a = pixels.data() + size_t(v >> 8) * width;
+            auto b = (v >> 8) + 1 < height ? a + width : a;
+            u32* out = frame_pixels() + size_t(y) * g_to.w;
+            for (int x = clip.left; x < clip.right; ++x) {
+                int u = columns[x - clip.left];
+                int i = u >> 8, j = std::min(i + 1, width - 1);
+                out[x] = mix(mix(b[j], b[i], u & 255), mix(a[j], a[i], u & 255), v & 255);
+            }
+        }
+    }
+};
+
+std::map<u64, Picture> pictures;
+bool moving = false;
+
+void update_motion(Rect& dirty) {
+    static std::vector<u32> scratch;
+    static int width = 0, height = 0;
+    const Rect screen{0, 0, g_to.w, g_to.h};
+    moving = false;
+    const bool resized = width && (width != g_to.w || height != g_to.h);
+    if (!ready() || !width || resized) {
+        pictures.clear();
+        std::vector<u32>().swap(scratch);
+        width = g_to.w;
+        height = g_to.h;
+        if (!ready()) return;
+    }
+    const u64 now = now_ms();
+    const Rect changed = dirty;
+    for (auto& [id, p] : pictures) p.seen = false;
+    // Budget three screens for visible images, in foreground order.
+    size_t budget = std::min<size_t>(3ull * width * height, 12u << 20);
+    for (Window* w = desktop()->first_child(); w; w = w->next()) {
+        if (!w->visible() || w->destroying || w->server_proc || view_of(w) || w->layered || w->has_shape ||
+            (w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & (WS_EX_TOOLWINDOW | 0x08000000)) ||
+            shells_own(w) || see_through(w)) continue;
+        bool mini = w->style() & WS_MINIMIZE, maxi = w->style() & WS_MAXIMIZE;
+        auto& p = pictures[w->hwnd];
+        p.seen = true;
+        if (mini) {
+            if (!p.minimized && !p.pixels.empty()) p.begin(Motion::Minimize, p.box, task_icon(w, p.box), now);
+            p.minimized = true;
+            continue;
+        }
+        if (!w->surf) continue;
+        Rect b = visible_frame(w);
+        if (b.empty()) b = w->rect();
+        b = intersect(b, screen);
+        size_t count = size_t(b.width()) * b.height();
+        const Rect wr = w->rect();
+        if (b.width() < dp(32) || b.height() < dp(32) || count > budget ||
+            b.right - wr.left > w->surf_w || b.bottom - wr.top > w->surf_h) {
+            if (p.kind != Motion::Still) dirty = unite(dirty, shadow_bounds(p.box));
+            // Eviction or a move off-screen must not look like another launch.
+            p.kind = Motion::Still;
+            p.source = p.box = b;
+            p.maximized = maxi;
+            p.minimized = false;
+            std::vector<u32>().swap(p.pixels);
+            continue;
+        }
+        budget -= count;
+        p.below = w->next() ? w->next()->hwnd : 0;
+        p.active = w->nc_active;
+        bool first = p.source.empty();
+        bool moved = first || p.source.left != b.left || p.source.top != b.top ||
+                     p.source.right != b.right || p.source.bottom != b.bottom;
+        if (resized || (!first && p.pixels.empty() && !p.minimized)) p.box = b;
+        else if (p.kind == Motion::Close || (p.minimized && p.kind == Motion::Minimize))
+            p.begin(Motion::Restore, p.box, b, now);
+        else if (p.minimized) p.begin(Motion::Restore, task_icon(w, b), b, now);
+        else if (first) p.begin(Motion::Open, inset_picture(b, 12), b, now);
+        else if (maxi != p.maximized) p.begin(Motion::Resize, p.box, b, now);
+        else if (moved && p.kind == Motion::Resize) p.to = b;
+        else if (moved) {
+            dirty = unite(dirty, shadow_bounds(p.box));
+            p.kind = Motion::Still;
+            p.box = b;
+        }
+        p.minimized = false;
+        p.maximized = maxi;
+        // Render through the normal glass and overlay paths in screen coordinates.
+        // Refresh only damaged pixels, never copy the desktop or an occluding window.
+        Rect part = moved || p.pixels.empty() ? b : intersect(changed, b);
+        if (!part.empty()) {
+            const u32* src = w->surf + size_t(part.top - wr.top) * w->surf_w + (part.left - wr.left);
+            int stride = w->surf_w;
+            if (w->overlays || has_layers(w) || !glass_region(w).empty()) {
+                scratch.resize(size_t(width) * height);
+                auto saved = std::exchange(g_to.pixels, scratch.data());
+                opaque_window(w, part);
+                if (has_layers(w)) show_layers(w, part);
+                g_to.pixels = saved;
+                src = scratch.data() + size_t(part.top) * width + part.left;
+                stride = width;
+            }
+            if (count > p.pixels.capacity() || count < p.pixels.capacity() / 2)
+                std::vector<u32>(count).swap(p.pixels);
+            else p.pixels.resize(count);
+            for (int y = part.top; y < part.bottom; ++y)
+                std::memcpy(p.pixels.data() + size_t(y - b.top) * b.width() + (part.left - b.left),
+                            src + size_t(y - part.top) * stride, size_t(part.width()) * 4);
+        }
+        p.source = b;
+    }
+    for (auto it = pictures.begin(); it != pictures.end();) {
+        Picture& p = it->second;
+        if (!p.seen) {
+            Window* w = window(it->first);
+            if (w && w->visible() && !w->destroying) {
+                // Switching to a separate view or a different surface type.
+                if (p.kind != Motion::Still) dirty = unite(dirty, shadow_bounds(p.box));
+                it = pictures.erase(it);
+                continue;
+            }
+        }
+        if (!p.seen && !p.minimized && !p.pixels.empty() && p.kind != Motion::Close)
+            p.begin(Motion::Close, p.box, inset_picture(p.box, 5), now);
+        if (p.kind != Motion::Still) {
+            dirty = unite(dirty, shadow_bounds(p.box));
+            auto kind = p.kind;
+            p.step(now);
+            if (std::getenv("POCKETNT_TRACE_MOTION"))
+                logf("[motion] %llx %d %llu %d %d %d %d", (unsigned long long)it->first, int(kind),
+                     (unsigned long long)(now - p.start), p.box.left, p.box.top, p.box.right, p.box.bottom);
+            dirty = unite(dirty, shadow_bounds(p.box));
+            if (p.kind != Motion::Still) moving = true;
+            else if (p.minimized) {
+                std::vector<u32>().swap(p.pixels);
+                // Without a shell Windows leaves a minimized caption on the desktop.
+                if (Window* w = window(it->first)) dirty = unite(dirty, intersect(screen, w->rect()));
+            }
+        }
+        if (!p.seen && p.kind == Motion::Still) it = pictures.erase(it);
+        else ++it;
+    }
+    dirty = intersect(dirty, screen);
+}
+
 void compose(const Rect& dirty) {
     Rects left{dirty};
-    struct Later { Window* w; Rects r; Rect frame; };
+    struct Later { Window* w; Rects r; Rect frame; Picture* image = nullptr; };
     std::vector<Later> later;
+    // Departing windows may already be gone or at the bottom of the Z order.
+    // Insert their last image just above their former neighbour.
+    auto departing = [&](u64 below) {
+        if (g_to.view || !moving) return;
+        for (auto& [id, p] : pictures) {
+            if (p.kind != Motion::Close && p.kind != Motion::Minimize) continue;
+            if (p.below == below || (!below && !window(p.below)))
+                later.push_back({nullptr, intersect_with(left, shadow_bounds(p.box)), p.box, &p});
+        }
+    };
     if (ready()) {
         for (Window* w = desktop()->first_child(); w && !left.empty(); w = w->next()) {
+            departing(w->hwnd);
             if (!w->visible() || !w->surf || w->destroying || view_of(w) != g_to.view) continue;
+            if (!g_to.view && moving) {
+                auto it = pictures.find(w->hwnd);
+                if (it != pictures.end() && it->second.kind != Motion::Still) {
+                    auto& p = it->second;
+                    if (p.kind != Motion::Minimize && p.kind != Motion::Close)
+                        later.push_back({w, intersect_with(left, shadow_bounds(p.box)), p.box, &p});
+                    continue;
+                }
+            }
             if (w->layered && !(w->layered & 8)) continue;  // not told how to look yet
             if (awaits_picture(w)) continue;
             if (Rect b = visible_frame(w); !b.empty()) {
@@ -696,6 +934,7 @@ void compose(const Rect& dirty) {
             }
         }
     }
+    departing(0);
     const u32* bg = g_to.view ? nullptr : reinterpret_cast<const u32*>(display().background);
     for (const Rect& r : left)
         for (i32 y = r.top; y < r.bottom; ++y) {
@@ -706,7 +945,12 @@ void compose(const Rect& dirty) {
     for (size_t i = later.size(); i-- > 0;)
         for (const Rect& r : later[i].r) {
             if (!later[i].frame.empty()) {
-                compose_frame(later[i].w, later[i].frame, r);
+                if (Picture* p = later[i].image)
+                    compose_frame(p->active, p->box, r, [&](Rect area) { p->draw(area); });
+                else {
+                    Window* w = later[i].w;
+                    compose_frame(w->nc_active, later[i].frame, r, [&](Rect area) { opaque_window(w, area); });
+                }
                 continue;
             }
             if (has_layers(later[i].w)) {
@@ -1282,7 +1526,8 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
                     }
                 }
             }
-            if ((seen_by_nobody && !display().reading) || desktop_held || blank) {
+            const bool defer = (seen_by_nobody && !display().reading) || desktop_held || blank;
+            if (defer) {
                 unseen = unite(unseen, dirty);
                 dirty = Rect{};
             } else {
@@ -1291,6 +1536,7 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
                 display().reading = 0;
             }
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
+            if (!defer && (!dirty.empty() || moving)) update_motion(dirty);
             if (!dirty.empty()) {
                 if (ready()) {  // what is beside a maximized window goes with its last column
                     const Rect work = work_area();
@@ -1464,6 +1710,7 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
         if (!dirty.empty()) ::usleep(static_cast<useconds_t>(std::clamp<i64>(8000 - (now_us() - began), 1000, 8000)));
         else if (held) ::usleep(1000);  // not at once again for each thing that a program draws
         const u64 most = display().theme == 2 || display().services == 2 || logon > 0 || scheduler > 0 || manager > 0 || present > 0 ? 10 : unwritten && path ? 50 : asleep ? 1000 : 250;
+        if (moving && !dirty.empty()) continue;
         ev->wait(seen, std::exchange(direct_waits, false) ? 4 : blank ? std::min(blank, most) : most);
     }
 }
