@@ -208,7 +208,7 @@ programs that were not made for Android. Its source is public, and every release
 - Leave Play Protect turned on: it protects you from other apps. Where it lets you, *More details* → *Install anyway* is for this app alone.
 - If it blocks PocketNT, please [tell us](https://github.com/everettjf/PocketNT/issues) with a screenshot. We have such blocks looked at by Google.
 
-What the app asks Android for: the network, notifications while Windows runs, the microphone when a program records, and all files only if you choose *Phone storage*.
+What the app asks Android for: the network, notifications while Windows runs, the microphone when a program records, the camera when a program opens one, and all files only if you choose *Phone storage*.
 Since 0.2.7 it cannot install other apps, not even its own updates.
 
 ## When a browser or a virus scanner warns
