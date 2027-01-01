@@ -406,7 +406,11 @@ static NSString* on_disk(NSString* path) {
     if ([verb isEqual:@"send"]) [_session send:rest];
     else if ([verb isEqual:@"run"]) [self run:[rest componentsSeparatedByString:@"|"]];
     else if ([verb isEqual:@"save"]) printf("save %s\n", [_desk save:rest] ? "ok" : "failed");
-    else if ([verb isEqual:@"size"]) [_window setContentSize:NSMakeSize(f[0].doubleValue, f[1].doubleValue)];
+    else if ([verb isEqual:@"pointer"]) {
+        NSCursor* c = _desk.pointer;
+        printf("pointer %g x %g at %g %g\n", c.image.size.width, c.image.size.height, c.hotSpot.x, c.hotSpot.y);
+        if (rest.length) [[[NSBitmapImageRep imageRepWithData:c.image.TIFFRepresentation] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
+    } else if ([verb isEqual:@"size"]) [_window setContentSize:NSMakeSize(f[0].doubleValue, f[1].doubleValue)];
     else if ([verb isEqual:@"seen"]) _desk.seen = f[0].boolValue;
     else if ([verb isEqual:@"full"]) [_window toggleFullScreen:nil];
     else if ([verb isEqual:@"front"]) [self toFront];

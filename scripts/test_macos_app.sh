@@ -87,6 +87,11 @@ opens() {  # a file of the Mac
     start && tell "run pntshell.exe|open|Z:${work//\//\\}\\a b.cmd" && sleep 4 && tell quit && ends 20 && [ "$(now_in 'type C:\opened.txt')" = opened ]
 }
 
+pointer() {  # one that a program brings itself: in the Registry Editor, over the line between its two halves
+    start && tell size 1000 600 && tell run regedit.exe && until_line '^< n [1-9]' && sleep 3 || return
+    for ((x = 100; x < 900; x += 4)); do tell send m $x 300 0; sleep 0.03; ! grep -q '^< r ' "$work/out" || break; done
+    sleep 0.3; tell pointer; until_line '^pointer 32 x 32 at 1[4-6] 1[1-3]' && tell quit && ends 20
+}
 sleeps() {  # as after the Mac has slept: nothing has run for a minute, and the machine's clock is an hour late
     printf '@echo off\r\n:a\r\necho %%time%%> C:\\now.txt\r\nping -n 2 127.0.0.1 >nul\r\ngoto a\r\n' >"$work/clock.cmd"
     start && notepad && tell "run cmd.exe|/c|Z:${work//\//\\}\\clock.cmd" && tell type before && sleep 2 && tell late 3600 && sleep 3 || return
@@ -108,7 +113,7 @@ updates() {  # one that is newer is told of, not the same version
     unset POCKETNT_PRETEND_LATEST
 }
 
-[ $# -gt 0 ] || set -- explorer explorer explorer explorer explorer typing asks clipboard files size restart opens updates sleeps
+[ $# -gt 0 ] || set -- explorer explorer explorer explorer explorer typing asks clipboard files size restart opens pointer updates sleeps
 for t; do
     from=$SECONDS
     if $t; then echo "ok   $t ($((SECONDS - from)) s)"; ((passed++)); else
