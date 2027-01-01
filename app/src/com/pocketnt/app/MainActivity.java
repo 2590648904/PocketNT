@@ -585,6 +585,9 @@ public final class MainActivity extends PanelActivity {
     private String program(Intent intent) {
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         String alone = debug ? intent.getStringExtra("own") : null;
+        String turned = debug ? intent.getStringExtra("turned") : null;  // whatever way the phone lies
+        if (turned != null) setRequestedOrientation("up".equals(turned) ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : "aside".equals(turned) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         if (alone != null) startActivity(ProgramActivity.starter(this, alone));
         return debug ? intent.getStringExtra("run") : null;
     }

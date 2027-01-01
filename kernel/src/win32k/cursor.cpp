@@ -221,6 +221,17 @@ bool draw_icon(Dc& d, u64 h, i32 x, i32 y, i32 cx, i32 cy, u32 flags, bool flip)
     return true;
 }
 
+// One of Windows' own pointers, IDC_*. Nothing draws it here, so it needs no picture.
+u64 system_cursor(u32 id) {
+    for (auto& [h, ci] : cursors().all)
+        if (ci.shared && !ci.pid && !ci.icon && ci.res_id == id && (ci.module.empty() || ci.module == u"USER32")) return h;
+    CurIcon& ci = new_curicon(0, false);
+    ci.module = u"USER32";
+    ci.res_id = id;
+    ci.shared = true;
+    return ci.h;
+}
+
 // NtUserFindExistingCursorIcon(UNICODE_STRING* module, UNICODE_STRING* resource,
 //                              u32* {?, ?, type: RT_CURSOR 1 or RT_ICON 3, cx, cy})
 NTSYS(NtUserFindExistingCursorIcon) {
@@ -235,14 +246,7 @@ NTSYS(NtUserFindExistingCursorIcon) {
         if (ci.shared && (!ci.pid || ci.pid == current_pid()) && ci.icon == icon && ci.module == mod && ci.res_id == id && ci.res_name == name &&
             (!cx || !ci.frame.cx || ci.frame.cx == cx))
             return h;
-    if (!icon && id >= 32512 && id <= 32672 && (mod.empty() || mod == u"USER32")) {
-        // A system cursor: nothing draws it here, so it needs no picture.
-        CurIcon& ci = new_curicon(0, false);
-        ci.module = mod;
-        ci.res_id = id;
-        ci.shared = true;
-        return ci.h;
-    }
+    if (!icon && id >= 32512 && id <= 32672 && (mod.empty() || mod == u"USER32")) return system_cursor(id);
     // IDI_APPLICATION, _ERROR, _QUESTION, _WARNING, _INFORMATION, _WINLOGO, _SHIELD: Windows loads them when
     // the session starts, here they are when the first program asks.
     if (icon && id >= 32512 && id <= 32518 && mod == u"USER32") {

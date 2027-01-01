@@ -236,7 +236,20 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         if (w->child() && w->parent() != desktop() && forward(c, w, msg, wp, lp)) return 1;
         if (w->dead) return 1;
         Window* k = window(wp);
-        if ((lp & 0xFFFF) == 1 && k && k->cls->cursor) input_state().cursor = k->cls->cursor;
+        u32 hit = static_cast<u32>(lp & 0xFFFF);
+        // The frame shows which way it can be pulled, and the rest outside the client area has the arrow.
+        static const u16 kPull[] = {32644, 32644, 32645, 32642, 32643, 32645, 32643, 32642};  // HTLEFT to HTBOTTOMRIGHT
+        if (hit >= 10 && hit <= 17) {
+            input_state().cursor = system_cursor(kPull[hit - 10]);
+            return 1;
+        }
+        if (hit == 1) {
+            if (k && k->cls->cursor) input_state().cursor = k->cls->cursor;
+        } else if (hit == 4 /*HTGROWBOX*/) {
+            input_state().cursor = system_cursor(32642);
+        } else if (hit >= 2 && hit < 0xFFFE) {
+            input_state().cursor = system_cursor(32512);
+        }
         return 0;
     }
     case 0x7b:  // WM_CONTEXTMENU
