@@ -112,6 +112,7 @@ if command -v zig >/dev/null; then
     guest messages -luser32
     guest messagepos -luser32
     guest automation -lole32 -loleaut32 -luser32
+    guest ansilengths -luser32
     guest msgwait -luser32
     guest dispatchidle -luser32
     guest signals -luser32
