@@ -498,6 +498,7 @@ static NTSTATUS scattered(Call& c, bool write) {
     for (u64 p = c.arg(5); left; p += 8) {
         u32 n = std::min<u32>(left, 4096);
         parts.push_back({gp<void>(*gp<u64>(p)), n});
+        if (!write) about_to_write(*gp<u64>(p), n);
         left -= n;
     }
     int64_t at = *gp<int64_t>(c.arg(7));
@@ -1318,6 +1319,7 @@ NTSYS(NtDeviceIoControlFile) {
     if (f->dev == Device::Random) {  // whatever is asked (IOCTL_KSEC_RNG and friends): random bytes
         u64 out = c.arg(8);
         u32 len = c.arg32(9);
+        about_to_write(out, len);
         for (u32 done = 0; done < len;) {
             ssize_t n = getrandom(gp<void>(out + done), len - done, 0);
             if (n <= 0) return st::UNSUCCESSFUL;
@@ -1740,6 +1742,12 @@ NTSYS(NtSetEaFile) { return 0xC00000BB; }
 
 // ---- sections -----------------------------------------------------------------------------
 
+// Without the replacement, keep the same decoder availability as the stock build.
+static bool decoder_image_allowed(std::u16string_view path, const std::string& host) {
+    if (host.ends_with("/pntvideo.dll") || host.ends_with("/pntvideo64.dll")) return true;
+    return !path.ends_with(u"\\SYSTEM32\\MSMPEG2VDEC.DLL");
+}
+
 static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u64 size_ptr, u32 prot,
                                u32 alloc_attrs, u64 file_handle) {
     std::shared_ptr<Section> sec;
@@ -1757,7 +1765,7 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
         sec->prot = prot;
         // Windows' H.264 decoder is code that Windows' licensing unlocks, which there is not here. It is as in the editions of
         // Windows without media: not there. Programs then take a decoder of their own, or say what they miss.
-        if (upcase(f->nt_path).ends_with(u"\\SYSTEM32\\MSMPEG2VDEC.DLL")) return st::DLL_NOT_FOUND;
+        if (!decoder_image_allowed(upcase(f->nt_path), f->host_path)) return st::DLL_NOT_FOUND;
         s = read_image_info(sec->fd, sec->img);
         if (!nt_success(s)) return st::INVALID_IMAGE_FORMAT;
         // For its resources alone it may be for any processor: SEC_IMAGE_NO_EXECUTE, or one that has no code, as many DLLs with a
@@ -1930,7 +1938,8 @@ static std::shared_ptr<Section> known_dll_section(const std::u16string& up) {
     }
     PN_INFO("[section] %s is Windows' own, not the one beside the program", narrow(name).c_str());
     NTSTATUS s;
-    return open_image_section(u"\\??\\" + directory + name, s);
+    auto sec = open_image_section(u"\\??\\" + directory + name, s);
+    return sec && decoder_image_allowed(upcase(sec->nt_path), sec->host_path) ? sec : nullptr;
 }
 
 NTSYS(NtOpenSection) {

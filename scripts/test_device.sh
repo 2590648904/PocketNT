@@ -30,6 +30,7 @@ if [ ${#names[@]} -eq 0 ]; then
     for f in tests/guest/*.cmd; do
         n=$(basename "$f" .cmd)
         [[ $n == _* ]] && continue  # helpers that tests call
+        [[ $n == imagecow && -z "${X86:-}" ]] && continue  # PE32 image data
         [[ -n "${X86:-}" && ( $n == atomics || $n == answers ) ]] && continue  # these know 64-bit processors and structures only
         [ -f "tests/guest/$n.expected" ] || [ $update = 1 ] || continue
         names+=("$n")
@@ -39,7 +40,7 @@ fi
 machine=$(adb shell uname -m </dev/null | tr -d '\r')
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
-    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntsound} "$PNT_DIR/"
+    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntvideo,pntsound} "$PNT_DIR/"
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs tests/guest/*.cs "$PNT_DIR/rootfs/t/"
@@ -49,15 +50,15 @@ if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || { ./scripts/build_driver.sh && ./scripts/build_shell.sh; } >/dev/null
     if [ "$machine" = x86_64 ]; then  # a Windows for x64
         [ -n "${X86:-}" ] || X64=1
-        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui,video}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell64.exe ] && adb push -q build/guest/pntshell64.exe "$PNT_DIR/rootfs/Windows/System32/pntshell.exe"
     else
-        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui,video}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell.exe ] && adb push -q build/guest/pntshell.exe "$PNT_DIR/rootfs/Windows/System32/"
     fi
     [ -f driver/vulkan/pntvk.json ] && adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/System32/"
     if [ -n "${X86:-}" ]; then
-        for d in d3d audio vk gl sxs ui; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
+        for d in d3d audio vk gl sxs ui video; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
         adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/SysWOW64/"
         adb shell "cp $PNT_DIR/rootfs/Windows/System32/pntshell.exe $PNT_DIR/rootfs/Windows/SysWOW64/"
     fi
@@ -168,6 +169,7 @@ if command -v zig >/dev/null; then
     guest extendview
     guest handedpipe -municode
     guest codedata
+    [ -z "${X86:-}" ] || guest imagecow
     guest dibs -luser32 -lgdi32 -lcomctl32
     guest gpu -ld3d11 -ld3dcompiler_47 -ldxguid
     guest profile -luserenv -ladvapi32
