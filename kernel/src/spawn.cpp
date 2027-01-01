@@ -286,8 +286,6 @@ std::string vulkan_program() {
     return {};
 }
 
-// The socket, the ring and the log become descriptors 3, 4 and 2 (kSocketFd and kRingFd of the protocols). The usual three
-// stay what they are for everybody: some phones' Vulkan drivers print to standard output, which must not be the ring.
 std::string video_program() {
     // The same kernel binary runs on Linux, where there is no Android MediaCodec service.
     if (on_linux() || g_self.empty()) return {};
@@ -303,6 +301,8 @@ std::string video_program() {
     return {};
 }
 
+// The socket, the ring and the log become descriptors 3, 4 and 2 (kSocketFd and kRingFd of the protocols). The usual three
+// stay what they are for everybody: some phones' Vulkan drivers print to standard output, which must not be the ring.
 [[noreturn]] void exec_daemon(std::vector<int>& fds, const std::string& path, const char* argv0) {
     if (fds.size() != 3) _exit(127);
     for (int& fd : fds) fd = fcntl(fd, F_DUPFD_CLOEXEC, 200);

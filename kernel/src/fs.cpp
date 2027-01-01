@@ -414,11 +414,6 @@ NTSTATUS resolve_nt_path(const std::u16string& nt_in, ResolvedPath& out, struct 
             out.exists = true;
         }
     };
-    // Select the MediaCodec transform only when its daemon and the DLL for this process exist.
-    if (system && ieq(comps[0], u"Windows") && ieq(comps[2], u"msmpeg2vdec.dll") && video_available()) {
-        const bool ec = ieq(comps[1], u"System32") && ec_view();
-        redirect(cur.substr(0, cur.rfind('/') + 1) + (ec ? "pntvideo64.dll" : "pntvideo.dll"));
-    }
     // Windows' own library for audio devices needs its audio service, and that a sound card's driver:
     // who loads it gets ours (driver/audio).
     // An x64 program gets the x64 ones of our libraries.

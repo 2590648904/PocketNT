@@ -388,10 +388,11 @@ NTSYS(NtQueryValueKey) {
     const RegValue* v = reg_value(*k->node, name);
     // Only the inbox AAC class uses the MediaCodec bridge. Other transforms
     // registered in the same module and custom registrations are untouched.
+    static constexpr std::u16string_view kAacClass = u"\\CLSID\\{32D186A7-218F-4C75-8876-DD77273A8999}\\INPROCSERVER32";
     RegValue aac;
     if (name.empty() && v && (v->type == reg::REG_SZ || v->type == reg::REG_EXPAND_SZ) && v->data.size() >= 2 &&
         v->data.size() <= 256 && !(v->data.size() & 1) &&
-        upcase(k->name).ends_with(u"\\CLSID\\{32D186A7-218F-4C75-8876-DD77273A8999}\\INPROCSERVER32") && video_available()) {
+        k->name.size() > kAacClass.size() && upcase(k->name.substr(k->name.size() - kAacClass.size())) == kAacClass && video_available()) {
         std::u16string path(v->data.size() / 2, 0);
         std::memcpy(path.data(), v->data.data(), path.size() * 2);
         if (!path.empty() && !path.back()) path.pop_back();
