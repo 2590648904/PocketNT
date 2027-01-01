@@ -11,6 +11,7 @@
 #include <string>
 #include <tuple>
 
+#include "switcher.hpp"
 #include "texts.hpp"
 
 namespace ui {
@@ -219,6 +220,7 @@ void run_dialog(HWND owner) {
 
 HANDLE end_session(bool restart) {
     HANDLE t = CreateThread(nullptr, 0, [](void *restart) -> DWORD {
+        switcher::restore_all_desktops();  // the programs there are asked, too, and may have something to show
         // A program that has something to save says no, and asks its user.
         HWND no = nullptr;
         EnumWindows([](HWND w, LPARAM p) -> BOOL {

@@ -1364,6 +1364,16 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (session.awake() && !isExternalOutputActive()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (awakeButton != null) awakeButton.setText(session.wantsAwake() ? "\u2713 " + getString(R.string.bar_awake) : getString(R.string.bar_awake));
+        matchBrightness();
+    }
+
+    /** As it was chosen in Quick Settings; otherwise Android decides. */
+    void matchBrightness() {
+        WindowManager.LayoutParams at = getWindow().getAttributes();
+        float want = session.phoneStatus().windowBrightness();
+        if (at.screenBrightness == want) return;
+        at.screenBrightness = want;
+        getWindow().setAttributes(at);
     }
 
     private TextView awakeButton;
@@ -1381,6 +1391,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel == null) return;
         panel.toggleMouse();
         refreshMouseDock();
+        if (session != null) session.phoneStatus().push(false);
     }
 
     private void refreshMouseDock() {

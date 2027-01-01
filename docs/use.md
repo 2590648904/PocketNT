@@ -164,15 +164,25 @@ Start searches: type a program's name, in English or in the language of Windows.
 
 ![The Start menu](../site/static/images/start.jpg)
 
-A right click on the taskbar opens its menu: *Icons in the middle* puts the taskbar's icons in the middle, and *Start menu rests on the taskbar*
-makes the Start menu touch the taskbar instead of floating a little above it. The second one starts off.
+A right click on the taskbar, or a finger kept on it, opens its menu. *Taskbar settings* there has a search box, *Icons in the middle*, a smaller
+taskbar, and says when the buttons of a program's windows become one. *Start menu rests on the taskbar* makes the Start menu touch the taskbar instead
+of floating a little above it. *Peek at desktop* shows the desktop for as long as a mouse is in the taskbar's corner. All of these start off.
+The same click on a program's button pins the program to the taskbar.
+
+The pictures of network, sound and battery open **Quick Settings**: the volume, also of each program, the brightness, the mouse and the external screen.
+What only Android may change, such as Wi-Fi and Bluetooth, opens Android's own page. The brightness is that of PocketNT only, and a tap on the sun leaves it
+to Android again. The clock opens the notifications and a calendar.
+
+The button with two windows shows all windows, and under them the **desktops**: each has windows of its own. A right click on a program's button moves it to
+another one.
 
 Windows keeps running when you leave the app. The notification leads back to it, or turns it off.
 
 ## A larger screen, a mouse, a keyboard
 
 The desktop takes the size of its window, also on another display. With a keyboard: Alt+Tab, Ctrl+Shift+Esc, and the Windows key with E,
-R, D, M, S, N, Tab and the arrows. Android may keep the Windows key for itself.
+R, D, M, S, N, A, Tab and the arrows. Windows key + Ctrl + D makes a new desktop, with Left and Right it goes to the one beside, and with F4 it closes this one.
+Android may keep the Windows key for itself.
 
 ![The window switcher](../site/static/images/switcher.jpg)
 

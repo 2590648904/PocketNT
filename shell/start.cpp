@@ -415,22 +415,29 @@ static void typed_changed() {
 
 static void item_menu(int item, POINT at) {
     const int program = g_items[item].program;
-    auto pinned = std::find_if(g_pins.begin(), g_pins.end(), [&](const std::wstring &p) { return index_of(p) == program; });
+    const programs::Program p = g_all[program];
+    auto pinned = std::find_if(g_pins.begin(), g_pins.end(), [&](const std::wstring &q) { return index_of(q) == program; });
+    const bool can_bar = !p.path.empty() && p.place.empty();
+    const bool on_bar = can_bar && taskbar::is_pinned(p.path, p.target);
     HMENU menu = ui::popup_menu();
     AppendMenuW(menu, MF_STRING, 1, ui::word(pinned == g_pins.end() ? ui::Word::Pin : ui::Word::Unpin));
+    if (can_bar) AppendMenuW(menu, MF_STRING, 4, text_of(on_bar ? Text::UnpinFromTaskbar : Text::PinToTaskbar));
     AppendMenuW(menu, MF_STRING, 2, ui::word(ui::Word::ToDesktop));
-    if (programs::can_limit(g_all[program])) AppendMenuW(menu, MF_STRING, 3, text_of(Text::NoAdmin));
+    if (programs::can_limit(p)) AppendMenuW(menu, MF_STRING, 3, text_of(Text::NoAdmin));
     UINT command = TrackPopupMenu(menu, Canvas::menu(TPM_RETURNCMD), at.x, at.y, 0, g_window, nullptr);
     DestroyMenu(menu);
+    if (command == 4) {
+        taskbar::toggle_pin(p.path, p.name, p.target);
+        return;
+    }
     if (command == 3) {
-        const programs::Program p = g_all[program];
         hide();
         return programs::start_limited(p);
     }
-    if (command == 2) programs::to_desktop(g_all[program]);
+    if (command == 2) programs::to_desktop(p);
     if (command != 1) return;
-    if (pinned == g_pins.end()) g_pins.push_back(g_all[program].path);
-    else std::erase_if(g_pins, [&](const std::wstring &p) { return index_of(p) == program; });
+    if (pinned == g_pins.end()) g_pins.push_back(p.path);
+    else std::erase_if(g_pins, [&](const std::wstring &q) { return index_of(q) == program; });
     programs::set_pins(g_pins);
     layout();
     draw();

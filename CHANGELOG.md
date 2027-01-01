@@ -7,6 +7,9 @@
 - **Older games that ran and showed nothing**: figures and texts that a game draws without their background, games in 256 colours, and pictures that they paint on
   their surfaces. And programs that were translated or changed after they were made find the texts that were put behind a section of their file; some ended at once
   without a word ([#1431](https://github.com/everettjf/PocketNT/issues/1431)).
+- **A new taskbar**: programs can be pinned, a program's windows become one button when there are many, and pictures of them show above it. Quick Settings have the
+  volume of each program, the brightness and the mouse; the clock opens a calendar; and there are several desktops. No new permission is asked for. By KhanhNguyen9872,
+  [#1307](https://github.com/everettjf/PocketNT/pull/1307) ([#968](https://github.com/everettjf/PocketNT/issues/968), [#1059](https://github.com/everettjf/PocketNT/issues/1059)).
 
 ## 0.6.3
 
