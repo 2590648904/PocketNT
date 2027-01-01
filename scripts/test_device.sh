@@ -315,6 +315,7 @@ if command -v zig >/dev/null; then
     guest ahead -ld3d11 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32
     guest textures -ld3d11 -ldxgi -ldxguid
     guest nomotion -ldwmapi -luser32 -lgdi32
+    guest crossshare -ld3d11 -ldxgi -ldxguid
     guest rows -ld3d11
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     guest wavenames -lole32 -lwinmm

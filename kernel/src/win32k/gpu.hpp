@@ -1,9 +1,13 @@
 #pragma once
+#include <memory>
 #include <vector>
 
 #include "../../../driver/common/protocol.hpp"
 #include "../nt.hpp"
 
+namespace pn {
+struct Object;
+}
 namespace pn::win32k {
 
 // Per-process GPU memory and engine running time tracked across the session for PCW counters.
@@ -24,6 +28,10 @@ u32 gpu_submitted();
 bool gpu_done(u32 serial);
 bool gpu_lost();  // the Vulkan process has ended: what it was drawing is not whole
 void gpu_wait(u32 serial);
+// A texture's shared handle for another process, as a descriptor that stays ours (-1: it cannot go), and from one, which is taken over.
+int texture_to_send(const pn::Object& handle);
+std::shared_ptr<pn::Object> texture_received(int fd);
+void gpu_crossed();  // another process has been given a texture of this one
 
 struct DirectSwapWire {
     u32 swap_id = 0;

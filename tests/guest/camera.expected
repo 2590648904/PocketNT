@@ -29,5 +29,4 @@ DirectShow
   set: 00000000
   640x-480, 32 bits: 00000000, pictures: 1, none after the end: 1, bytes right: 1
     white red green blue above black
-exit code 0
 [exit 0]

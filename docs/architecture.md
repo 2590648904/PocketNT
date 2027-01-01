@@ -342,7 +342,13 @@ program → d3d11.dll → pntd3d.dll ──ring and arenas──► pntgpu → V
 
   The driver speaks the interface of WDDM 2.0, which gives programs fences: one device signals what it
   has drawn, and another, or the program, waits for it. New programs, browsers above all, pass textures
-  from device to device that way (`dxgk_share.cpp`). It works inside one program, not between two.
+  from device to device that way (`dxgk_share.cpp`).
+
+  Between two programs, such as a browser's processes, a texture with one picture (one level, one layer) goes through its NT handle.
+  Each process has an image of its own, and shared memory (`gpu::Exchange`) has the pixels and the keyed mutex. When a program
+  flushes, the driver copies out what was drawn; before the other one uses its image, the driver copies in what is new. That costs two copies
+  for each picture, but works with every Vulkan driver, as few on phones take memory that is not theirs. WARP's textures, fences
+  alone and the older kind of shared number stay inside one program.
 
 **Direct3D 12** runs on WARP with display driver model 2: programs submit command lists to queues, wait
 for fences in shared memory, and use the GPU's addresses, which for WARP are those of the process
