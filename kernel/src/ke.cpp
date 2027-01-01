@@ -22,9 +22,11 @@
 
 #include "console.hpp"
 #include "file.hpp"
+#include "fs.hpp"
 #include "log.hpp"
 #include "nt/condrv.hpp"
 #include "nt/alpc.hpp"
+#include "nt/debug.hpp"
 #include "nt/token.hpp"
 #include "registry.hpp"
 #include "syscall.hpp"
@@ -347,6 +349,8 @@ std::shared_ptr<Object> proxy(Cell* c) {
             p->peb = c->peb;
             p->params = c->params;
             p->main_tid = c->main_tid;
+            p->main_teb = c->main_teb;
+            p->image_base = c->image_base;
             p->image_path = str(c->nt_path);
             p->image_dev = c->image_dev;
             p->image_ino = c->image_ino;
@@ -488,6 +492,11 @@ void detach(u32 status) {
     // so nothing of this process may touch the state after this.
     for (Cell *c = s.cells, *next; c; c = next) {
         next = c->next;
+        if (c->type == ObjType::Process && c->debug_host_pid == getpid()) {
+            c->debug_host_pid = 0;
+            c->debug_object_id = 0;
+            c->debug_flags = 1;
+        }
         if (!(c->holders & bit)) continue;
         if (c->type == ObjType::Mutant && c->owner && process_of_thread(c->owner) == pid) {
             c->owner = 0;
@@ -785,6 +794,9 @@ std::string pack(const Message& m) {
     u32 n = static_cast<u32>(m.objects.size());
     raw(&n, 4);
     for (auto& h : m.objects) s += encode_handle(h);
+    u32 dlen = static_cast<u32>(m.data.size());
+    raw(&dlen, 4);
+    if (dlen) raw(m.data.data(), dlen);
     u32 len = static_cast<u32>(s.size() - 4);
     std::memcpy(s.data(), &len, 4);
     return s;
@@ -803,6 +815,14 @@ bool unpack(const std::string& s, Message& m) {
         SpecHandle h;
         if (!decode_handle(s, at, h)) return false;
         m.objects.push_back(std::move(h));
+    }
+    if (at + 4 <= s.size()) {
+        u32 dlen = 0;
+        std::memcpy(&dlen, s.data() + at, 4);
+        at += 4;
+        if (at + dlen <= s.size()) {
+            m.data.assign(s.data() + at, dlen);
+        }
     }
     return true;
 }
@@ -858,6 +878,10 @@ void answer(Message& q, Message& a) {
             static_assert(sizeof(MemInfo) <= sizeof(a.a));
             a.status = as.query(q.a[0], mi) ? st::SUCCESS : st::INVALID_PARAMETER;
             std::memcpy(a.a, &mi, sizeof(mi));
+            if (auto sec = as.section_at(q.a[0]); sec && !sec->nt_path.empty()) {
+                std::u16string dev = device_path(sec->nt_path);
+                a.data.assign(reinterpret_cast<const char*>(dev.data()), dev.size() * 2);
+            }
             break;
         }
         case RpcOp::MapView: {
@@ -924,6 +948,111 @@ void answer(Message& q, Message& a) {
             pthread_sigmask(SIG_SETMASK, &none, &mine);
             a.status = run_control_handlers(static_cast<u32>(q.a[0]));
             pthread_sigmask(SIG_SETMASK, &mine, nullptr);
+            break;
+        }
+        case RpcOp::CreateThread: {
+            u64 start = q.a[0], param = q.a[1];
+            u32 flags = static_cast<u32>(q.a[2]);
+            u64 reserve = q.a[3], commit = q.a[4];
+            sigset_t none, mine;
+            sigemptyset(&none);
+            pthread_sigmask(SIG_SETMASK, &none, &mine);
+            std::shared_ptr<Thread> th;
+            a.status = create_thread(start, param, (flags & 1 /*THREAD_CREATE_FLAGS_CREATE_SUSPENDED*/) != 0, reserve, commit, th);
+            pthread_sigmask(SIG_SETMASK, &mine, nullptr);
+            if (nt_success(a.status) && th) {
+                a.a[0] = th->tid;
+                a.a[1] = th->first_teb ? th->first_teb : th->teb;
+            }
+            break;
+        }
+        case RpcOp::TerminateThread: {
+            u64 tid = q.a[0];
+            u32 status = static_cast<u32>(q.a[1]);
+            auto th = find_thread(tid);
+            if (!th) {
+                a.status = st::INVALID_HANDLE;
+                break;
+            }
+            terminate_thread(th, status);
+            a.status = st::SUCCESS;
+            break;
+        }
+        case RpcOp::SuspendThread:
+        case RpcOp::ResumeThread:
+        case RpcOp::GetContextThread:
+        case RpcOp::SetContextThread:
+        case RpcOp::SuspendProcess:
+        case RpcOp::ResumeProcess:
+        case RpcOp::DebugPostEvent:
+        case RpcOp::DebugContinue:
+        case RpcOp::DebugAttach:
+        case RpcOp::DebugDetach:
+        case RpcOp::DebugGetModules:
+        case RpcOp::DebugGetThreads:
+        case RpcOp::FlushInstructionCache:
+            handle_debug_rpc(q, a);
+            break;
+        case RpcOp::ReadMemory: {  // (addr, len): bytes in a.data
+            const u64 addr = q.a[0];
+            const u64 len = std::min<u64>(q.a[1], 1u << 20);
+            if (!len) {
+                a.status = st::SUCCESS;
+                break;
+            }
+            a.data.resize(len);
+            u64 done = 0;
+            while (done < len) {
+                const u64 cur = addr + done;
+                const u64 chunk = std::min<u64>(len - done, kPage - (cur & (kPage - 1)));
+                if (!as.readable(cur, chunk)) break;
+                std::memcpy(a.data.data() + done, gp<void>(cur), chunk);
+                done += chunk;
+            }
+            a.data.resize(done);
+            a.a[0] = done;
+            a.status = done == len ? st::SUCCESS : st::PARTIAL_COPY;
+            break;
+        }
+        case RpcOp::WriteMemory: {  // (addr, bytes in q.data)
+            const u64 addr = q.a[0];
+            const u64 len = q.data.size();
+            if (!len) {
+                a.status = st::SUCCESS;
+                break;
+            }
+            u64 done = 0;
+            bool touched_exec = false;
+            while (done < len) {
+                const u64 cur = addr + done;
+                const u64 chunk = std::min<u64>(len - done, kPage - (cur & (kPage - 1)));
+                const bool was_writable = as.writable(cur, chunk);
+                u64 pbase = cur & ~(kPage - 1);
+                u64 psize = kPage;
+                u32 old_prot = 0;
+                bool temp_prot = false;
+                if (!was_writable) {
+                    MemInfo mi{};
+                    if (!as.query(pbase, mi) || mi.State != MEM_COMMIT) break;
+                    const bool exec = (mi.Protect & 0xF0) != 0;
+                    const u32 want = exec ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE;
+                    if (!nt_success(as.protect(pbase, psize, want, old_prot))) break;
+                    temp_prot = true;
+                    if (exec) touched_exec = true;
+                } else {
+                    MemInfo mi{};
+                    if (as.query(pbase, mi) && (mi.Protect & 0xF0)) touched_exec = true;
+                }
+                std::memcpy(gp<void>(cur), q.data.data() + done, chunk);
+                if (temp_prot) {
+                    u32 ignored = 0;
+                    as.protect(pbase, psize, old_prot, ignored);
+                }
+                done += chunk;
+            }
+            if (touched_exec && done) __builtin___clear_cache(gp<char>(addr), gp<char>(addr + done));
+            a.a[0] = done;
+            a.status = done == len ? st::SUCCESS : st::PARTIAL_COPY;
             break;
         }
         default: a.status = st::NOT_IMPLEMENTED; break;
@@ -993,6 +1122,8 @@ void start() {
         c->peb = p.peb;
         c->params = p.params;
         c->main_tid = p.main_tid;
+        c->main_teb = p.main_teb;
+        c->image_base = p.image_base;
         c->nt_path = sstr(p.image_path);
         c->image_dev = p.image_dev;
         c->image_ino = p.image_ino;

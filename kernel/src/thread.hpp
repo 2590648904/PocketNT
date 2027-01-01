@@ -55,8 +55,14 @@ struct Process : Object {
     int ctl = -1;  // control socket
     u64 params = 0;
     u64 main_tid = 0;
+    u64 main_teb = 0;
     SectionImageInformation image{};
     std::u16string command_line;
+    std::shared_ptr<Object> debug_port;
+    int debug_host_pid = 0;
+    u64 debug_object_id = 0;
+    u32 debug_flags = 1;
+    bool no_debug_inherit = false;
     bool waitable() const override { return true; }
     u32 status() const;  // PENDING while it runs
     bool signaled(Thread*) const override { return status() != st::PENDING; }

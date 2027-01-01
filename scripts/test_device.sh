@@ -87,6 +87,7 @@ if command -v zig >/dev/null; then
     guest handover
     guest starting
     guest errormode -lntdll
+    guest debug -lntdll
     guest suspend -luser32
     guest keys -luser32
     guest layouts -luser32
