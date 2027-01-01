@@ -599,7 +599,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             ui::refresh_dpi();
             place();
             changed();
-            wallpaper::paint();
+            wallpaper::fit(lp);
             return 0;
         case WM_SETTINGCHANGE:
             // Programs started from now on get the variables an installer has added.
