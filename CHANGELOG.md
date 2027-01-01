@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- **Programs with two or more windows that draw on the GPU**, such as Roblox Studio, no longer use up the phone's memory. Since 0.5.7, each of their frames had new pictures made for the display, and the old ones were not given back: about 2 GB in 5 seconds on a Pixel. Android then ended PocketNT, and all of Windows with it ([#1159](https://github.com/everettjf/PocketNT/issues/1159)).
+
 ## 0.6.0
 
 **Graphics**
