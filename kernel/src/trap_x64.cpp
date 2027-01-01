@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 
+#include "crash.hpp"
 #include "boot.hpp"
 #include "cpu.hpp"
 #include "cpu_x64.hpp"
@@ -205,6 +206,7 @@ void raise_exception(ucontext_t* uc, const ExceptionRecord& rec) {
     if (!AddressSpace::get().writable(sp, top - sp)) {
         logf("[exception] %08x at %llx: no room on the stack, terminating", rec.ExceptionCode, (unsigned long long)rec.ExceptionAddress);
         dump_state(uc, 0);
+        crash_ends(uc, "ended by an exception, with no room left on its stack:", rec.ExceptionCode, &rec);
         exit_process(rec.ExceptionCode);
     }
     std::memset(gp<void>(sp), 0, kFixed);
@@ -543,6 +545,7 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
                 if (n == 0x29) {  // __fastfail(code in rcx)
                     logf("[fastfail] code %llu at pc=%llx on thread %d", (unsigned long long)greg(uc, REG_RCX), (unsigned long long)pc, (int)gettid());
                     dump_state(uc, 0);
+                    crash_ends(uc, crash_fast_fail(greg(uc, REG_RCX)).c_str(), 0xC0000409);
                     exit_process(0xC0000409);
                 }
                 if (n == 0x2C) {
@@ -608,6 +611,7 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
              (unsigned long long)f.at, trap_number(uc), trap_error(uc));
         if (g_verbose >= 2) dump_state(uc, f.sig == SIGSEGV ? f.at : 0);
     }
+    crash_seen(uc, rec);
     raise_exception(uc, rec);
 }
 

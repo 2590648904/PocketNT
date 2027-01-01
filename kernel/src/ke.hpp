@@ -80,6 +80,7 @@ struct Cell {
     HostThread main_used;
     SectionImageInformation info{};
     sstring command_line;
+    std::basic_string<char, std::char_traits<char>, win32k::ShmAlloc<char>> last_exception;  // crash.hpp
     Cell* wnf_event = nullptr;  // set when a state it subscribed to changed (nt/wnf.cpp)
     // ports
     Port* port = nullptr;
@@ -107,6 +108,7 @@ void detach(u32 status);
 void keep_usage(Cell* process);
 void add_usage(HostUsage& to, const HostUsage& u);
 void reap_dead();
+std::vector<std::pair<int, std::u16string>> running();  // every process, and its program
 // When the phone started. Worked out once: programs know a process by its id and the time it began, which must not differ
 // from one question to the next.
 u64 boot_time();

@@ -1,3 +1,4 @@
+#include "crash.hpp"
 #include "ke.hpp"
 #include "boot.hpp"
 
@@ -500,7 +501,10 @@ void detach(u32 status) {
     wake_holders(wake & ~bit);
 }
 
+static std::atomic<bool> g_ending{false};  // the session, and all in it
+
 void kill_all() {
+    g_ending = true;
     if (!session_has(SLOT_KE)) return;
     for (auto& s : state().slots)
         if (i32 pid = s.host_pid; pid > 0) kill(pid, SIGKILL);
@@ -516,6 +520,15 @@ std::vector<u32> user_programs() {
     return out;
 }
 
+std::vector<std::pair<int, std::u16string>> running() {
+    std::vector<std::pair<int, std::u16string>> out;
+    if (!session_has(SLOT_KE)) return out;
+    Guard g;
+    for (auto& s : state().slots)
+        if (s.host_pid > 0 && s.process) out.emplace_back(s.host_pid, str(s.process->nt_path));
+    return out;
+}
+
 void reap_dead() {
     if (!session_has(SLOT_KE)) return;
     for (int i = 0; i < kMaxProcesses; ++i) {
@@ -525,7 +538,10 @@ void reap_dead() {
         Slot& s = state().slots[i];
         if (s.host_pid != pid) continue;
         u64 bit = 1ull << i, wake = 0;
-        if (s.process && s.process->exit_status == st::PENDING) s.process->exit_status = 0xC0000005;
+        if (s.process && s.process->exit_status == st::PENDING) {
+            s.process->exit_status = 0xC0000005;
+            if (!g_ending) crash_vanished(*s.process);
+        }
         if (s.process) {
             if (!s.process->ended) s.process->ended = shown_time_100ns();
             leave_jobs(s.process);
@@ -971,6 +987,7 @@ void start() {
         c->info = p.image;
         c->protection = p.protection;
     }
+    crash_ready();
     int s = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     sockaddr_un a;
     socklen_t n = address_of(getpid(), a);

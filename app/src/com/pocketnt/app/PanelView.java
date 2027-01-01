@@ -64,6 +64,7 @@ final class PanelView extends View {
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
     private String typed;  // how much of it Windows has already, null where it is drawn here
+    private final StringBuilder sent = new StringBuilder();  // what the keyboard has committed where the caret is
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
 
@@ -214,8 +215,25 @@ final class PanelView extends View {
         else type(s);
         composing = "";
         typed = null;
+        sent.append(s);
+        if (sent.length() > 400) sent.delete(0, sent.length() - 200);
         if (externalTouchpad && externalSync != null) externalSync.onComposing("");
         invalidate();
+    }
+
+    /**
+     * The input method takes up again the last `length` characters that it has committed, to go on with them: after "example." some do so to
+     * make "example.com" of it. Windows has them already, and only what changes is typed.
+     */
+    private boolean again(int length) {
+        if (link == null) return false;
+        if (!composing.isEmpty()) composed(composing);
+        if (length <= 0 || length > sent.length()) return false;
+        String s = sent.substring(sent.length() - length);
+        for (int i = 0; i < length; i++) if (Character.isWhitespace(s.charAt(i))) return false;
+        sent.setLength(sent.length() - length);
+        typed = composing = s;
+        return true;
     }
 
     /** Makes s of what Windows has. */
@@ -245,6 +263,7 @@ final class PanelView extends View {
             composed(composing);
             getContext().getSystemService(InputMethodManager.class).restartInput(this);
         }
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) sent.setLength(0);  // the caret may be elsewhere now
         return super.dispatchTouchEvent(e);
     }
 
@@ -1869,6 +1888,7 @@ final class PanelView extends View {
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_ACTION_NONE;
+        sent.setLength(0);
         return new BaseInputConnection(this, false) {
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
             // and sent once the keyboard commits it; without a caret it is sent at once.
@@ -1885,6 +1905,11 @@ final class PanelView extends View {
             }
 
             @Override
+            public boolean setComposingRegion(int start, int end) {
+                return again(Math.abs(end - start));
+            }
+
+            @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
                 composed(text.toString());
                 return true;
@@ -1894,6 +1919,7 @@ final class PanelView extends View {
             public boolean deleteSurroundingText(int before, int after) {
                 // The preedit is drawn locally. Surrounding text belongs to Windows.
                 if (before < 0 || after < 0 || link == null) return false;
+                sent.setLength(after > 0 ? 0 : Math.max(0, sent.length() - before));
                 for (int i = 0; i < before; i++) link.press(8);
                 for (int i = 0; i < after; i++) link.press(46);
                 return true;
@@ -1901,6 +1927,12 @@ final class PanelView extends View {
 
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int c = event.getUnicodeChar();
+                    if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) sent.setLength(Math.max(0, sent.length() - 1));
+                    else if (c > 32) sent.appendCodePoint(c);
+                    else if (!KeyEvent.isModifierKey(event.getKeyCode())) sent.setLength(0);
+                }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) PanelView.this.onKeyDown(event.getKeyCode(), event);
                 if (event.getAction() == KeyEvent.ACTION_UP) PanelView.this.onKeyUp(event.getKeyCode(), event);
                 return true;

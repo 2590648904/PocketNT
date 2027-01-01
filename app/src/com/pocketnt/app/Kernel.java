@@ -116,10 +116,30 @@ final class Kernel {
         return new File(ctx.getFilesDir(), ago == 0 ? "pocketnt.log" : "pocketnt." + ago + ".log");
     }
 
+    /** Where the kernel writes why programs ended by a mistake, of this session and of those before it. */
+    File crashes() {
+        return new File(ctx.getFilesDir(), "crashes.txt");
+    }
+
+    /** The older half goes when there is much of it. */
+    private void shortenCrashes() {
+        File f = crashes();
+        if (f.length() < 128 << 10) return;
+        try {
+            byte[] b = Files.readAllBytes(f.toPath());
+            int from = b.length - (64 << 10);
+            while (from < b.length && b[from - 1] != '\n') from++;
+            Files.write(f.toPath(), java.util.Arrays.copyOfRange(b, from, b.length));
+        } catch (IOException e) {
+            Log.i(TAG, "crashes: " + e);
+        }
+    }
+
     /** Begins a new log. Who comes to report a problem has often started Windows again since, so some old ones stay. */
     private void nextLog() {
         for (int i = LOGS - 1; i > 0; i--) if (log(i - 1).isFile() && !log(i - 1).renameTo(log(i))) log(i).delete();
         log().delete();
+        shortenCrashes();
         note("PocketNT " + Updates.version(ctx) + (Gpu.unfit() ? ", without the GPU" : ""));
     }
 
@@ -255,6 +275,8 @@ final class Kernel {
         pb.environment().put("POCKETNT_DPI", String.valueOf(dpi));
         pb.environment().put("POCKETNT_HZ", String.valueOf(Refresh.rate(ctx)));
         pb.environment().put("POCKETNT_LOG_LIMIT", "2000000");
+        pb.environment().put("POCKETNT_CRASHES", crashes().getAbsolutePath());
+        pb.environment().put("POCKETNT_VERSION", Updates.version(ctx));
         // For development, in builds that can be debugged: lines of NAME=VALUE in files/environment.txt.
         if ((ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             try {
