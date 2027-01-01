@@ -18,7 +18,7 @@ else
     echo "[driver] no llvm-mingw: 64-bit drivers built as x64" >&2
 fi
 mkdir -p build/guest/x64 build/guest/rc
-for k in "audio sound library" "video video decoder" "vk Vulkan driver" "gl OpenGL driver" "ui window tracker" "camera camera library" "mf Media Foundation forwarder" "devenum DirectShow device list"; do
+for k in "audio sound library" "video video decoder" "vk Vulkan driver" "gl OpenGL driver" "ui window tracker" "camera camera library" "mf Media Foundation forwarder" "devenum DirectShow device list" "capture screen capture library"; do
     ./scripts/version_rc.sh "pnt${k%% *}.dll" "PocketNT ${k#* }" > "build/guest/rc/pnt${k%% *}.rc"
 done
 # Each is made for three processors: x64 programs on ARM64 load the ones with 64 in their names, those with 32
@@ -56,6 +56,12 @@ echo "[driver] ${dir}pntmf$to.dll"
 zig c++ -target $cpu-windows-gnu -O2 -s -shared -o ${dir}pntdevenum$to.dll driver/camera/pntmf_stub.c build/guest/rc/pntdevenum.rc driver/camera/pntdevenum.def
 rm -f ${dir}pntdevenum$to.lib ${dir}pntdevenum$to.pdb
 echo "[driver] ${dir}pntdevenum$to.dll"
+# pntcapture.dll, which gives programs the picture of a window or of the screen (Windows.Graphics.Capture).
+zig c++ -target $cpu-windows-gnu -std=c++20 -O2 -s -fno-exceptions -fno-rtti -fms-extensions -shared \
+    -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
+    -o ${dir}pntcapture$to.dll driver/capture/capture.cpp build/guest/rc/pntcapture.rc driver/capture/pntcapture.def -lole32 -luser32 -lgdi32 -lshlwapi -luuid -lapi-ms-win-core-winrt-string-l1-1-0
+rm -f ${dir}pntcapture$to.lib ${dir}pntcapture$to.pdb
+echo "[driver] ${dir}pntcapture$to.dll"
 # pntvk.dll, the Vulkan driver, which carries calls to the program with the host's (pntvk).
 zig c++ -target $cpu-windows-gnu -std=c++20 -O2 -s -fno-exceptions -fno-rtti -shared \
     -Wall -Wno-unused-parameter -Wno-missing-field-initializers -Wno-cast-function-type \
@@ -100,6 +106,12 @@ arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -s -static -mguard=cf -fno-exceptions
     -o build/guest/pntcamera64.dll driver/camera/*.cpp build/guest/pntcamera64.o driver/camera/pntcamera.def -lole32 -loleaut32 -lmfplat -lmfuuid -luser32 -luuid
 rm -f build/guest/pntcamera64.o build/guest/pntcamera64.lib build/guest/pntcamera64.pdb
 echo "[driver] build/guest/pntcamera64.dll (arm64ec)"
+arm64ec-w64-mingw32-windres -O coff build/guest/rc/pntcapture.rc build/guest/pntcapture64.o
+arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -s -static -mguard=cf -fno-exceptions -fno-rtti -fms-extensions -shared \
+    -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
+    -o build/guest/pntcapture64.dll driver/capture/capture.cpp build/guest/pntcapture64.o driver/capture/pntcapture.def -lole32 -luser32 -lgdi32 -lshlwapi -luuid -lruntimeobject
+rm -f build/guest/pntcapture64.o build/guest/pntcapture64.lib build/guest/pntcapture64.pdb
+echo "[driver] build/guest/pntcapture64.dll (arm64ec)"
 arm64ec-w64-mingw32-windres -O coff build/guest/rc/pntgl.rc build/guest/pntgl64.o
 arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -s -static -mguard=cf -fms-extensions -shared \
     -Wall -Wno-unused-parameter -Wno-missing-field-initializers -Wno-cast-function-type \
@@ -115,5 +127,5 @@ wait $a && wait $b && wait $c
 [ $ec = 0 ] || wait $d
 for k in vk sxs ui video mf devenum; do cp build/guest/x64/pnt$k.dll build/guest/pnt${k}64.dll; done
 if [ $ec = 0 ]; then
-    for k in d3d audio camera gl; do cp build/guest/x64/pnt$k.dll build/guest/pnt${k}64.dll; done
+    for k in d3d audio camera capture gl; do cp build/guest/x64/pnt$k.dll build/guest/pnt${k}64.dll; done
 fi

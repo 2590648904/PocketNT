@@ -138,12 +138,28 @@ std::shared_ptr<Bitmap> screen() {
     return s;
 }
 
+static u8* shown_frame() {
+    static u8* const at = [] {
+        void* p = mmap(nullptr, kFrameSize, PROT_READ, MAP_SHARED, kFrameFd, 0);
+        return p == MAP_FAILED ? nullptr : static_cast<u8*>(p);
+    }();
+    return at;
+}
+u64 screen_frames() {
+    u8* const p = shown_frame();
+    return p ? reinterpret_cast<FrameHeader*>(p)->frames.load(std::memory_order_acquire) : 0;
+}
+const u32* screen_pixels() {
+    u8* const p = shown_frame();
+    return p ? reinterpret_cast<const u32*>(p + kFrameHeader) : screen()->bits();
+}
+
 Bitmap* shown_screen() {
     static Bitmap* b = []() -> Bitmap* {
-        void* p = mmap(nullptr, kFrameSize, PROT_READ, MAP_SHARED, kFrameFd, 0);
-        if (p == MAP_FAILED) return screen().get();
+        u8* const p = shown_frame();
+        if (!p) return screen().get();
         auto* m = new Bitmap;
-        m->external = reinterpret_cast<u32*>(static_cast<u8*>(p) + kFrameHeader);
+        m->external = reinterpret_cast<u32*>(p + kFrameHeader);
         return m;
     }();
     // What was drawn before is on it, if the host is not too busy.

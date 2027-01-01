@@ -192,6 +192,8 @@ u64 attr_alloc();  // zeroed; the object's end frees it
 
 // The desktop's own bitmap, which DCs for the screen draw on.
 std::shared_ptr<Bitmap> screen();  // the desktop's own picture, which drawing on the screen changes
+u64 screen_frames();                // how many pictures the host has composed
+const u32* screen_pixels();         // the last of them, screen_w() x screen_h()
 Bitmap* shown_screen();            // with all windows on it, as reading from the screen sees it
 
 // ---- rectangle lists: regions (region.cpp) ------------------------------------------------

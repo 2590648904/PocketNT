@@ -318,6 +318,9 @@ program that the session's host starts when there is something to hear, mixes th
 stream and fills the rings of those that record. A program's event for a stream is set as its buffers run
 down, so nothing goes through system calls while it plays.
 
+Each device has its own sessions, and who asks to hear of one is told of its volume and when it starts or stops; the sessions of other processes are not seen.
+Windows' canceller of echoes (`mfwmaaec.dll`, the one that records by itself) works on top of this.
+
 ## Graphics
 
 Direct3D, DXGI, Direct2D, DirectWrite and DirectComposition are Microsoft's DLLs. What they
@@ -394,6 +397,12 @@ window, as in Chromium, whose GPU process draws for the browser's windows.
 clips, and expressions that move one thing by another. What a program scrolls is an `InteractionTracker`, and the window manager
 tells it where that is. `pntui.dll` (`driver/ui`) does so instead: programs get it for this one class, and it passes all else on to Windows' own.
 Shadows, effects and animations by key frames are not drawn.
+
+**Recording a window or the screen** (`Windows.Graphics.Capture`) is the window manager's work too, with a service that says who may.
+`pntcapture.dll` (`driver/capture`) has these classes instead. A thread for each session asks the device `\Device\PntCapture` (`nt/capture.cpp`) for the picture, and is answered when
+something has changed: the screen as the host composed it, or a window out of its own surface, whatever covers it. It compares that with the last one, draws the pointer
+and makes a texture on the program's device, at most 60 times a second. There is no yellow border. The picker
+(`GraphicsCapturePicker`) is not there and says so with an error.
 
 Known limits:
 

@@ -79,11 +79,6 @@ Display& display() { return shared_state<Display>(SLOT_DISPLAY); }
 
 namespace {
 
-struct FrameHeader {
-    u32 magic, width, height, stride;
-    std::atomic<u64> frames;
-};
-
 u8* g_frame = nullptr;  // the screen's
 i32 g_w = 0, g_h = 0;
 std::mutex g_held_mu;
@@ -1653,7 +1648,7 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
                     }
                 }
             }
-            const bool defer = (seen_by_nobody && !display().reading) || desktop_held || blank;
+            const bool defer = (seen_by_nobody && !display().reading && now_ms() >= display().captured_until) || desktop_held || blank;
             if (defer) {
                 unseen = unite(unseen, dirty);
                 dirty = Rect{};
@@ -1690,6 +1685,7 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
             h->height = static_cast<u32>(g_h);
             h->stride = static_cast<u32>(g_w * 4);
             h->frames.fetch_add(1, std::memory_order_release);
+            if (now_ms() < display().captured_until) display().captured.notify_all();
             // Not to one that does not know the frame's size yet.
             for (auto& c : all)
                 if (c->known && !c->view && !c->fresh) {

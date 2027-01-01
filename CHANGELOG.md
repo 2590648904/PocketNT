@@ -10,6 +10,10 @@
 - **A new taskbar**: programs can be pinned, a program's windows become one button when there are many, and pictures of them show above it. Quick Settings have the
   volume of each program, the brightness and the mouse; the clock opens a calendar; and there are several desktops. No new permission is asked for. By KhanhNguyen9872,
   [#1307](https://github.com/everettjf/PocketNT/pull/1307) ([#968](https://github.com/everettjf/PocketNT/issues/968), [#1059](https://github.com/everettjf/PocketNT/issues/1059)).
+- **Programs that record or share the screen** in the newer way (`Windows.Graphics.Capture`) get the picture of a window, also while another one covers it, or of the whole screen, with
+  or without the pointer ([#1044](https://github.com/everettjf/PocketNT/issues/1044), [#1205](https://github.com/everettjf/PocketNT/issues/1205)).
+- **Programs for calls** hear when the volume of their session changes and when it starts or stops, the microphone has sessions of its own, its packets say when they were
+  recorded, and the devices and sessions have the names and properties that such programs look at.
 - **As on Windows, compared with a real one**: files that a program still has in memory can be deleted and replaced, which updates of programs do; the colours of pictures
   with 16 bits; what programs hear when no pipe has the name they look for.
 - **MetaTrader 4 and 5** start again: since 0.6.2 they ended after some seconds, as they took one of our answers for that of a debugger ([#1387](https://github.com/everettjf/PocketNT/issues/1387), [#1382](https://github.com/everettjf/PocketNT/issues/1382)).
