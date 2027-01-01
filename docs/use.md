@@ -19,6 +19,8 @@ This page is about phones and tablets. The keys, the clipboard and the files on 
 | four fingers, up or down | the window larger or smaller |
 | tap with four fingers | the notification area |
 
+For drawing and for marking text, turn on **One finger draws and drags, two fingers scroll** in the menu, **Display**.
+
 Three and four fingers work while the picture is not zoomed, and only where Android does not take them for itself: many phones
 make a screenshot with three. Their settings can turn that off.
 

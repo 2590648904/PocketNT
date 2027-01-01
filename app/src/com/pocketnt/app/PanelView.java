@@ -90,6 +90,7 @@ final class PanelView extends View {
     }
 
     private boolean zoomable = true;  // with two fingers
+    private boolean fingerDraws;
     private boolean threeFingerMenu;  // disabled by default; opt-in via display settings
 
     void setZoomable(boolean on) {
@@ -98,6 +99,11 @@ final class PanelView extends View {
         zoom = 1;
         panX = panY = 0;
         invalidate();
+    }
+
+    /** One finger draws, drags and selects at once; two scroll. Otherwise one scrolls, except on what can be taken hold of. */
+    void setFingerDraws(boolean on) {
+        fingerDraws = on;
     }
 
     void setThreeFingerMenu(boolean on) {
@@ -531,6 +537,11 @@ final class PanelView extends View {
     private void decide() {
         removeCallbacks(decide);
         if (doing != Doing.WAITING || link == null) return;
+        if (fingerDraws) {
+            removeCallbacks(longPress);
+            startDrag();
+            return;
+        }
         boolean known = kindX == (int) toDesktopX(downX) && kindY == (int) toDesktopY(downY);
         if (!known && SystemClock.uptimeMillis() - downTime < 200) {
             postDelayed(decide, 30);
