@@ -6,6 +6,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -176,13 +177,23 @@ static void notify(const Icon &i, const wchar_t *title, const wchar_t *text, DWO
 
 // ---- the list of them ---------------------------------------------------------------------------
 
+static std::unique_ptr<Canvas> g_list_frame;
+static ULONGLONG g_list_opened;
+
+static void place_list() {
+    if (!g_list_shown || !g_list_frame) return;
+    const RECT work = ui::work_area();
+    ui::slide_panel(*g_list_frame, g_list, work.right - px(12) - g_list_frame->width, work.bottom, g_list_opened);
+}
+
 static void draw_list() {
     RECT work = ui::work_area();
     int w = px(380), most = work.bottom - work.top - px(24), h = px(52);
     size_t first = g_notes.size();
     while (first > 0 && h + note_height(g_notes[first - 1], w - px(16)) + px(8) <= most) h += note_height(g_notes[--first], w - px(16)) + px(8);
     if (g_notes.empty()) h += px(60);
-    Canvas c(w, h);
+    g_list_frame = std::make_unique<Canvas>(w, h);
+    Canvas &c = *g_list_frame;
     c.fill({0, 0, w, h}, ui::kPanel);
     c.text(ui::word(ui::Word::Notifications), {px(20), px(8), w - px(60), px(44)}, ui::kText, ui::font(13, true));
     if (g_notes.empty()) c.text(ui::word(ui::Word::NoNotifications), {0, px(44), w, h - px(8)}, ui::kFaint, ui::font(12), DT_CENTER);
@@ -199,16 +210,24 @@ static void draw_list() {
         y = r.bottom + px(8);
     }
     c.panel(px(8), ui::kBorder);
-    c.show(g_list, work.right - px(12) - w, work.bottom - px(12) - h);
+    place_list();
 }
 
 static void hide_list() {
     g_list_shown = false;
+    KillTimer(g_list, kTick);
+    g_list_frame.reset();
     ShowWindow(g_list, SW_HIDE);
 }
 
 static LRESULT CALLBACK list_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case WM_TIMER:
+            if (wp == kTick) {
+                if (GetTickCount64() - g_list_opened >= ui::kSlideTime) KillTimer(w, kTick);
+                place_list();
+            }
+            return 0;
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) hide_list();
             return 0;
@@ -236,9 +255,11 @@ void toggle_list() {
     g_list_shown = true;
     g_unread = 0;
     end_toast();
+    g_list_opened = GetTickCount64();
     draw_list();
     ShowWindow(g_list, SW_SHOW);
     SetForegroundWindow(g_list);
+    if (g_list_shown) SetTimer(g_list, kTick, ui::kSlideTick, nullptr);
     taskbar::changed();
 }
 
