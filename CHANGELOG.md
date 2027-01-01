@@ -12,6 +12,8 @@
   [#1307](https://github.com/everettjf/PocketNT/pull/1307) ([#968](https://github.com/everettjf/PocketNT/issues/968), [#1059](https://github.com/everettjf/PocketNT/issues/1059)).
 - **Programs that record or share the screen** in the newer way (`Windows.Graphics.Capture`) get the picture of a window, also while another one covers it, or of the whole screen, with
   or without the pointer ([#1044](https://github.com/everettjf/PocketNT/issues/1044), [#1205](https://github.com/everettjf/PocketNT/issues/1205)).
+- **Programs for calls** hear when the volume of their session changes and when it starts or stops, the microphone has sessions of its own, its packets say when they were
+  recorded, and the devices and sessions have the names and properties that such programs look at.
 - **As on Windows, compared with a real one**: files that a program still has in memory can be deleted and replaced, which updates of programs do; the colours of pictures
   with 16 bits; what programs hear when no pipe has the name they look for.
 

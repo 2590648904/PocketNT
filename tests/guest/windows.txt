@@ -77,6 +77,7 @@ substitute    the computer there has other hardware, another user, or no sound
 tasks         the computer there has other hardware, another user, or no sound
 time          the computer there has other hardware, another user, or no sound
 useracl       the computer there has other hardware, another user, or no sound
+voicecall     the computer there has other hardware, another user, or no sound
 wavenames     the computer there has other hardware, another user, or no sound
 limited       needs services or rights that are set up in another way there
 serviceclamp  needs services or rights that are set up in another way there
