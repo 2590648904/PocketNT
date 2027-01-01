@@ -1,6 +1,6 @@
 // An external USB keyboard for tests on a real phone. Root is needed for /dev/uinput on most phones.
 // Each input line is "key LINUX_CODE VALUE" (0 up, 1 down, 2 repeat) or "wait MILLISECONDS".
-// Unlike adb input keyevent, this goes through Android's physical-keyboard policy and accessibility filter.
+// Unlike adb input keyevent, this goes through Android's physical-keyboard policy.
 #include <fcntl.h>
 #include <linux/uinput.h>
 #include <stdio.h>
