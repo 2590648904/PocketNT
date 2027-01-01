@@ -50,8 +50,9 @@ explorer() {  # the desktop, Explorer, and the end
 typing() {  # keys, text of an input method, and what the shutdown does with what is not saved
     start && notepad || return
     tell key 4 131072 H; tell key 34 0 i
+    tell key 37 524352 @; tell key 94 0 _  # the right Option key, and a key that only Japanese keyboards have
     tell mark ni; tell "type  你好"
-    save_as 'C:\t.txt' && tell quit && ends 20 && [ "$(now_in 'type C:\t.txt')" = "Hi 你好" ]
+    save_as 'C:\t.txt' && tell quit && ends 20 && [ "$(now_in 'type C:\t.txt')" = "Hi@_ 你好" ]
 }
 asks() {  # Windows does not end while a program asks
     start && notepad || return

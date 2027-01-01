@@ -33,6 +33,7 @@ static const unsigned char g_keys[128] = {
     NSCursor* _cursor;
     int _down[128];    // which key of Windows each key of the Mac is while it is down
     NSEventModifierFlags _flags;
+    bool _winKey;      // the right Command key is down
     NSEvent* _key;     // the one that the input method has now
     bool _taken;       // it has become text, or part of some
     NSRect _caret;     // in the pixels of Windows
@@ -240,7 +241,7 @@ static int key_of(NSEvent* e) {
 - (void)strike:(NSEvent*)e with:(unichar)c {
     if (e.keyCode >= 128) return;
     const int k = _down[e.keyCode] ?: key_of(e);
-    if (!k) return;
+    if (!k) return c ? [self type:[NSString stringWithCharacters:&c length:1]] : (void)0;  // keys that only other keyboards have, as those of Japan
     _down[e.keyCode] = k;
     [_session send:c ? [NSString stringWithFormat:@"k %d 1 %d", k, c] : [NSString stringWithFormat:@"k %d 1", k]];
 }
@@ -254,20 +255,43 @@ static bool plain_layout(void) {
     if (s) CFRelease(s);
     return plain;
 }
+static unichar layout_has(const UCKeyboardLayout* l, int key, UInt32 modifiers) {
+    UInt32 dead = 0;
+    UniChar c[4];
+    UniCharCount n = 0;
+    return UCKeyTranslate(l, (UInt16)key, kUCKeyActionDown, modifiers, LMGetKbdType(), kUCKeyTranslateNoDeadKeysMask, &dead, 4, &n, c) == noErr && n == 1 ? c[0] : 0;
+}
+// The right Option key types what the layout has there, as AltGr does. The left one is Alt, for the menus of Windows, unless it is the
+// only way to a character that programs need: @ [ ] { } | \ ~ and others on most keyboards outside of America.
+static bool option_types(NSEvent* e) {
+    enum { SHIFTED = shiftKey >> 8, OPTION = optionKey >> 8 };
+    if (e.modifierFlags & NX_DEVICERALTKEYMASK) return true;
+    TISInputSourceRef s = TISCopyCurrentKeyboardLayoutInputSource();
+    CFDataRef d = s ? TISGetInputSourceProperty(s, kTISPropertyUnicodeKeyLayoutData) : NULL;
+    bool only = false;
+    if (d) {
+        const UCKeyboardLayout* l = (const UCKeyboardLayout*)CFDataGetBytePtr(d);
+        const unichar c = layout_has(l, e.keyCode, OPTION | (e.modifierFlags & NSEventModifierFlagShift ? SHIFTED : 0));
+        only = c > 32 && c < 127;
+        for (int k = 0; only && k <= 50; k++) only = layout_has(l, k, 0) != c && layout_has(l, k, SHIFTED) != c;
+    }
+    if (s) CFRelease(s);
+    return only;
+}
+// Text, for which Alt is not down. Alone it would have been for the menu bar; "k 0 1" says that it was not.
+- (void)type:(NSString*)s {
+    if (_flags & NSEventModifierFlagOption) [_session send:@"k 0 1"], [self press:ALT down:false];
+    [_session send:[@"t " stringByAppendingString:s]];
+}
 - (void)keyDown:(NSEvent*)e {
     [NSCursor setHiddenUntilMouseMoves:YES];
     const NSEventModifierFlags m = e.modifierFlags;
     const unichar c = e.characters.length == 1 ? [e.characters characterAtIndex:0] : 0;
-    const bool types = c >= 32 && c < 0xF700 && c != 127, dead = !e.characters.length;
+    const bool types = c >= 32 && c < 0xF700 && c != 127, dead = !e.characters.length, option = m & NSEventModifierFlagOption;
     if (m & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) return [self strike:e with:0];
-    // Alt with a letter is for the menus of Windows, unless the layout has a character there that it has nowhere else.
-    if (!_marked && !dead && plain_layout()) {
-        const bool option = m & NSEventModifierFlagOption;
-        if (option && types && c > 127) {
-            [self press:ALT down:false];
-            return [_session send:[@"t " stringByAppendingString:e.characters]];
-        }
-        return [self strike:e with:types && !option ? c : 0];
+    if (!_marked && plain_layout()) {
+        if (option && !option_types(e)) return [self strike:e with:0];
+        if (!dead) return option && types ? [self type:e.characters] : [self strike:e with:types ? c : 0];
     }
     // The input method decides what becomes of it. What it does not want comes back in doCommandBySelector:.
     _key = e, _taken = false;
@@ -290,8 +314,8 @@ static bool plain_layout(void) {
 - (void)flagsChanged:(NSEvent*)e {
     if (e.keyCode == 57) return [self press:CAPS down:true], [self press:CAPS down:false];
     if (e.keyCode == 54) {  // the right Command key is the one with Windows' sign
-        [self press:START down:(e.modifierFlags & NX_DEVICERCMDKEYMASK) != 0];
-        return;
+        _winKey = e.modifierFlags & NX_DEVICERCMDKEYMASK;
+        return [self press:START down:_winKey];
     }
     const NSEventModifierFlags now = e.modifierFlags & NX_DEVICERCMDKEYMASK && !(e.modifierFlags & NX_DEVICELCMDKEYMASK) ? e.modifierFlags & ~NSEventModifierFlagCommand : e.modifierFlags;
     for (int i = 0; i < 3; i++)
@@ -299,7 +323,9 @@ static bool plain_layout(void) {
     _flags = now;
 }
 - (void)letGo {
+    [_session send:@"k 0 1"];  // neither Start nor a menu bar: it was for the Mac
     for (int i = 0; i < 128; i++) if (_down[i]) [self press:_down[i] down:false], _down[i] = 0;
+    if (_winKey) [self press:START down:false], _winKey = false;
     for (int i = 0; i < 3; i++) if (_flags & g_modifiers[i].flag) [self press:g_modifiers[i].key down:false];
     _flags = 0;
     [self hold:false];
@@ -335,17 +361,19 @@ static bool plain_layout(void) {
     const bool same = _key && !_marked && s.length == 1 && [s isEqual:_key.characters];
     [self unmarkText];
     _taken = true;
-    if (same) return [self strike:_key with:[s characterAtIndex:0]];  // nothing has changed it: programs may want the key itself
+    if (same && !(_key.modifierFlags & NSEventModifierFlagOption)) return [self strike:_key with:[s characterAtIndex:0]];  // nothing has changed it: programs may want the key itself
+    if (same && !option_types(_key)) return [self strike:_key with:0];
     NSArray* lines = [s componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
     for (NSUInteger i = 0; i < lines.count; i++) {
         if (i) [self press:0x0D down:true], [self press:0x0D down:false];
-        if ([lines[i] length]) [_session send:[@"t " stringByAppendingString:lines[i]]];
+        if ([lines[i] length]) [self type:lines[i]];
     }
 }
 - (void)doCommandBySelector:(SEL)s { if (_key && !_taken) [self strike:_key with:0]; }
 - (void)setMarkedText:(id)text selectedRange:(NSRange)a replacementRange:(NSRange)b {
     NSString* s = [text isKindOfClass:NSAttributedString.class] ? [text string] : text;
     _marked = s.length ? s : nil, _taken = true;
+    if (_flags & NSEventModifierFlagOption) [_session send:@"k 0 1"];  // as in type:
     [self showMarked];
 }
 - (void)unmarkText { _marked = nil, [self showMarked]; }
