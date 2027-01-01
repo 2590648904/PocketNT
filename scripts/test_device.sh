@@ -240,6 +240,7 @@ if command -v zig >/dev/null; then
     guest opening -lshlwapi -luser32 -ladvapi32
     guest resources
     guest labels -ladvapi32
+    guest fontcode -luser32 -lgdi32
     guest firsthand
     guest disk
     guest volume
