@@ -14,6 +14,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.hardware.display.DisplayManager;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -468,6 +469,36 @@ final class ExternalOutput {
 
     private final class ExternalPresentation extends Presentation {
         ExternalDisplayView displayView;
+        private final SharedPreferences.OnSharedPreferenceChangeListener captureSetting = (prefs, key) -> {
+            if (MouseCapture.PREF.equals(key)) matchMouse();
+        };
+        private final InputManager.InputDeviceListener captureDevices = new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { matchMouse(); }
+            @Override public void onInputDeviceRemoved(int id) { matchMouse(); }
+            @Override public void onInputDeviceChanged(int id) { matchMouse(); }
+        };
+
+        private void matchMouse() {
+            MouseCapture.match(displayView, app.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean(MouseCapture.PREF, true));
+        }
+
+        @Override
+        protected void onStart() {
+            super.onStart();
+            app.getSharedPreferences("app", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(captureSetting);
+            app.getSystemService(InputManager.class).registerInputDeviceListener(captureDevices, main);
+            matchMouse();
+        }
+
+        @Override
+        protected void onStop() {
+            app.getSharedPreferences("app", Context.MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(captureSetting);
+            app.getSystemService(InputManager.class).unregisterInputDeviceListener(captureDevices);
+            MouseCapture.match(displayView, false);
+            releaseKeys();
+            super.onStop();
+        }
+
 
         ExternalPresentation(Context outerContext, Display display) {
             super(outerContext, display);
@@ -501,6 +532,13 @@ final class ExternalOutput {
         }
 
         @Override
+        public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            if (!focused) releaseKeys();
+            matchMouse();
+        }
+
+        @Override
         public boolean dispatchGenericMotionEvent(MotionEvent e) {
             Gamepads pads = session.gamepads();
             return (pads != null && pads.motion(e)) || super.dispatchGenericMotionEvent(e);
@@ -526,7 +564,7 @@ final class ExternalOutput {
         }
     }
 
-    private final class ExternalDisplayView extends View {
+    private final class ExternalDisplayView extends View implements KeyboardCapture.Target {
         private final Paint paint = new Paint();
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF dst = new RectF();
@@ -541,6 +579,7 @@ final class ExternalOutput {
 
         ExternalDisplayView(Context ctx) {
             super(ctx);
+            KeyboardCapture.watch(this);
             setBackgroundColor(Color.BLACK);
             setFocusable(true);
             setFocusableInTouchMode(true);
@@ -695,6 +734,18 @@ final class ExternalOutput {
         }
 
         @Override
+        public void onPointerCaptureChange(boolean captured) {
+            super.onPointerCaptureChange(captured);
+            movedX = movedY = 0;
+            if (!captured && cursorButtons != 0) {
+                cursorButtons = 0;
+                Link link = session.link();
+                if (link != null) link.pointer(Math.round(cursorX), Math.round(cursorY), 0);
+            }
+            invalidate();
+        }
+
+        @Override
         public boolean onCapturedPointerEvent(MotionEvent e) {
             Link link = session.link();
             Bitmap b = shown;
@@ -720,6 +771,9 @@ final class ExternalOutput {
                 dx *= b.getWidth() / dst.width();
                 dy *= b.getHeight() / dst.height();
             }
+            float gain = MouseCapture.speed(getContext());
+            dx *= gain;
+            dy *= gain;
             cursorX += dx;
             cursorY += dy;
             cursorButtons = buttonsOf(e);
@@ -769,6 +823,25 @@ final class ExternalOutput {
             Link link = session.link();
             if (link != null && PanelView.handleKeyUp(link, held, keyCode)) return true;
             return super.onKeyUp(keyCode, event);
+        }
+
+        @Override
+        public boolean acceptsCapturedKeys() {
+            return session.link() != null;
+        }
+
+        @Override
+        public boolean capturedKey(KeyEvent event) {
+            Link link = session.link();
+            if (link == null) return false;
+            return event.getAction() == KeyEvent.ACTION_DOWN
+                    ? PanelView.handleKeyDown(link, held, event.getKeyCode(), event, true)
+                    : PanelView.handleKeyUp(link, held, event.getKeyCode());
+        }
+
+        @Override
+        public void releaseCapturedKeys() {
+            releaseKeys();
         }
 
         void releaseKeys() {

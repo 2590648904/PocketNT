@@ -42,7 +42,8 @@ import java.util.function.IntUnaryOperator;
  * the right button. Two fingers scroll, and zoom. A mouse, a pen and a keyboard work as on a PC. Text
  * an input method is still composing is drawn at the caret; where no caret is known, Windows gets it as it comes.
  */
-final class PanelView extends View {
+final class PanelView extends View implements KeyboardCapture.Target {
+    private boolean capturedKeyboardAllowed = true;
     private Link link;
     private Runnable touched = () -> { };
     private Runnable threeFingerTap = () -> { };
@@ -70,6 +71,7 @@ final class PanelView extends View {
 
     PanelView(Context ctx) {
         super(ctx);
+        KeyboardCapture.watch(this);
         fling = new OverScroller(ctx);
         slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         mouseMode = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mouse mode", false);
@@ -990,6 +992,7 @@ final class PanelView extends View {
     public void onPointerCaptureChange(boolean captured) {
         super.onPointerCaptureChange(captured);
         padMost = 0;
+        movedX = movedY = 0;
         if (captured) {
             ensureCursor();
         } else if (virtualButtons != 0) {
@@ -1027,6 +1030,9 @@ final class PanelView extends View {
         if (dst.width() == 0 || dst.height() == 0) return;
         dx *= (float) shown.getWidth() / dst.width();
         dy *= (float) shown.getHeight() / dst.height();
+        float gain = MouseCapture.speed(getContext());
+        dx *= gain;
+        dy *= gain;
         cursorX += dx;
         cursorY += dy;
         clampCursor();
@@ -1299,7 +1305,7 @@ final class PanelView extends View {
             mouseMoveAt = now;
             mouseSpeed = 0;
         }
-        float gain = 1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f);
+        float gain = (1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f)) * MouseCapture.speed(getContext());
         float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
         cursorX += dx * sx * gain;
         cursorY += dy * sy * gain;
@@ -2011,13 +2017,40 @@ final class PanelView extends View {
         return super.onKeyUp(keyCode, event);
     }
 
+    void allowCapturedKeyboard(boolean on) {
+        capturedKeyboardAllowed = on;
+        if (!on && link != null) releaseKeys();
+    }
+
+    @Override
+    public boolean acceptsCapturedKeys() {
+        return link != null && capturedKeyboardAllowed && !externalTouchpad;
+    }
+
+    @Override
+    public boolean capturedKey(KeyEvent event) {
+        if (link == null) return false;
+        return event.getAction() == KeyEvent.ACTION_DOWN
+                ? handleKeyDown(link, held, event.getKeyCode(), event, true)
+                : handleKeyUp(link, held, event.getKeyCode());
+    }
+
+    @Override
+    public void releaseCapturedKeys() {
+        if (link != null) releaseKeys();
+    }
+
     static boolean handleKeyDown(Link link, Map<Integer, Integer> held, int keyCode, KeyEvent event) {
+        return handleKeyDown(link, held, keyCode, event, false);
+    }
+
+    static boolean handleKeyDown(Link link, Map<Integer, Integer> held, int keyCode, KeyEvent event, boolean captured) {
         // Without Num Lock these are arrows and the like: Android sends those when nobody takes the digits.
         if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_ADD && !event.isNumLockOn()) return false;
         // Android handles Ctrl+Space as an unhandled key. Leave Space out of Windows and let Android see it.
-        if (layoutSwitchChord(event)) return false;
+        if (!captured && layoutSwitchChord(event)) return false;
         int vk = virtualKey(keyCode);
         // Right Alt can supply an AltGr character on the default layout.
         boolean command = event.isCtrlPressed() || event.isMetaPressed()
