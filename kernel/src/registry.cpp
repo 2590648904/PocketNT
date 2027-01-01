@@ -1280,7 +1280,7 @@ static void add_devices(RegNode& n) {
             if (RegNode* k = same_name(d.cls, n.name) ? &ensure(n, d.driver_key.substr(d.cls.size() + 1), true) : nullptr; k && k->values.empty()) {
                 add_text(*k, d.driver);
                 if (same_name(n.name, u"{4d36e968-e325-11ce-bfc1-08002be10318}") && win32k::gpu_enabled()) {
-                    const u64 dedicated = std::min<u64>(host_memory().total / 8, 1ull << 30) & ~u64{0xFFFFF};
+                    const u64 dedicated = win32k::gpu_dedicated_memory();
                     k->values.push_back({u"HardwareInformation.qwMemorySize", 11, std::vector<u8>(reinterpret_cast<const u8*>(&dedicated), reinterpret_cast<const u8*>(&dedicated) + 8)});
                 }
             }
@@ -1777,7 +1777,7 @@ static void load_display_keys() {
         const std::u16string ver = u"10." + widen(std::to_string(g_config.build)) + u".1.0";
         const std::u16string bios = hw.valid ? u"PocketNT Vulkan " + widen(hw.driver_name + (hw.driver_info.empty() ? "" : " " + hw.driver_info))
                                              : std::u16string(u"PocketNT");
-        const u64 dedicated = std::min<u64>(host_memory().total / 8, 1ull << 30) & ~u64{0xFFFFF};
+        const u64 dedicated = win32k::gpu_dedicated_memory();
         const std::u16string video_key = u"\\Registry\\Machine\\System\\CurrentControlSet\\Control\\Video\\{504E5400-0001-4000-8000-000000000002}\\0000";
 
         if (RegNode* hw_node = reg_child(*machine, u"HARDWARE")) {
