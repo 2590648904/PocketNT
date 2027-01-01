@@ -602,7 +602,8 @@ void compact_journal(const std::string& path, const std::u16string& user_sid) {
     auto num = [&](size_t at) { return rd<u32>(in.data(), static_cast<u32>(at)); };
     // Compact earlier so child processes do not replay thousands of stale journal records on startup.
     const bool with_later = num(0) == kCompacted && num(16) == 4 && num(20) == 2;  // 1 up to 0.2.12
-    if (with_later && got < 2ull * num(4) + (64u << 10)) return;
+    // Every process reads what has been added since, so of a large one (Office, Visual Studio) it may not be as much again.
+    if (with_later && got < num(4) + std::min<u64>(num(4), 16u << 20) + (64u << 10)) return;
     if (!with_later && got < (64u << 10)) return;
 
     struct Record {
