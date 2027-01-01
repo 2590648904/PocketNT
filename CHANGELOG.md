@@ -4,6 +4,9 @@
 
 - **Virus warnings**: some scanners report the APK since 0.5.2, and a browser may then delete it. PocketNT's drivers and its desktop now say who made them, what they are for
   and which version they are, as Windows' own files do; most of them said nothing before ([#1423](https://github.com/everettjf/PocketNT/issues/1423)). Whether that is enough is for the scanners to say.
+- **A new taskbar**: programs can be pinned, a program's windows become one button when there are many, and pictures of them show above it. Quick Settings have the
+  volume of each program, the brightness and the mouse; the clock opens a calendar; and there are several desktops. No new permission is asked for. By KhanhNguyen9872,
+  [#1307](https://github.com/everettjf/PocketNT/pull/1307) ([#968](https://github.com/everettjf/PocketNT/issues/968), [#1059](https://github.com/everettjf/PocketNT/issues/1059)).
 
 ## 0.6.3
 
