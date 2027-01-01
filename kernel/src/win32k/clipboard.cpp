@@ -299,6 +299,30 @@ void clipboard_set_text(const std::u16string& s) {
     announce();
 }
 
+// As File Explorer has them there after Copy: a DROPFILES {where the paths start, point, client area, wide} and the paths, each ended
+// by a zero and all by one more. They are to be copied, and not to be moved.
+void clipboard_set_files(const std::u16string& paths) {
+    if (paths.empty()) return;
+    std::u16string list(10, u'\0');
+    const u32 head[] = {20, 0, 0, 0, 1};
+    std::memcpy(list.data(), head, sizeof head);
+    for (const char16_t ch : paths) list += ch == u'\n' ? u'\0' : ch;
+    list.append(2, u'\0');
+    clear();
+    clip().owner = 0;
+    auto add = [](u32 format, const void* p, u64 n) {
+        auto* i = shm_new<ClipItem>();
+        i->format = format;
+        i->global = i->from_phone = true;
+        i->handle = mem_handle(p, n);
+        put(i);
+    };
+    add(15 /*CF_HDROP*/, list.data(), list.size() * 2);
+    const u32 copy = 1 | 4;  // DROPEFFECT_COPY, DROPEFFECT_LINK
+    add(clipboard_format(u"Preferred DropEffect"), &copy, sizeof copy);
+    announce();
+}
+
 // NtUserOpenClipboard(hwnd, u32* emptyClient)
 NTSYS(NtUserOpenClipboard) {
     Clip& k = clip();

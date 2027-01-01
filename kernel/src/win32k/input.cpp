@@ -352,6 +352,7 @@ NTSYS(NtUserVkKeyScanEx) {
 //   w <delta>           the mouse wheel, in WHEEL_DELTA units of 120; positive is away
 //   h <delta>           the same sideways; positive is to the right
 //   p <utf-8 text>      the clipboard's text, from outside; \\n and \\\\ are escapes
+//   P <paths>           files that were copied outside, as Windows calls them, each on its line, with the same escapes
 //   a <pid>             brings a process's window to the front
 
 namespace {
@@ -905,18 +906,20 @@ void input_line(const std::string& line) {
     case 'I':
         clipboard_set_image(line);
         break;
+    case 'P':
     case 'p': {
         std::string s;
         for (const char* p = a; *p; ++p) {
             if (*p == '\\' && p[1]) {
                 ++p;
-                if (*p == 'n') s += "\r\n";
+                if (*p == 'n') s += line[0] == 'P' ? "\n" : "\r\n";
                 else s += *p;
             } else {
                 s += *p;
             }
         }
-        clipboard_set_text(cp_to_utf16(65001, s));
+        if (line[0] == 'P') clipboard_set_files(cp_to_utf16(65001, s));
+        else clipboard_set_text(cp_to_utf16(65001, s));
         break;
     }
     case 'd': {  // for debugging: the windows, in z-order

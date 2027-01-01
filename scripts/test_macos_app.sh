@@ -66,6 +66,13 @@ clipboard() {  # both ways, with one that only the test has
     tell paste && until_line '^clipboard one \\ two|three ü 你好$' 3 || return
     tell key 6 1048576 z; sleep 0.5; save_as 'C:\c.txt'; tell quit; ends 20
 }
+files() {  # copied in the Finder, pasted in File Explorer: a file and a folder
+    mkdir -p "$work/from/folder"; echo one >"$work/from/one-ü-你好.txt"; echo two >"$work/from/folder/two.txt"
+    start && now_in 'md C:\t' && tell 'run explorer.exe|C:\t' && until_line 'explorer.exe.*	t$' 20 && sleep 3 || return
+    tell "files $work/from/one-ü-你好.txt|$work/from/folder"; tell front; sleep 0.5; tell key 9 1048576 v; sleep 4
+    [ "$(now_in 'type C:\t\one-ü-你好.txt C:\t\folder\two.txt 2>nul')" = "one
+two" ] && tell quit && ends 20
+}
 size() {  # the desktop has the size of the window, also after nobody has seen it for a while
     start && tell size 1000 700 && until_line '^< k 0 0 2000 1400' && tell seen 0 && sleep 1 && tell size 900 650 && tell seen 1 && until_line '^< k 0 0 1800 1300' &&
         sleep 1 && tell save "$work/size.png" && until_line 'save ok' && [ "$(sips -g pixelWidth -g pixelHeight "$work/size.png" | awk '/pixel/ { print $2 }' | xargs)" = "1800 1300" ] && tell quit && ends 20
@@ -100,7 +107,7 @@ updates() {  # one that is newer is told of, not the same version
     unset POCKETNT_PRETEND_LATEST
 }
 
-[ $# -gt 0 ] || set -- explorer explorer explorer explorer explorer typing asks clipboard size restart opens updates sleeps
+[ $# -gt 0 ] || set -- explorer explorer explorer explorer explorer typing asks clipboard files size restart opens updates sleeps
 for t; do
     from=$SECONDS
     if $t; then echo "ok   $t ($((SECONDS - from)) s)"; ((passed++)); else
