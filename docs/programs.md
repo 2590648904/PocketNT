@@ -68,6 +68,11 @@ Windows' licence service does not run in PocketNT. So Office installs, but docum
 [viewer mode](https://learn.microsoft.com/en-us/microsoft-365-apps/licensing-activation/overview-viewer-mode), to read and print. Only
 Microsoft 365 Apps for enterprise has that mode, not Office Home, Family or 2024; the file below installs it. It needs about 10 GB of free space.
 
+Since 0.6.5 the sign-in to a Microsoft account works in Word, but it does not unlock editing with a personal or family subscription (tried on 2027-01-01):
+Microsoft 365 Apps for enterprise answers that the subscription is not for it, and the setup of Microsoft 365 for the home stops near its end with the
+error 30015-11, as it needs the licence service. A subscription of a company or school that includes *shared computer activation* was not tried.
+To edit with a personal subscription, use [Word, Excel and PowerPoint on the web](https://www.microsoft365.com/) in Edge or Chrome.
+
 1. Get Microsoft's [Office Deployment Tool](https://www.microsoft.com/en-us/download/details.aspx?id=49117) and unpack it into a folder, such as `C:\Office`.
 2. Save this there as `office.xml`:
 

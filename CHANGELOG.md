@@ -18,6 +18,7 @@
   with 16 bits; what programs hear when no pipe has the name they look for.
 - **MetaTrader 4 and 5** start again: since 0.6.2 they ended after some seconds, as they took one of our answers for that of a debugger ([#1387](https://github.com/everettjf/PocketNT/issues/1387), [#1382](https://github.com/everettjf/PocketNT/issues/1382)).
 - **Signing in to Microsoft 365** no longer ends with "Something went wrong [4wp0s]": Office shows Microsoft's page for it ([#935](https://github.com/everettjf/PocketNT/issues/935), [#1033](https://github.com/everettjf/PocketNT/issues/1033)).
+  **Editing stays locked** with a personal or family subscription, as Windows' licence service does not run in PocketNT: [what was tried](https://github.com/everettjf/PocketNT/blob/main/docs/programs.md#microsoft-office).
 - **Metafiles**: programs can make them, save them and draw them again, as ArcMap and SiDiary do ([#1437](https://github.com/everettjf/PocketNT/issues/1437), [#1436](https://github.com/everettjf/PocketNT/issues/1436)). In another size than they
   were made in, they are not drawn right yet.
 - **SD cards and USB drives** that Android has mounted are drives of their own, from F: on, each with a letter that it keeps (Android 11 and later). By The412Banner,
