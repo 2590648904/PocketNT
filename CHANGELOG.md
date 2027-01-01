@@ -17,6 +17,9 @@
 - **As on Windows, compared with a real one**: files that a program still has in memory can be deleted and replaced, which updates of programs do; the colours of pictures
   with 16 bits; what programs hear when no pipe has the name they look for.
 - **MetaTrader 4 and 5** start again: since 0.6.2 they ended after some seconds, as they took one of our answers for that of a debugger ([#1387](https://github.com/everettjf/PocketNT/issues/1387), [#1382](https://github.com/everettjf/PocketNT/issues/1382)).
+- **Signing in to Microsoft 365** no longer ends with "Something went wrong [4wp0s]": Office shows Microsoft's page for it ([#935](https://github.com/everettjf/PocketNT/issues/935), [#1033](https://github.com/everettjf/PocketNT/issues/1033)).
+- **Metafiles**: programs can make them, save them and draw them again, as ArcMap and SiDiary do ([#1437](https://github.com/everettjf/PocketNT/issues/1437), [#1436](https://github.com/everettjf/PocketNT/issues/1436)). In another size than they
+  were made in, they are not drawn right yet.
 - **Nothing ends because a table is full**: more than 64 processes at once ([#1399](https://github.com/everettjf/PocketNT/issues/1399)), and very many windows, menus and pictures ([#1400](https://github.com/everettjf/PocketNT/issues/1400)). Only the one request is refused, as on Windows.
 - **Waiting between processes**: what is signaled goes to who waits for it, and .NET 10 programs no longer hang as they collect their memory. By sinyuryuu, [#1405](https://github.com/everettjf/PocketNT/pull/1405), [#1321](https://github.com/everettjf/PocketNT/pull/1321), [#1322](https://github.com/everettjf/PocketNT/pull/1322), [#1287](https://github.com/everettjf/PocketNT/pull/1287).
 - **The camera** for programs that use Media Foundation or DirectShow, as Edge and older ones: Android asks for the permission when a program opens it
