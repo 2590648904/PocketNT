@@ -8,6 +8,7 @@ import android.hardware.input.InputManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.RouteInfo;
 import android.os.BatteryManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -24,6 +25,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
+import java.net.Inet4Address;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -237,8 +239,15 @@ final class Session implements Link.Listener {
     private void networkIsNew() {
         Link at = link;
         if (at == null) return;
-        Network now = app.getSystemService(ConnectivityManager.class).getActiveNetwork();
-        at.networkChanged(now == null ? 0 : now.getNetworkHandle());
+        ConnectivityManager networks = app.getSystemService(ConnectivityManager.class);
+        Network now = networks.getActiveNetwork();
+        LinkProperties its = now == null ? null : networks.getLinkProperties(now);
+        String gateway = "";
+        if (its != null)
+            for (RouteInfo r : its.getRoutes())
+                if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address && !r.getGateway().isAnyLocalAddress())
+                    gateway = r.getGateway().getHostAddress();
+        at.networkChanged(now == null ? 0 : now.getNetworkHandle(), gateway);
         phoneStatus.pushSoon();
     }
 
