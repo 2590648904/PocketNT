@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -15,12 +16,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.hardware.input.InputManager;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.LocaleList;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -1364,6 +1367,17 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (session.awake() && !isExternalOutputActive()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (awakeButton != null) awakeButton.setText(session.wantsAwake() ? "\u2713 " + getString(R.string.bar_awake) : getString(R.string.bar_awake));
+        matchBrightness();
+    }
+
+    /** Applies the brightness chosen from the Windows Quick Settings slider (or follows Android if unchanged). */
+    void matchBrightness() {
+        if (session == null || !session.phoneStatus().hasCustomBrightness()) return;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        float want = session.phoneStatus().windowBrightness();
+        if (Math.abs(lp.screenBrightness - want) < 0.001f) return;
+        lp.screenBrightness = want;
+        getWindow().setAttributes(lp);
     }
 
     private TextView awakeButton;
@@ -1381,6 +1395,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel == null) return;
         panel.toggleMouse();
         refreshMouseDock();
+        if (session != null) session.phoneStatus().push(false);
     }
 
     private void refreshMouseDock() {
@@ -1501,6 +1516,17 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     void askForMicrophone() {
         if (!isDestroyed() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
+    }
+
+    /** Opens Android's "Modify system settings" toggle so the brightness slider works even under Game Space overlays. */
+    void askForWriteSettings() {
+        if (isDestroyed() || isFinishing()) return;
+        try {
+            if (Settings.System.canWrite(this)) return;
+            startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException ignored) {
+        }
     }
 
     // ---- Small view helpers ----

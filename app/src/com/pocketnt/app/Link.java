@@ -657,6 +657,10 @@ final class Link {
         send("B " + state);
     }
 
+    void phoneStatus(String line) {
+        send("S " + line);
+    }
+
     /** What a game controller has pressed, see Gamepads. */
     void gamepad(String line) {
         send(line);
