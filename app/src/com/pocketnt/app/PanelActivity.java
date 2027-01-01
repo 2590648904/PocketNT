@@ -466,19 +466,32 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return prefs.getInt(displayProfile() + key, prefs.getInt(key, fallback));
     }
 
+    /** The external display has a shape and a resolution of its own, however the phone is held meanwhile. */
+    static final String EXTERNAL_PROFILE = "external ";
+
+    protected String pictureProfile() {
+        return isExternalOutputActive() ? EXTERNAL_PROFILE : displayProfile();
+    }
+
+    /** As displayValue, for what describes the picture: the phone's own, or the external display's while that shows it. */
+    protected int pictureValue(String key, int fallback) {
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+        return prefs.getInt(pictureProfile() + key, prefs.getInt(key, fallback));
+    }
+
     /** Saved render resolution percent (100 = Native, 75, 50, 35, 25, or 0 = Custom WxH). */
     protected int savedResScale() {
-        int r = displayValue(PREF_RES_SCALE, 100);
+        int r = pictureValue(PREF_RES_SCALE, 100);
         if (r == 0 || r == 25 || r == 35 || r == 50 || r == 75 || r == 100) return r;
         return 100;
     }
 
     protected int savedCustomResW() {
-        return Math.max(320, Math.min(4096, displayValue(PREF_RES_W, 1280)));
+        return Math.max(320, Math.min(4096, pictureValue(PREF_RES_W, 1280)));
     }
 
     protected int savedCustomResH() {
-        return Math.max(240, Math.min(4096, displayValue(PREF_RES_H, 720)));
+        return Math.max(240, Math.min(4096, pictureValue(PREF_RES_H, 720)));
     }
 
     /** How large Windows shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */
@@ -508,6 +521,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (res == 0) {
             int pw = (panel != null && panel.getWidth() > 0) ? panel.getWidth() : getResources().getDisplayMetrics().widthPixels;
             int ph = (panel != null && panel.getHeight() > 0) ? panel.getHeight() : getResources().getDisplayMetrics().heightPixels;
+            if (isExternalOutputActive() && session.external().rawWidth() > 0 && session.external().rawHeight() > 0) {
+                pw = session.external().rawWidth();
+                ph = session.external().rawHeight();
+            }
             float ratio = Math.min(1f, Math.min(savedCustomResW() / (float) Math.max(1, pw), savedCustomResH() / (float) Math.max(1, ph)));
             return Math.max(96, Math.min(480, Math.round(baseDpi * ratio)));
         }

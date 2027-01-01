@@ -347,6 +347,11 @@ final class ExternalOutput {
         }
     }
 
+    /** What the display settings keep while this display is in use. One from before profiles existed is the fallback. */
+    private static int saved(SharedPreferences prefs, String key, int fallback) {
+        return prefs.getInt(PanelActivity.EXTERNAL_PROFILE + key, prefs.getInt(key, fallback));
+    }
+
     /** Computes desktop resolution for the external display and sends it to the kernel. */
     void syncSize() {
         if (!isActive()) return;
@@ -355,16 +360,16 @@ final class ExternalOutput {
         if (w <= 0 || h <= 0) return;
 
         SharedPreferences prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE);
-        int res = prefs.getInt(PanelActivity.PREF_RES_SCALE, 100);
+        int res = saved(prefs, PanelActivity.PREF_RES_SCALE, 100);
         int outW, outH;
         if (res == 0) {
-            outW = Math.max(MIN_W, Math.min(MAX_DIM, prefs.getInt(PanelActivity.PREF_RES_W, 1280)));
-            outH = Math.max(MIN_H, Math.min(MAX_DIM, prefs.getInt(PanelActivity.PREF_RES_H, 720)));
+            outW = Math.max(MIN_W, Math.min(MAX_DIM, saved(prefs, PanelActivity.PREF_RES_W, 1280)));
+            outH = Math.max(MIN_H, Math.min(MAX_DIM, saved(prefs, PanelActivity.PREF_RES_H, 720)));
         } else {
             if (res != 25 && res != 35 && res != 50 && res != 75 && res != 100) res = 100;
             outW = Math.max(MIN_W, Math.min(MAX_DIM, Math.round(w * res / 100f)));
             outH = Math.max(MIN_H, Math.min(MAX_DIM, Math.round(h * res / 100f)));
-            int shIdx = prefs.getInt(MainActivity.PREF_SHAPE, 0);
+            int shIdx = saved(prefs, MainActivity.PREF_SHAPE, 0);
             if (shIdx > 0 && shIdx < MainActivity.SHAPES.length) {
                 int[] sh = PanelActivity.shaped(outW, outH, MainActivity.SHAPES[shIdx][0], MainActivity.SHAPES[shIdx][1]);
                 outW = Math.max(MIN_W, Math.min(MAX_DIM, sh[0]));
