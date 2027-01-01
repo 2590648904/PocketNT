@@ -158,7 +158,10 @@ NTSTATUS connect(Escape& e) {
         g_header = reinterpret_cast<Header*>(base);
         gpu_stats_add_memory(current_pid(), 0, kHeader + kRingSize, kHeader + kRingSize);
     }
-    if (!wait_word(&g_header->ready, 0, 5000) || g_header->lost) {
+    // On a Mac the driver first compiles all shaders that it has kept. macOS remembers the results, apart for the first, second, third ...
+    // program that draws at the same time; whoever finds none needs 10 seconds and more, and was left without a GPU for good. The wait
+    // ends when the process does.
+    if (!wait_word(&g_header->ready, 0, remote() ? 120000 : 5000) || g_header->lost) {
         logf(g_header->lost ? "[gpu] the Vulkan process has ended: see above" : "[gpu] the Vulkan process does not answer");
         return st::UNSUCCESSFUL;
     }
