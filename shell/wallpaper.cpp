@@ -63,17 +63,22 @@ static BYTE *load(const wchar_t *path, UINT width, UINT height) {
 
 static std::atomic<LPARAM> g_size;  // of the screen, as it is now
 
-static void paint(LPARAM size) {
-    static std::mutex one;  // at a time: the last one has the newest size and setting
-    std::lock_guard lock(one);
-    if (size != g_size) return;
-    wchar_t path[MAX_PATH] = L"";
+static void wallpaper_path(wchar_t (&path)[MAX_PATH]) {
+    path[0] = 0;
     DWORD bytes = sizeof path;
     RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"WallPaper", RRF_RT_REG_SZ, nullptr, path, &bytes);
     if (!path[0]) {
         GetWindowsDirectoryW(path, MAX_PATH);
         lstrcatW(path, L"\\Web\\Wallpaper\\Windows\\img0.jpg");
     }
+}
+
+static void paint(LPARAM size) {
+    static std::mutex one;  // at a time: the last one has the newest size and setting
+    std::lock_guard lock(one);
+    if (size != g_size) return;
+    wchar_t path[MAX_PATH] = L"";
+    wallpaper_path(path);
     int w = LOWORD(size), h = HIWORD(size);
     BYTE *pixels = load(path, static_cast<UINT>(w), static_cast<UINT>(h));
     if (size != g_size) {  // it has got another one meanwhile
@@ -112,6 +117,28 @@ void fit(LPARAM size) {
         return 0;
     }, reinterpret_cast<void *>(size), 0, nullptr);
     if (t) CloseHandle(t);
+}
+
+Canvas *thumbnail(int width, int height) {
+    if (width <= 0 || height <= 0) return nullptr;
+    wchar_t path[MAX_PATH] = L"";
+    wallpaper_path(path);
+    auto *c = new Canvas(width, height);
+    BYTE *pixels = load(path, static_cast<UINT>(width), static_cast<UINT>(height));
+    if (pixels) {
+        BITMAPINFO bi = {};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = width;
+        bi.bmiHeader.biHeight = -height;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        SetDIBitsToDevice(c->dc, 0, 0, static_cast<DWORD>(width), static_cast<DWORD>(height), 0, 0, 0,
+                          static_cast<UINT>(height), pixels, &bi, DIB_RGB_COLORS);
+        HeapFree(GetProcessHeap(), 0, pixels);
+    } else {
+        c->fill({0, 0, width, height}, GetSysColor(COLOR_BACKGROUND));
+    }
+    return c;
 }
 
 }

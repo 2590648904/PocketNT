@@ -563,8 +563,14 @@ static LRESULT change(const Wire &m) {
         case NIM_MODIFY:
             if (d.flags & NIF_MESSAGE) it->callback = d.callback;
             if (d.flags & NIF_ICON) {
-                if (it->icon) DestroyIcon(it->icon);
-                it->icon = CopyIcon(wide_icon(d.icon));
+                HICON src = wide_icon(d.icon);
+                HICON copied = src ? CopyIcon(src) : nullptr;
+                if (copied) {
+                    if (it->icon) DestroyIcon(it->icon);
+                    it->icon = copied;
+                } else if (!it->icon) {
+                    it->icon = CopyIcon(taskbar::icon_of(it->window));
+                }
             }
             if (d.flags & NIF_TIP) it->tip.assign(d.tip, wcsnlen(d.tip, 128));
             if ((d.flags & NIF_STATE) && (d.state_mask & NIS_HIDDEN)) it->hidden = d.state & NIS_HIDDEN;
