@@ -248,6 +248,7 @@ if command -v zig >/dev/null; then
     guest devquery -lcfgmgr32 -ladvapi32
     guest drivers -lsetupapi -lntdll
     guest opening -lshlwapi -luser32 -ladvapi32
+    guest fontfile -lgdi32
     guest resources
     guest labels -ladvapi32
     guest firsthand
