@@ -1,0 +1,14 @@
+initial debug port: status 0, val 0
+initial debug flags: status 0, val 1
+initial debug obj handle: status c0000353
+create debug object: status 0, valid 1
+set kill on exit: status 0
+debug active process: status 0
+attached debug port: status 0, is_port_set 1
+attached debug flags: status 0, val 0
+attached debug obj handle: status 0, valid 1
+attach events: count 1, saw_proc 1, saw_dll 1
+remove process debug: status 0
+detached debug port: status 0, val 0
+debug tests: completed successfully
+[exit 0]

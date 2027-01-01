@@ -72,7 +72,7 @@ struct Cell {
     std::basic_string<char, std::char_traits<char>, win32k::ShmAlloc<char>> host_path;
     // processes
     u32 exit_status = st::PENDING;
-    u64 pid = 0, parent = 0, peb = 0, params = 0, main_tid = 0;
+    u64 pid = 0, parent = 0, peb = 0, params = 0, main_tid = 0, main_teb = 0, image_base = 0;
     i32 host_pid = 0;
     u64 token = 0;  // token_state() of what it runs with
     u8 protection = 0;
@@ -88,6 +88,11 @@ struct Cell {
     Port* port = nullptr;
     // jobs, and processes that are in one
     Job* job = nullptr;
+    // debug
+    i32 debug_host_pid = 0;
+    u64 debug_object_id = 0;
+    u32 debug_flags = 1;
+    bool no_debug_inherit = false;
 };
 
 // The lock. Take wait_mutex() first if both are needed. Recursive.
@@ -193,6 +198,7 @@ struct Message {
     u64 a[6] = {};
     std::vector<SpecHandle> objects;
     std::vector<int> fds;
+    std::string data;
 };
 // One call to another process's kernel. False if it is gone.
 bool call(i32 host_pid, Message& in, Message& out);

@@ -24,6 +24,7 @@
 #include "image.hpp"
 #include "spawn.hpp"
 #include "nt/power.hpp"
+#include "nt/debug.hpp"
 #include "ke.hpp"
 #include "log.hpp"
 #include "oldlinux.hpp"
@@ -741,6 +742,7 @@ void run_initial_thread(Thread* th, const Context& ctx) {
 void exit_current_thread(u32 status) {
     Thread* th = t_self;
     if (!th) exit_process(status);
+    debug_notify_thread_exit(status);
     th->exit_status = status;
     if (g_old_signal_stack) {
         // A signal from now on would be put over the registers that in_call leads to, and others may be looking at them.
@@ -752,6 +754,7 @@ void exit_current_thread(u32 status) {
 }
 
 void exit_process(u32 status) {
+    debug_notify_process_exit(status);
     if (t_self) stop_other_threads();
     {
         std::lock_guard lk(wait_mutex());
@@ -779,6 +782,9 @@ struct StartInfo {
 }  // namespace
 
 static void* host_thread_main(void* p) {
+    sigset_t none;
+    sigemptyset(&none);
+    pthread_sigmask(SIG_SETMASK, &none, nullptr);
     auto* si = static_cast<StartInfo*>(p);
     std::shared_ptr<Thread> th = si->th;
     Context ctx = si->ctx;
@@ -796,6 +802,7 @@ static void* host_thread_main(void* p) {
         std::unique_lock lk(wait_mutex());
         wait_cv().wait(lk, [&] { return th->suspend_count == 0 || th->exited || th->ending; });
     }
+    debug_notify_thread_create(th->start);
     {
         std::lock_guard lk(wait_mutex());
         if (th->set_context) merge_context(*th->set_context, ctx), th->set_context.reset();

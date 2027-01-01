@@ -1,7 +1,9 @@
 #include "spawn.hpp"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
+#include <sys/eventfd.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -151,6 +153,10 @@ std::string encode_spec(const BootSpec& s) {
     for (u32 v : {s.in_cp, s.out_cp, s.in_mode, s.out_mode}) w.num(v);
     w.num<u8>(s.console_windows);
     w.num<u32>(s.console_flags);
+    w.num<u8>(s.debug);
+    w.num<int32_t>(s.debug_host_pid);
+    w.num<u64>(s.debug_object_id);
+    w.num<u8>(s.no_debug_inherit);
     return w.out;
 }
 
@@ -180,6 +186,12 @@ bool decode_spec(const std::string& data, BootSpec& s) {
     for (u32* v : {&s.in_cp, &s.out_cp, &s.in_mode, &s.out_mode}) *v = r.num<u32>();
     s.console_windows = r.num<u8>();
     s.console_flags = r.num<u32>();
+    if (r.at < data.size()) {
+        s.debug = r.num<u8>();
+        s.debug_host_pid = r.num<int32_t>();
+        s.debug_object_id = r.num<u64>();
+        s.no_debug_inherit = r.num<u8>();
+    }
     return r.ok;
 }
 
@@ -478,19 +490,50 @@ bool child_read_spec(BootSpec& s) {
 
 bool is_child() { return g_ctl >= 0; }
 
-void child_report_ready(u64 peb, u64 params, u64 tid) {
+static std::atomic<bool> g_waiting_resume{false};
+static int g_resume_efd = -1;
+
+void child_report_ready(u64 peb, u64 params, u64 tid, u64 teb, u64 image_base) {
     if (g_ctl < 0) return;
+    if (g_resume_efd < 0) g_resume_efd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    g_waiting_resume.store(true, std::memory_order_release);
     ReadyMsg m;
     m.peb = peb;
     m.params = params;
     m.tid = tid;
+    m.teb = teb;
+    m.image_base = image_base;
     write_full(g_ctl, &m, sizeof(m));
 }
 
 void child_wait_resume() {
     if (g_ctl < 0) return;
-    char b;
-    if (!read_full(g_ctl, &b, 1)) _exit(0xFF);  // the parent went away before starting us
+    while (g_waiting_resume.load(std::memory_order_acquire)) {
+        pollfd pfds[2] = {{g_ctl, POLLIN, 0}, {g_resume_efd, POLLIN, 0}};
+        int n = ::poll(pfds, g_resume_efd >= 0 ? 2 : 1, -1);
+        if (n < 0 && errno == EINTR) continue;
+        if (pfds[1].revents & POLLIN) {
+            u64 v = 0;
+            (void)::read(g_resume_efd, &v, sizeof(v));
+            g_waiting_resume.store(false, std::memory_order_release);
+            return;
+        }
+        if (pfds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+            char b;
+            if (!read_full(g_ctl, &b, 1)) _exit(0xFF);  // the parent went away before starting us
+            g_waiting_resume.store(false, std::memory_order_release);
+            return;
+        }
+    }
+}
+
+bool child_wake_resume() {
+    if (!g_waiting_resume.exchange(false, std::memory_order_acq_rel)) return false;
+    if (g_resume_efd >= 0) {
+        u64 one = 1;
+        (void)::write(g_resume_efd, &one, sizeof(one));
+    }
+    return true;
 }
 
 void child_report_exit(u32 status) {

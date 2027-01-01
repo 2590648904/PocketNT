@@ -157,4 +157,7 @@ StackGrowth grow_stack(u64 addr);
 int host_prot(u32 win_prot);
 bool valid_protection(u32 prot);
 
+struct Process;
+NTSTATUS remote_copy(Process& p, u64 remote, u64 local, u64 n, u64 done_out, bool write);
+
 }  // namespace pn

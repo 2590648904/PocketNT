@@ -61,6 +61,18 @@ NTSYS(NtAllocateVirtualMemory) {
 }
 
 NTSYS(NtAllocateVirtualMemoryEx) {
+    if (auto rp = remote_process(c.arg(0))) {
+        u64* base = out_ptr<u64>(c.arg(1));
+        u64* size = out_ptr<u64>(c.arg(2));
+        if (!base || !size) return st::ACCESS_VIOLATION;
+        ke::Message a;
+        NTSTATUS r = remote_vm(*rp, RpcOp::Allocate, {*base, *size, c.arg32(3), c.arg32(4), 0}, a);
+        if (nt_success(r)) {
+            *base = a.a[0];
+            *size = a.a[1];
+        }
+        return r;
+    }
     if (!is_self(c.arg(0))) return st::NOT_SUPPORTED;
     u64* base = out_ptr<u64>(c.arg(1));
     u64* size = out_ptr<u64>(c.arg(2));
@@ -173,15 +185,30 @@ NTSYS(NtFlushVirtualMemory) {
 
 NTSYS(NtQueryVirtualMemory) {
     if (auto rp = remote_process(c.arg(0))) {
-        if (c.arg32(2) != 0 && c.arg32(2) != 8) return st::INVALID_INFO_CLASS;  // only MemoryBasicInformation of a child
-        if (c.arg(4) < sizeof(MemInfo)) return st::INFO_LENGTH_MISMATCH;
+        u32 cls = c.arg32(2);
+        if (cls == 10) cls = 0;  // MemoryBasicInformationCapped
+        if (cls != 0 && cls != 8 && cls != 2) return st::INVALID_INFO_CLASS;
         ke::Message a;
         NTSTATUS r = remote_vm(*rp, RpcOp::Query, {c.arg(1)}, a);
-        if (nt_success(r)) {
-            std::memcpy(gp<void>(c.arg(3)), a.a, sizeof(MemInfo));
-            if (c.arg(5)) *gp<u64>(c.arg(5)) = sizeof(MemInfo);
+        if (!nt_success(r)) return r;
+        if (cls == 2) {  // MemoryMappedFilenameInformation
+            if (a.data.empty()) return st::INVALID_ADDRESS;
+            std::u16string name(reinterpret_cast<const char16_t*>(a.data.data()), a.data.size() / 2);
+            u64 need = sizeof(UnicodeString) + name.size() * 2 + 2;
+            if (c.arg(5)) *gp<u64>(c.arg(5)) = need;
+            if (c.arg(4) < need) return st::BUFFER_OVERFLOW;
+            auto* us = gp<UnicodeString>(c.arg(3));
+            us->Length = static_cast<u16>(name.size() * 2);
+            us->MaximumLength = static_cast<u16>(name.size() * 2 + 2);
+            us->Buffer = c.arg(3) + sizeof(UnicodeString);
+            std::memcpy(gp<void>(us->Buffer), name.data(), name.size() * 2);
+            *gp<char16_t>(us->Buffer + name.size() * 2) = 0;
+            return st::SUCCESS;
         }
-        return r;
+        if (c.arg(4) < sizeof(MemInfo)) return st::INFO_LENGTH_MISMATCH;
+        std::memcpy(gp<void>(c.arg(3)), a.a, sizeof(MemInfo));
+        if (c.arg(5)) *gp<u64>(c.arg(5)) = sizeof(MemInfo);
+        return st::SUCCESS;
     }
     if (!is_self(c.arg(0))) return st::NOT_SUPPORTED;
     u64 addr = c.arg(1);
@@ -285,8 +312,15 @@ NTSYS(NtQueryVirtualMemory) {
 }
 
 NTSYS(NtFlushInstructionCache) {
-    // Another process's addresses mean nothing here: Chromium patches its children before they run.
     u64 a = c.arg(1), n = c.arg(2);
+    if (auto rp = remote_process(c.arg(0))) {
+        ke::Message q, out;
+        q.op = RpcOp::FlushInstructionCache;
+        q.a[0] = a;
+        q.a[1] = n;
+        ke::call(rp->host_pid, q, out);
+        return st::SUCCESS;
+    }
     if (is_self(c.arg(0)) && a && n && AddressSpace::get().readable(a, n)) __builtin___clear_cache(gp<char>(a), gp<char>(a + n));
     return st::SUCCESS;
 }
@@ -328,13 +362,65 @@ NTSYS(NtResetWriteWatch) { return st::SUCCESS; }
 NTSYS(NtLockVirtualMemory) { return st::SUCCESS; }
 NTSYS(NtUnlockVirtualMemory) { return st::SUCCESS; }
 
-// Another process's memory: a child's, through the host.
-static NTSTATUS remote_copy(Process& p, u64 remote, u64 local, u64 n, u64 done_out, bool write) {
+// Another process's memory: a child's, through the host, with a ke RPC fallback if ptrace/process_vm_* is denied.
+static NTSTATUS remote_copy_rpc(Process& p, u64 remote, u64 local, u64 n, u64 done_out, bool write) {
+    constexpr u64 kChunk = 64u << 10;
+    u64 done = 0;
+    NTSTATUS status = st::SUCCESS;
+    while (done < n) {
+        const u64 part = std::min<u64>(n - done, kChunk);
+        ke::Message q, a;
+        q.op = write ? RpcOp::WriteMemory : RpcOp::ReadMemory;
+        q.a[0] = remote + done;
+        if (write) {
+            q.data.assign(gp<char>(local + done), part);
+        } else {
+            q.a[1] = part;
+        }
+        if (!ke::call(p.host_pid, q, a)) {
+            status = done ? st::PARTIAL_COPY : st::PROCESS_IS_TERMINATING;
+            break;
+        }
+        const u64 got = write ? a.a[0] : static_cast<u64>(a.data.size());
+        if (!write && got) std::memcpy(gp<void>(local + done), a.data.data(), std::min<u64>(got, part));
+        done += std::min<u64>(got, part);
+        if (!nt_success(a.status) || got < part) {
+            status = a.status == st::SUCCESS ? st::PARTIAL_COPY : a.status;
+            break;
+        }
+    }
+    if (done_out) *gp<u64>(done_out) = done;
+    return status;
+}
+
+NTSTATUS remote_copy(Process& p, u64 remote, u64 local, u64 n, u64 done_out, bool write) {
+    if (p.host_pid <= 0) {
+        if (done_out) *gp<u64>(done_out) = 0;
+        return st::ACCESS_DENIED;
+    }
+    if (!n) {
+        if (done_out) *gp<u64>(done_out) = 0;
+        return st::SUCCESS;
+    }
     iovec l{gp<void>(local), n}, r{reinterpret_cast<void*>(remote), n};
     ssize_t k = write ? process_vm_writev(p.host_pid, &l, 1, &r, 1, 0) : process_vm_readv(p.host_pid, &l, 1, &r, 1, 0);
+    int err = k < 0 ? errno : 0;
+    if (k < 0 && write && err == EFAULT) {
+        // Breakpoint/patching support: retry via RPC write which handles per-page protect + icache flush.
+        return remote_copy_rpc(p, remote, local, n, done_out, true);
+    }
+    if (k < 0 && (err == EPERM || err == EACCES)) {
+        // Host ptrace/Yama/SELinux blocked process_vm_*: fall back to the authenticated ke socket.
+        PN_INFO("[vm] process_vm_%sv(pid=%d, addr=%llx, n=%llu) denied (%s); using RPC fallback",
+                write ? "write" : "read", p.host_pid, (unsigned long long)remote, (unsigned long long)n, strerror(err));
+        return remote_copy_rpc(p, remote, local, n, done_out, write);
+    }
     if (done_out) *gp<u64>(done_out) = k > 0 ? static_cast<u64>(k) : 0;
     if (k < 0) {
-        PN_INFO("[vm] %s of a child's memory failed: %s", write ? "write" : "read", strerror(errno));
+        PN_INFO("[vm] %s of child pid %d at %llx (%llu bytes) failed: %s", write ? "write" : "read",
+                p.host_pid, (unsigned long long)remote, (unsigned long long)n, strerror(err));
+        if (err == EFAULT) return st::PARTIAL_COPY;
+        if (err == ESRCH) return st::PROCESS_IS_TERMINATING;
         return st::ACCESS_DENIED;
     }
     return static_cast<u64>(k) == n ? st::SUCCESS : st::PARTIAL_COPY;

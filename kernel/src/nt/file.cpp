@@ -17,6 +17,7 @@
 #include <mutex>
 
 #include "../debug.hpp"
+#include "debug.hpp"
 #include "../boot.hpp"
 #include "../console.hpp"
 #include "../file.hpp"
@@ -1972,6 +1973,7 @@ NTSTATUS map_section(const std::shared_ptr<Section>& sec, u64& base, u64 zero_bi
         if (g_ec && !g_translator && sec->nt_path.find(u"\\xtajit64") != std::u16string::npos)
             g_translator_end = base + sec->img.size_of_image, g_translator = base;
         debug_image_mapped(narrow(sec->nt_path), base);
+        debug_notify_module_load(sec->nt_path, base, sec->img.size_of_image, base + sec->img.entry_rva);
         {
             std::u16string up = upcase(sec->nt_path);
             const auto is = [&](std::u16string_view n) { return up.size() >= n.size() && up.compare(up.size() - n.size(), n.size(), n) == 0; };
@@ -2045,7 +2047,9 @@ static NTSTATUS unmap_view(u64 ph, u64 at, bool keep) {
         q.a[0] = at, q.a[1] = keep;
         return ke::call(other->host_pid, q, a) ? a.status : st::PROCESS_IS_TERMINATING;
     }
-    return AddressSpace::get().unmap_view(at, keep);
+    NTSTATUS s = AddressSpace::get().unmap_view(at, keep);
+    if (nt_success(s)) debug_notify_module_unload(at);
+    return s;
 }
 
 NTSYS(NtMapViewOfSection) {
