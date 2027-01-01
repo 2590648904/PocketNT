@@ -674,7 +674,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         phoneControl.setVisibility(View.GONE);
         frame.addView(shortcuts, new FrameLayout.LayoutParams(-2, -2));
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) onSize();
+            if (r - l == or - ol && b - t == ob - ot) return;
+            final boolean turned = (r - l > b - t) != (or - ol > ob - ot) && panel.fits();
+            onSize();
+            if (turned) panel.awaitPicture();
         });
 
         bar = new FrameLayout(this);
