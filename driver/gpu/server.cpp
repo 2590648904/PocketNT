@@ -1636,6 +1636,13 @@ VkResult make_pipeline(const VkGraphicsPipelineCreateInfo& gi, VkPipeline* out) 
 
 u32 g_cache_new = 0;
 constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
+// On a Mac nothing is kept for the next time: MoltenVK would compile all of it again before the first picture, which takes 10 seconds
+// if macOS no longer has the results. macOS keeps them by itself, and a program needs few of them.
+#ifdef __APPLE__
+constexpr bool kKeepPipelines = false;
+#else
+constexpr bool kKeepPipelines = true;
+#endif
 
 std::string pipeline_cache_path() {
     if (const char* env = getenv("POCKETNT_GPU_CACHE"); env && *env) return env;
@@ -1715,7 +1722,7 @@ struct Compiling {
 void init_pipeline_cache() {
     std::vector<u8> initial;
     const std::string path = pipeline_cache_path();
-    if (FILE* f = fopen(path.c_str(), "rb")) {
+    if (FILE* f = kKeepPipelines ? fopen(path.c_str(), "rb") : nullptr) {
         fseek(f, 0, SEEK_END);
         const long sz = ftell(f);
         if (sz >= 32 && static_cast<size_t>(sz) <= kMaxPipelineCacheBytes) {
@@ -1742,7 +1749,7 @@ void init_pipeline_cache() {
 }
 
 void save_pipeline_cache() {
-    if (!g_cache || g_cache_new == 0) return;
+    if (!kKeepPipelines || !g_cache || g_cache_new == 0) return;
     size_t sz = 0;
     if (vkGetPipelineCacheData(g_dev, g_cache, &sz, nullptr) != VK_SUCCESS || sz < 32 || sz > kMaxPipelineCacheBytes) {
         g_cache_new = 0;
