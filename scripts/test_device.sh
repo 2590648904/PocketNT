@@ -190,6 +190,7 @@ if command -v zig >/dev/null; then
     guest placement -luser32
     guest taskbar -luser32
     guest hung -luser32 -lshell32
+    guest startscale -luser32
     guest iconplaces -luser32 -lshell32 -lole32 -luuid -ladvapi32
     guest awake -lpowrprof
     guest shutdownlevel
@@ -294,9 +295,9 @@ for n in "${names[@]}"; do
         [ "$n" = direction ] && env+=" POCKETNT_KEYBOARD=00000409,0000040D,0002040D POCKETNT_INPUT=rootfs/t/input.txt"
         [ "$n" = networks ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/net.in" && adb shell ": > $PNT_DIR/rootfs/t/net.in" </dev/null
         [ "$n" = gamepad ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/pad.in" && adb shell ": > $PNT_DIR/rootfs/t/pad.in" </dev/null
-        if [ "$n" = live_dpi ]; then
-            adb shell "cd $PNT_DIR && : >rootfs/t/live_dpi.in"
-            env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800 POCKETNT_INPUT=$PNT_DIR/rootfs/t/live_dpi.in"
+        if [[ $n == live_dpi || $n == startscale ]]; then
+            adb shell "cd $PNT_DIR && : >rootfs/t/$n.in"
+            env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800 POCKETNT_INPUT=$PNT_DIR/rootfs/t/$n.in"
         fi
         # In a time zone of its own, so that the time test does not depend on the phone's.
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
