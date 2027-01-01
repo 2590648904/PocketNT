@@ -80,13 +80,13 @@ inline const wchar_t *text_of(Text t) { return reinterpret_cast<const wchar_t *>
 inline bool right_to_left() {
     switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
         case 0x01:  // Arabic
-        case 0x0A:  // Syriac
         case 0x0D:  // Hebrew
         case 0x20:  // Urdu
         case 0x29:  // Persian
         case 0x2D:  // Divehi
         case 0x3D:  // Yiddish
         case 0x59:  // Sindhi
+        case 0x5A:  // Syriac (0x0A is Spanish)
         case 0x60:  // Kashmiri
         case 0x63:  // Pashto
         case 0x80:  // Uighur
