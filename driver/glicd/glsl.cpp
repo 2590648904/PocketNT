@@ -42,7 +42,9 @@ struct Expression {
     std::optional<long long> known;  // a constant whole number
     bool block = false;              // the name of a block, whose members have names of their own
     vector<string> parts;            // of an array constructor
-    string whole, at;                // an element, by an index only known at run time, of this vector or matrix
+    string whole, at;                // an element, by an index only known at run time, of this vector or matrix, or array in a structure
+    bool inside = false;             // an array in a structure
+    int of = 0;                      // `whole` is such an array, of so many
     // In a storage block: its name, the place in bytes (what is known, and what is not), and how it lies there.
     string buffer, further, parts_of;
     int offset = 0;
@@ -498,6 +500,13 @@ private:
         if (!e.known) throw Oops{"a constant whole number expected"};
         return *e.known;
     }
+    // Direct3D takes structures with the same members for the same when it chooses a function, and four numbers for a small matrix.
+    string called(const string& f, const vector<Type>& args) const {
+        string n = f + "_";
+        for (const Type& t : args) if (t.base == Base::Struct) n += "_" + out_.structs[t.of].name;
+        else if (t.matrix()) n += "_" + to_string(t.cols) + "x" + to_string(t.rows);
+        return n;
+    }
     static Expression made(string s, Type t) { Expression e; e.s = std::move(s), e.t = std::move(t); return e; }
 
     // ---- storage blocks --------------------------------------------------------------------
@@ -578,6 +587,11 @@ private:
                 Expression r = whole(assignment());
                 if (!l.buffer.empty()) return stored(l, string(s) == "=" ? r.parts.empty() ? r.s : hoist(r) : binary(upto(s, strlen(s) - 1), l, r).s);
                 // Direct3D does not write to an element whose number it does not know.
+                if (l.of) {
+                    const string t = hlsl(l.t), n = "put_" + t + to_string(l.of);
+                    out_.helpers[n] = t + " " + n + "(inout " + t + " a[" + to_string(l.of) + "], int at, " + t + " v) {\n    [unroll] for (int i = 0; i < " + to_string(l.of) + "; ++i) if (i == at) a[i] = v;\n    return v;\n}\n";
+                    return made(n + "(" + l.whole + ", " + l.at + ", " + (string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s) + ")", l.t);
+                }
                 auto put = [&](const string& v) { return made(l.at.empty() ? "(" + l.s + " = " + v + ")" : "put(" + l.whole + ", " + l.at + ", " + v + ")", l.t); };
                 return put(string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s);
             }
@@ -589,6 +603,11 @@ private:
         const Expression a = expression();
         want(":");
         const Expression b = assignment();
+        if (a.t.base == Base::Struct && a.t.dims.empty()) {
+            const string n = out_.structs[a.t.of].name, t = n + "_";
+            out_.helpers["pick_" + n] = t + " pick_" + n + "(bool which, " + t + " a, " + t + " b) {\n    if (which) return a;\n    return b;\n}\n";
+            return made("pick_" + n + "(" + c.s + ", " + a.s + ", " + b.s + ")", a.t);
+        }
         Expression e = made("(" + c.s + " ? " + a.s + " : " + b.s + ")", a.t.base == Base::Float || b.t.base != Base::Float ? a.t : b.t);
         if (c.known) e.known = *c.known ? a.known : b.known;
         return e;
@@ -692,9 +711,10 @@ private:
                 else if (t.cols > 1) t.cols = 1;
                 else if (t.rows > 1) t.rows = 1;
                 else throw Oops{"'[' : this has no elements"};
-                const string whole = !i.known && e.t.dims.empty() && e.at.empty() ? e.s : "";
+                const int of = e.inside && t.dims.empty() ? e.t.dims[0] : 0;
+                const string whole = !i.known && (e.t.dims.empty() || of) && e.at.empty() ? e.s : "";
                 e = made(e.s + "[" + i.s + "]", t);
-                if (!whole.empty()) e.whole = whole, e.at = i.s;
+                if (!whole.empty()) e.whole = whole, e.at = i.s, e.of = of;
             } else if (take(".")) {
                 const string m = name();
                 if (m == "length" && is("(")) {
@@ -720,7 +740,7 @@ private:
                     if (!e.buffer.empty()) {
                         e.offset += member_at(out_.structs, s.members, size_t(i - s.members.begin()), e.tight, e.row_major);
                         e.t = i->type, e.row_major = e.row_major || i->row_major, e = seen(e);
-                    } else e = made(e.s + "." + m + "_", i->type);
+                    } else e = made(e.s + "." + m + "_", i->type), e.inside = !i->type.dims.empty();
                 } else if (e.t.number() && e.t.cols == 1 && m.size() <= 4) {
                     string to;
                     for (char c : m) {
@@ -807,6 +827,17 @@ private:
         if (!s) throw Oops{"'" + k.s + "' : undeclared identifier"};
         if (k.s.compare(0, 3, "gl_") == 0) out_.uses[k.s] = true;
         if (s->of >= 0) return member_of(out_.blocks[s->of], out_.blocks[s->of].members[s->member]);
+        if (k.s == "gl_WorkGroupSize" && (is(".") || is("["))) {
+            const bool point = take(".");
+            if (!point) ++at_;
+            const long long at = point ? static_cast<long long>(string("xyzrgbstp").find(tok().s) % 3) : constant();
+            if (!point || tok().s.size() == 1) {
+                if (point) ++at_; else want("]");
+                Expression e = made(to_string(out_.group[at % 3]) + "u", number(Base::Uint));
+                return e.known = out_.group[at % 3], e;
+            }
+            --at_;
+        }
         Expression e = made(s->name, s->type);
         e.known = s->known, e.block = s->block;
         return e;
@@ -1010,7 +1041,7 @@ private:
                     v = a[k].t != best->args[k] ? cast(a[k], best->args[k]) : "((" + hlsl(best->args[k]) + ")" + v + ")";  // said aloud where Direct3D has to choose as well
                 s += (s.empty() ? "" : ", ") + v;
             }
-            return made(f + "_(" + s + ")", best->result);
+            return made(called(f, best->args) + "(" + s + ")", best->result);
         }
         if (!a.empty() && a[0].t.base == Base::Sampler) return sample(f, a);
         if (!a.empty() && a[0].t.base == Base::Image) return image(f, a);
@@ -1172,16 +1203,29 @@ private:
         } while (take(","));
         want(";");
     }
-    void block() {
+    void block(bool body) {
         put("{\n");
         push();
+        int deeper = 0;
         while (!take("}")) {
             if (tok().kind == Token::End) throw Oops{"syntax error, unexpected end of file"};
+            const bool choice = is("if");
             statement();
+            // "if (a) continue; b" becomes "if (!a) b" where it can: otherwise Direct3D believes that not all of a group are there for
+            // the barriers of the next round.
+            if (!body || !choice || out_.stage != Stage::Compute) continue;
+            for (const char* end : {"continue;\n}\n}\n", "continue;\n}\n"}) {
+                const size_t n = strlen(end);
+                if (text_.size() < n || text_.compare(text_.size() - n, n, end)) continue;
+                text_.replace(text_.size() - n, n, end + 10), text_ += "else {\n", ++deeper;
+                break;
+            }
         }
         pop();
+        for (; deeper; --deeper) put("}\n");
         put("}\n");
     }
+    bool ended_ = false;  // the last statement goes elsewhere: what is after it is not reached
     bool declares() const { return is("const") || is("highp") || is("mediump") || is("lowp") || is("precise") || (type_ahead() && !is("(", 1) && !(is("[", 1) && array_made())); }
     bool array_made() const {  // vec2[3](...) as an expression
         size_t i = 1;
@@ -1192,7 +1236,12 @@ private:
         return is("(", i);
     }
     void statement() {
-        if (take("{")) return block();
+        ended_ = false;
+        one_statement(std::exchange(body_, false));
+    }
+    bool body_ = false;  // the next statement is what a loop repeats
+    void one_statement(bool body) {
+        if (take("{")) return block(body);
         if (take(";")) return;
         if (declares()) {
             const Qualifiers q = qualifiers();
@@ -1210,6 +1259,7 @@ private:
                 push(), statement(), pop();
                 put("}\n");
             }
+            ended_ = false;
             return;
         }
         if (take("for")) {
@@ -1233,8 +1283,9 @@ private:
             const string n = is(")") ? "" : expression().s;
             want(")");
             put("for (; " + c + "; " + n + ") {\n" + test);
-            push(), statement(), pop();
+            push(), body_ = true, statement(), pop();
             put("}\n}\n");
+            ended_ = false;
             return pop();
         }
         if (take("while")) {
@@ -1243,7 +1294,8 @@ private:
             want(")");
             if (before_.empty()) put("while (" + c.s + ") {\n");
             else text_ += "while (true) {\n" + std::exchange(before_, "") + "if (!(" + c.s + ")) break;\n";
-            push(), statement(), pop();
+            push(), body_ = true, statement(), pop();
+            ended_ = false;
             return put("}\n");
         }
         if (take("do")) {
@@ -1252,6 +1304,7 @@ private:
             want("while"), want("(");
             const Expression c = expression();
             want(")"), want(";");
+            ended_ = false;
             return put("} while (" + c.s + ");\n");
         }
         if (take("switch")) {
@@ -1260,20 +1313,44 @@ private:
             want(")"), want("{");
             put("switch (" + c.s + ") {\n");
             push();
+            // Direct3D does not go on from one case to the next, so what comes there is said again.
+            struct Case { string labels, text; bool ends = false; };
+            vector<Case> cases;
+            const string before = std::exchange(text_, "");
             while (!take("}")) {
+                const bool label = is("case") || is("default");
+                if (label && (cases.empty() || !text_.empty())) {
+                    if (!cases.empty()) cases.back().text = std::exchange(text_, ""), cases.back().ends = ended_;
+                    cases.emplace_back();
+                    ended_ = false;
+                }
                 if (take("case")) {
                     const Expression v = expression();
                     want(":");
-                    put("case " + v.s + ":\n");
-                } else if (take("default")) want(":"), put("default:\n");
+                    cases.back().labels += "case " + v.s + ":\n";
+                } else if (take("default")) want(":"), cases.back().labels += "default:\n";
+                else if (cases.empty()) throw Oops{"a statement before the first case"};
                 else statement();
             }
+            if (!cases.empty()) cases.back().text = std::exchange(text_, ""), cases.back().ends = ended_;
+            text_ = before;
+            for (size_t k = 0; k < cases.size(); ++k) {
+                string t = cases[k].labels + "{\n";
+                size_t n = k;
+                for (; n < cases.size(); ++n) {
+                    t += "{\n" + cases[n].text + "}\n";
+                    if (cases[n].ends) break;
+                }
+                text_ += t + (n == cases.size() ? "break;\n" : "") + "}\n" + (n == cases.size() ? "" : "break;\n");
+            }
             pop();
+            ended_ = false;
             return put("}\n");
         }
         for (const char* s : {"break", "continue", "discard"})
-            if (take(s)) return want(";"), put(string(s) + ";\n");
+            if (take(s)) return want(";"), put(string(s) + ";\n"), void(ended_ = true);
         if (take("return")) {
+            ended_ = true;
             if (take(";")) return put("return;\n");
             const Expression e = whole(expression());
             want(";");
@@ -1315,7 +1392,7 @@ private:
         want(")");
         auto& all = functions_[n];
         if (std::none_of(all.begin(), all.end(), [&](auto& o) { return o.args == f.args; })) all.push_back(f);
-        const string head = hlsl(result) + " " + n + "_(" + s + ")";
+        const string head = hlsl(result) + " " + called(n, f.args) + "(" + s + ")";
         if (take(";")) put(head + ";\n");
         else {
             returns_ = result;
@@ -1919,6 +1996,7 @@ static Linked link_all(const Shader& v, const Shader* g, const Shader& f, const 
             }
             t += x.name + "_ make_" + x.name + "(" + a + ") {\n    " + x.name + "_ r = (" + x.name + "_)0;\n" + b + "    return r;\n}\n";
         }
+        for (auto& [n, text] : s.helpers) t += text;
         if (later) t += kLater;
         if (later) t += "SamplerState gl_plain : register(s15);\n";
         bool storage = false;
@@ -1970,10 +2048,12 @@ static Linked link_all(const Shader& v, const Shader* g, const Shader& f, const 
         for (const char* n : {"gl_NumWorkGroups", "gl_WorkGroupID", "gl_LocalInvocationID", "gl_GlobalInvocationID"}) global(t, "uint3", n);
         global(t, "uint", "gl_LocalInvocationIndex");
         t += "static const uint3 gl_WorkGroupSize = uint3(" + x + ", " + y + ", " + z + ");\n";
+        // The GPU's side knows this exchange and makes the barrier of it (gpu/dxbc.cpp).
+        t += "#ifdef OWN_BARRIER\ngroupshared uint gl_all;\nvoid all_here() { GroupMemoryBarrier(); InterlockedCompareStore(gl_all, 0x706E7479u, 0x73796E63u); GroupMemoryBarrier(); }\n#define GroupMemoryBarrierWithGroupSync all_here\n#endif\n";
         const bool asks = uses(*compute, "gl_NumWorkGroups");
         if (asks) t += "ByteAddressBuffer indirect : register(t" + to_string(kIndirectAt) + ");\n";
         l.compute = t + compute->body + "[numthreads(" + x + ", " + y + ", " + z + ")]\nvoid main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint3 all : SV_DispatchThreadID, uint number : SV_GroupIndex) {\n" +
-                    "    gl_WorkGroupID = group, gl_LocalInvocationID = local, gl_GlobalInvocationID = all, gl_LocalInvocationIndex = number;\n" +
+                    "    // Where a group is one wide its number does for both, and is the same for all of the group, as barriers want it.\n    gl_WorkGroupID = group, gl_LocalInvocationID = local, gl_GlobalInvocationID = uint3(" + (l.group[0] == 1 ? "group.x" : "all.x") + (l.group[1] == 1 ? ", group.y" : ", all.y") + (l.group[2] == 1 ? ", group.z" : ", all.z") + "), gl_LocalInvocationIndex = number;\n" +
                     (asks ? "    gl_NumWorkGroups = indirect_at < 0 ? groups : indirect.Load3(indirect_at);\n" : "") + "    main_();\n}\n";
         return l;
     }

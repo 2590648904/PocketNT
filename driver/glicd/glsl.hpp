@@ -59,11 +59,13 @@ struct Shader {
     int corners = 0, most = 0;            // of what goes in; vertices that come out
     std::map<std::string, bool> uses;     // names of GLSL's own that occur: "gl_FragCoord"
     std::map<std::string, bool> writes;   // storage blocks and images
+    std::map<std::string, std::string> helpers;  // functions that the text needs, by their names
     std::map<std::string, bool> loads;    // structures that come from or go to storage blocks, with the kind of their layout after them
     int group[3] = {1, 1, 1}, times = 1;  // a compute shader's group; how often a geometry shader runs
     bool early = false;                   // depth is looked at before the fragment shader
 };
 
+bool preprocess(const std::string& text, const std::vector<std::pair<std::string, std::string>>& macros, std::string* to, std::string* log);
 // The text comes without directives (the preprocessor has seen it).
 Shader translate(Stage stage, int version, const std::string& text);
 

@@ -139,6 +139,20 @@ static void groups() {
     glDispatchComputeIndirect(0);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof r, r);
     printf("indirect groups: %u, %u, %u\n", r[0], r[1], r[2]);
+    // Barriers in loops and branches that depend on what a buffer says, cases that go on in the next, structures chosen as a whole.
+    const unsigned rounds[] = {3, 0};
+    storage(3, sizeof rounds, rounds);
+    program("clayout(local_size_x = 16) in; layout(std430, binding = 3) buffer Rounds { uint rounds; uint result; }; shared uint v[2][gl_WorkGroupSize.x];\n"
+            "struct One { float a[4]; }; struct Two { float a[4]; }; float sum(One x) { return x.a[0] + x.a[3]; } float sum(Two x) { return 100.0; }\n"
+            "#define NOTHING() barrier()\n#define JOIN(a, b) a##b\n"
+            "uint kind(uint k) { uint r = 0u; switch (k) { case 0u: r += 1u; case 1u: r += 10u; break; case 2u: case 3u: { r += 100u; } default: r += 1000u; } return r; }\n"
+            "void main() { uint me = gl_LocalInvocationID.x; v[0][me] = me;\n"
+            "  for (uint i = 0u; i < rounds; ++i) { NOTHING(); v[1][me] = v[0][(me + 1u) % 16u]; barrier(); v[0][me] = v[1][me]; }\n"
+            "  One x, y; for (int i = 0; i < 4; ++i) { x.a[i] = float(i); y.a[i] = 7.0; } x.a[int(me) & 3] += 1.0; One z = me == 99u ? y : x; barrier();\n"
+            "  if (me == 4u) result = v[0][JOIN(m, e)] + uint(sum(z)) * 100u + (kind(0u) + kind(1u) + kind(2u) + kind(9u)) * 1000u; }");
+    glDispatchCompute(1, 1, 1);
+    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof rounds, r);
+    printf("barriers and cases: %u\n", r[1]);
     well("groups");
 }
 

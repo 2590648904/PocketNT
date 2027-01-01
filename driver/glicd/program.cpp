@@ -4,6 +4,8 @@
 #include <d3dcompiler.h>
 #include <string.h>
 
+#include <atomic>
+
 namespace gl {
 namespace {
 
@@ -50,42 +52,37 @@ void APIENTRY ShaderSource(GLuint n, GLsizei count, const GLchar* const* text, c
     for (GLsizei i = 0; i < count; ++i) s->source += length && length[i] >= 0 ? std::string(text[i], length[i]) : std::string(text[i]);
 }
 
-// Direct3D's preprocessor does this work. It knows neither #version nor #extension.
 bool preprocess(ShaderObject& s, int* version, std::string* to) {
     *version = 110;
-    std::string text = s.source, names;
     bool core = false, es = false;
-    for (size_t at = 0; at < text.size();) {
-        size_t end = text.find('\n', at);
-        if (end == std::string::npos) end = text.size();
-        size_t i = text.find_first_not_of(" \t", at);
-        if (i < end && text[i] == '#') {
-            const size_t w = text.find_first_not_of(" \t", i + 1);
-            if (text.compare(w, 7, "version") == 0) {
-                *version = atoi(text.c_str() + w + 7);
-                const std::string line = text.substr(at, end - at);
-                es = line.find("es") != std::string::npos && *version >= 300;
-                core = *version >= 150 && line.find("compatibility") == std::string::npos;
-                text.replace(at, end - at, end - at, ' ');
-            } else if (text.compare(w, 9, "extension") == 0) text.replace(at, end - at, end - at, ' ');
-        }
-        at = end + 1;
+    // The version comes before everything else but comments.
+    for (size_t at = 0; (at = s.source.find('#', at)) != std::string::npos; ++at) {
+        const size_t w = s.source.find_first_not_of(" \t", at + 1);
+        if (w == std::string::npos || s.source.compare(w, 7, "version")) continue;
+        *version = atoi(s.source.c_str() + w + 7);
+        const std::string line = s.source.substr(at, s.source.find('\n', at) - at);
+        es = line.find("es") != std::string::npos && *version >= 300;
+        core = *version >= 150 && line.find("compatibility") == std::string::npos;
+        break;
     }
-    const std::string number = std::to_string(*version);
-    std::vector<D3D_SHADER_MACRO> macros = {{"__VERSION__", number.c_str()}, {core ? "GL_core_profile" : "GL_compatibility_profile", "1"}, {es ? "GL_ES" : "GL_ARB_uniform_buffer_object", "1"}};
+    std::vector<std::pair<std::string, std::string>> macros = {{"__VERSION__", std::to_string(*version)}, {"__FILE__", "0"}, {core ? "GL_core_profile" : "GL_compatibility_profile", "1"}};
+    if (es) macros.push_back({"GL_ES", "1"});
     // What a shader may ask for by the extension's name.
-    for (const char* n : {"GL_ARB_shader_storage_buffer_object", "GL_ARB_compute_shader", "GL_ARB_shader_image_load_store", "GL_ARB_shading_language_420pack", "GL_ARB_shading_language_packing", "GL_ARB_gpu_shader5", "GL_ARB_texture_gather",
-                          "GL_ARB_shader_draw_parameters", "GL_ARB_explicit_uniform_location", "GL_ARB_explicit_attrib_location", "GL_ARB_shader_bit_encoding", "GL_ARB_texture_query_levels", "GL_ARB_texture_query_lod", "GL_ARB_texture_cube_map_array"})
+    for (const char* n : {"GL_ARB_uniform_buffer_object", "GL_ARB_shader_storage_buffer_object", "GL_ARB_compute_shader", "GL_ARB_shader_image_load_store", "GL_ARB_shading_language_420pack", "GL_ARB_shading_language_packing", "GL_ARB_gpu_shader5",
+                          "GL_ARB_texture_gather", "GL_ARB_shader_draw_parameters", "GL_ARB_explicit_uniform_location", "GL_ARB_explicit_attrib_location", "GL_ARB_shader_bit_encoding", "GL_ARB_texture_query_levels", "GL_ARB_texture_query_lod",
+                          "GL_ARB_texture_cube_map_array"})
         macros.push_back({n, "1"});
-    macros.push_back({});
-    Com<ID3DBlob> out, errors;
-    if (FAILED(D3DPreprocess(text.data(), text.size(), nullptr, macros.data(), nullptr, out.put(), errors.put()))) {
-        s.log = errors ? static_cast<const char*>(errors->GetBufferPointer()) : "ERROR: the preprocessor has failed\n";
-        return false;
-    }
-    to->assign(static_cast<const char*>(out->GetBufferPointer()), out->GetBufferSize());
-    while (!to->empty() && !to->back()) to->pop_back();
-    return true;
+    return glsl::preprocess(s.source, macros, to, &s.log);
+}
+// For who works on this: what was not understood goes into files of the directory that POCKETNT_GL_FAILED names.
+void keep(const std::string& text) {
+    char name[MAX_PATH + 24], dir[MAX_PATH];
+    static std::atomic<int> number{0};
+    if (const DWORD n = GetEnvironmentVariableA("POCKETNT_GL_FAILED", dir, sizeof dir); !n || n >= sizeof dir) return;
+    wsprintfA(name, "%s\\%lu-%d.txt", dir, GetCurrentProcessId(), ++number);
+    const HANDLE f = CreateFileA(name, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    DWORD done;
+    if (f != INVALID_HANDLE_VALUE) WriteFile(f, text.data(), DWORD(text.size()), &done, nullptr), CloseHandle(f);
 }
 void APIENTRY CompileShader(GLuint n) {
     NEED(c);
@@ -98,7 +95,7 @@ void APIENTRY CompileShader(GLuint n) {
     s->parts = glsl::translate(s->type == GL_VERTEX_SHADER ? glsl::Stage::Vertex : s->type == GL_GEOMETRY_SHADER ? glsl::Stage::Geometry : s->type == GL_COMPUTE_SHADER ? glsl::Stage::Compute : glsl::Stage::Fragment, version, text);
     s->version = version, s->text = std::move(text);
     s->log = s->parts.error, s->compiled = s->log.empty();
-    if (!s->compiled) say("[pntgl] a shader: %s", s->log.c_str());
+    if (!s->compiled) say("[pntgl] a shader: %s", s->log.c_str()), keep(s->log + "\n" + s->text);
 }
 void text_of(const std::string& s, GLsizei room, GLsizei* length, GLchar* to) {
     const GLsizei n = room > 0 ? std::min<GLsizei>(room - 1, GLsizei(s.size())) : 0;
@@ -230,7 +227,7 @@ void APIENTRY LinkProgram(GLuint n) {
         if (!joined[k].error.empty()) p->log = joined[k].error;
     }
     if (p->log.empty()) p->linked = parts[3] ? link_compute(*p, *parts[3]) : link(*p, parts[0], parts[1], parts[2]);
-    if (!p->linked) say("[pntgl] a program is not linked: %s", p->log.c_str());
+    if (!p->linked) say("[pntgl] a program is not linked: %s", p->log.c_str()), keep(p->log + "\n" + p->l.vertex + "\n//----\n" + p->l.geometry + "\n//----\n" + p->l.fragment + p->l.compute);
 }
 
 void ready(Program* p) {
@@ -770,7 +767,10 @@ ID3D11ComputeShader* compute_of(Device& d, Program& p, bool swizzled) {
     auto& s = swizzled ? p.compute_turned : p.compute;
     if (s) return s.get();
     std::string errors;
-    const Com<ID3DBlob> code = compile((swizzled ? "#define SWIZZLED\n" : "") + p.l.compute, "main", "cs_5_0", &errors);
+    const std::string first = swizzled ? "#define SWIZZLED\n" : "";
+    Com<ID3DBlob> code = compile(first + p.l.compute, "main", "cs_5_0", &errors);
+    // Barriers where the compiler does not see that all of a group come to them: OpenGL leaves that to the program.
+    if (!code && errors.find("X3663") != std::string::npos) errors.clear(), code = compile(first + "#define OWN_BARRIER\n" + p.l.compute, "main", "cs_5_0", &errors);
     if (!code) return p.log = errors, nullptr;
     if (FAILED(d.device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, s.put()))) return p.log = "ERROR: Direct3D does not take the shader\n", nullptr;
     return s.get();

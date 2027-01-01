@@ -1956,7 +1956,13 @@ private:
         T t = typed ? r.t : U;
         u32 ty = type(t, 1), scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), none = m_.cu(0), v;
         if (op == ATOMIC_CMP_STORE || op == IMM_CMP_EXCH) {
-            u32 cmp = scalar(operand(), t), x = scalar(operand(), t);
+            const Operand with = operand(), to = operand();
+            if (op == ATOMIC_CMP_STORE && res.type == THREAD_GROUP_SHARED_MEMORY && with.type == IMMEDIATE32 && to.type == IMMEDIATE32 && with.imm[0] == 0x706E7479 && to.imm[0] == 0x73796E63) {
+                // Our OpenGL's way to say `barrier()` where Direct3D's compiler is not sure that all of the group come to it.
+                m_.put(OpControlBarrier, {m_.cu(2), m_.cu(2), m_.cu(0x108)});
+                return true;
+            }
+            u32 cmp = scalar(with, t), x = scalar(to, t);
             v = m_.op(OpAtomicCompareExchange, ty, {p, scope, none, none, x, cmp});
         } else {
             u32 x = scalar(operand(), t);
