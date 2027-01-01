@@ -2,8 +2,11 @@
 #include <cstring>
 
 #include "../fs.hpp"
+#include "../image.hpp"
+#include "../media_path.hpp"
 #include "../log.hpp"
 #include "../registry.hpp"
+#include "../spawn.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "accounts.hpp"
@@ -383,6 +386,28 @@ NTSYS(NtQueryValueKey) {
     std::u16string name = read_ustr(c.arg(1));
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
+    // Only the inbox AAC class uses the MediaCodec bridge. Other transforms
+    // registered in the same module and custom registrations are untouched.
+    RegValue aac;
+    if (name.empty() && v && (v->type == reg::REG_SZ || v->type == reg::REG_EXPAND_SZ) && v->data.size() >= 2 &&
+        v->data.size() <= 256 && !(v->data.size() & 1) &&
+        upcase(k->name).ends_with(u"\\CLSID\\{32D186A7-218F-4C75-8876-DD77273A8999}\\INPROCSERVER32") && video_available()) {
+        std::u16string path(v->data.size() / 2, 0);
+        std::memcpy(path.data(), v->data.data(), path.size() * 2);
+        if (!path.empty() && !path.back()) path.pop_back();
+        const auto directory = aac_system_directory(upcase(path));
+        if (!directory.empty()) {
+            const bool ec = directory == u"System32" && ec_view();
+            path = u"C:\\Windows\\" + std::u16string(directory) + (ec ? u"\\pntvideo64.dll" : u"\\pntvideo.dll");
+            ResolvedPath replacement;
+            if (nt_success(resolve_nt_path(path, replacement)) && replacement.exists) {
+                aac = *v;
+                aac.data.resize((path.size() + 1) * 2);
+                std::memcpy(aac.data.data(), path.c_str(), aac.data.size());
+                v = &aac;
+            }
+        }
+    }
     PN_TRACE("    value %s\\%s%s", narrow(k->name).c_str(), narrow(name).c_str(), v ? "" : " (none)");
     static const RegValue kLater{u"DelayedAutostart", reg::REG_DWORD, {1, 0, 0, 0}};
     if (!v && starts_later(name, *k->node)) v = &kLater;
