@@ -74,6 +74,23 @@ It says what the computer lacks, asks whether you accept Microsoft's terms, down
 
 To remove everything, delete the directory. Only the desktop writes elsewhere: its log, and the entry of `--menu`.
 
+### .NET Framework 3.5
+
+Windows comes with .NET Framework 4.8. A program made for 2.0, 3.0 or 3.5 needs those, which on a computer *Windows Features* turns on. Here
+
+```bash
+./dotnet35.sh
+```
+
+does. It asks whether you accept Microsoft's terms for it, downloads Microsoft's own package
+(*.NET Framework 3.5 Service Pack 1*, 231 MB), checks it and has Windows unpack it to where it belongs: 180 MB on a computer with an ARM64
+processor, 330 MB with an x64 one. `--accept-license` does not ask, `--file FILE` takes a `dotnetfx35.exe` that you have already, and
+`--root DIR` names another Windows.
+
+There is no .NET Framework 3.5 for ARM64, on Windows neither: on such a computer these are the files for x86 programs. A program that says
+it is for any processor starts as an ARM64 one there and does not find them yet. The files are those of the package of 2008, not those
+Windows Update would bring today: do not give such a program files you do not trust.
+
 ### Run
 
 ```bash

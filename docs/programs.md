@@ -211,7 +211,7 @@ Inno Setup, such as Telegram's, and says so.
 A program for .NET that does not bring it asks for it. Microsoft's installers are x86 programs, the zip files are not: get the
 *Binaries* for *Arm64* of the .NET Desktop Runtime **and** of the .NET Runtime from
 [Microsoft](https://dotnet.microsoft.com/download/dotnet), and unpack both into `C:\Program Files\dotnet`. .NET Framework 4.8 comes with
-Windows.
+Windows; 3.5, with 2.0 and 3.0, is added on a computer with Linux by [`dotnet35.sh`](linux.md#net-framework-35).
 
 A program that brings Harmony 2.4.2 (`0Harmony.dll`) ends at its start with *The runtime's Abi field is not set*: that version does not know the .NET Framework of ARM64,
 so the same can happen on any Windows PC with ARM. Harmony 2.4.3 does. A user got iikoOffice to its sign-in with a **copy** of its folder in which only this file was
