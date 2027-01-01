@@ -98,7 +98,6 @@ int main() {
     printf("filtered pointer click: %d\n", filtered);
     printf("move loop consumed release: %d\n", tracked);
     printf("capture and move cleared: %d\n", released);
-    enable(FALSE);
     DestroyWindow(w);
     return app && filtered && tracked && released ? 0 : 5;
 }
