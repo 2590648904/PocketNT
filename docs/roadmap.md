@@ -368,7 +368,7 @@ What came of it: all of these but the following, and the pull requests that arri
 ## 0.6.6: Storage, and touch
 
 - **USB drives and the SD card** as drive letters ([#453](https://github.com/everettjf/PocketNT/issues/453), [#795](https://github.com/everettjf/PocketNT/issues/795), [#1186](https://github.com/everettjf/PocketNT/issues/1186)), and network drives ([#446](https://github.com/everettjf/PocketNT/issues/446), [#929](https://github.com/everettjf/PocketNT/issues/929), [#1008](https://github.com/everettjf/PocketNT/issues/1008)). Other USB devices, as adb and fastboot need them, are a larger step and not promised for this version.
-- Touches that reach programs as touches, and zooming with two fingers ([#698](https://github.com/everettjf/PocketNT/issues/698), [#529](https://github.com/everettjf/PocketNT/issues/529), [#1148](https://github.com/everettjf/PocketNT/issues/1148)).
+- Touches that reach programs as touches, and zooming with two fingers ([#698](https://github.com/everettjf/PocketNT/issues/698), [#529](https://github.com/everettjf/PocketNT/issues/529), [#1148](https://github.com/everettjf/PocketNT/issues/1148)), and the virtual mouse's wheel to the left and right ([#1414](https://github.com/everettjf/PocketNT/issues/1414)).
 - .msi packages on Linux ([#1070](https://github.com/everettjf/PocketNT/issues/1070)).
 
 **Done when** a USB drive can be opened in File Explorer, and a file be copied to it and back.
