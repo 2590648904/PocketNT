@@ -78,6 +78,7 @@ final class ExternalOutput {
     private float cursorX = -1, cursorY = -1;
     private boolean cursorKnown;
     private int cursorShape = 1;
+    private final CursorArt cursorArt = new CursorArt();
     private int cursorButtons;
     private long clickPulseUntil;
     private Rect cursorClip;
@@ -414,6 +415,14 @@ final class ExternalOutput {
         });
     }
 
+    void onPointerPicture(Bitmap picture, int x, int y, int unit) {
+        main.post(() -> {
+            cursorArt.picture(picture, x, y, unit);
+            ExternalDisplayView v = view;
+            if (v != null) v.invalidate();
+        });
+    }
+
     void onCursorClip(Rect clip) {
         main.post(() -> {
             cursorClip = clip;
@@ -530,7 +539,6 @@ final class ExternalOutput {
         private final Paint paint = new Paint();
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF dst = new RectF();
-        private final CursorArt cursorArt = new CursorArt();
         private final Map<Integer, Integer> held = new TreeMap<>();
         private volatile Bitmap shown;
         private boolean smoothWhenZoomed = true;
