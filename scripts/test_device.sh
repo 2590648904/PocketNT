@@ -40,7 +40,7 @@ fi
 machine=$(adb shell uname -m </dev/null | tr -d '\r')
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
-    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntvideo,pntsound} "$PNT_DIR/"
+    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntvideo,pntsound,pntcamera} "$PNT_DIR/"
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs tests/guest/*.cs "$PNT_DIR/rootfs/t/"
@@ -50,15 +50,15 @@ if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || { ./scripts/build_driver.sh && ./scripts/build_shell.sh; } >/dev/null
     if [ "$machine" = x86_64 ]; then  # a Windows for x64
         [ -n "${X86:-}" ] || X64=1
-        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui,video}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui,video,camera,mf,devenum}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell64.exe ] && adb push -q build/guest/pntshell64.exe "$PNT_DIR/rootfs/Windows/System32/pntshell.exe"
     else
-        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui,video}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui,video,camera,mf,devenum}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell.exe ] && adb push -q build/guest/pntshell.exe "$PNT_DIR/rootfs/Windows/System32/"
     fi
     [ -f driver/vulkan/pntvk.json ] && adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/System32/"
     if [ -n "${X86:-}" ]; then
-        for d in d3d audio vk gl sxs ui video; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
+        for d in d3d audio vk gl sxs ui video camera mf devenum; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
         adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/SysWOW64/"
         adb shell "cp $PNT_DIR/rootfs/Windows/System32/pntshell.exe $PNT_DIR/rootfs/Windows/SysWOW64/"
     fi
@@ -76,7 +76,7 @@ if command -v zig >/dev/null; then
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
     mkdir -p build/guest/x64 build/guest/x86
-    guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
+    guest graphics -ldwmapi -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest hardware -ldxgi -ladvapi32 -lntdll
     [ -n "${X86:-}" ] || guest manufacturing
     guest limits
@@ -317,9 +317,12 @@ if command -v zig >/dev/null; then
     guest pace -ld3d11 -ldxgi -ldxguid -luser32  # and for pace_gpu
     guest ahead -ld3d11 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32
     guest textures -ld3d11 -ldxgi -ldxguid
+    guest nomotion -ldwmapi -luser32 -lgdi32
+    guest crossshare -ld3d11 -ldxgi -ldxguid
     guest rows -ld3d11
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     guest wavenames -lole32 -lwinmm
+    guest camera -lole32 -loleaut32 -lmf -lmfplat -lmfreadwrite -lmfuuid -lstrmiids -luuid
     guest loopback -lole32 -luuid
     guest speech -lole32 -luuid
     guest fixeddll
@@ -349,6 +352,7 @@ for n in "${names[@]}"; do
         env=${OLD_LINUX:+POCKETNT_OLD_LINUX=1}
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
+        [ "$n" = camera ] && env+=" POCKETNT_CAMERA=test"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         # A control group as a container with a processor and a half and 1 GB has it (kernel/src/hostinfo.cpp).
         [ "$n" = limits ] && env+=" POCKETNT_CGROUP=$PNT_DIR/rootfs/t/limits" &&
@@ -381,8 +385,9 @@ for n in "${names[@]}"; do
         [ "$n" = crashlog ] && LC_ALL=C sed -i.bak -e '/^<[0-9]*> /d' "$tmp/$n.out"
         # Mali has no distances that cull: see test_gpu.sh. Only that one scene may differ for it.
         if [ "$n" = gpu ] && grep -q "^culled: DIFFERENT" "$tmp/$n.out" && [ "$(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r')" = mali ]; then
+            all=$(sed -n 's/^[0-9]* of \([0-9]*\) scenes.*/\1/p' "$tmp/$n.out")
             sed -i.all -e '/^culled: DIFFERENT/,/pixels off/c\
-culled: same' -e 's/^55 of 56 scenes/56 of 56 scenes/' -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
+culled: same' -e "s/^$((all - 1)) of $all scenes/$all of $all scenes/" -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
         fi
         expected=tests/guest/$n.expected  # tests/guest/on_x64 has what a Windows for x64 says otherwise
         [ "$machine" = x86_64 ] && [ -f "tests/guest/on_x64/$n.expected" ] && expected=tests/guest/on_x64/$n.expected

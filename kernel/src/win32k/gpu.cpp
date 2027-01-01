@@ -219,6 +219,9 @@ bool gpu_remote_info(DeviceInfo& info) {
 
 u32 gpu_submitted() { return g_header ? __atomic_load_n(&g_header->submitted, __ATOMIC_ACQUIRE) : 0; }
 bool gpu_done(u32 serial) { return !g_header || g_header->lost || static_cast<i32>(g_header->completed - serial) >= 0; }
+void gpu_crossed() {
+    if (g_header) __atomic_fetch_add(&g_header->crossed, 1, __ATOMIC_RELEASE);
+}
 bool gpu_lost() { return g_header && g_header->lost; }
 void gpu_wait(u32 serial) {
     while (!gpu_done(serial)) {
@@ -423,6 +426,7 @@ NTSTATUS gpu_escape(Escape& e) {
     switch (e.op) {
     case Escape::AddArena: return add_arena(e);
     case Escape::Known: e.b = dxgk::shared_known(e.a); return st::SUCCESS;
+    case Escape::Crossing: e.p = dxgk::crossing_of(e.a); return st::SUCCESS;
     case Escape::Shown: e.b = frames_shown(e.a); return st::SUCCESS;
     case Escape::Wake:
         if (remote()) return tell(g_sock, Remote::Wake, 0, 0, "") ? st::SUCCESS : st::UNSUCCESSFUL;

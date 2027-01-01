@@ -34,6 +34,7 @@
 #include "thread.hpp"
 #include "vm.hpp"
 #include "nt/afd.hpp"
+#include "win32k/gpu.hpp"
 
 namespace pn::ke {
 
@@ -820,6 +821,9 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
             h.size = t->tid;
             return h.cell != 0;
         }
+        case ObjType::Graphics:
+            h.kind = 8;
+            return send_fd(win32k::texture_to_send(*o));
         case ObjType::Section:
             if (!o->cell) {
                 auto* s = static_cast<Section*>(o.get());
@@ -901,6 +905,7 @@ std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds
             d->name = h.nt_path;
             return d;
         }
+        case 8: return win32k::texture_received(take_fd());
     }
     return nullptr;
 }

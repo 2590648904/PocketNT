@@ -1027,13 +1027,14 @@ NTSYS(NtUserSetGestureConfig) { return 1; }
 NTSYS(NtUserPhysicalToLogicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserLogicalToPhysicalDpiPointForWindow) { return window(c.arg(0)) != nullptr; }
 NTSYS(NtUserCompositionInputSinkLuidFromPoint) { return 0; }  // there are none
-// NtUserSetWindowCompositionAttribute(hwnd, {as below}): 26 is a BOOL for a dark caption. dwmapi's DWMWA_USE_IMMERSIVE_DARK_MODE comes here too.
+// NtUserSetWindowCompositionAttribute(hwnd, {as below}): 3 is a BOOL for no motion, 26 one for a dark caption. dwmapi's DWMWA_USE_IMMERSIVE_DARK_MODE comes here too.
 NTSYS(NtUserSetWindowCompositionAttribute) {
     Window* w = window(c.arg(0));
     if (!w || !c.arg(1)) return 0;
     const u32 what = *gp<u32>(c.arg(1));
     const u64 data = *gp<u64>(c.arg(1) + 8), size = *gp<u32>(c.arg(1) + 0x10);
     PN_TRACE("[win32k] window %llx: composition attribute %u", static_cast<unsigned long long>(w->hwnd), what);
+    if (what == 3 && data && size >= 4) w->still = *gp<u32>(data) != 0;
     if (what == 26 && data && size >= 4 && w->dark != (*gp<u32>(data) != 0)) {
         w->dark = !w->dark;
         if (w->menu && !w->child()) w->ncpaint = true, invalidate(w, nullptr, false, false);  // the program paints its bar, or does no more

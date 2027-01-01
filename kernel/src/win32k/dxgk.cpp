@@ -173,6 +173,12 @@ bool drop(u32 h) {
     return g_objects.erase(h) != 0;
 }
 static std::unordered_map<u32, std::weak_ptr<Object>> g_global, g_shared;
+// Also after the program has let go of it, while there is a handle to the resource.
+std::shared_ptr<Object> shared_allocation(u32 h) {
+    std::lock_guard lk(g_mu);
+    auto it = g_shared.find(h);
+    return it != g_shared.end() ? it->second.lock() : nullptr;
+}
 bool shared_known(u32 h) {
     std::lock_guard lk(g_mu);
     auto it = g_shared.find(h);
@@ -885,7 +891,7 @@ NTSYS(NtGdiDdDDIShareObjects) {
         if (it == g_objects.end()) return st::INVALID_PARAMETER;
         o->objects.push_back(it->second);
     }
-    put_word(c.arg(4), handles().insert(o, c.arg32(3)));
+    put_word(c.arg(4), handles().insert(o, c.arg32(3), handle_attributes(c.arg(2))));
     return st::SUCCESS;
 }
 
@@ -893,6 +899,12 @@ namespace dxgk {
 std::vector<Entry> shared_objects(u64 handle, NTSTATUS& s) {
     auto o = ref_as<Shared>(handle, pn::ObjType::Graphics, s);
     return o ? o->objects : std::vector<Entry>();
+}
+std::vector<Entry> shared_objects(const pn::Object& handle) { return static_cast<const Shared&>(handle).objects; }
+std::shared_ptr<pn::Object> handle_for(std::vector<Entry> all) {
+    auto o = std::make_shared<Shared>();
+    o->objects = std::move(all);
+    return o;
 }
 }  // namespace dxgk
 
