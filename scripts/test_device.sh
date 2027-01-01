@@ -324,6 +324,10 @@ for n in "${names[@]}"; do
         [ "$n" = movingwall ] && env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800"
         [ "$n" = langswitch ] && env+=" POCKETNT_KEYBOARD=00000409,00000419 POCKETNT_KEYBOARD_EXTRA=00000409,0000040D,0002040D POCKETNT_CTRL_SHIFT_LAYOUT=1 POCKETNT_INPUT=rootfs/t/input.txt"
         [ "$n" = crashlog ] && env+=" POCKETNT_VERSION=9.9.9 POCKETNT_CRASHES=$PNT_DIR/rootfs/t/crashes.txt" && adb shell "rm -f $PNT_DIR/rootfs/t/crashes.txt" </dev/null
+        if [ "$n" = vk_chosen ]; then  # the phone's own Vulkan, as if somebody had chosen it
+            env+=" POCKETNT_VULKAN_DRIVER=$PNT_DIR/rootfs/t/vkdriver/libvulkan.so"
+            adb shell "cd $PNT_DIR/rootfs/t && rm -rf vkdriver && mkdir vkdriver && ln -s /system/lib64/libvulkan.so vkdriver/" </dev/null
+        fi
         [ "$n" = substitute ] && env+=" POCKETNT_KEYBOARD=00000409,0000042a=00000409"
         [ "$n" = direction ] && env+=" POCKETNT_KEYBOARD=00000409,0000040D,0002040D POCKETNT_INPUT=rootfs/t/input.txt"
         [ "$n" = networks ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/net.in" && adb shell ": > $PNT_DIR/rootfs/t/net.in" </dev/null
