@@ -77,7 +77,7 @@ if [ $accepted = 0 ]; then
     [ "$answer" = yes ] || fail "nothing was installed."
 fi
 
-# Where it is unpacked: inside Windows, which does that itself. 1 GB meanwhile, 180 MB (x64: 330 MB) stay.
+# Where it is unpacked: inside Windows, which does that itself. 1 GB meanwhile, 180 MB (x64: 300 MB) stay.
 work=$root/Windows/Temp/pntnetfx
 free=$(df -Pk "$root" | awk 'NR == 2 { print int($4 / 1024) }')
 [ "$free" -ge 1500 ] || fail "only $free MB are free; 1500 are needed while it is installed."
