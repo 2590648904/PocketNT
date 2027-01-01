@@ -1,6 +1,7 @@
 // Device-independent bitmaps: DIB sections, conversion to and from them; pattern brushes and
 // pens; and the blits that are not plain raster operations.
 #include <cstring>
+#include <utility>
 
 #include <unistd.h>
 

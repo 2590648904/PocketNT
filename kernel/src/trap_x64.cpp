@@ -2,12 +2,14 @@
 #ifdef __x86_64__
 #include <asm/prctl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #include <cstdio>
 #include <string>
+#include <utility>
 
 #include "boot.hpp"
 #include "cpu.hpp"
