@@ -12,6 +12,7 @@ void tip(wchar_t *out, int cap);
 bool shown();            // whether the quick-status flyout is open
 void toggle();           // opens or closes the quick-status flyout
 void hide();
+void fit();              // to the screen and the colours as they are now
 void wheel(int delta);   // adjusts master volume from a mouse wheel on the taskbar cluster
 
 }  // namespace status

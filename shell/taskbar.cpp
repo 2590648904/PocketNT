@@ -880,7 +880,9 @@ static void show_preview(const std::vector<HWND> &targets, int center_x) {
     for (PreviewItem &it : g_preview_items) delete it.pic;
     g_preview_items.clear();
     const int cap_w = preview_card_w() - px(16), cap_h = preview_card_h() - px(40);
-    const size_t limit = std::min<size_t>(targets.size(), 4);
+    const RECT work = ui::work_area();
+    const int fit = (work.right - work.left - 2 * px(8) - 2 * preview_pad() + preview_gap()) / (preview_card_w() + preview_gap());
+    const size_t limit = std::min<size_t>(targets.size(), std::clamp(fit, 1, 4));
     for (size_t i = 0; i < limit; ++i) {
         if (!targets[i] || !IsWindow(targets[i])) continue;
         g_preview_items.push_back({targets[i], switcher::capture(targets[i], cap_w, cap_h)});
@@ -1117,20 +1119,22 @@ static void hide_settings() {
     if (g_settings) ShowWindow(g_settings, SW_HIDE);
 }
 
-static int settings_width() { return px(360); }
-static int settings_height() { return px(392); }
+// A phone that lies on its side has less room than the rows like to have: all of them get a little lower then.
+static int settings_width() {
+    const RECT work = ui::work_area();
+    return std::min<int>(px(360), work.right - work.left - 2 * px(12));
+}
+static int settings_height() {
+    const RECT work = ui::work_area();
+    return std::min<int>(px(392), work.bottom - work.top - 2 * px(8));
+}
+static int down(int v) { return MulDiv(v, settings_height(), 392); }
 
 static RECT settings_row_rect(int row) {
     const int w = settings_width();
-    if (row == 0) return {w - px(42), px(10), w - px(12), px(40)};  // close X
-    if (row >= 1 && row <= 5) {
-        int y = px(48) + (row - 1) * px(40);
-        return {px(12), y, w - px(12), y + px(36)};
-    }
-    if (row >= 6 && row <= 8) {
-        int y = px(284) + (row - 6) * px(32);
-        return {px(12), y, w - px(12), y + px(30)};
-    }
+    if (row == 0) return {w - px(42), down(8), w - px(12), down(40)};  // close X
+    if (row >= 1 && row <= 5) return {px(12), down(48 + (row - 1) * 40), w - px(12), down(48 + (row - 1) * 40 + 36)};
+    if (row >= 6 && row <= 8) return {px(12), down(284 + (row - 6) * 32), w - px(12), down(284 + (row - 6) * 32 + 30)};
     return {};
 }
 
@@ -1151,12 +1155,12 @@ static void draw_settings() {
     c.fill({0, 0, w, h}, ui::kPanel);
 
     // Header
-    c.symbol(0xE713, {px(14), px(10), px(40), px(40)}, ui::kAccent, 14);
-    c.text(text_of(Text::TaskbarSettings), {px(44), px(10), w - px(46), px(40)}, ui::kText, ui::font(14, true));
+    c.symbol(0xE713, {px(14), down(8), px(40), down(40)}, ui::kAccent, 14);
+    c.text(text_of(Text::TaskbarSettings), {px(44), down(8), w - px(46), down(40)}, ui::kText, ui::font(14, true));
     RECT xr = settings_row_rect(0);
     if (g_settings_hover == 0) c.round(xr, px(6), ui::kHover);
     c.symbol(0xE711, xr, ui::kText, 11);
-    c.fill({0, px(44), w, px(45)}, ui::kBorder);
+    c.fill({0, down(44), w, down(44) + 1}, ui::kBorder);
 
     // Toggle rows
     struct ToggleRow { const wchar_t *label; bool on; };
@@ -1175,8 +1179,8 @@ static void draw_settings() {
     }
 
     // Divider + Combine taskbar buttons section
-    c.fill({px(14), px(252), w - px(14), px(253)}, ui::kBorder);
-    c.text(text_of(Text::CombineButtons), {px(20), px(258), w - px(20), px(282)}, ui::kFaint, ui::font(11, true));
+    c.fill({px(14), down(252), w - px(14), down(252) + 1}, ui::kBorder);
+    c.text(text_of(Text::CombineButtons), {px(20), down(256), w - px(20), down(282)}, ui::kFaint, ui::font(11, true));
 
     const wchar_t *combines[3] = {
         text_of(Text::CombineAlways),
@@ -1203,7 +1207,7 @@ static void draw_settings() {
     c.panel(px(8), ui::kBorder);
     RECT work = ui::work_area();
     int x = (work.left + work.right - w) / 2;
-    int y = std::max<int>(work.top + px(12), work.bottom - h - px(12));
+    int y = std::max<int>(work.top + px(8), work.bottom - h - px(12));
     c.show(g_settings, x, y);
 }
 
@@ -1372,7 +1376,7 @@ static void slot_menu(int index, POINT at) {
     UINT command = TrackPopupMenu(m, Canvas::menu(TPM_RETURNCMD | TPM_BOTTOMALIGN), at.x, at.y, 0, g_window, nullptr);
     DestroyMenu(m);
     if (command == kOpen && !path.empty()) {
-        ShellExecuteW(nullptr, nullptr, path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        ui::open(path.c_str());
     } else if (command == kPin && !path.empty()) {
         toggle_pin(path, label, s.pin_index >= 0 ? L"" : path);
     } else if (command >= kMoveBase && command < static_cast<UINT>(kMoveBase + desks)) {
@@ -1460,7 +1464,7 @@ static void click(Place p, POINT at) {
             const Slot &s = l.slots[p.index];
             if (s.windows.empty()) {
                 if (s.pin_index >= 0 && s.pin_index < static_cast<int>(g_pinned.size()))
-                    ShellExecuteW(nullptr, nullptr, g_pinned[s.pin_index].path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    ui::open(g_pinned[s.pin_index].path.c_str());
             } else if (s.windows.size() == 1) {
                 HWND rw = s.windows[0];
                 if (rw == g_active && !IsIconic(rw)) {
@@ -1540,6 +1544,9 @@ static void fit_popups() {
     start::fit();
     switcher::fit();
     tray::fit();
+    status::fit();
+    hide_preview();
+    draw_settings();
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1656,7 +1663,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 } else {
                     const BarLayout l = compute_layout();
                     if (at.index >= 0 && at.index < static_cast<int>(l.slots.size()) && !l.slots[at.index].windows.empty())
-                        PostMessageW(l.slots[at.index].windows[0], 0x313, 0, MAKELPARAM(p.x, p.y));
+                        PostMessageW(l.slots[at.index].windows[0], 0x313 /*WM_POPUPSYSTEMMENU*/, 0, MAKELPARAM(p.x, p.y));
                 }
             }
             else menu(p);
@@ -1727,7 +1734,6 @@ static DWORD WINAPI run(void *) {
     RegisterClassExW(&cls);
     read_align();
     read_language();
-    load_pins();
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.lpszClassName, L"", WS_POPUP | WS_CLIPCHILDREN, 0,
                                0, 0, 0, nullptr, nullptr, cls.hInstance, nullptr);
     if (g_window) {
@@ -1757,6 +1763,8 @@ static DWORD WINAPI run(void *) {
         SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
     }
     SetEvent(g_ready);
+    load_pins();  // reads their shortcuts and icons: the desktop does not wait for that
+    changed();
     MSG msg;
     while (g_window && GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);

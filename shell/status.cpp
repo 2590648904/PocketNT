@@ -594,7 +594,9 @@ static Layout layout_of(const Snapshot &s) {
         y += px(10);
 
         // Per-app volume rows
-        l.app_count = std::min<int>(static_cast<int>(g_apps.size()), kMaxMixerApps);
+        const RECT work = ui::work_area();
+        const int room = (work.bottom - work.top - 2 * px(12) - y - px(8)) / px(60);
+        l.app_count = std::min<int>(static_cast<int>(g_apps.size()), std::clamp(room, 1, kMaxMixerApps));
         if (l.app_count == 0) {
             l.empty_apps = {pad, y, l.w - pad, y + px(54)};
             y += px(54) + pad;
@@ -629,7 +631,13 @@ static Layout layout_of(const Snapshot &s) {
             l.tile[r * cols + c] = {x, y + r * (th + gap), x + tw, y + r * (th + gap) + th};
         }
     }
-    y += rows * th + (rows - 1) * gap + px(14);
+    if (s.android_valid) {
+        y += rows * th + (rows - 1) * gap + px(14);
+    } else {  // on a computer the others have nothing to turn on
+        for (RECT &r : l.tile) r = {};
+        l.tile[0] = {pad, y, l.w - pad, y + th};
+        y += th + px(14);
+    }
 
     // Brightness slider (when Android status is present)
     if (s.android_valid) {
@@ -794,35 +802,37 @@ static void draw_popup() {
     draw_tile(c, l.tile[0], net_glyph(g_now.net, g_now.net_bars), net_title.c_str(), net_sub.c_str(),
               g_now.net != NetKind::Offline, g_hover == kHitTile0);
 
-    // Tile 1: Bluetooth
-    const wchar_t *bt_sub = !g_now.bt_on ? text_of(Text::Off)
-        : (!g_now.bt_detail.empty() ? g_now.bt_detail.c_str() : text_of(Text::On));
-    draw_tile(c, l.tile[1], 0xE702, L"Bluetooth", bt_sub, g_now.bt_on, g_hover == kHitTile1);
+    if (g_now.android_valid) {
+        // Tile 1: Bluetooth
+        const wchar_t *bt_sub = !g_now.bt_on ? text_of(Text::Off)
+            : (!g_now.bt_detail.empty() ? g_now.bt_detail.c_str() : text_of(Text::On));
+        draw_tile(c, l.tile[1], 0xE702, L"Bluetooth", bt_sub, g_now.bt_on, g_hover == kHitTile1);
 
-    // Tile 2: NFC (or Keep Awake if device has no NFC)
-    if (g_now.nfc_present || !g_now.android_valid) {
-        draw_tile(c, l.tile[2], 0xE9A1, L"NFC", g_now.nfc_on ? text_of(Text::On) : text_of(Text::Off),
-                  g_now.nfc_on, g_hover == kHitTile2);
-    } else {
-        draw_tile(c, l.tile[2], 0xE706, text_of(Text::KeepAwake), g_now.awake ? text_of(Text::On) : text_of(Text::Off),
-                  g_now.awake, g_hover == kHitTile2);
+        // Tile 2: NFC (or Keep Awake if device has no NFC)
+        if (g_now.nfc_present) {
+            draw_tile(c, l.tile[2], 0xE9A1, L"NFC", g_now.nfc_on ? text_of(Text::On) : text_of(Text::Off),
+                      g_now.nfc_on, g_hover == kHitTile2);
+        } else {
+            draw_tile(c, l.tile[2], 0xE706, text_of(Text::KeepAwake), g_now.awake ? text_of(Text::On) : text_of(Text::Off),
+                      g_now.awake, g_hover == kHitTile2);
+        }
+
+        // Tile 3: Battery Saver
+        draw_tile(c, l.tile[3], 0xEBC0, text_of(Text::BatterySaver),
+                  g_now.battery_saver ? text_of(Text::On) : text_of(Text::Off),
+                  g_now.battery_saver, g_hover == kHitTile3, 18);
+
+        // Tile 4: External Display toggle
+        const wchar_t *ext_sub = g_now.external_active ? text_of(Text::On)
+            : (g_now.external_connected ? text_of(Text::Ready) : text_of(Text::Off));
+        draw_tile(c, l.tile[4], 0xE7F4, text_of(Text::ExternalDisplay), ext_sub,
+                  g_now.external_active, g_hover == kHitTile4);
+
+        // Tile 5: Virtual Mouse toggle
+        draw_tile(c, l.tile[5], 0xE962, text_of(Text::Mouse),
+                  g_now.mouse_mode ? text_of(Text::On) : text_of(Text::Off),
+                  g_now.mouse_mode, g_hover == kHitTile5);
     }
-
-    // Tile 3: Battery Saver
-    draw_tile(c, l.tile[3], 0xEBC0, text_of(Text::BatterySaver),
-              g_now.battery_saver ? text_of(Text::On) : text_of(Text::Off),
-              g_now.battery_saver, g_hover == kHitTile3, 18);
-
-    // Tile 4: External Display toggle
-    const wchar_t *ext_sub = g_now.external_active ? text_of(Text::On)
-        : (g_now.external_connected ? text_of(Text::Ready) : text_of(Text::Off));
-    draw_tile(c, l.tile[4], 0xE7F4, text_of(Text::ExternalDisplay), ext_sub,
-              g_now.external_active, g_hover == kHitTile4);
-
-    // Tile 5: Virtual Mouse toggle
-    draw_tile(c, l.tile[5], 0xE962, text_of(Text::Mouse),
-              g_now.mouse_mode ? text_of(Text::On) : text_of(Text::Off),
-              g_now.mouse_mode, g_hover == kHitTile5);
 
     // Brightness slider (the sun leaves it to Android again)
     if (g_now.android_valid) {
@@ -1003,25 +1013,22 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     else ui::open(L"control.exe", L"ncpa.cpl");
                     break;
                 case kHitTile1:
-                    if (g_now.android_valid) {
-                        hide();
-                        ui::to_android(L"settings", L"bluetooth");
-                    }
+                    hide();
+                    ui::to_android(L"settings", L"bluetooth");
                     break;
                 case kHitTile2:
-                    if (g_now.android_valid && !g_now.nfc_present) {
+                    if (!g_now.nfc_present) {
                         g_now.awake = !g_now.awake;
                         ui::to_android(L"awake", L"");
                         draw_popup();
-                    } else if (g_now.android_valid) {
+                    } else {
                         hide();
                         ui::to_android(L"settings", L"nfc");
                     }
                     break;
                 case kHitTile3:
                     hide();
-                    if (g_now.android_valid) ui::to_android(L"settings", L"battery_saver");
-                    else ui::open(L"control.exe", L"powercfg.cpl");
+                    ui::to_android(L"settings", L"battery_saver");
                     break;
                 case kHitBatFooter:
                     hide();
@@ -1239,6 +1246,8 @@ void hide() {
     ShowWindow(g_popup, SW_HIDE);
     taskbar::changed();
 }
+
+void fit() { draw_popup(); }
 
 void wheel(int delta) {
     if (delta == 0) return;
