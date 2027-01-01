@@ -992,7 +992,6 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     if (spec.debug) {
         proc.debug_host_pid = spec.debug_host_pid;
         proc.debug_object_id = spec.debug_object_id;
-        proc.debug_flags = 0;
         proc.no_debug_inherit = spec.no_debug_inherit;
     }
     th->first = ctx;
@@ -1003,7 +1002,6 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
     if (spec.debug && proc.cell) {
         proc.cell->debug_host_pid = spec.debug_host_pid;
         proc.cell->debug_object_id = spec.debug_object_id;
-        proc.cell->debug_flags = 0;
         proc.cell->no_debug_inherit = spec.no_debug_inherit;
     }
     linux_allow_peers();

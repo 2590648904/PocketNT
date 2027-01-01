@@ -1,183 +1,126 @@
-// Tests for user-mode debugging support (Dbgk / Debug Object subsystem).
+// A debugger and the programs that it debugs: the events, exceptions, an end from outside, attaching and letting go.
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <cstdio>
-#include <cstdint>
+#include <cstring>
 
-typedef LONG NTSTATUS;
-#define STATUS_SUCCESS ((NTSTATUS)0x00000000L)
-#define STATUS_PORT_NOT_SET ((NTSTATUS)0xC0000353L)
-#define DBG_CONTINUE ((NTSTATUS)0x00010002L)
+typedef LONG(NTAPI* DebugActive)(HANDLE, HANDLE);
+typedef LONG(NTAPI* CreateDebug)(HANDLE*, ACCESS_MASK, void*, ULONG);
+typedef LONG(NTAPI* Query)(HANDLE, ULONG, void*, ULONG, ULONG*);
 
-typedef struct _CLIENT_ID {
-    HANDLE UniqueProcess;
-    HANDLE UniqueThread;
-} CLIENT_ID;
+static volatile LONG handled;
+static LONG CALLBACK on_exception(EXCEPTION_POINTERS* e) {
+    if (e->ExceptionRecord->ExceptionCode != 0xE0000001) return EXCEPTION_CONTINUE_SEARCH;
+    handled = 1;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static DWORD WINAPI nothing(void*) { return 5; }
 
-enum DBG_STATE {
-    DbgIdle = 0,
-    DbgReplyPending = 1,
-    DbgCreateThread = 2,
-    DbgCreateProcess = 3,
-    DbgExitThread = 4,
-    DbgExitProcess = 5,
-    DbgException = 6,
-    DbgBreakpoint = 7,
-    DbgSingleStep = 8,
-    DbgLoadDll = 9,
-    DbgUnloadDll = 10
+// Exit code: 1 it knows that it is debugged, 2 its handler had the exception, 4 its thread ran.
+static int child() {
+    int code = IsDebuggerPresent() ? 1 : 0;
+    AddVectoredExceptionHandler(1, on_exception);
+    RaiseException(0xE0000001, 0, 0, nullptr);
+    if (handled) code |= 2;
+    DWORD got = 0;
+    if (HANDLE t = CreateThread(nullptr, 0, nothing, nullptr, 0, nullptr)) {
+        WaitForSingleObject(t, 10000);
+        GetExitCodeThread(t, &got);
+        CloseHandle(t);
+    }
+    return got == 5 ? code | 4 : code;
+}
+
+static bool start(const char* what, DWORD flags, PROCESS_INFORMATION& p) {
+    char name[MAX_PATH], line[MAX_PATH + 32];
+    GetModuleFileNameA(nullptr, name, sizeof name);
+    snprintf(line, sizeof line, "\"%s\" %s", name, what);
+    STARTUPINFOA si{sizeof si};
+    return CreateProcessA(nullptr, line, nullptr, nullptr, FALSE, flags, nullptr, nullptr, &si, &p);
+}
+
+struct Seen {
+    int process = 0, dlls = 0, breaks = 0, raised = 0, threads = 0, ended_threads = 0, ended = 0;
+    bool first = false;  // the process came before all else
+    DWORD code = 0;
 };
 
-typedef struct _DBGUI_WAIT_STATE_CHANGE {
-    DBG_STATE NewState;
-    ULONG Pad;
-    CLIENT_ID AppClientId;
-    union {
-        struct {
-            EXCEPTION_RECORD ExceptionRecord;
-            ULONG FirstChance;
-        } Exception;
-        struct {
-            HANDLE HandleToThread;
-            struct {
-                ULONG SubSystemKey;
-                PVOID StartAddress;
-            } NewThread;
-        } CreateThread;
-        struct {
-            HANDLE HandleToProcess;
-            HANDLE HandleToThread;
-            struct {
-                ULONG SubSystemKey;
-                HANDLE FileHandle;
-                PVOID BaseOfImage;
-                ULONG DebugInfoFileOffset;
-                ULONG DebugInfoSize;
-                struct {
-                    ULONG SubSystemKey;
-                    PVOID StartAddress;
-                } InitialThread;
-            } NewProcess;
-        } CreateProcessInfo;
-        struct {
-            ULONG ExitStatus;
-        } ExitThread;
-        struct {
-            ULONG ExitStatus;
-        } ExitProcess;
-        struct {
-            HANDLE FileHandle;
-            PVOID BaseOfDll;
-            ULONG DebugInfoFileOffset;
-            ULONG DebugInfoSize;
-            PVOID NamePointer;
-        } LoadDll;
-        struct {
-            PVOID BaseOfDll;
-        } UnloadDll;
-    } StateInfo;
-} DBGUI_WAIT_STATE_CHANGE, *PDBGUI_WAIT_STATE_CHANGE;
+// Until the process ends, `breaks` breakpoints came, or nothing comes for 10 seconds.
+static Seen follow(DWORD pid, int breaks) {
+    Seen s;
+    DEBUG_EVENT e;
+    bool any = false;
+    while (!s.ended && WaitForDebugEvent(&e, 10000)) {
+        DWORD answer = DBG_CONTINUE;
+        switch (e.dwDebugEventCode) {
+        case CREATE_PROCESS_DEBUG_EVENT:
+            ++s.process;
+            s.first = !any;
+            if (e.u.CreateProcessInfo.hFile) CloseHandle(e.u.CreateProcessInfo.hFile);
+            break;
+        case LOAD_DLL_DEBUG_EVENT:
+            ++s.dlls;
+            if (e.u.LoadDll.hFile) CloseHandle(e.u.LoadDll.hFile);
+            break;
+        case CREATE_THREAD_DEBUG_EVENT: ++s.threads; break;
+        case EXIT_THREAD_DEBUG_EVENT: ++s.ended_threads; break;
+        case EXIT_PROCESS_DEBUG_EVENT:
+            ++s.ended;
+            s.code = e.u.ExitProcess.dwExitCode;
+            break;
+        case EXCEPTION_DEBUG_EVENT:
+            if (e.u.Exception.ExceptionRecord.ExceptionCode == EXCEPTION_BREAKPOINT) ++s.breaks;
+            else {
+                if (e.u.Exception.ExceptionRecord.ExceptionCode == 0xE0000001) ++s.raised;
+                answer = DBG_EXCEPTION_NOT_HANDLED;
+            }
+            break;
+        }
+        any = true;
+        ContinueDebugEvent(e.dwProcessId, e.dwThreadId, answer);
+        if (breaks && s.breaks >= breaks) break;
+    }
+    return s;
+}
 
-typedef NTSTATUS(NTAPI* pfnNtCreateDebugObject)(PHANDLE, ACCESS_MASK, PVOID, ULONG);
-typedef NTSTATUS(NTAPI* pfnNtSetInformationDebugObject)(HANDLE, ULONG, PVOID, ULONG, PULONG);
-typedef NTSTATUS(NTAPI* pfnNtQueryInformationProcess)(HANDLE, ULONG, PVOID, ULONG, PULONG);
-typedef NTSTATUS(NTAPI* pfnNtDebugActiveProcess)(HANDLE, HANDLE);
-typedef NTSTATUS(NTAPI* pfnNtRemoveProcessDebug)(HANDLE, HANDLE);
-typedef NTSTATUS(NTAPI* pfnNtWaitForDebugEvent)(HANDLE, BOOLEAN, PLARGE_INTEGER, PDBGUI_WAIT_STATE_CHANGE);
-typedef NTSTATUS(NTAPI* pfnNtDebugContinue)(HANDLE, PCLIENT_ID, NTSTATUS);
-
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && !strcmp(argv[1], "child")) return child();
+    if (argc > 1 && !strcmp(argv[1], "sleeps")) return Sleep(60000), 9;
     setvbuf(stdout, nullptr, _IONBF, 0);
 
-    HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll");
-    if (!hNtdll) {
-        printf("failed to get ntdll\n");
-        return 1;
-    }
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    HANDLE object = nullptr;
+    LONG made = ((CreateDebug)GetProcAddress(nt, "NtCreateDebugObject"))(&object, 0x1F000F, nullptr, 0);
+    LONG self = ((DebugActive)GetProcAddress(nt, "NtDebugActiveProcess"))(GetCurrentProcess(), object);
+    printf("debug object: %lx, for itself %lx, debugged %d\n", made, self, IsDebuggerPresent());
+    CloseHandle(object);
 
-    auto NtCreateDebugObject = (pfnNtCreateDebugObject)GetProcAddress(hNtdll, "NtCreateDebugObject");
-    auto NtSetInformationDebugObject = (pfnNtSetInformationDebugObject)GetProcAddress(hNtdll, "NtSetInformationDebugObject");
-    auto NtQueryInformationProcess = (pfnNtQueryInformationProcess)GetProcAddress(hNtdll, "NtQueryInformationProcess");
-    auto NtDebugActiveProcess = (pfnNtDebugActiveProcess)GetProcAddress(hNtdll, "NtDebugActiveProcess");
-    auto NtRemoveProcessDebug = (pfnNtRemoveProcessDebug)GetProcAddress(hNtdll, "NtRemoveProcessDebug");
-    auto NtWaitForDebugEvent = (pfnNtWaitForDebugEvent)GetProcAddress(hNtdll, "NtWaitForDebugEvent");
-    auto NtDebugContinue = (pfnNtDebugContinue)GetProcAddress(hNtdll, "NtDebugContinue");
+    PROCESS_INFORMATION p{};
+    if (!start("child", DEBUG_ONLY_THIS_PROCESS, p)) return printf("not started: %lu\n", GetLastError()), 1;
+    BOOL there = FALSE;
+    CheckRemoteDebuggerPresent(p.hProcess, &there);
+    ULONG flags = 9;
+    ((Query)GetProcAddress(nt, "NtQueryInformationProcess"))(p.hProcess, 0x1F, &flags, 4, nullptr);
+    printf("a child: debugged %d, flags %lu\n", there, flags);
+    Seen s = follow(p.dwProcessId, 0);
+    printf("process %d, first %d, DLLs %d, breakpoint %d, exception %d, thread %d, its end %d, end %d with %lu\n", s.process, s.first, s.dlls > 0, s.breaks > 0,
+           s.raised, s.threads > 0, s.ended_threads > 0, s.ended, s.code);
 
-    if (!NtCreateDebugObject || !NtSetInformationDebugObject || !NtQueryInformationProcess ||
-        !NtDebugActiveProcess || !NtRemoveProcessDebug || !NtWaitForDebugEvent || !NtDebugContinue) {
-        printf("missing debug syscall exports\n");
-        return 1;
-    }
+    if (!start("sleeps", DEBUG_ONLY_THIS_PROCESS, p)) return 1;
+    s = follow(p.dwProcessId, 1);
+    TerminateProcess(p.hProcess, 77);
+    Seen end = follow(p.dwProcessId, 0);
+    printf("ended from outside: breakpoint %d, end %d with %lu\n", s.breaks > 0, end.ended, end.code);
 
-    // 1. Query initial process debug information (not debugged)
-    ULONG_PTR debug_port = 1234;
-    ULONG ret_len = 0;
-    NTSTATUS s = NtQueryInformationProcess(GetCurrentProcess(), 7 /*ProcessDebugPort*/, &debug_port, sizeof(debug_port), &ret_len);
-    printf("initial debug port: status %lx, val %llx\n", (unsigned long)s, (unsigned long long)debug_port);
-
-    ULONG debug_flags = 1234;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 0x1F /*ProcessDebugFlags*/, &debug_flags, sizeof(debug_flags), &ret_len);
-    printf("initial debug flags: status %lx, val %lx\n", (unsigned long)s, (unsigned long)debug_flags);
-
-    HANDLE debug_obj_handle = (HANDLE)1234;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 0x1E /*ProcessDebugObjectHandle*/, &debug_obj_handle, sizeof(debug_obj_handle), &ret_len);
-    printf("initial debug obj handle: status %lx\n", (unsigned long)s);
-
-    // 2. Create Debug Object
-    HANDLE hDebug = nullptr;
-    s = NtCreateDebugObject(&hDebug, 0x1F000F /*DEBUG_ALL_ACCESS*/, nullptr, 0 /*no flags*/);
-    printf("create debug object: status %lx, valid %d\n", (unsigned long)s, hDebug != nullptr);
-
-    // 3. Set Information Debug Object (KillProcessOnExit)
-    ULONG kill_on_exit = 1;
-    s = NtSetInformationDebugObject(hDebug, 1 /*DebugObjectKillProcessOnExit*/, &kill_on_exit, sizeof(kill_on_exit), nullptr);
-    printf("set kill on exit: status %lx\n", (unsigned long)s);
-
-    // 4. Test debugging active process: Attach to self (or verify port/flags update)
-    s = NtDebugActiveProcess(GetCurrentProcess(), hDebug);
-    printf("debug active process: status %lx\n", (unsigned long)s);
-
-    // Query debug info while attached
-    debug_port = 0;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 7 /*ProcessDebugPort*/, &debug_port, sizeof(debug_port), &ret_len);
-    printf("attached debug port: status %lx, is_port_set %d\n", (unsigned long)s, debug_port == (ULONG_PTR)-1);
-
-    debug_flags = 1;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 0x1F /*ProcessDebugFlags*/, &debug_flags, sizeof(debug_flags), &ret_len);
-    printf("attached debug flags: status %lx, val %lx\n", (unsigned long)s, (unsigned long)debug_flags);
-
-    debug_obj_handle = nullptr;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 0x1E /*ProcessDebugObjectHandle*/, &debug_obj_handle, sizeof(debug_obj_handle), &ret_len);
-    printf("attached debug obj handle: status %lx, valid %d\n", (unsigned long)s, debug_obj_handle != nullptr);
-
-    // 5. Consume initial attach events from queue
-    LARGE_INTEGER timeout;
-    timeout.QuadPart = 0; // poll without blocking
-    DBGUI_WAIT_STATE_CHANGE state_change{};
-    int event_count = 0;
-    bool saw_create_process = false;
-    bool saw_load_dll = false;
-
-    while (true) {
-        s = NtWaitForDebugEvent(hDebug, TRUE, &timeout, &state_change);
-        if (s != STATUS_SUCCESS) break;
-        event_count++;
-        if (state_change.NewState == DbgCreateProcess) saw_create_process = true;
-        if (state_change.NewState == DbgLoadDll) saw_load_dll = true;
-        NtDebugContinue(hDebug, &state_change.AppClientId, DBG_CONTINUE);
-    }
-    printf("attach events: count %d, saw_proc %d, saw_dll %d\n", event_count > 0, saw_create_process, saw_load_dll);
-
-    // 6. Detach debug object
-    s = NtRemoveProcessDebug(GetCurrentProcess(), hDebug);
-    printf("remove process debug: status %lx\n", (unsigned long)s);
-
-    // Query debug info after detach
-    debug_port = 1234;
-    s = NtQueryInformationProcess(GetCurrentProcess(), 7 /*ProcessDebugPort*/, &debug_port, sizeof(debug_port), &ret_len);
-    printf("detached debug port: status %lx, val %llx\n", (unsigned long)s, (unsigned long long)debug_port);
-
-    CloseHandle(hDebug);
-    printf("debug tests: completed successfully\n");
+    if (!start("sleeps", 0, p)) return 1;
+    Sleep(1000);
+    BOOL on = DebugActiveProcess(p.dwProcessId);
+    s = follow(p.dwProcessId, 1);
+    CheckRemoteDebuggerPresent(p.hProcess, &there);
+    printf("attached %d: process %d, first %d, DLLs %d, breakpoint %d, debugged %d\n", on, s.process, s.first, s.dlls > 0, s.breaks > 0, there);
+    BOOL off = DebugActiveProcessStop(p.dwProcessId);
+    CheckRemoteDebuggerPresent(p.hProcess, &there);
+    printf("let go %d: debugged %d, runs %d\n", off, there, WaitForSingleObject(p.hProcess, 500) == WAIT_TIMEOUT);
+    TerminateProcess(p.hProcess, 0);
     return 0;
 }

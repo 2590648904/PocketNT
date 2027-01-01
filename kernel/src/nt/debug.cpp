@@ -17,6 +17,8 @@
 #include "../syscall.hpp"
 #include "../thread.hpp"
 #include "../vm.hpp"
+#include "../image.hpp"
+#include "../win32k/session.hpp"
 
 namespace pn {
 
@@ -28,10 +30,12 @@ std::unordered_map<u64, std::weak_ptr<DebugObject>> g_dbg_objects;
 std::mutex g_modules_mu;
 std::vector<MappedModule> g_modules;
 
+std::atomic<bool> g_debugs{false};  // this process has made a debug object
+
 struct DebugWaiter {
     u64 tid = 0;
-    std::shared_ptr<std::mutex> mu;
-    std::shared_ptr<std::condition_variable> cv;
+    std::mutex mu;
+    std::condition_variable cv;
     bool done = false;
     NTSTATUS status = 0;
 };
@@ -57,10 +61,10 @@ void wake_waiter(u64 tid, NTSTATUS status) {
         if (it != g_waiters.end()) w = it->second;
     }
     if (w) {
-        std::lock_guard lk(*w->mu);
+        std::lock_guard lk(w->mu);
         w->status = status;
         w->done = true;
-        w->cv->notify_all();
+        w->cv.notify_all();
     }
 }
 
@@ -71,10 +75,10 @@ void wake_all_waiters(NTSTATUS status) {
         for (auto& [_, w] : g_waiters) all.push_back(w);
     }
     for (auto& w : all) {
-        std::lock_guard lk(*w->mu);
+        std::lock_guard lk(w->mu);
         w->status = status;
         w->done = true;
-        w->cv->notify_all();
+        w->cv.notify_all();
     }
 }
 
@@ -95,10 +99,35 @@ u64 open_debugger_file(const std::u16string& nt_path) {
     return handles().insert(f, 0x1200A9);  // FILE_GENERIC_READ | FILE_EXECUTE (ProcessImageFileMapping)
 }
 
-DebugObject::DebugObject(u32 f) : Object(ObjType::DebugObject), flags(f) {
+DebugObject::DebugObject(u32 f) : Object(ObjType::DebugObject) {
     static std::atomic<u64> s_id{1};
     id = s_id.fetch_add(1);
     kill_on_close = (f & DEBUG_KILL_ON_CLOSE) != 0;
+    g_debugs = true;
+}
+
+DebuggerLink debugger_of(const Process& p) {
+    if (const ke::Cell* c = p.cell) return {c->debug_host_pid, c->debug_object_id};
+    return {p.debug_host_pid, p.debug_object_id};
+}
+
+void set_debugger(Process& p, DebuggerLink link, bool kill) {
+    p.debug_host_pid = link.host;
+    p.debug_object_id = link.object;
+    if (!p.cell) return;
+    ke::Guard g;
+    p.cell->debug_host_pid = link.host;
+    p.cell->debug_object_id = link.object;
+    p.cell->debug_kill = kill;
+}
+
+static void let_go(u64 pid) {
+    auto p = ke::open_process(pid);
+    if (!p || !p->remote) return;
+    set_debugger(*p, {}, false);
+    ke::Message in, out;
+    in.op = RpcOp::DebugDetach;
+    ke::call(p->host_pid, in, out);
 }
 
 DebugObject::~DebugObject() {
@@ -106,37 +135,57 @@ DebugObject::~DebugObject() {
         std::lock_guard lk(g_dbg_obj_mu);
         g_dbg_objects.erase(id);
     }
-    std::unordered_set<u64> pids;
-    {
-        std::lock_guard lk(mu);
-        pids = attached_pids;
-    }
-    for (u64 pid : pids) {
-        if (kill_on_close) {
-            if (auto p = ke::open_process(pid)) {
-                if (p->remote && p->host_pid > 0) ::kill(p->host_pid, SIGKILL);
-                else if (pid == process().pid) exit_process(0xC0000354);
-            }
-        } else {
-            if (auto p = ke::open_process(pid)) {
-                if (p->cell) {
-                    p->cell->debug_host_pid = 0;
-                    p->cell->debug_object_id = 0;
-                    p->cell->debug_flags = 1;
-                }
-                if (p->remote && p->host_pid > 0) {
-                    ke::Message in, out;
-                    in.op = RpcOp::DebugDetach;
-                    ke::call(p->host_pid, in, out);
-                }
-            }
+    for (u64 pid : attached) {
+        if (!kill_on_close) {
+            let_go(pid);
+        } else if (auto p = ke::open_process(pid); p && p->remote) {
+            set_debugger(*p, {}, false);
+            end_remote(*p, 0xC0000354);  // STATUS_DEBUGGER_INACTIVE
         }
     }
 }
 
+// The first event of a process that has none with the debugger.
+std::deque<DebugEvent>::const_iterator DebugObject::next() const {
+    auto it = events.begin();
+    while (it != events.end() && in_flight.count(it->pid)) ++it;
+    return it;
+}
+
 bool DebugObject::signaled(Thread*) const {
     std::lock_guard lk(mu);
-    return !events.empty();
+    return next() != events.end();
+}
+
+// Somebody may take an event now. dbg.mu not held.
+static void tell(DebugObject& dbg) {
+    dbg.cv.notify_all();
+    std::lock_guard lk(wait_mutex());
+    wake_object(dbg);
+    wake_waiters();
+}
+
+// False if nobody will answer it.
+static bool queue_event(DebugObject& dbg, DebugEvent ev) {
+    {
+        std::lock_guard lk(dbg.mu);
+        if (ev.state == DbgState::CreateProcess) dbg.attached.insert(ev.pid);  // also one that a debugged process started
+        else if (ev.state == DbgState::ExitProcess ? !dbg.attached.erase(ev.pid) : !dbg.attached.count(ev.pid)) return false;
+        auto late = dbg.late.find(ev.pid);
+        (late != dbg.late.end() ? late->second : dbg.events).push_back(std::move(ev));
+    }
+    tell(dbg);
+    return true;
+}
+
+static void answer_event(const DebugEvent& ev, NTSTATUS status) {
+    if (!ev.waits_in) return;
+    ke::Message in, out;
+    in.op = RpcOp::DebugContinue;
+    in.a[0] = ev.pid;
+    in.a[1] = ev.tid;
+    in.a[2] = static_cast<u64>(status);
+    ke::call(ev.waits_in, in, out);
 }
 
 std::shared_ptr<DebugObject> find_debug_object_by_id(u64 id) {
@@ -170,125 +219,124 @@ std::vector<MappedModule> get_mapped_modules() {
     return g_modules;
 }
 
-bool is_process_debugged() {
+bool is_process_debugged() { return debugger_of(process()).host != 0; }
+
+// Whether the debugger ended or let go of this process, which then goes on without one, or ends with it.
+static bool lost_debugger(DebuggerLink link, DbgState state) {
     auto& p = process();
-    if (p.debug_port) return true;
-    if (p.cell && p.cell->debug_host_pid != 0) return true;
-    if (p.debug_host_pid != 0) return true;
-    return false;
+    bool kill;
+    {
+        ke::Guard g;
+        const DebuggerLink now = debugger_of(p);
+        if (now.host && (now.host != link.host || now.object != link.object)) return true;  // another one
+        if (now.host && win32k::process_alive(static_cast<u32>(link.host) * 8)) return false;
+        kill = p.cell && p.cell->debug_kill;  // who lets go clears it
+        set_debugger(p, {}, false);
+    }
+    if (p.peb) *gp<u8>(p.peb + 2) = 0;
+    if (p.peb && g_wow) *gp<u8>(p.peb + kWowPeb + 2) = 0;
+    if (kill && state != DbgState::ExitProcess) {
+        PN_INFO("[debug] the debugger %d is gone", link.host);
+        exit_process(0xC0000354);  // STATUS_DEBUGGER_INACTIVE
+    }
+    return true;
 }
 
+// Only this thread stops: the others of the process go on while the debugger looks at the event (docs/roadmap.md, Known limits).
 static bool post_event_and_wait(DbgState state, u64 a4, u64 a5, const std::string& data, ucontext_t* uc, NTSTATUS& continue_status) {
     auto& p = process();
-    int dbg_host = p.cell ? p.cell->debug_host_pid : p.debug_host_pid;
-    u64 dbg_obj_id = p.cell ? p.cell->debug_object_id : p.debug_object_id;
-    if (!dbg_host && p.debug_port) dbg_host = getpid();
-    if (!dbg_host) return false;
+    const DebuggerLink link = debugger_of(p);
+    // The thread that serves other processes must not wait here: the debugger's answer comes to that thread.
+    if (!link.host || !t_self || t_self->hidden) return false;
 
     auto waiter = std::make_shared<DebugWaiter>();
-    waiter->tid = t_self ? t_self->tid : 0;
-    waiter->mu = std::make_shared<std::mutex>();
-    waiter->cv = std::make_shared<std::condition_variable>();
+    waiter->tid = t_self->tid;
     register_waiter(waiter);
-
-    if (t_self) {
+    if (uc) {
         std::lock_guard lk(wait_mutex());
         t_self->halted = uc;
     }
 
-    bool ok = false;
-    if (dbg_host == getpid()) {
-        auto dbg = find_debug_object_by_id(dbg_obj_id);
-        if (dbg) {
-            auto ev = std::make_shared<DebugEvent>();
-            ev->state = state;
-            ev->process_id = p.pid;
-            ev->thread_id = t_self ? t_self->tid : 0;
-            ev->client_id = {p.pid, ev->thread_id};
-            ev->remote_host_pid = 0;
-            ev->mu = waiter->mu;
-            ev->cv = waiter->cv;
-            ev->state_change.NewState = state;
-            ev->state_change.AppClientId = ev->client_id;
-            if (state == DbgState::Exception || state == DbgState::Breakpoint || state == DbgState::SingleStep) {
-                if (data.size() >= sizeof(ExceptionRecord)) {
-                    std::memcpy(&ev->state_change.StateInfo.Exception.ExceptionRecord, data.data(), sizeof(ExceptionRecord));
-                }
-                ev->state_change.StateInfo.Exception.FirstChance = static_cast<u32>(a4);
-            } else if (state == DbgState::CreateProcess) {
-                ev->state_change.StateInfo.CreateProcessInfo.HandleToProcess = kCurrentProcess;
-                ev->state_change.StateInfo.CreateProcessInfo.HandleToThread = kCurrentThread;
-                std::u16string path;
-                if (!data.empty()) path.assign(reinterpret_cast<const char16_t*>(data.data()), data.size() / 2);
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.FileHandle = open_debugger_file(path);
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.BaseOfImage = a4;
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.InitialThread.StartAddress = a5;
-            } else if (state == DbgState::CreateThread) {
-                ev->state_change.StateInfo.CreateThread.HandleToThread = kCurrentThread;
-                ev->state_change.StateInfo.CreateThread.NewThread.StartAddress = a5;
-            } else if (state == DbgState::LoadDll) {
-                std::u16string path;
-                if (!data.empty()) path.assign(reinterpret_cast<const char16_t*>(data.data()), data.size() / 2);
-                ev->state_change.StateInfo.LoadDll.FileHandle = open_debugger_file(path);
-                ev->state_change.StateInfo.LoadDll.BaseOfDll = a4;
-                ev->state_change.StateInfo.LoadDll.NamePointer = 0;
-            } else if (state == DbgState::UnloadDll) {
-                ev->state_change.StateInfo.UnloadDll.BaseOfDll = a4;
-            } else if (state == DbgState::ExitThread) {
-                ev->state_change.StateInfo.ExitThread.ExitStatus = static_cast<u32>(a4);
-            } else if (state == DbgState::ExitProcess) {
-                ev->state_change.StateInfo.ExitProcess.ExitStatus = static_cast<u32>(a4);
-            }
-            {
-                std::lock_guard lk(dbg->mu);
-                dbg->events.push_back(ev);
-                dbg->cv.notify_one();
-            }
+    ke::Message in, out;
+    in.op = RpcOp::DebugPostEvent;
+    in.a[0] = link.object;
+    in.a[1] = static_cast<u64>(state);
+    in.a[2] = p.pid;
+    in.a[3] = t_self->tid;
+    in.a[4] = a4;
+    in.a[5] = a5;
+    in.data = data;
+    bool answered = false;
+    if (ke::call(link.host, in, out) && nt_success(out.status)) {
+        std::unique_lock lk(waiter->mu);
+        while (!waiter->done) {
+            if (waiter->cv.wait_for(lk, std::chrono::milliseconds(100)) == std::cv_status::no_timeout) continue;
+            lk.unlock();
+            // Another thread ends the process: its memory of the session may be gone.
+            if (const u64 by = process().exiting.load(); by && by != t_self->tid) for (;;) pause();
+            bool ending;
             {
                 std::lock_guard wlk(wait_mutex());
-                wake_object(*dbg);
-                wake_waiters();
+                ending = t_self->ending;
             }
-            ok = true;
+            const bool leave = (ending && state != DbgState::ExitThread && state != DbgState::ExitProcess) || lost_debugger(link, state);
+            lk.lock();
+            if (leave) break;
         }
-    } else {
-        ke::Message in, out;
-        in.op = RpcOp::DebugPostEvent;
-        in.a[0] = dbg_obj_id;
-        in.a[1] = static_cast<u64>(state);
-        in.a[2] = p.pid;
-        in.a[3] = t_self ? t_self->tid : 0;
-        in.a[4] = a4;
-        in.a[5] = a5;
-        in.data = data;
-        ok = ke::call(dbg_host, in, out) && nt_success(out.status);
-    }
-
-    if (!ok) {
-        if (t_self) {
-            std::lock_guard lk(wait_mutex());
-            t_self->halted = nullptr;
-        }
-        unregister_waiter(waiter->tid);
-        return false;
-    }
-
-    {
-        std::unique_lock lk(*waiter->mu);
-        while (!waiter->done) waiter->cv->wait(lk);
+        answered = waiter->done;
         continue_status = waiter->status;
+    } else {
+        lost_debugger(link, state);
     }
+    unregister_waiter(waiter->tid);
 
-    if (t_self) {
-        std::lock_guard lk(wait_mutex());
-        t_self->halted = nullptr;
-        if (t_self->set_context && uc) {
+    bool ending;
+    {
+        std::unique_lock lk(wait_mutex());
+        // The debugger may have suspended it meanwhile.
+        if (state != DbgState::ExitThread && state != DbgState::ExitProcess)
+            while (t_self->suspend_count > 0 && !t_self->ending) wait_cv().wait(lk);
+        if (uc) t_self->halted = nullptr;
+        if (uc && t_self->set_context) {
             context_to_uc(*t_self->set_context, uc);
             t_self->set_context.reset();
         }
+        ending = t_self->ending;
     }
-    unregister_waiter(waiter->tid);
-    return true;
+    if (ending && uc) exit_current_thread(t_self->ending_status);
+    return answered;
+}
+
+void debug_process_gone(DebuggerLink debugger, u64 pid, u64 tid, u32 status) {
+    if (!debugger.host) return;
+    if (debugger.host == getpid()) {
+        if (auto dbg = find_debug_object_by_id(debugger.object)) queue_event(*dbg, {DbgState::ExitProcess, pid, tid, status});
+        return;
+    }
+    ke::Message in, out;
+    in.op = RpcOp::DebugPostEvent;
+    in.a[0] = debugger.object;
+    in.a[1] = static_cast<u64>(DbgState::ExitProcess);
+    in.a[2] = pid;
+    in.a[3] = tid;
+    in.a[4] = status;
+    in.a[5] = 1;  // nobody waits for the answer
+    ke::call(debugger.host, in, out);
+}
+
+void debug_leaving() {
+    if (!g_debugs) return;
+    std::vector<u64> end;
+    {
+        ke::Guard g;
+        for (const ke::Cell* c : ke::processes())
+            if (c->debug_host_pid == getpid() && c->debug_kill) end.push_back(c->pid);
+    }
+    for (u64 pid : end)
+        if (auto p = ke::open_process(pid); p && p->remote) {
+            set_debugger(*p, {}, false);
+            end_remote(*p, 0xC0000354);  // STATUS_DEBUGGER_INACTIVE
+        }
 }
 
 bool debug_notify_exception(ucontext_t* uc, const ExceptionRecord& rec, bool first_chance) {
@@ -427,76 +475,16 @@ void handle_debug_rpc(const ke::Message& q, ke::Message& a) {
             a.status = st::SUCCESS;
             break;
         }
-        case RpcOp::DebugPostEvent: {
-            u64 obj_id = q.a[0];
-            auto dbg = find_debug_object_by_id(obj_id);
-            if (!dbg) {
-                a.status = st::INVALID_HANDLE;
-                break;
+        case RpcOp::DebugPostEvent: {  // (debug object, state, process, thread, a4, a5)
+            auto dbg = find_debug_object_by_id(q.a[0]);
+            DebugEvent ev{static_cast<DbgState>(q.a[1]), q.a[2], q.a[3], q.a[4], q.a[5], q.data};
+            if (ev.state != DbgState::ExitProcess || !q.a[5]) ev.waits_in = static_cast<int>(ev.pid / 8);
+            if (dbg && ev.state == DbgState::CreateProcess) {  // one that a debugged process started may be new here
+                ke::Guard g;
+                for (ke::Cell* p : ke::processes())
+                    if (p->pid == ev.pid) p->debug_kill = dbg->kill_on_close;
             }
-            DbgState state = static_cast<DbgState>(q.a[1]);
-            u64 pid = q.a[2];
-            u64 tid = q.a[3];
-
-            auto ev = std::make_shared<DebugEvent>();
-            ev->state = state;
-            ev->process_id = pid;
-            ev->thread_id = tid;
-            ev->client_id = {pid, tid};
-            ev->remote_host_pid = static_cast<int>(pid / 8);
-            ev->state_change.NewState = state;
-            ev->state_change.AppClientId = ev->client_id;
-
-            if (state == DbgState::CreateProcess) {
-                auto proc = ke::open_process(pid);
-                u64 hProc = proc ? handles().insert(proc, 0x1FFFFF) : 0;
-                auto th = open_thread(pid, tid);
-                u64 hTh = th ? handles().insert(th, 0x1FFFFF) : 0;
-                std::u16string path;
-                if (!q.data.empty()) path.assign(reinterpret_cast<const char16_t*>(q.data.data()), q.data.size() / 2);
-                u64 hFile = open_debugger_file(path);
-                ev->state_change.StateInfo.CreateProcessInfo.HandleToProcess = hProc;
-                ev->state_change.StateInfo.CreateProcessInfo.HandleToThread = hTh;
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.FileHandle = hFile;
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.BaseOfImage = q.a[4];
-                ev->state_change.StateInfo.CreateProcessInfo.NewProcess.InitialThread.StartAddress = q.a[5];
-            } else if (state == DbgState::CreateThread) {
-                auto th = open_thread(pid, tid);
-                if (th && q.a[4]) th->teb = q.a[4];
-                u64 hTh = th ? handles().insert(th, 0x1FFFFF) : 0;
-                ev->state_change.StateInfo.CreateThread.HandleToThread = hTh;
-                ev->state_change.StateInfo.CreateThread.NewThread.StartAddress = q.a[5];
-            } else if (state == DbgState::LoadDll) {
-                std::u16string path;
-                if (!q.data.empty()) path.assign(reinterpret_cast<const char16_t*>(q.data.data()), q.data.size() / 2);
-                u64 hFile = open_debugger_file(path);
-                ev->state_change.StateInfo.LoadDll.FileHandle = hFile;
-                ev->state_change.StateInfo.LoadDll.BaseOfDll = q.a[4];
-                ev->state_change.StateInfo.LoadDll.NamePointer = 0;
-            } else if (state == DbgState::UnloadDll) {
-                ev->state_change.StateInfo.UnloadDll.BaseOfDll = q.a[4];
-            } else if (state == DbgState::ExitThread) {
-                ev->state_change.StateInfo.ExitThread.ExitStatus = static_cast<u32>(q.a[4]);
-            } else if (state == DbgState::ExitProcess) {
-                ev->state_change.StateInfo.ExitProcess.ExitStatus = static_cast<u32>(q.a[4]);
-            } else if (state == DbgState::Exception || state == DbgState::Breakpoint || state == DbgState::SingleStep) {
-                if (q.data.size() >= sizeof(ExceptionRecord)) {
-                    std::memcpy(&ev->state_change.StateInfo.Exception.ExceptionRecord, q.data.data(), sizeof(ExceptionRecord));
-                }
-                ev->state_change.StateInfo.Exception.FirstChance = static_cast<u32>(q.a[4]);
-            }
-
-            {
-                std::lock_guard lk(dbg->mu);
-                dbg->events.push_back(ev);
-                dbg->cv.notify_one();
-            }
-            {
-                std::lock_guard wlk(wait_mutex());
-                wake_object(*dbg);
-                wake_waiters();
-            }
-            a.status = st::SUCCESS;
+            a.status = dbg && queue_event(*dbg, std::move(ev)) ? st::SUCCESS : st::INVALID_HANDLE;
             break;
         }
         case RpcOp::DebugContinue: {
@@ -506,32 +494,19 @@ void handle_debug_rpc(const ke::Message& q, ke::Message& a) {
             a.status = st::SUCCESS;
             break;
         }
-        case RpcOp::DebugAttach: {
-            auto& p = process();
-            p.debug_host_pid = static_cast<int>(q.a[0]);
-            p.debug_object_id = q.a[1];
-            p.debug_flags = 0;
-            if (p.cell) {
-                p.cell->debug_host_pid = p.debug_host_pid;
-                p.cell->debug_object_id = p.debug_object_id;
-                p.cell->debug_flags = 0;
-            }
-            if (p.peb) *gp<u8>(p.peb + 2) = 1;
-            a.status = st::SUCCESS;
-            break;
-        }
+        case RpcOp::DebugAttach:    // (host process of the debugger, its debug object)
         case RpcOp::DebugDetach: {
             auto& p = process();
-            p.debug_host_pid = 0;
-            p.debug_object_id = 0;
-            p.debug_flags = 1;
-            if (p.cell) {
-                p.cell->debug_host_pid = 0;
-                p.cell->debug_object_id = 0;
-                p.cell->debug_flags = 1;
+            const bool on = q.op == RpcOp::DebugAttach;
+            if (on) {  // the cell says so already
+                p.debug_host_pid = static_cast<int>(q.a[0]);
+                p.debug_object_id = q.a[1];
+            } else {
+                set_debugger(p, {}, false);
             }
-            if (p.peb) *gp<u8>(p.peb + 2) = 0;
-            wake_all_waiters(DBG_CONTINUE);
+            if (p.peb) *gp<u8>(p.peb + 2) = on;  // BeingDebugged
+            if (p.peb && g_wow) *gp<u8>(p.peb + kWowPeb + 2) = on;
+            if (!on) wake_all_waiters(DBG_CONTINUE);
             a.status = st::SUCCESS;
             break;
         }
@@ -613,239 +588,160 @@ NTSYS(NtSetInformationDebugObject) {
     if (len < 4) return st::INFO_LENGTH_MISMATCH;
     if (!AddressSpace::get().readable(buf, 4)) return st::ACCESS_VIOLATION;
 
-    u32 val = *gp<u32>(buf);
-    dbg->kill_on_close = (val & 1) != 0;
+    dbg->kill_on_close = (*gp<u32>(buf) & 1) != 0;
+    {
+        ke::Guard g;
+        for (ke::Cell* p : ke::processes())
+            if (p->debug_host_pid == getpid() && p->debug_object_id == dbg->id) p->debug_kill = dbg->kill_on_close;
+    }
     if (ret && AddressSpace::get().writable(ret, 4)) *gp<u32>(ret) = 4;
     return st::SUCCESS;
 }
 
+// One that is attached, or is to be.
+static std::shared_ptr<Process> debuggee(u64 handle, NTSTATUS& s) {
+    if (handle == kCurrentProcess) return s = st::ACCESS_DENIED, nullptr;
+    auto p = ref_as<Process>(handle, ObjType::Process, s);
+    if (p && (!p->remote || p->stand_in)) return s = st::ACCESS_DENIED, nullptr;  // no process debugs itself
+    return p;
+}
+
+// The events of a process go to nobody now. What waits for an answer is woken by RpcOp::DebugDetach.
+static void forget(DebugObject& dbg, u64 pid) {
+    std::lock_guard lk(dbg.mu);
+    dbg.attached.erase(pid);
+    dbg.late.erase(pid);
+    dbg.in_flight.erase(pid);
+    std::erase_if(dbg.events, [&](const DebugEvent& ev) { return ev.pid == pid; });
+}
+
 NTSYS(NtDebugActiveProcess) {
-    u64 proc_handle = c.arg(0);
-    u64 dbg_handle = c.arg(1);
-
     NTSTATUS s;
-    auto dbg = ref_as<DebugObject>(dbg_handle, ObjType::DebugObject, s);
+    auto dbg = ref_as<DebugObject>(c.arg(1), ObjType::DebugObject, s);
     if (!dbg) return s;
-
-    std::shared_ptr<Process> p;
-    if (proc_handle == kCurrentProcess) {
-        p = process_ref();
-    } else {
-        p = ref_as<Process>(proc_handle, ObjType::Process, s);
-        if (!p) return s;
-    }
-
-    if (p->cell && p->cell->debug_host_pid != 0) {
-        if (::kill(p->cell->debug_host_pid, 0) == 0) {
-            PN_INFO("[debug] NtDebugActiveProcess(pid=%llu): already debugged by host %d",
-                    (unsigned long long)p->pid, p->cell->debug_host_pid);
-            return 0xC0000048;  // STATUS_PORT_ALREADY_SET
-        }
-        p->cell->debug_host_pid = 0;
-        p->cell->debug_object_id = 0;
-        p->cell->debug_flags = 1;
-    }
-
-    int target_host_pid = p->remote ? p->host_pid : getpid();
-    if (p->cell) {
-        p->cell->debug_host_pid = getpid();
-        p->cell->debug_object_id = dbg->id;
-        p->cell->debug_flags = 0;
-    }
-    p->debug_host_pid = getpid();
-    p->debug_object_id = dbg->id;
-    p->debug_flags = 0;
-    p->debug_port = dbg;
-    if (p->peb) {
-        u8 b = 1;
-        if (p->remote) remote_copy(*p, p->peb + 2, reinterpret_cast<u64>(&b), 1, 0, true);
-        else *gp<u8>(p->peb + 2) = 1;
-    }
-
+    auto p = debuggee(c.arg(0), s);
+    if (!p) return s;
+    if (p->status() != st::PENDING) return st::PROCESS_IS_TERMINATING;
     {
-        std::lock_guard lk(dbg->mu);
-        dbg->attached_pids.insert(p->pid);
+        ke::Guard g;
+        if (const int by = debugger_of(*p).host; by && ::kill(by, 0) == 0) return 0xC0000048;  // STATUS_PORT_ALREADY_SET
+        // What the process itself reports from now on comes after the events that tell what there is already.
+        {
+            std::lock_guard lk(dbg->mu);
+            dbg->attached.insert(p->pid);
+            dbg->late[p->pid];
+        }
+        set_debugger(*p, {getpid(), dbg->id}, dbg->kill_on_close);
     }
-
-    if (p->remote && target_host_pid != getpid()) {
-        ke::Message in, out;
-        in.op = RpcOp::DebugAttach;
+    auto ask = [&](RpcOp op, ke::Message& out) {
+        ke::Message in;
+        in.op = op;
         in.a[0] = static_cast<u64>(getpid());
         in.a[1] = dbg->id;
-        ke::call(target_host_pid, in, out);
+        return ke::call(p->host_pid, in, out) && nt_success(out.status);
+    };
+    ke::Message attached, modules, threads;
+    if (!ask(RpcOp::DebugAttach, attached) || !ask(RpcOp::DebugGetModules, modules) || !ask(RpcOp::DebugGetThreads, threads)) {
+        let_go(p->pid);
+        forget(*dbg, p->pid);
+        return st::PROCESS_IS_TERMINATING;
     }
 
-    // 1. Initial CREATE_PROCESS_DEBUG_EVENT
-    auto create_proc_ev = std::make_shared<DebugEvent>();
-    create_proc_ev->state = DbgState::CreateProcess;
-    create_proc_ev->process_id = p->pid;
-    create_proc_ev->thread_id = p->main_tid;
-    create_proc_ev->client_id = {p->pid, p->main_tid};
-    create_proc_ev->state_change.NewState = DbgState::CreateProcess;
-    create_proc_ev->state_change.AppClientId = create_proc_ev->client_id;
-    create_proc_ev->state_change.StateInfo.CreateProcessInfo.HandleToProcess = handles().insert(p, 0x1FFFFF);
-    auto main_th = open_thread(p->pid, p->main_tid);
-    create_proc_ev->state_change.StateInfo.CreateProcessInfo.HandleToThread = main_th ? handles().insert(main_th, 0x1FFFFF) : 0;
-    create_proc_ev->state_change.StateInfo.CreateProcessInfo.NewProcess.FileHandle = open_debugger_file(p->image_path);
-    create_proc_ev->state_change.StateInfo.CreateProcessInfo.NewProcess.BaseOfImage = p->image_base;
-    create_proc_ev->state_change.StateInfo.CreateProcessInfo.NewProcess.InitialThread.StartAddress = p->image.TransferAddress;
+    std::deque<DebugEvent> first;
+    const auto bytes = [](const std::u16string& path) { return std::string(reinterpret_cast<const char*>(path.data()), path.size() * 2); };
+    first.push_back({DbgState::CreateProcess, p->pid, p->main_tid, p->image_base, p->image.TransferAddress, bytes(p->image_path)});
+    std::unordered_set<u64> bases, tids;
+    size_t at = 4;
+    const auto number = [&](const std::string& d, size_t size) {
+        u64 v = 0;
+        if (at + size <= d.size()) std::memcpy(&v, d.data() + at, size);
+        at += size;
+        return v;
+    };
+    while (at + 28 <= modules.data.size()) {  // {base, size, entry, characters:32, path}
+        const u64 base = number(modules.data, 8);
+        at += 16;
+        const u64 chars = number(modules.data, 4);
+        if (at + chars * 2 > modules.data.size()) break;
+        bases.insert(base);
+        if (base != p->image_base) first.push_back({DbgState::LoadDll, p->pid, p->main_tid, base, 0, modules.data.substr(at, chars * 2)});
+        at += chars * 2;
+    }
+    at = 4;
+    while (at + 24 <= threads.data.size()) {  // {id, start, TEB}
+        const u64 tid = number(threads.data, 8), start = number(threads.data, 8), teb = number(threads.data, 8);
+        tids.insert(tid);
+        if (tid != p->main_tid) first.push_back({DbgState::CreateThread, p->pid, tid, teb, start});
+    }
 
+    std::vector<DebugEvent> twice;  // what came meanwhile and is among the first ones
     {
         std::lock_guard lk(dbg->mu);
-        dbg->events.push_back(create_proc_ev);
-    }
-
-    // 2. Initial LOAD_DLL_DEBUG_EVENT for all loaded modules
-    std::vector<MappedModule> mods;
-    if (p->remote && target_host_pid != getpid()) {
-        ke::Message in, out;
-        in.op = RpcOp::DebugGetModules;
-        if (ke::call(target_host_pid, in, out) && nt_success(out.status) && out.data.size() >= 4) {
-            u32 count = *reinterpret_cast<const u32*>(out.data.data());
-            size_t at = 4;
-            for (u32 i = 0; i < count && at + 28 <= out.data.size(); ++i) {
-                u64 base = *reinterpret_cast<const u64*>(out.data.data() + at);
-                u64 size = *reinterpret_cast<const u64*>(out.data.data() + at + 8);
-                u64 entry = *reinterpret_cast<const u64*>(out.data.data() + at + 16);
-                u32 chars = *reinterpret_cast<const u32*>(out.data.data() + at + 24);
-                at += 28;
-                std::u16string path;
-                if (chars && at + chars * 2 <= out.data.size()) {
-                    path.assign(reinterpret_cast<const char16_t*>(out.data.data() + at), chars);
-                    at += chars * 2;
-                }
-                mods.push_back({path, base, size, entry});
-            }
+        for (auto& ev : dbg->late[p->pid]) {
+            if ((ev.state == DbgState::LoadDll && bases.count(ev.a4)) || (ev.state == DbgState::CreateThread && tids.count(ev.tid))) twice.push_back(ev);
+            else first.push_back(std::move(ev));
         }
-    } else {
-        mods = get_mapped_modules();
+        dbg->late.erase(p->pid);
+        for (auto& ev : first) dbg->events.push_back(std::move(ev));
     }
-
-    for (auto& m : mods) {
-        if (m.base == p->image_base) continue;
-        auto load_ev = std::make_shared<DebugEvent>();
-        load_ev->state = DbgState::LoadDll;
-        load_ev->process_id = p->pid;
-        load_ev->thread_id = p->main_tid;
-        load_ev->client_id = {p->pid, p->main_tid};
-        load_ev->state_change.NewState = DbgState::LoadDll;
-        load_ev->state_change.AppClientId = load_ev->client_id;
-        load_ev->state_change.StateInfo.LoadDll.BaseOfDll = m.base;
-        load_ev->state_change.StateInfo.LoadDll.FileHandle = open_debugger_file(m.path);
-        load_ev->state_change.StateInfo.LoadDll.NamePointer = 0;
-        {
-            std::lock_guard lk(dbg->mu);
-            dbg->events.push_back(load_ev);
-        }
-    }
-
-    // 3. Initial CREATE_THREAD_DEBUG_EVENT for all other existing threads
-    std::vector<std::tuple<u64, u64, u64>> threads;  // tid, start, teb
-    if (p->remote && target_host_pid != getpid()) {
-        ke::Message in, out;
-        in.op = RpcOp::DebugGetThreads;
-        if (ke::call(target_host_pid, in, out) && nt_success(out.status) && out.data.size() >= 4) {
-            u32 count = *reinterpret_cast<const u32*>(out.data.data());
-            size_t at = 4;
-            for (u32 i = 0; i < count && at + 24 <= out.data.size(); ++i) {
-                u64 tid = *reinterpret_cast<const u64*>(out.data.data() + at);
-                u64 start = *reinterpret_cast<const u64*>(out.data.data() + at + 8);
-                u64 teb = *reinterpret_cast<const u64*>(out.data.data() + at + 16);
-                at += 24;
-                threads.push_back({tid, start, teb});
-            }
-        }
-    } else {
-        for (auto& th : live_threads()) threads.push_back({th->tid, th->start, th->teb});
-    }
-
-    for (auto& [tid, start, teb] : threads) {
-        if (tid == p->main_tid) continue;
-        auto th_ev = std::make_shared<DebugEvent>();
-        th_ev->state = DbgState::CreateThread;
-        th_ev->process_id = p->pid;
-        th_ev->thread_id = tid;
-        th_ev->client_id = {p->pid, tid};
-        th_ev->state_change.NewState = DbgState::CreateThread;
-        th_ev->state_change.AppClientId = th_ev->client_id;
-        auto th = open_thread(p->pid, tid);
-        if (th) th->teb = teb;
-        th_ev->state_change.StateInfo.CreateThread.HandleToThread = th ? handles().insert(th, 0x1FFFFF) : 0;
-        th_ev->state_change.StateInfo.CreateThread.NewThread.StartAddress = start;
-        {
-            std::lock_guard lk(dbg->mu);
-            dbg->events.push_back(th_ev);
-        }
-    }
-
-    {
-        std::lock_guard wlk(wait_mutex());
-        wake_object(*dbg);
-        wake_waiters();
-    }
+    for (auto& ev : twice) answer_event(ev, DBG_CONTINUE);
+    tell(*dbg);
     return st::SUCCESS;
 }
 
 NTSYS(NtRemoveProcessDebug) {
-    u64 proc_handle = c.arg(0);
-    u64 dbg_handle = c.arg(1);
-
     NTSTATUS s;
-    auto dbg = ref_as<DebugObject>(dbg_handle, ObjType::DebugObject, s);
+    auto dbg = ref_as<DebugObject>(c.arg(1), ObjType::DebugObject, s);
     if (!dbg) return s;
-
-    std::shared_ptr<Process> p;
-    if (proc_handle == kCurrentProcess) {
-        p = process_ref();
-    } else {
-        p = ref_as<Process>(proc_handle, ObjType::Process, s);
-        if (!p) return s;
-    }
-
-    int target_host_pid = p->remote ? p->host_pid : getpid();
-    if (p->cell) {
-        p->cell->debug_host_pid = 0;
-        p->cell->debug_object_id = 0;
-        p->cell->debug_flags = 1;
-    }
-    p->debug_host_pid = 0;
-    p->debug_object_id = 0;
-    p->debug_flags = 1;
-    p->debug_port.reset();
-    if (p->peb) {
-        u8 b = 0;
-        if (p->remote) remote_copy(*p, p->peb + 2, reinterpret_cast<u64>(&b), 1, 0, true);
-        else *gp<u8>(p->peb + 2) = 0;
-    }
-
-    {
-        std::lock_guard lk(dbg->mu);
-        dbg->attached_pids.erase(p->pid);
-        std::erase_if(dbg->events, [&](const std::shared_ptr<DebugEvent>& ev) { return ev->process_id == p->pid; });
-        for (auto it = dbg->in_flight.begin(); it != dbg->in_flight.end();) {
-            if (it->second->process_id == p->pid) {
-                if (it->second->cv && it->second->mu) {
-                    std::lock_guard lk2(*it->second->mu);
-                    it->second->continue_status = DBG_CONTINUE;
-                    it->second->continued = true;
-                    it->second->cv->notify_all();
-                }
-                it = dbg->in_flight.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
-
-    if (p->remote && target_host_pid != getpid()) {
-        ke::Message in, out;
-        in.op = RpcOp::DebugDetach;
-        ke::call(target_host_pid, in, out);
-    } else {
-        wake_all_waiters(DBG_CONTINUE);
-    }
-
+    auto p = debuggee(c.arg(0), s);
+    if (!p) return s;
+    if (const DebuggerLink link = debugger_of(*p); link.host != getpid() || link.object != dbg->id) return st::PORT_NOT_SET;
+    forget(*dbg, p->pid);
+    let_go(p->pid);  // wakes all its threads that wait
+    tell(*dbg);
     return st::SUCCESS;
+}
+
+static void describe(const DebugEvent& ev, DbgUiWaitStateChange& out) {
+    out.NewState = ev.state;
+    out.AppClientId = {ev.pid, ev.tid};
+    const auto file = [&] { return open_debugger_file(std::u16string(reinterpret_cast<const char16_t*>(ev.data.data()), ev.data.size() / 2)); };
+    const auto thread = [&](u64 teb) -> u64 {
+        auto th = open_thread(ev.pid, ev.tid);
+        if (!th) return 0;
+        if (th->remote && teb) th->teb = teb;
+        return handles().insert(th, 0x1FFFFF);
+    };
+    auto& info = out.StateInfo;
+    switch (ev.state) {
+        case DbgState::CreateProcess: {
+            auto proc = ke::open_process(ev.pid);
+            info.CreateProcessInfo = {};
+            info.CreateProcessInfo.HandleToProcess = proc ? handles().insert(proc, 0x1FFFFF) : 0;
+            info.CreateProcessInfo.HandleToThread = thread(0);
+            info.CreateProcessInfo.NewProcess.FileHandle = file();
+            info.CreateProcessInfo.NewProcess.BaseOfImage = ev.a4;
+            info.CreateProcessInfo.NewProcess.InitialThread.StartAddress = ev.a5;
+            break;
+        }
+        case DbgState::CreateThread:
+            info.CreateThread = {};
+            info.CreateThread.HandleToThread = thread(ev.a4);
+            info.CreateThread.NewThread.StartAddress = ev.a5;
+            break;
+        case DbgState::LoadDll:
+            info.LoadDll = {};
+            info.LoadDll.FileHandle = file();
+            info.LoadDll.BaseOfDll = ev.a4;
+            break;
+        case DbgState::UnloadDll: info.UnloadDll = {ev.a4}; break;
+        case DbgState::ExitThread: info.ExitThread = {static_cast<u32>(ev.a4)}; break;
+        case DbgState::ExitProcess: info.ExitProcess = {static_cast<u32>(ev.a4)}; break;
+        default:
+            info.Exception = {};
+            if (ev.data.size() >= sizeof(ExceptionRecord)) std::memcpy(&info.Exception.ExceptionRecord, ev.data.data(), sizeof(ExceptionRecord));
+            info.Exception.FirstChance = static_cast<u32>(ev.a4);
+    }
 }
 
 NTSYS(NtWaitForDebugEvent) {
@@ -883,10 +779,11 @@ NTSYS(NtWaitForDebugEvent) {
 
     auto deadline = timeout_ms > 0 ? std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms)
                                    : std::chrono::steady_clock::time_point{};
-    std::shared_ptr<DebugEvent> ev;
+    DebugEvent ev;
     {
         std::unique_lock lk(dbg->mu);
-        while (dbg->events.empty()) {
+        auto it = dbg->next();
+        for (; it == dbg->events.end(); it = dbg->next()) {
             if (c.th && ends_in_call(*c.th)) return st::THREAD_IS_TERMINATING;
             if (timeout_ms == 0) return st::TIMEOUT;
             if (timeout_ms > 0) {
@@ -898,12 +795,14 @@ NTSYS(NtWaitForDebugEvent) {
                 dbg->cv.wait_for(lk, std::chrono::milliseconds(50));
             }
         }
-        ev = dbg->events.front();
-        dbg->events.pop_front();
-        dbg->in_flight[ev->client_id.UniqueThread] = ev;
+        ev = *it;
+        dbg->events.erase(it);
+        dbg->in_flight[ev.pid] = ev;
     }
 
-    std::memcpy(gp<void>(change_ptr), &ev->state_change, sizeof(DbgUiWaitStateChange));
+    DbgUiWaitStateChange change;
+    describe(ev, change);
+    std::memcpy(gp<void>(change_ptr), &change, sizeof change);
     return st::SUCCESS;
 }
 
@@ -920,36 +819,18 @@ NTSYS(NtDebugContinue) {
     auto dbg = ref_as<DebugObject>(dbg_handle, ObjType::DebugObject, s);
     if (!dbg) return s;
 
-    std::shared_ptr<DebugEvent> ev;
+    DebugEvent ev;
     {
         std::lock_guard lk(dbg->mu);
-        auto it = dbg->in_flight.find(tid);
-        if (it != dbg->in_flight.end()) {
-            ev = it->second;
-            dbg->in_flight.erase(it);
-        }
+        auto it = dbg->in_flight.find(pid);
+        if (it == dbg->in_flight.end() || it->second.tid != tid) return st::INVALID_PARAMETER;
+        ev = std::move(it->second);
+        dbg->in_flight.erase(it);
     }
-
-    if (!ev) return st::INVALID_PARAMETER;
-
-    if (ev->remote_host_pid && ev->remote_host_pid != getpid()) {
-        ke::Message in, out;
-        in.op = RpcOp::DebugContinue;
-        in.a[0] = pid;
-        in.a[1] = tid;
-        in.a[2] = static_cast<u64>(continue_status);
-        ke::call(ev->remote_host_pid, in, out);
-    } else if (ev->cv && ev->mu) {
-        std::lock_guard lk(*ev->mu);
-        ev->continue_status = continue_status;
-        ev->continued = true;
-        ev->cv->notify_all();
-    }
-
+    answer_event(ev, continue_status);
+    tell(*dbg);  // the next event of this process can go now
     return st::SUCCESS;
 }
-
-NTSYS(NtQueryDebugFilterState) { return 1; }  // enabled
 
 NTSYS(NtSetDebugFilterState) { return st::SUCCESS; }
 

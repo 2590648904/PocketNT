@@ -80,7 +80,7 @@ void reap(std::shared_ptr<Process> proc, std::shared_ptr<Thread> th) {
     }
     bool reported = got == sizeof(m) && m.magic == ExitMsg().magic;
     if (reported && console_enabled()) console_set_cursor(m.cursor_x, m.cursor_y);
-    std::lock_guard lk(wait_mutex());
+    std::unique_lock lk(wait_mutex());
     u32 status = proc->exit_status;
     bool assumed = status == st::PENDING && !reported;
     if (status == st::PENDING) status = reported ? m.status : 0xC0000005;
@@ -91,6 +91,8 @@ void reap(std::shared_ptr<Process> proc, std::shared_ptr<Thread> th) {
     proc->ctl = -1;
     PN_INFO("[process] child %d exited with 0x%x%s", proc->host_pid, status, assumed ? " (assumed: no valid exit report)" : "");
     wake_waiters();
+    lk.unlock();
+    debug_process_gone(debugger_of(*proc), proc->pid, proc->main_tid, status);
 }
 
 }  // namespace
@@ -372,14 +374,10 @@ NTSYS(NtCreateUserProcess) {
     u64 inherited_dbg_obj = 0;
     if (!debug_port && !(pflags & 0x2 /*PROCESS_CREATE_FLAGS_NO_DEBUG_INHERIT*/)) {
         auto& self = process();
-        bool parent_no_inherit = self.cell ? self.cell->no_debug_inherit : self.no_debug_inherit;
-        if (!parent_no_inherit) {
-            inherited_dbg_host = self.cell ? self.cell->debug_host_pid : self.debug_host_pid;
-            inherited_dbg_obj = self.cell ? self.cell->debug_object_id : self.debug_object_id;
-            if (!inherited_dbg_host && self.debug_port && self.debug_port->type == ObjType::DebugObject) {
-                inherited_dbg_host = getpid();
-                inherited_dbg_obj = std::static_pointer_cast<DebugObject>(self.debug_port)->id;
-            }
+        if (!(self.cell ? self.cell->no_debug_inherit : self.no_debug_inherit)) {
+            const DebuggerLink by = debugger_of(self);
+            inherited_dbg_host = by.host;
+            inherited_dbg_obj = by.object;
         }
     }
     BootSpec spec;
@@ -529,19 +527,11 @@ NTSYS(NtCreateUserProcess) {
     }
 
     if (debug_port) {
-        if (proc->cell) {
-            proc->cell->debug_host_pid = getpid();
-            proc->cell->debug_object_id = debug_port->id;
-            proc->cell->debug_flags = 0;
-            proc->cell->no_debug_inherit = spec.no_debug_inherit;
+        {
+            std::lock_guard lk(debug_port->mu);
+            debug_port->attached.insert(proc->pid);
         }
-        proc->debug_host_pid = getpid();
-        proc->debug_object_id = debug_port->id;
-        proc->debug_flags = 0;
-        proc->debug_port = debug_port;
-
-        std::lock_guard lk(debug_port->mu);
-        debug_port->attached_pids.insert(proc->pid);
+        set_debugger(*proc, {getpid(), debug_port->id}, debug_port->kill_on_close);
     }
 
     put_word(c.arg(0), handles().insert(proc, paccess ? paccess : 0x1FFFFF));

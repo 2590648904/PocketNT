@@ -394,6 +394,7 @@ static void raise_code_written(ucontext_t* uc, u64 addr) {
 
 // Of what the kernel wrote to for the program the translator hears afterwards, one page after the other.
 static void tell_translator(ucontext_t* uc) {
+    take_wrote_code();
     if (!t_self || t_self->wrote_code.empty()) return;
     const u64 page = t_self->wrote_code.back();
     t_self->wrote_code.pop_back();
@@ -628,7 +629,7 @@ void cpu_exception(ucontext_t* uc, Fault& f) {
                 uc->uc_mcontext.pc += 4;
             }
         }
-        return;
+        return tell_translator(uc);  // the debugger may have written to code
     }
     raise_exception(uc, rec);
 }

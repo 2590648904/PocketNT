@@ -59,9 +59,30 @@ bool host_pc(u64 pc) {
 
 std::atomic<u32> g_faults[3];  // for POCKETNT_COUNT: unaligned accesses that had to be done here, and other faults
 
+// What another process wrote to (RpcOp::WriteMemory), by a thread that never goes back to the program: the next one that does tells
+// the translator.
+static std::mutex g_wrote_for_others_mu;
+static std::vector<u64> g_wrote_for_others;
+static std::atomic<bool> g_wrote_for_others_any{false};
+
 void about_to_write(u64 addr, u64 len) {
     auto pages = AddressSpace::get().open_clean(addr, len);
-    if (t_self) t_self->wrote_code.insert(t_self->wrote_code.end(), pages.begin(), pages.end());
+    if (pages.empty()) return;
+    if (t_self) {
+        t_self->wrote_code.insert(t_self->wrote_code.end(), pages.begin(), pages.end());
+        return;
+    }
+    std::lock_guard lk(g_wrote_for_others_mu);
+    g_wrote_for_others.insert(g_wrote_for_others.end(), pages.begin(), pages.end());
+    g_wrote_for_others_any = true;
+}
+
+void take_wrote_code() {
+    if (!g_wrote_for_others_any.load(std::memory_order_relaxed) || !t_self) return;
+    std::lock_guard lk(g_wrote_for_others_mu);
+    t_self->wrote_code.insert(t_self->wrote_code.end(), g_wrote_for_others.begin(), g_wrote_for_others.end());
+    g_wrote_for_others.clear();
+    g_wrote_for_others_any = false;
 }
 
 StackGrowth grow_stack(u64 addr) {
@@ -754,8 +775,9 @@ void exit_current_thread(u32 status) {
 }
 
 void exit_process(u32 status) {
-    debug_notify_process_exit(status);
     if (t_self) stop_other_threads();
+    debug_notify_process_exit(status);  // once, and with nothing else running
+    debug_leaving();
     {
         std::lock_guard lk(wait_mutex());
         process().exit_status = status;
@@ -782,9 +804,6 @@ struct StartInfo {
 }  // namespace
 
 static void* host_thread_main(void* p) {
-    sigset_t none;
-    sigemptyset(&none);
-    pthread_sigmask(SIG_SETMASK, &none, nullptr);
     auto* si = static_cast<StartInfo*>(p);
     std::shared_ptr<Thread> th = si->th;
     Context ctx = si->ctx;

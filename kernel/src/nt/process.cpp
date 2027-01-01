@@ -205,84 +205,26 @@ static NTSTATUS check_answer(Call& c, u32 size) {
     return len == size ? st::SUCCESS : st::INFO_LENGTH_MISMATCH;
 }
 
-// ProcessDebugPort, ProcessDebugObjectHandle and ProcessDebugFlags, of this process or another
+// ProcessDebugPort, ProcessDebugObjectHandle and ProcessDebugFlags, of this process or another.
 static NTSTATUS query_debugger(Call& c, u32 cls) {
-    const u64 buf = c.arg(2), ret = c.arg(4);
-    const u32 len = c.arg32(3);
-    auto& as = AddressSpace::get();
-
-    if (len < 4) return st::INFO_LENGTH_MISMATCH;
-    if (len && (buf & 3)) return st::DATATYPE_MISALIGNMENT;
-    if ((len && !as.writable(buf, len)) || (ret && !as.writable(ret, 4))) return st::ACCESS_VIOLATION;
-
-    NTSTATUS s;
+    const u32 size = cls == 0x1F ? 4 : 8;
+    NTSTATUS s = check_answer(c, size);
+    if (!nt_success(s)) return s;
     std::shared_ptr<Process> p;
-    if (const u64 h = c.arg(0); h == kCurrentProcess) {
-        p = process_ref();
-    } else {
-        p = ref_as<Process>(h, ObjType::Process, s);
-        if (!p) return s;
+    if (const u64 h = c.arg(0); h == kCurrentProcess) p = process_ref();
+    else if (p = ref_as<Process>(h, ObjType::Process, s); !p) return s;
+    const DebuggerLink by = debugger_of(*p);
+    u64 v = 0;
+    if (cls == 0x1F) {
+        v = !by.host;  // 1 without a debugger
+    } else if (by.host) {
+        v = ~0ull;
+        // Only the debugger itself has the object; others just learn that there is one.
+        if (auto dbg = cls == 0x1E && by.host == getpid() ? find_debug_object_by_id(by.object) : nullptr) v = handles().insert(dbg, 0x1F000F);
     }
-
-    bool is_debugged = false;
-    u64 debug_obj_id = 0;
-    int dbg_host = 0;
-    if (p->cell) {
-        dbg_host = p->cell->debug_host_pid;
-        debug_obj_id = p->cell->debug_object_id;
-    }
-    if (!dbg_host) {
-        dbg_host = p->debug_host_pid;
-        debug_obj_id = p->debug_object_id;
-    }
-    is_debugged = (dbg_host != 0) || (p->debug_host_pid != 0) || (p->debug_port != nullptr);
-
-    if (cls == 7) {  // ProcessDebugPort
-        if (len != 4 && len != 8) return st::INFO_LENGTH_MISMATCH;
-        if (len == 8) {
-            u64 port = is_debugged ? ~0ull : 0;
-            std::memcpy(gp<void>(buf), &port, 8);
-            if (u32* r = out_ptr<u32>(ret)) *r = 8;
-        } else {
-            u32 port = is_debugged ? ~0u : 0;
-            std::memcpy(gp<void>(buf), &port, 4);
-            if (u32* r = out_ptr<u32>(ret)) *r = 4;
-        }
-        return st::SUCCESS;
-    }
-
-    if (cls == 0x1F) {  // ProcessDebugFlags
-        if (len != 4) return st::INFO_LENGTH_MISMATCH;
-        // In NT: DebugFlags is 0 when debugged (no inherit), and 1 when not debugged.
-        u32 flags = is_debugged ? 0 : 1;
-        std::memcpy(gp<void>(buf), &flags, 4);
-        if (u32* r = out_ptr<u32>(ret)) *r = 4;
-        return st::SUCCESS;
-    }
-
-    if (cls == 0x1E) {  // ProcessDebugObjectHandle
-        if (len != 4 && len != 8) return st::INFO_LENGTH_MISMATCH;
-        if (!is_debugged) return 0xC0000353;  // STATUS_PORT_NOT_SET
-        auto dbg = find_debug_object_by_id(debug_obj_id);
-        if (!dbg && p->debug_port && p->debug_port->type == ObjType::DebugObject) dbg = std::static_pointer_cast<DebugObject>(p->debug_port);
-        u64 handle = 0;
-        if (dbg) {
-            handle = handles().insert(dbg, 0x1F000F);
-        } else {
-            handle = ~0ull;
-        }
-        if (len == 8) {
-            std::memcpy(gp<void>(buf), &handle, 8);
-            if (u32* r = out_ptr<u32>(ret)) *r = 8;
-        } else {
-            u32 h32 = static_cast<u32>(handle);
-            std::memcpy(gp<void>(buf), &h32, 4);
-            if (u32* r = out_ptr<u32>(ret)) *r = 4;
-        }
-        return st::SUCCESS;
-    }
-
-    return st::INVALID_INFO_CLASS;
+    std::memcpy(gp<void>(c.arg(2)), &v, size);
+    if (u32* ret = out_ptr<u32>(c.arg(4))) *ret = size;  // last: some give one address for both, and expect the length there
+    return cls == 0x1E && !by.host ? st::PORT_NOT_SET : st::SUCCESS;
 }
 
 // ProcessImageFileMapping: whether the file whose handle is in the buffer is the one that the process runs, under this name or another.
@@ -507,17 +449,14 @@ NTSYS(NtSetInformationProcess) {
         if (is_self_process(c.arg(0))) process().error_mode = *gp<u32>(c.arg(2));
         return st::SUCCESS;
     }
-    if (c.arg32(1) == 0x1F) {  // ProcessDebugFlags
-        if (c.arg32(3) < 4) return st::INFO_LENGTH_MISMATCH;
-        u32 flags = *gp<u32>(c.arg(2));
-        auto rp = remote_process(c.arg(0));
-        if (rp) {
-            rp->debug_flags = flags;
-            if (rp->cell) rp->cell->debug_flags = flags;
-        } else if (is_self_process(c.arg(0))) {
-            process().debug_flags = flags;
-            if (process().cell) process().cell->debug_flags = flags;
-        }
+    if (c.arg32(1) == 0x1F) {  // ProcessDebugFlags: 1 if what it starts is debugged, too
+        if (c.arg32(3) != 4) return st::INFO_LENGTH_MISMATCH;
+        if (!AddressSpace::get().readable(c.arg(2), 4)) return st::ACCESS_VIOLATION;
+        NTSTATUS s = st::SUCCESS;
+        auto p = c.arg(0) == kCurrentProcess ? process_ref() : ref_as<Process>(c.arg(0), ObjType::Process, s);
+        if (!p) return s;
+        p->no_debug_inherit = !(*gp<u32>(c.arg(2)) & 1);
+        if (p->cell) p->cell->no_debug_inherit = p->no_debug_inherit;
         return st::SUCCESS;
     }
     // Routine classes accepted without log spam so .NET/Electron startups do not flood POCKETNT_LOG_LIMIT.
@@ -842,6 +781,21 @@ NTSYS(NtSetContextThread) {
 
 // ---- termination ----------------------------------------------------------------------------
 
+void end_remote(Process& p, u32 status) {
+    const DebuggerLink debugger = debugger_of(p);
+    {
+        win32k::UserGuard user;
+        std::lock_guard lk(wait_mutex());
+        if (p.exit_status != st::PENDING) return;
+        p.exit_status = status;  // the reaper sees the socket close and keeps this status
+        ke::Guard g;
+        if (p.cell && p.cell->exit_status == st::PENDING) p.cell->exit_status = status;
+        if (p.cell) ke::keep_usage(p.cell);
+        win32k::kill_process(p.host_pid);
+    }
+    debug_process_gone(debugger, p.pid, p.main_tid, status);
+}
+
 NTSYS(NtTerminateProcess) {
     u64 h = c.arg(0);
     u32 status = c.arg32(1);
@@ -869,15 +823,7 @@ NTSYS(NtTerminateProcess) {
     }
     if (auto rp = remote_process(h)) {
         if (rp->stand_in) return st::ACCESS_DENIED;
-        win32k::UserGuard user;
-        std::lock_guard lk(wait_mutex());
-        if (rp->exit_status == st::PENDING) {
-            rp->exit_status = status;  // the reaper sees the socket close and keeps this status
-            ke::Guard g;
-            if (rp->cell && rp->cell->exit_status == st::PENDING) rp->cell->exit_status = status;
-            if (rp->cell) ke::keep_usage(rp->cell);
-            win32k::kill_process(rp->host_pid);
-        }
+        end_remote(*rp, status);
         return st::SUCCESS;
     }
     if (!is_self_process(h)) return st::NOT_SUPPORTED;
@@ -933,6 +879,9 @@ constexpr u32 THREAD_CREATE_FLAGS_CREATE_SUSPENDED = 0x1;
 
 NTSYS(NtCreateThreadEx) {
     if (auto rp = remote_process(c.arg(3))) {
+        // Only for its debugger, which breaks into it this way: a thread of another process does not say when it ends yet, so that who
+        // waits for it would wait until the process ends.
+        if (debugger_of(*rp).host != getpid()) return st::NOT_SUPPORTED;
         u64 start = c.arg(4), param = c.arg(5);
         u32 flags = c.arg32(6);
         u64 reserve = c.arg(9), commit = c.arg(8);

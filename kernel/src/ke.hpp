@@ -89,11 +89,11 @@ struct Cell {
     Port* port = nullptr;
     // jobs, and processes that are in one
     Job* job = nullptr;
-    // debug
+    // processes: who debugs it (nt/debug.cpp)
     i32 debug_host_pid = 0;
     u64 debug_object_id = 0;
-    u32 debug_flags = 1;
     bool no_debug_inherit = false;
+    bool debug_kill = false;  // it ends with its debugger
 };
 
 // The lock. Take wait_mutex() first if both are needed. Recursive.

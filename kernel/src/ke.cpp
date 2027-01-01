@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -495,7 +496,6 @@ void detach(u32 status) {
         if (c->type == ObjType::Process && c->debug_host_pid == getpid()) {
             c->debug_host_pid = 0;
             c->debug_object_id = 0;
-            c->debug_flags = 1;
         }
         if (!(c->holders & bit)) continue;
         if (c->type == ObjType::Mutant && c->owner && process_of_thread(c->owner) == pid) {
@@ -1006,7 +1006,8 @@ void answer(Message& q, Message& a) {
                 const u64 cur = addr + done;
                 const u64 chunk = std::min<u64>(len - done, kPage - (cur & (kPage - 1)));
                 if (!as.readable(cur, chunk)) break;
-                std::memcpy(a.data.data() + done, gp<void>(cur), chunk);
+                iovec from{gp<void>(cur), chunk}, to{a.data.data() + done, chunk};
+                if (process_vm_readv(getpid(), &to, 1, &from, 1, 0) != static_cast<ssize_t>(chunk)) break;
                 done += chunk;
             }
             a.data.resize(done);
@@ -1043,11 +1044,15 @@ void answer(Message& q, Message& a) {
                     MemInfo mi{};
                     if (as.query(pbase, mi) && (mi.Protect & 0xF0)) touched_exec = true;
                 }
-                std::memcpy(gp<void>(cur), q.data.data() + done, chunk);
+                // Linux copies, which says so where this process cannot write; this thread would end it with a fault.
+                about_to_write(cur, chunk);
+                iovec from{q.data.data() + done, chunk}, to{gp<void>(cur), chunk};
+                const bool wrote = process_vm_writev(getpid(), &from, 1, &to, 1, 0) == static_cast<ssize_t>(chunk);
                 if (temp_prot) {
                     u32 ignored = 0;
                     as.protect(pbase, psize, old_prot, ignored);
                 }
+                if (!wrote) break;
                 done += chunk;
             }
             if (touched_exec && done) __builtin___clear_cache(gp<char>(addr), gp<char>(addr + done));
