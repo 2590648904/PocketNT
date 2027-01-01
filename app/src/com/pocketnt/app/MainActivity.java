@@ -42,9 +42,11 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** The Windows desktop, and before there is one, its setup. */
 public final class MainActivity extends PanelActivity {
@@ -642,11 +644,11 @@ public final class MainActivity extends PanelActivity {
 
     private void bring(List<Uri> files, boolean open) {
         Link to = session.link();
-        boolean driveD = session.kernel.hasDriveD();
+        Map<String, File> drives = session.kernel.drives();
         new Thread(() -> {
             try {
                 String last = null;
-                for (Uri f : files) last = WindowsFiles.bring(this, f, driveD);
+                for (Uri f : files) last = WindowsFiles.bring(this, f, drives);
                 to.start("pntshell.exe\t" + (open ? "run" : "show") + "\t" + last);
             } catch (IOException e) {
                 main.post(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
