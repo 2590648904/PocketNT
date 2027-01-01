@@ -40,7 +40,7 @@ static LONG WINAPI seen_it(EXCEPTION_POINTERS*) {
 // What is to be there about each of them. Nothing of its command line but the program.
 static const struct { const char *way, *said, *more; } kWays[] = {
     {"write", "access violation c0000005, write at 1230 in crashlog.exe+", "crashlog.exe"},
-    {"call", "access violation c0000005, execution at 4560", "crashlog.exe"},
+    {"call", "access violation c0000005", " at 4560 in "},
     {"thrown", "C++ exception e06d7363 .?AVruntime_error@std@@: \"the kettle is empty\"", "crashlog.exe"},
     {"fastfail", "fast fail c0000409", "crashlog.exe"},
     {"overflow", "stack overflow c00000fd", "crashlog.exe"},

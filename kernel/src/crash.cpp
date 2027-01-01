@@ -131,6 +131,23 @@ u64 stack_of_32(ucontext_t* uc) {
     return cpu && as.readable(cpu, 0xCC) ? *gp<u32>(cpu + 4 + 0xC4) : 0;
 }
 
+// What on a stack looks like the way back from a call.
+std::string stack_calls(u64 sp, int most = 14) {
+    auto& as = AddressSpace::get();
+    const u32 step = g_wow ? 4 : 8;
+    std::string out;
+    int more = 0;
+    for (u32 i = 0; sp && i < 0x400 && more < most; ++i) {
+        const u64 at = sp + i * u64(step);
+        if ((i == 0 || !(at & 0xFFF)) && !as.readable(at, step)) break;
+        const u64 v = g_wow ? *gp<u32>(at) : *gp<u64>(at);
+        if (!after_call(v)) continue;
+        if (more++) out += ", ";
+        out += place(v);
+    }
+    return out;
+}
+
 std::string callers(ucontext_t* uc) {
     auto& as = AddressSpace::get();
     std::string out;
@@ -154,18 +171,8 @@ std::string callers(ucontext_t* uc) {
 #endif
     const bool x64 = g_ec || !kArm;
     if (g_wow || x64) {  // these keep no list of their calls: what on their stack looks like one
-        const u64 sp = g_wow ? stack_of_32(uc) : uc_sp(uc) & ~7ull;
-        const u32 step = g_wow ? 4 : 8;
-        int more = 0;
-        if (sp) out += out.empty() ? "" : "; on its stack: ";
-        for (u32 i = 0; sp && i < 0x400 && more < 14; ++i) {
-            const u64 at = sp + i * u64(step);
-            if ((i == 0 || !(at & 0xFFF)) && !as.readable(at, step)) break;
-            const u64 v = g_wow ? *gp<u32>(at) : *gp<u64>(at);
-            if (!after_call(v)) continue;
-            if (more++) out += ", ";
-            out += place(v);
-        }
+        const std::string on = stack_calls(g_wow ? stack_of_32(uc) : uc_sp(uc) & ~7ull);
+        if (!on.empty()) out += (out.empty() ? "" : "; on its stack: ") + on;
     }
     return out;
 }
@@ -261,7 +268,7 @@ std::string on_the_stack(ucontext_t* uc, u32 status) {
         if (n > 15 || (code == 0xC0000005 && n != 2)) continue;
         if (code != 0xC0000005 && (where < 0x10000 || where >= as.limit() || !as.query(where & ~0xFFFull, m) || !(m.Protect & 0xF0))) continue;
         if (code == 0xE06D7363 && (n < 3 || (p[0] & 0xFFFFFFF0) != 0x19930520)) continue;
-        return exception_of(code, where, p, n, g_wow);
+        return exception_of(code, where, p, n, g_wow) + (at < top ? "\n  called from " + stack_calls(at, 32) : "");
     }
     return {};
 }
