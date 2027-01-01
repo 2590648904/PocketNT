@@ -90,33 +90,36 @@ static HWND front_window() {
 
 // The input language of the window in front, as the two letters Windows' language indicator shows.
 static wchar_t g_lang[8];
+static int g_lang_width;
 
 static void read_language() {
     HWND front = front_window();
     const DWORD tid = front ? GetWindowThreadProcessId(front, nullptr) : 0;
     const LANGID lang = static_cast<LANGID>(LOWORD(GetKeyboardLayout(tid)));
     wchar_t code[16] = L"";
-    if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SISO639LANGNAME, code, 16)) code[0] = 0;
-    for (wchar_t *p = code; *p; ++p)
-        if (*p >= 'a' && *p <= 'z') *p -= 32;
+    // As on Windows it is there only where there is something to choose. The room on a phone's taskbar is small.
+    if (GetKeyboardLayoutList(0, nullptr) > 1) GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SISO639LANGNAME, code, 16);
+    CharUpperW(code);
     lstrcpynW(g_lang, code, 8);
 }
 
-static int lang_width() {
-    if (!g_lang[0]) return 0;
+// Measured once for a drawing: everything on the taskbar asks where it is.
+static void measure_language() {
+    g_lang_width = 0;
+    if (!g_lang[0]) return;
     HDC dc = GetDC(nullptr);
     HGDIOBJ old = SelectObject(dc, ui::font(12));
     SIZE s{};
     GetTextExtentPoint32W(dc, g_lang, lstrlenW(g_lang), &s);
     SelectObject(dc, old);
     ReleaseDC(nullptr, dc);
-    return static_cast<int>(s.cx) + px(16);
+    g_lang_width = static_cast<int>(s.cx) + px(16);
 }
 
 static RECT rect_of(Place p) {
     RECT all = bar();
     const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon,
-              lang_w = lang_width();
+              lang_w = g_lang_width;
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
     int right = all.right - end - clock - battery - lang_w - tray - arrow - px(4), first = g_edge;
@@ -327,6 +330,7 @@ static void look_again() {
 static void draw(HDC to) {
     RECT all = bar();
     if (all.right <= 0) return;
+    measure_language();
     Canvas c(all.right, all.bottom);
     c.fill(all, ui::kBar);
     c.fill({0, 0, all.right, 1}, ui::kBorder);
