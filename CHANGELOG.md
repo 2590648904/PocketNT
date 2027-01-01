@@ -10,6 +10,8 @@
 - **A new taskbar**: programs can be pinned, a program's windows become one button when there are many, and pictures of them show above it. Quick Settings have the
   volume of each program, the brightness and the mouse; the clock opens a calendar; and there are several desktops. No new permission is asked for. By KhanhNguyen9872,
   [#1307](https://github.com/everettjf/PocketNT/pull/1307) ([#968](https://github.com/everettjf/PocketNT/issues/968), [#1059](https://github.com/everettjf/PocketNT/issues/1059)).
+- **Programs that record or share the screen** in the newer way (`Windows.Graphics.Capture`) get the picture of a window, also while another one covers it, or of the whole screen, with
+  or without the pointer ([#1044](https://github.com/everettjf/PocketNT/issues/1044), [#1205](https://github.com/everettjf/PocketNT/issues/1205)).
 - **As on Windows, compared with a real one**: files that a program still has in memory can be deleted and replaced, which updates of programs do; the colours of pictures
   with 16 bits; what programs hear when no pipe has the name they look for.
 

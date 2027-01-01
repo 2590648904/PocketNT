@@ -22,7 +22,7 @@ cp site/static/icon-180.png "$out/pocketnt.png"
 cp build/linux-src/SDL3-*/LICENSE.txt "$out/licenses/SDL.txt"
 sed -E 's#\]\((\.\./)?([a-zA-Z-]+\.md)#](https://github.com/everettjf/PocketNT/blob/main/docs/\2#g' docs/linux.md > "$out/README.md"
 # windows/ goes into System32 and windows32/ into SysWOW64. In a Windows for x64 the drivers for x64 have the plain names.
-drivers="d3d audio sxs ui gl vk"
+drivers="d3d audio capture sxs ui gl vk"
 if [ $cpu = x64 ]; then
     cp build/guest/pntshell64.exe "$out/windows/pntshell.exe"
     for d in $drivers; do cp build/guest/x64/pnt$d.dll "$out/windows/pnt$d.dll"; done

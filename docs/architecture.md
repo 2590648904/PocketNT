@@ -395,6 +395,12 @@ clips, and expressions that move one thing by another. What a program scrolls is
 tells it where that is. `pntui.dll` (`driver/ui`) does so instead: programs get it for this one class, and it passes all else on to Windows' own.
 Shadows, effects and animations by key frames are not drawn.
 
+**Recording a window or the screen** (`Windows.Graphics.Capture`) is the window manager's work too, with a service that says who may.
+`pntcapture.dll` (`driver/capture`) has these classes instead. A thread for each session asks the device `\Device\PntCapture` (`nt/capture.cpp`) for the picture, and is answered when
+something has changed: the screen as the host composed it, or a window out of its own surface, whatever covers it. It compares that with the last one, draws the pointer
+and makes a texture on the program's device, at most 60 times a second. There is no yellow border. The picker
+(`GraphicsCapturePicker`) is not there and says so with an error.
+
 Known limits:
 
 - There is no Direct3D 12 on the GPU, and none of 9: both draw on the processor.

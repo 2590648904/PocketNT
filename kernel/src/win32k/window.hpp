@@ -401,6 +401,7 @@ Rect shadow_bounds(Rect r);
 void damage(Window* w);  // the whole top-level window
 // What DirectComposition shows on top of w and the windows in it, within r of the screen; `to` has the pixel at left, top in its corner.
 void lay_over(Window* w, const Rect& r, u32* to, i32 pitch, i32 left, i32 top);
+bool window_picture(Window* w, const Rect& at, u32* to, bool whole);  // all of w within `at`, a part of the screen
 // Where a window can draw: its rectangle or client area, less what covers it.
 std::vector<Rect> window_extent(Window* w);  // on the screen: all of it, or what its shape leaves
 bool in_window(Window* w, i32 x, i32 y);     // whether that point of the screen belongs to it, by its shape too
@@ -638,6 +639,10 @@ struct Display {
     u32 keyboard_notice = 0;  // KLID to show after a keyboard shortcut, under the user lock
     bool only_keyboard = false;  // Ctrl+Shift found just one keyboard for this language
     std::atomic<u32> reading{0};  // a program looks at the screen's pixels
+    // Programs record the screen or a window (nt/capture.cpp) until then, in now_ms(), and hear of each change.
+    std::atomic<u64> captured_until{0};
+    u64 changes = 1;
+    ShmEvent captured;
     std::atomic<u32> event_log{0};  // the event log service: 1 when a program wants it, 2 when it was started
     std::atomic<u32> workstation{0};  // the same for the one that knows the names of the computer and its workgroup
     std::atomic<u32> translations{0};  // the same for the one that keeps translated code

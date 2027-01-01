@@ -1242,11 +1242,20 @@ static void fix_service(RegNode& n) {
 }
 
 // What programs scroll with: Windows' own hears from the window manager where it is, ours (driver/ui) does without.
-static void fix_tracker(RegNode& n) {
+// And with what they record the screen: Windows' own has the window manager and a service do it, ours (driver/capture) reads the pictures itself.
+static const char16_t* own_class(const std::u16string& name) {
+    if (name.size() < 40) return nullptr;  // most are
+    if (same_name(name, u"Windows.UI.Composition.Interactions.InteractionTracker")) return u"pntui.dll";
+    for (const char16_t* n : {u"Windows.Graphics.Capture.GraphicsCaptureSession", u"Windows.Graphics.Capture.GraphicsCaptureItem",
+                              u"Windows.Graphics.Capture.Direct3D11CaptureFramePool", u"Windows.Graphics.Capture.GraphicsCaptureAccess"})
+        if (same_name(name, n)) return u"pntcapture.dll";
+    return nullptr;
+}
+static void fix_class(RegNode& n, const char16_t* library) {
     for (auto& v : n.values) {
         if (upcase(v.name) != u"DLLPATH") continue;
         std::u16string path(reinterpret_cast<const char16_t*>(v.data.data()), v.data.size() / 2);
-        path = path.substr(0, path.rfind(u'\\') + 1) + u"pntui.dll" + u'\0';
+        path = path.substr(0, path.rfind(u'\\') + 1) + library + u'\0';
         auto* p = reinterpret_cast<const u8*>(path.data());
         v.data.assign(p, p + path.size() * 2);
     }
@@ -1442,7 +1451,7 @@ static void load_hive(RegNode& n) {
             }
         }
     }
-    if (same_name(n.name, u"Windows.UI.Composition.Interactions.InteractionTracker")) fix_tracker(n);
+    if (const char16_t* library = own_class(n.name)) fix_class(n, library);
     if (flags & nk::SymLink) {
         for (auto& v : n.values) {
             if (upcase(v.name) == u"SYMBOLICLINKVALUE" && v.type == reg::REG_LINK) {

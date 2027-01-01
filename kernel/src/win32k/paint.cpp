@@ -50,6 +50,8 @@ void damage(const Rect& r0) {
     bool first = s.dirty.empty();
     s.dirty = unite(s.dirty, r);
     if (first) s.ev.notify_all();
+    ++s.changes;
+    if (now_ms() < s.captured_until) s.captured.notify_all();
 }
 
 Rect shadow_bounds(Rect r) {
@@ -514,6 +516,26 @@ static void put_back(const KeptFrame& f) {
     damage(at);
 }
 
+// What is in w and the windows in it within `at`, whatever covers it, into `to`: as the programs painted it, white where nobody has yet.
+// With `whole`, also what swap chains and DirectComposition show there. False: it has no picture.
+bool window_picture(Window* w, const Rect& at, u32* to, bool whole) {
+    std::fill_n(to, size_t(at.width()) * at.height(), 0u);
+    Window* t = w->canvas();
+    const Rect o = t->rect();
+    const Rect has = (really_visible(w) || (w == t && w->layered)) && t->surf ? intersect(at, Rect{o.left, o.top, o.left + t->surf_w, o.top + t->surf_h}) : Rect{};
+    for (i32 y = has.top; y < has.bottom; ++y) {
+        const u32* from = t->surf + size_t(y - o.top) * t->surf_w + (has.left - o.left);
+        u32* row = to + size_t(y - at.top) * at.width() + (has.left - at.left);
+        for (i32 x = 0; x < has.width(); ++x) row[x] = from[x] == kUndrawn ? 0xFFFFFF : from[x];
+    }
+    if (t->exstyle() & 0x200000 /*WS_EX_NOREDIRECTIONBITMAP*/) {
+        const Rect none = intersect(at, t->client());
+        for (i32 y = none.top; y < none.bottom; ++y) std::fill_n(to + size_t(y - at.top) * at.width() + (none.left - at.left), none.width(), 0);
+    }
+    if (whole) lay_over(w, at, to, at.width(), at.left, at.top);
+    return !has.empty();
+}
+
 // NtUserPrintWindow(hwnd, hdc, flags): PW_CLIENTONLY 1, PW_RENDERFULLCONTENT 2. The window gets no WM_PRINT; it paints itself again,
 // and a copy of it goes to the DC. Without the second flag that is what the window's own bitmap has; with it, what the screen shows
 // of the window if nothing covers it. The flag also says where the picture goes: without it, where the DC's origin and clip region
@@ -546,28 +568,12 @@ NTSYS(NtUserPrintWindow) {
     const Rect at = flags & 1 ? w->client() : w->rect();
     if (at.empty()) return !(flags & 2);
 
-    Window* t = w->canvas();
-    const Rect o = t->rect();
     auto picture = std::make_shared<Bitmap>();
     picture->width = at.width(), picture->height = at.height();
     const size_t count = size_t(at.width()) * at.height();
     picture->pixels = Pixels(count);
-    std::fill_n(picture->pixels.data(), count, 0u);
-    const Rect has = (shows || (w == t && w->layered)) && t->surf ? intersect(at, Rect{o.left, o.top, o.left + t->surf_w, o.top + t->surf_h}) : Rect{};
-    for (i32 y = has.top; y < has.bottom; ++y) {
-        const u32* from = t->surf + size_t(y - o.top) * t->surf_w + (has.left - o.left);
-        u32* to = picture->row(y - at.top) + (has.left - at.left);
-        for (i32 x = 0; x < has.width(); ++x) to[x] = from[x] == kUndrawn ? 0xFFFFFF : from[x];
-    }
-    if (t->exstyle() & 0x200000 /*WS_EX_NOREDIRECTIONBITMAP*/) {
-        const Rect none = intersect(at, t->client());
-        for (i32 y = none.top; y < none.bottom; ++y) std::fill_n(picture->row(y - at.top) + (none.left - at.left), none.width(), 0);
-    }
-    if (flags & 2) {
-        lay_over(w, at, picture->bits(), at.width(), at.left, at.top);
-        if (!has.empty())
-            for (size_t i = 0; i < count; ++i) picture->pixels.data()[i] |= 0xFF000000u;
-    }
+    if (window_picture(w, at, picture->pixels.data(), flags & 2) && (flags & 2))
+        for (size_t i = 0; i < count; ++i) picture->pixels.data()[i] |= 0xFF000000u;
 
     Dc from;
     from.surface = picture;
