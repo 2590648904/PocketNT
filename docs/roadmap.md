@@ -371,7 +371,7 @@ there are four habits, in every version:
 
 **Done when** a version has come out with none of the programs in that set worse than before, and the list of differences from Windows is there and gets shorter.
 
-## 0.6.5: Microsoft 365, and the camera
+## 0.6.5: A new taskbar, the camera, and comparing (done)
 
 - **Before anything else**, the first two habits above are set up: the tests on a real Windows, and the comparison with 0.6.3.
 - **Then MetaTrader**, which also shows whether the comparison finds such a fault: it started with 0.6.1, and since 0.6.2 it ends after 3 seconds as if a debugger watched it ([#1387](https://github.com/everettjf/PocketNT/issues/1387), [#1382](https://github.com/everettjf/PocketNT/issues/1382)).
@@ -388,11 +388,12 @@ there are four habits, in every version:
 - **Programs of older kinds**: Chinese, Japanese and Korean in ANSI programs, and their windows, dialogs and hooks ([#1389](https://github.com/everettjf/PocketNT/issues/1389), [#1390](https://github.com/everettjf/PocketNT/issues/1390), [#1402](https://github.com/everettjf/PocketNT/issues/1402), [#1403](https://github.com/everettjf/PocketNT/issues/1403), [#1404](https://github.com/everettjf/PocketNT/issues/1404)), fonts ([#1391](https://github.com/everettjf/PocketNT/issues/1391), [#1348](https://github.com/everettjf/PocketNT/issues/1348)), and the other pull requests that wait, each tried on both phones.
 - **Smaller repairs**: answers to 32-bit programs that come twice ([#1288](https://github.com/everettjf/PocketNT/issues/1288)), installers that set who may see a service ([#1308](https://github.com/everettjf/PocketNT/issues/1308)), the *Compatibility* tab takes more than one check mark ([#1315](https://github.com/everettjf/PocketNT/issues/1315)), Start after the screen was turned ([#1397](https://github.com/everettjf/PocketNT/issues/1397)), and what the app advises when Android ends Windows ([#1394](https://github.com/everettjf/PocketNT/issues/1394)).
 
-**Done when** a document can be written in Word after signing in, and two programs show the camera's picture.
+**What came of it**: signing in to Microsoft 365 works, but a personal or family subscription does not unlock editing, as Windows' licence service does not run here
+([what was tried](programs.md#microsoft-office)). SD cards and USB drives came with this version already, by The412Banner.
 
 ## 0.6.6: Storage, and touch
 
-- **USB drives and the SD card** as drive letters ([#453](https://github.com/everettjf/PocketNT/issues/453), [#795](https://github.com/everettjf/PocketNT/issues/795), [#1186](https://github.com/everettjf/PocketNT/issues/1186)), and network drives ([#446](https://github.com/everettjf/PocketNT/issues/446), [#929](https://github.com/everettjf/PocketNT/issues/929), [#1008](https://github.com/everettjf/PocketNT/issues/1008)). Other USB devices, as adb and fastboot need them, are a larger step and not promised for this version.
+- **USB drives and the SD card** as drive letters came with 0.6.5; what is left is drives that Android does not mount ([#453](https://github.com/everettjf/PocketNT/issues/453), [#795](https://github.com/everettjf/PocketNT/issues/795), [#1186](https://github.com/everettjf/PocketNT/issues/1186)), and network drives ([#446](https://github.com/everettjf/PocketNT/issues/446), [#929](https://github.com/everettjf/PocketNT/issues/929), [#1008](https://github.com/everettjf/PocketNT/issues/1008)). Other USB devices, as adb and fastboot need them, are a larger step and not promised for this version.
 - Touches that reach programs as touches, and zooming with two fingers ([#698](https://github.com/everettjf/PocketNT/issues/698), [#529](https://github.com/everettjf/PocketNT/issues/529), [#1148](https://github.com/everettjf/PocketNT/issues/1148)), and the virtual mouse's wheel to the left and right ([#1414](https://github.com/everettjf/PocketNT/issues/1414)).
 - .msi packages on Linux ([#1070](https://github.com/everettjf/PocketNT/issues/1070)).
 
