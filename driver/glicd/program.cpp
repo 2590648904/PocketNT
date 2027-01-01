@@ -75,10 +75,10 @@ bool preprocess(ShaderObject& s, int* version, std::string* to) {
     return glsl::preprocess(s.source, macros, to, &s.log);
 }
 // For who works on this: what was not understood goes into files of the directory that POCKETNT_GL_FAILED names.
-void keep(const std::string& text) {
+void keep(const std::string& text, const char* where = "POCKETNT_GL_FAILED") {
     char name[MAX_PATH + 24], dir[MAX_PATH];
     static std::atomic<int> number{0};
-    if (const DWORD n = GetEnvironmentVariableA("POCKETNT_GL_FAILED", dir, sizeof dir); !n || n >= sizeof dir) return;
+    if (const DWORD n = GetEnvironmentVariableA(where, dir, sizeof dir); !n || n >= sizeof dir) return;
     wsprintfA(name, "%s\\%lu-%d.txt", dir, GetCurrentProcessId(), ++number);
     const HANDLE f = CreateFileA(name, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     DWORD done;
@@ -769,6 +769,7 @@ ID3D11ComputeShader* compute_of(Device& d, Program& p, bool swizzled) {
     std::string errors;
     const std::string first = swizzled ? "#define SWIZZLED\n" : "";
     Com<ID3DBlob> code = compile(first + p.l.compute, "main", "cs_5_0", &errors);
+    keep(p.l.compute, "POCKETNT_GL_COMPUTE");
     // Barriers where the compiler does not see that all of a group come to them: OpenGL leaves that to the program.
     // The same for places that several write to.
     std::string with;

@@ -102,9 +102,14 @@ struct Buffer {
     ID3D11Buffer* on_gpu(Device& d, bool for_storage = false);
     void here(Device& d);                 // before anybody looks at `data`
     void given(Device& d);                // after something was put into `data`
-    void lose() { gpu.reset(), views.clear(), storage = newer = false; }
+    void lose() { gpu.reset(), views.clear(), twin.reset(), twin_view.reset(), storage = newer = false; }
     // A part as bytes, or with a format as values: to be read (ID3D11ShaderResourceView) or written.
     ID3D11View* part(Device& d, size_t at, size_t size, DXGI_FORMAT f, int bytes, bool write);
+    // The part as it is now, for a shader that reads it here while it writes to the same buffer there: Direct3D has a buffer for one of both.
+    ID3D11View* as_it_was(Device& d, size_t at, size_t size);
+    Com<ID3D11Buffer> twin;
+    Com<ID3D11ShaderResourceView> twin_view;
+    size_t twin_size = 0;
 };
 
 struct ShaderObject {

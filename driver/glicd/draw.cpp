@@ -461,10 +461,14 @@ UINT stores(Context& c, Device& d, ID3D11UnorderedAccessView* (&written)[64]) {
         if (!p.l.geometry.empty()) x.GSSetShaderResources(UINT(at), 1, &s);
     };
     // First everything is made, since what is made anew goes to another place.
+    auto range = [&](size_t i) -> const Range& { return p.l.buffers[i].counters ? c.counter_ranges[p.buffer_binding[i] & 7] : c.storage_ranges[p.buffer_binding[i]]; };
     for (size_t i = 0; i < p.l.buffers.size(); ++i) {
         const glsl::Block& b = p.l.buffers[i];
-        const Range& r = b.counters ? c.counter_ranges[p.buffer_binding[i] & 7] : c.storage_ranges[p.buffer_binding[i]];
-        ID3D11View* v = r.buffer ? r.buffer->part(d, r.offset, r.size, DXGI_FORMAT_UNKNOWN, 4, b.written) : nullptr;
+        const Range& r = range(i);
+        bool also_written = false;
+        if (!b.written && r.buffer)
+            for (size_t k = 0; k < p.l.buffers.size(); ++k) also_written |= p.l.buffers[k].written && range(k).buffer == r.buffer;
+        ID3D11View* v = !r.buffer ? nullptr : also_written ? r.buffer->as_it_was(d, r.offset, r.size) : r.buffer->part(d, r.offset, r.size, DXGI_FORMAT_UNKNOWN, 4, b.written);
         if (b.written) written[b.binding - p.l.first_written] = static_cast<ID3D11UnorderedAccessView*>(v);
         else look(b.binding, v);
     }

@@ -157,6 +157,42 @@ static void groups() {
     glDispatchCompute(1, 1, 1);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof rounds, r);
     printf("written by all: %u\n", r[1]);
+    // One buffer read as one block and written as another: points made of other points, each by its own list of numbers and weights.
+    constexpr int kFrom = 200, kMade = 3000, kEach = 5;
+    static float points[(kFrom + kMade) * 3], weights[kMade * kEach];
+    static int sizes[kMade], offsets[kMade], indices[kMade * kEach];
+    for (int i = 0; i < kMade; ++i) {
+        sizes[i] = 1 + i % kEach, offsets[i] = i * kEach;
+        for (int k = 0; k < kEach; ++k) indices[i * kEach + k] = (i * 7 + k * 31) % kFrom, weights[i * kEach + k] = float(k + 1);
+    }
+    const GLuint all = storage(0, sizeof points, nullptr);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, all);
+    for (int i = 0; i < kFrom * 3; ++i) points[i] = float(i % 97);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, all), glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, kFrom * 12, points);
+    storage(2, sizeof sizes, sizes), storage(3, sizeof offsets, offsets), storage(4, sizeof indices, indices), storage(5, sizeof weights, weights);
+    const GLuint by = program("clayout(local_size_x = 64) in; uniform int from = 0; uniform int to; uniform int first = 0; uniform int last;\n"
+            "layout(std430, binding = 0) readonly buffer From { float from_points[]; }; layout(std430, binding = 1) writeonly buffer To { float to_points[]; };\n"
+            "layout(std430, binding = 2) readonly buffer Sizes { int sizes[]; }; layout(std430, binding = 3) readonly buffer Offsets { int offsets[]; };\n"
+            "layout(std430, binding = 4) readonly buffer Indices { int indices[]; }; layout(std430, binding = 5) readonly buffer Weights { float weights[]; };\n"
+            "struct Vertex { float data[3]; };\n"
+            "void clear(out Vertex v) { for (int i = 0; i < 3; ++i) v.data[i] = 0; }\n"
+            "Vertex read(int at) { Vertex v; int n = from + at * 3; for (int i = 0; i < 3; ++i) v.data[i] = from_points[n + i]; return v; }\n"
+            "void write(int at, Vertex v) { int n = to + at * 3; for (int i = 0; i < 3; ++i) to_points[n + i] = v.data[i]; }\n"
+            "void add(inout Vertex v, const Vertex w, float by) { for (int i = 0; i < 3; ++i) v.data[i] += by * w.data[i]; }\n"
+            "void main() { int now = int(gl_GlobalInvocationID.x) + first; if (now >= last) return; Vertex sum; clear(sum); int at = offsets[now], n = sizes[now];\n"
+            "  for (int i = 0; i < n; ++i) { int k = at + i; add(sum, read(indices[k]), weights[k]); } write(now, sum); }");
+    auto number = [&](const char* name, int v) { reinterpret_cast<PFNGLUNIFORM1IPROC>(wglGetProcAddress("glUniform1i"))(glGetUniformLocation(by, name), v); };
+    number("to", kFrom * 3), number("last", kMade);
+    glDispatchCompute((kMade + 63) / 64, 1, 1);
+    static float made[(kFrom + kMade) * 3];
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, all), glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof made, made);
+    int wrong = 0, first_wrong = -1;
+    for (int i = 0; i < kMade * 3; ++i) {
+        float want = 0;
+        for (int k = 0; k < sizes[i / 3]; ++k) want += weights[i / 3 * kEach + k] * points[indices[i / 3 * kEach + k] * 3 + i % 3];
+        if (made[kFrom * 3 + i] != want && !wrong++) first_wrong = i;
+    }
+    printf("one buffer, two blocks: %d wrong, first %d\n", wrong, first_wrong);
     well("groups");
 }
 

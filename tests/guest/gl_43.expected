@@ -8,6 +8,7 @@ groups: 32640, 3768, 312, -256, 4 4 1, 3
 indirect groups: 10, 52, 0
 barriers and cases: 2121407
 written by all: 10
+one buffer, two blocks: 0 wrong, first -1
 groups: 0
 an image: ff33ffff
 counted: 256

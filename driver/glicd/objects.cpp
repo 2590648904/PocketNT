@@ -66,6 +66,21 @@ ID3D11View* Buffer::part(Device& d, size_t at, size_t size, DXGI_FORMAT f, int b
     if (FAILED(r)) say("[pntgl] no view of a buffer: from %u, %u bytes, format %d: %08lx", UINT(at), UINT(size), f, r);
     return v.get();
 }
+ID3D11View* Buffer::as_it_was(Device& d, size_t at, size_t size) {
+    ID3D11Buffer* b = on_gpu(d, true);
+    if (!b || at >= data.size()) return nullptr;
+    size = std::min(size ? size : data.size(), data.size() - at) + 3 & ~size_t(3);
+    if (!twin || twin_size != size) {
+        twin.reset(), twin_view.reset(), twin_size = size;
+        const D3D11_BUFFER_DESC w{UINT(size), D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS, 0};
+        D3D11_SHADER_RESOURCE_VIEW_DESC r{DXGI_FORMAT_R32_TYPELESS, D3D11_SRV_DIMENSION_BUFFEREX, {}};
+        r.BufferEx = {0, UINT(size / 4), D3D11_BUFFEREX_SRV_FLAG_RAW};
+        if (FAILED(d.device->CreateBuffer(&w, nullptr, twin.put())) || FAILED(d.device->CreateShaderResourceView(twin.get(), &r, twin_view.put()))) return twin.reset(), nullptr;
+    }
+    const D3D11_BOX part{UINT(at), 0, 0, UINT(at + size), 1, 1};
+    d.context->CopySubresourceRegion(twin.get(), 0, 0, 0, 0, b, 0, &part);
+    return twin_view.get();
+}
 
 namespace {
 
