@@ -13,7 +13,7 @@ int main() {
     const wchar_t* key_path =
         L"SOFTWARE\\Microsoft\\WindowsRuntime\\ActivatableClassId\\PocketNT.Test.SampleClass";
     HKEY key = nullptr;
-    LONG rc = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ, &key);
+    LONG rc = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ | KEY_WOW64_64KEY, &key);
     if (rc != ERROR_SUCCESS) {
         printf("activatable class key missing: %ld\n", rc);
         return 1;
