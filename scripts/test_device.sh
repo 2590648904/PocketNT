@@ -109,6 +109,7 @@ if command -v zig >/dev/null; then
     guest messagepos -luser32
     guest automation -lole32 -loleaut32 -luser32
     guest msgwait -luser32
+    guest dispatchidle -luser32
     guest signals -luser32
     guest threads -lgdi32 -luser32
     guest newapc
@@ -122,6 +123,7 @@ if command -v zig >/dev/null; then
     guest objectinfo -luser32
     guest sameserial
     guest monitorof -luser32
+    guest popupplace -luser32
     guest fullmode -luser32
     guest sharing
     guest shorter
@@ -221,6 +223,7 @@ if command -v zig >/dev/null; then
     guest pieces
     guest unanswered -lrpcrt4
     guest pointers -luser32
+    guest pointermove -luser32
     guest clrhost
     guest connections -lws2_32 -lmswsock -liphlpapi -lsetupapi -lcfgmgr32
     guest datagrams -lws2_32
