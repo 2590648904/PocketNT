@@ -148,10 +148,16 @@ void fill_video_mt(AM_MEDIA_TYPE& mt, bool yuy2, UINT32 w, UINT32 h, UINT32 fps)
     mt.pbFormat = reinterpret_cast<BYTE*>(vih);
 }
 
+// The sizes of driver/common/camera.hpp, each as RGB32 and as YUY2.
+constexpr int kOffers = int(camera::kSizeCount) * 2;
+void fill_offer(AM_MEDIA_TYPE& mt, int i, UINT32 fps) {
+    fill_video_mt(mt, i & 1, camera::kSizes[i / 2].width, camera::kSizes[i / 2].height, fps);
+}
+
 inline BYTE clamp_u8(int v) { return static_cast<BYTE>(v < 0 ? 0 : v > 255 ? 255 : v); }
 
 // Convert tightly-packed NV12 (w x h) to bottom-up BGRA32 (RGB32) or packed YUY2.
-void convert_nv12(const BYTE* nv12, UINT32 w, UINT32 h, bool yuy2, BYTE* dst, UINT32 dst_cap) {
+void convert_nv12(const BYTE* nv12, UINT32 w, UINT32 h, bool yuy2, bool top_down, BYTE* dst, UINT32 dst_cap) {
     const BYTE* y_plane = nv12;
     const BYTE* uv_plane = nv12 + size_t(w) * size_t(h);
     if (yuy2) {
@@ -173,8 +179,8 @@ void convert_nv12(const BYTE* nv12, UINT32 w, UINT32 h, bool yuy2, BYTE* dst, UI
     for (UINT32 r = 0; r < h; ++r) {
         const BYTE* yp = y_plane + size_t(r) * w;
         const BYTE* uvp = uv_plane + size_t(r / 2) * w;
-        // Bottom-up row order for positive biHeight BI_RGB.
-        BYTE* out = dst + size_t(h - 1 - r) * w * 4;
+        // From the bottom up, unless biHeight is negative.
+        BYTE* out = dst + size_t(top_down ? r : h - 1 - r) * w * 4;
         for (UINT32 c = 0; c < w; ++c) {
             int y = int(yp[c]) - 16;
             if (y < 0) y = 0;
@@ -299,35 +305,43 @@ private:
 
 class DsEnumMediaTypes final : public Object<IEnumMediaTypes> {
 public:
-    DsEnumMediaTypes(UINT32 w, UINT32 h, UINT32 fps) : w_(w), h_(h), fps_(fps) {}
+    // first: what the program has set, or null
+    explicit DsEnumMediaTypes(const AM_MEDIA_TYPE* first, UINT32 fps) : fps_(fps) {
+        memset(&first_, 0, sizeof first_);
+        if (first) copy_media_type(&first_, first);
+    }
+    ~DsEnumMediaTypes() override { free_media_type(first_); }
     void* find(REFIID id) override {
         return IsEqualIID(id, kIidIEnumMediaTypes) ? static_cast<IEnumMediaTypes*>(this) : nullptr;
     }
     HRESULT STDMETHODCALLTYPE Next(ULONG c, AM_MEDIA_TYPE** out, ULONG* fetched) override {
         if (!out) return E_POINTER;
         ULONG n = 0;
-        while (n < c && idx_ < 2) {
+        while (n < c && idx_ < count()) {
             auto* mt = static_cast<AM_MEDIA_TYPE*>(CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE)));
             if (!mt) break;
-            fill_video_mt(*mt, idx_ == 1, w_, h_, fps_);
+            if (first_.pbFormat) copy_media_type(mt, &first_);
+            else fill_offer(*mt, int(idx_), fps_);
             out[n++] = mt;
             ++idx_;
         }
         if (fetched) *fetched = n;
         return n == c ? S_OK : S_FALSE;
     }
-    HRESULT STDMETHODCALLTYPE Skip(ULONG c) override { idx_ = std::min<ULONG>(idx_ + c, 2); return idx_ < 2 ? S_OK : S_FALSE; }
+    HRESULT STDMETHODCALLTYPE Skip(ULONG c) override { idx_ = std::min<ULONG>(idx_ + c, count()); return idx_ < count() ? S_OK : S_FALSE; }
     HRESULT STDMETHODCALLTYPE Reset() override { idx_ = 0; return S_OK; }
     HRESULT STDMETHODCALLTYPE Clone(IEnumMediaTypes** out) override {
         if (!out) return E_POINTER;
-        auto* e = new DsEnumMediaTypes(w_, h_, fps_);
+        auto* e = new DsEnumMediaTypes(first_.pbFormat ? &first_ : nullptr, fps_);
         e->idx_ = idx_;
         *out = e;
         return S_OK;
     }
 
 private:
-    UINT32 w_, h_, fps_;
+    ULONG count() const { return first_.pbFormat ? 1 : kOffers; }
+    AM_MEDIA_TYPE first_;
+    UINT32 fps_;
     ULONG idx_ = 0;
 };
 
@@ -339,8 +353,6 @@ class CameraDSPin final : public Object<IPin> {
 public:
     CameraDSPin(CameraDSFilter* filter, UINT32 index, const camera::Info& info)
         : filter_(filter), index_(index) {
-        w_ = info.width ? info.width : camera::kDefaultWidth;
-        h_ = info.height ? info.height : camera::kDefaultHeight;
         fps_ = info.fps ? info.fps : camera::kDefaultFps;
         fill_video_mt(cur_mt_, false, w_, h_, fps_);
         stream_cfg_.owner = this;
@@ -376,18 +388,20 @@ public:
         AM_MEDIA_TYPE try_mt{};
         bool have_mt = false;
         if (pmt) {
-            if (!IsEqualGUID(pmt->majortype, kMajorTypeVideo)) return VFW_E_TYPE_NOT_ACCEPTED;
-            if (!IsEqualGUID(pmt->subtype, kSubTypeRgb32) && !IsEqualGUID(pmt->subtype, kSubTypeYuy2))
-                return VFW_E_TYPE_NOT_ACCEPTED;
+            if (QueryAccept(pmt) != S_OK) return VFW_E_TYPE_NOT_ACCEPTED;
             copy_media_type(&try_mt, pmt);
             have_mt = true;
         }
-        for (int pass = 0; pass < (have_mt ? 1 : 2); ++pass) {
+        {
+            std::lock_guard lk(mu_);
+            if (!have_mt && set_) have_mt = SUCCEEDED(copy_media_type(&try_mt, &cur_mt_));
+        }
+        for (int pass = 0; pass < (have_mt ? 1 : kOffers); ++pass) {
             AM_MEDIA_TYPE mt{};
             if (have_mt) {
                 copy_media_type(&mt, &try_mt);
             } else {
-                fill_video_mt(mt, pass == 1, w_, h_, fps_);
+                fill_offer(mt, pass, fps_);
             }
             HRESULT hr = recv->ReceiveConnection(this, &mt);
             if (SUCCEEDED(hr)) {
@@ -407,6 +421,7 @@ public:
                     alloc_ = alloc;
                     free_media_type(cur_mt_);
                     cur_mt_ = mt;
+                    take_size();
                     if (have_mt) free_media_type(try_mt);
                     return S_OK;
                 }
@@ -465,12 +480,17 @@ public:
     HRESULT STDMETHODCALLTYPE QueryAccept(const AM_MEDIA_TYPE* pmt) override {
         if (!pmt) return E_POINTER;
         if (!IsEqualGUID(pmt->majortype, kMajorTypeVideo)) return S_FALSE;
-        return (IsEqualGUID(pmt->subtype, kSubTypeRgb32) || IsEqualGUID(pmt->subtype, kSubTypeYuy2)) ? S_OK : S_FALSE;
+        if (!IsEqualGUID(pmt->subtype, kSubTypeRgb32) && !IsEqualGUID(pmt->subtype, kSubTypeYuy2)) return S_FALSE;
+        if (!IsEqualGUID(pmt->formattype, kFormatVideoInfo) || pmt->cbFormat < sizeof(VIDEOINFOHEADER) || !pmt->pbFormat) return S_FALSE;
+        const auto& b = reinterpret_cast<const VIDEOINFOHEADER*>(pmt->pbFormat)->bmiHeader;
+        const LONG w = b.biWidth, h = b.biHeight < 0 ? -b.biHeight : b.biHeight;
+        return w >= 16 && h >= 16 && w <= LONG(camera::kMaxWidth) && h <= LONG(camera::kMaxHeight) && !(w & 1) && !(h & 1) ? S_OK : S_FALSE;
     }
 
     HRESULT STDMETHODCALLTYPE EnumMediaTypes(IEnumMediaTypes** out) override {
         if (!out) return E_POINTER;
-        *out = new DsEnumMediaTypes(w_, h_, fps_);
+        std::lock_guard lk(mu_);
+        *out = new DsEnumMediaTypes(set_ ? &cur_mt_ : nullptr, fps_);
         return S_OK;
     }
 
@@ -521,17 +541,12 @@ private:
             if (!pmt) return E_POINTER;
             if (owner->QueryAccept(pmt) != S_OK) return VFW_E_TYPE_NOT_ACCEPTED;
             std::lock_guard lk(owner->mu_);
-            if (pmt->cbFormat >= sizeof(VIDEOINFOHEADER) && pmt->pbFormat) {
-                auto* vih = reinterpret_cast<VIDEOINFOHEADER*>(pmt->pbFormat);
-                if (vih->bmiHeader.biWidth > 0 && vih->bmiHeader.biHeight != 0) {
-                    owner->w_ = static_cast<UINT32>(vih->bmiHeader.biWidth) & ~1u;
-                    owner->h_ = static_cast<UINT32>(std::abs(vih->bmiHeader.biHeight)) & ~1u;
-                }
-                if (vih->AvgTimePerFrame > 0)
-                    owner->fps_ = std::max<UINT32>(1, static_cast<UINT32>(10000000ll / vih->AvgTimePerFrame));
-            }
+            if (owner->connected_) return VFW_E_ALREADY_CONNECTED;
             free_media_type(owner->cur_mt_);
-            return copy_media_type(&owner->cur_mt_, pmt);
+            HRESULT hr = copy_media_type(&owner->cur_mt_, pmt);
+            owner->set_ = SUCCEEDED(hr);
+            owner->take_size();
+            return hr;
         }
         HRESULT STDMETHODCALLTYPE GetFormat(AM_MEDIA_TYPE** out) override {
             if (!out) return E_POINTER;
@@ -545,33 +560,34 @@ private:
         }
         HRESULT STDMETHODCALLTYPE GetNumberOfCapabilities(int* count, int* size) override {
             if (!count || !size) return E_POINTER;
-            *count = 2;
+            *count = kOffers;
             *size = sizeof(VIDEO_STREAM_CONFIG_CAPS);
             return S_OK;
         }
         HRESULT STDMETHODCALLTYPE GetStreamCaps(int idx, AM_MEDIA_TYPE** out_mt, BYTE* scc) override {
             if (!out_mt || !scc) return E_POINTER;
-            if (idx < 0 || idx >= 2) return S_FALSE;
+            if (idx < 0 || idx >= kOffers) return S_FALSE;
             auto* mt = static_cast<AM_MEDIA_TYPE*>(CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE)));
             if (!mt) return E_OUTOFMEMORY;
-            fill_video_mt(*mt, idx == 1, owner->w_, owner->h_, owner->fps_);
+            fill_offer(*mt, idx, owner->fps_);
+            const LONG width = LONG(camera::kSizes[idx / 2].width), height = LONG(camera::kSizes[idx / 2].height);
             *out_mt = mt;
             auto* c = reinterpret_cast<VIDEO_STREAM_CONFIG_CAPS*>(scc);
             memset(c, 0, sizeof *c);
             c->guid = kFormatVideoInfo;
-            c->InputSize = {LONG(owner->w_), LONG(owner->h_)};
-            c->MinCroppingSize = {160, 120};
-            c->MaxCroppingSize = {LONG(camera::kMaxWidth), LONG(camera::kMaxHeight)};
+            c->InputSize = {width, height};
+            c->MinCroppingSize = {width, height};
+            c->MaxCroppingSize = {width, height};
             c->CropGranularityX = 2;
             c->CropGranularityY = 2;
-            c->MinOutputSize = {160, 120};
-            c->MaxOutputSize = {LONG(camera::kMaxWidth), LONG(camera::kMaxHeight)};
+            c->MinOutputSize = {width, height};
+            c->MaxOutputSize = {width, height};
             c->OutputGranularityX = 2;
             c->OutputGranularityY = 2;
             c->MinFrameInterval = 10000000ll / 30;
             c->MaxFrameInterval = 10000000ll / 10;
-            c->MinBitsPerSecond = 160 * 120 * 10 * 16;
-            c->MaxBitsPerSecond = camera::kMaxWidth * camera::kMaxHeight * 30 * 32;
+            c->MinBitsPerSecond = width * height * 10 * 16;
+            c->MaxBitsPerSecond = width * height * 30 * 32;
             return S_OK;
         }
     };
@@ -622,15 +638,15 @@ private:
         }
 
         const DWORD cap = static_cast<DWORD>(sizeof(camera::FrameHeader) + camera::kMaxFrameBytes);
-        std::vector<BYTE> buf(cap);
+        std::vector<BYTE> buf(cap), fitted;
         UINT64 last_seq = 0;
         UINT64 first_ts = 0;
 
         for (;;) {
             IMemInputPin* mem_in = nullptr;
             IMemAllocator* alloc = nullptr;
-            bool yuy2 = false;
-            UINT32 fps = fps_;
+            bool yuy2 = false, top_down = false;
+            UINT32 fps = fps_, w = 0, h_out = 0;
             {
                 std::lock_guard lk(mu_);
                 if (stop_ || !mem_in_ || !alloc_) break;
@@ -639,6 +655,8 @@ private:
                 mem_in->AddRef();
                 alloc->AddRef();
                 yuy2 = IsEqualGUID(cur_mt_.subtype, kSubTypeYuy2);
+                top_down = reinterpret_cast<const VIDEOINFOHEADER*>(cur_mt_.pbFormat)->bmiHeader.biHeight < 0;
+                w = w_, h_out = h_;
             }
 
             camera::Request req{};
@@ -656,8 +674,14 @@ private:
                         BYTE* dst = nullptr;
                         if (SUCCEEDED(smp->GetPointer(&dst)) && dst) {
                             UINT32 sc = static_cast<UINT32>(smp->GetSize());
-                            convert_nv12(buf.data() + sizeof(camera::FrameHeader), h.width, h.height, yuy2, dst, sc);
-                            long out_bytes = static_cast<long>(std::min<UINT32>(sc, yuy2 ? h.width * h.height * 2 : h.width * h.height * 4));
+                            const BYTE* frame = buf.data() + sizeof(camera::FrameHeader);
+                            if (h.width != w || h.height != h_out) {
+                                fitted.resize(size_t(w) * h_out * 3 / 2);
+                                camera::fit_nv12(frame, h.width, h.height, fitted.data(), w, h_out);
+                                frame = fitted.data();
+                            }
+                            convert_nv12(frame, w, h_out, yuy2, top_down, dst, sc);
+                            long out_bytes = static_cast<long>(std::min<UINT32>(sc, w * h_out * (yuy2 ? 2 : 4)));
                             smp->SetActualDataLength(out_bytes);
                             REFERENCE_TIME t0 = static_cast<REFERENCE_TIME>((h.timestamp_ns - first_ts) / 100);
                             REFERENCE_TIME t1 = t0 + static_cast<REFERENCE_TIME>(10000000ull / std::max<UINT32>(fps, 1));
@@ -679,6 +703,15 @@ private:
         CloseHandle(dev);
     }
 
+    // What cur_mt_ says of size and speed. mu_ held.
+    void take_size() {
+        if (cur_mt_.cbFormat < sizeof(VIDEOINFOHEADER) || !cur_mt_.pbFormat) return;
+        const auto* v = reinterpret_cast<const VIDEOINFOHEADER*>(cur_mt_.pbFormat);
+        w_ = static_cast<UINT32>(v->bmiHeader.biWidth), h_ = static_cast<UINT32>(std::abs(v->bmiHeader.biHeight));
+        if (v->AvgTimePerFrame > 0) fps_ = std::max<UINT32>(1, static_cast<UINT32>(10000000ll / v->AvgTimePerFrame));
+    }
+
+    bool set_ = false;  // the program has chosen cur_mt_
     std::mutex mu_;
     CameraDSFilter* filter_ = nullptr;
     UINT32 index_ = 0;

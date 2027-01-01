@@ -40,7 +40,7 @@ fi
 machine=$(adb shell uname -m </dev/null | tr -d '\r')
 if [ "${NO_BUILD:-0}" != 1 ]; then
     ./scripts/build_kernel.sh >/dev/null
-    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntvideo,pntsound} "$PNT_DIR/"
+    adb push -q build/android/{pocketnt,pntgpu,pntvk,pntvideo,pntsound,pntcamera} "$PNT_DIR/"
 fi
 adb shell "mkdir -p $PNT_DIR/rootfs/t"
 adb push -q tests/guest/*.cmd tests/guest/*.vbs tests/guest/*.cs "$PNT_DIR/rootfs/t/"
@@ -50,15 +50,15 @@ if command -v zig >/dev/null; then
     [ "${NO_BUILD:-0}" = 1 ] || { ./scripts/build_driver.sh && ./scripts/build_shell.sh; } >/dev/null
     if [ "$machine" = x86_64 ]; then  # a Windows for x64
         [ -n "${X86:-}" ] || X64=1
-        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui,video}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/x64/pntd3d.dll ] && adb push -q build/guest/x64/pnt{d3d,audio,vk,gl,sxs,ui,video,camera,mf,devenum}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell64.exe ] && adb push -q build/guest/pntshell64.exe "$PNT_DIR/rootfs/Windows/System32/pntshell.exe"
     else
-        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui,video}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
+        [ -f build/guest/pntd3d.dll ] && adb push -q build/guest/pnt{d3d,audio,vk,gl,sxs,ui,video,camera,mf,devenum}{,64}.dll "$PNT_DIR/rootfs/Windows/System32/"
         [ -f build/guest/pntshell.exe ] && adb push -q build/guest/pntshell.exe "$PNT_DIR/rootfs/Windows/System32/"
     fi
     [ -f driver/vulkan/pntvk.json ] && adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/System32/"
     if [ -n "${X86:-}" ]; then
-        for d in d3d audio vk gl sxs ui video; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
+        for d in d3d audio vk gl sxs ui video camera mf devenum; do adb push -q build/guest/pnt${d}32.dll "$PNT_DIR/rootfs/Windows/SysWOW64/pnt$d.dll"; done
         adb push -q driver/vulkan/pntvk.json "$PNT_DIR/rootfs/Windows/SysWOW64/"
         adb shell "cp $PNT_DIR/rootfs/Windows/System32/pntshell.exe $PNT_DIR/rootfs/Windows/SysWOW64/"
     fi
@@ -312,6 +312,7 @@ if command -v zig >/dev/null; then
     guest rows -ld3d11
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     guest wavenames -lole32 -lwinmm
+    guest camera -lole32 -loleaut32 -lmf -lmfplat -lmfreadwrite -lmfuuid -lstrmiids -luuid
     guest loopback -lole32 -luuid
     guest speech -lole32 -luuid
     guest fixeddll
@@ -341,6 +342,7 @@ for n in "${names[@]}"; do
         env=${OLD_LINUX:+POCKETNT_OLD_LINUX=1}
         [ -n "${OLD_CPU:-}" ] && env+=" POCKETNT_OLD_CPU=1"
         [ -n "${UNTRAPPED:-}" ] && env+=" POCKETNT_UNTRAPPED=1"
+        [ "$n" = camera ] && env+=" POCKETNT_CAMERA=test"
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         # A control group as a container with a processor and a half and 1 GB has it (kernel/src/hostinfo.cpp).
         [ "$n" = limits ] && env+=" POCKETNT_CGROUP=$PNT_DIR/rootfs/t/limits" &&

@@ -335,6 +335,51 @@ void write_nv12_from_image(AImage* img, uint32_t cam_index) {
     }
 }
 
+// POCKETNT_CAMERA=test: no camera of the phone, but one with four bars, white, red, green and blue, above black, for the tests. It needs
+// nobody's permission, and what programs make of it can be compared.
+int show_test_picture() {
+    Info& c = g_shared->cameras[0];
+    c = {};
+    snprintf(c.id, sizeof c.id, "test");
+    snprintf(c.name, sizeof c.name, "Test Camera");
+    c.facing = kFacingExternal, c.width = kDefaultWidth, c.height = kDefaultHeight, c.fps = kDefaultFps;
+    g_shared->count.store(1, std::memory_order_release);
+    g_shared->enum_ready.store(1, std::memory_order_release);
+    notify_tick();
+    static constexpr uint8_t kBars[4][3] = {{235, 128, 128}, {82, 90, 240}, {145, 54, 34}, {41, 240, 110}};  // Y, U, V
+    for (uint64_t last = now_ns(); now_ns() - last < 15000000000ull;) {
+        uint32_t w = 0, h = 0;
+        for (ClientSlot& s : g_shared->clients)
+            if (uint32_t pid = s.pid.load(std::memory_order_acquire); pid && kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH) {
+                s.running.store(0, std::memory_order_release);
+                s.pid.compare_exchange_strong(pid, 0);
+            } else if (pid && s.running.load(std::memory_order_acquire)) {
+                w = s.width.load(std::memory_order_relaxed), h = s.height.load(std::memory_order_relaxed);
+            }
+        g_shared->running.store(w ? 1 : 0, std::memory_order_release);
+        if (w) {
+            last = now_ns();
+            const uint64_t seq = g_shared->frame_seq.load(std::memory_order_relaxed) + 1;
+            FrameSlot* f = slot(g_shared, static_cast<uint32_t>(seq));
+            f->seq.store(0, std::memory_order_release);
+            for (uint32_t y = 0; y < h; ++y)
+                for (uint32_t x = 0; x < w; ++x) f->data[y * w + x] = y < h / 2 ? kBars[x * 4 / w][0] : 16;
+            for (uint32_t y = 0; y < h / 2; ++y)
+                for (uint32_t x = 0; x < w; ++x) f->data[(h + y) * w + x] = y < h / 4 ? kBars[x * 4 / w][1 + (x & 1)] : 128;
+            f->timestamp_ns.store(last, std::memory_order_relaxed);
+            f->width.store(w, std::memory_order_relaxed), f->height.store(h, std::memory_order_relaxed);
+            f->stride.store(w, std::memory_order_relaxed), f->format.store(kFormatNv12, std::memory_order_relaxed);
+            f->bytes.store(w * h * 3 / 2, std::memory_order_relaxed), f->cam_index.store(0, std::memory_order_relaxed);
+            f->seq.store(seq, std::memory_order_release);
+            g_shared->frame_seq.store(seq, std::memory_order_release);
+            notify_tick();
+        }
+        usleep(33000);
+    }
+    g_shared->alive.store(0, std::memory_order_release);
+    return 0;
+}
+
 struct ActiveStream {
     uint32_t cam_index = 0;
     uint32_t width = 0;
@@ -523,6 +568,8 @@ int main() {
 
     g_shared->wanted.store(0, std::memory_order_release);
     g_shared->alive.store(1, std::memory_order_release);
+
+    if (const char* kind = getenv("POCKETNT_CAMERA"); kind && !strcmp(kind, "test")) return show_test_picture();
 
     start_binder_thread_pool();
     ACameraManager* mgr = ACameraManager_create();

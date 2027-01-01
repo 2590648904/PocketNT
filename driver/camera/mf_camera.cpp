@@ -285,13 +285,13 @@ private:
             IUnknown* token = nullptr;
             bool have_token = false;
             HANDLE dev = INVALID_HANDLE_VALUE;
-            UINT32 fps = camera::kDefaultFps;
+            UINT32 fps = camera::kDefaultFps, width = 0, height = 0;
             HANDLE wake = nullptr;
             {
                 std::lock_guard lk(mu_);
                 if (stop_ || shutdown_) break;
                 dev = dev_;
-                fps = fps_;
+                fps = fps_, width = width_, height = height_;
                 wake = wake_ev_;
                 if (!tokens_.empty()) {
                     token = tokens_.front();
@@ -334,12 +334,15 @@ private:
 
                 IMFSample* sample = nullptr;
                 IMFMediaBuffer* mbuf = nullptr;
-                if (SUCCEEDED(MFCreateSample(&sample)) && SUCCEEDED(MFCreateMemoryBuffer(h.bytes, &mbuf))) {
+                const UINT32 size = width * height * 3 / 2;
+                if (SUCCEEDED(MFCreateSample(&sample)) && SUCCEEDED(MFCreateMemoryBuffer(size, &mbuf))) {
                     BYTE* dst = nullptr;
                     if (SUCCEEDED(mbuf->Lock(&dst, nullptr, nullptr))) {
-                        memcpy(dst, buf.data() + sizeof(camera::FrameHeader), h.bytes);
+                        const BYTE* frame = buf.data() + sizeof(camera::FrameHeader);
+                        if (h.width == width && h.height == height) memcpy(dst, frame, size);
+                        else camera::fit_nv12(frame, h.width, h.height, dst, width, height);
                         mbuf->Unlock();
-                        mbuf->SetCurrentLength(h.bytes);
+                        mbuf->SetCurrentLength(size);
                         sample->AddBuffer(mbuf);
                         sample->SetSampleTime(static_cast<LONGLONG>(rel_ts_ns / 100));
                         sample->SetSampleDuration(static_cast<LONGLONG>(10000000ull / std::max<UINT32>(fps, 1)));
@@ -375,8 +378,6 @@ private:
 class CameraSource final : public Object<IMFMediaSourceEx> {
 public:
     CameraSource(UINT32 index, const camera::Info& info) : index_(index) {
-        width_ = info.width ? info.width : camera::kDefaultWidth;
-        height_ = info.height ? info.height : camera::kDefaultHeight;
         fps_ = info.fps ? info.fps : camera::kDefaultFps;
         MFCreateEventQueue(&events_);
         MFCreateAttributes(&source_attrs_, 4);
@@ -555,19 +556,20 @@ public:
 
 private:
     void build_descriptor() {
-        IMFMediaType* mt = nullptr;
-        if (FAILED(make_nv12_media_type(width_, height_, fps_, &mt))) return;
-        IMFMediaType* types[1] = {mt};
-        if (SUCCEEDED(MFCreateStreamDescriptor(0, 1, types, &sd_)) && sd_) {
+        IMFMediaType* types[camera::kSizeCount] = {};
+        DWORD n = 0;
+        for (const auto& s : camera::kSizes)
+            if (SUCCEEDED(make_nv12_media_type(s.width, s.height, fps_, &types[n]))) ++n;
+        if (n && SUCCEEDED(MFCreateStreamDescriptor(0, n, types, &sd_)) && sd_) {
             IMFMediaTypeHandler* handler = nullptr;
             if (SUCCEEDED(sd_->GetMediaTypeHandler(&handler)) && handler) {
-                handler->SetCurrentMediaType(mt);
+                handler->SetCurrentMediaType(types[0]);
                 handler->Release();
             }
             IMFStreamDescriptor* sds[1] = {sd_};
             if (SUCCEEDED(MFCreatePresentationDescriptor(1, sds, &pd_)) && pd_) pd_->SelectStream(0);
         }
-        mt->Release();
+        for (DWORD i = 0; i < n; ++i) types[i]->Release();
     }
 
     std::mutex mu_;

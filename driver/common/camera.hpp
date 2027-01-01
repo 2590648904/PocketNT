@@ -7,6 +7,7 @@
 // with the camera daemon. The library talks to the kernel's device \Device\PntCamera; the
 // kernel tracks open streams, forwards requests, and copies NV12 frames into guest buffers.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 namespace camera {
@@ -52,6 +53,32 @@ struct FrameHeader {
     uint32_t bytes;   // valid bytes in payload
     uint32_t cam_index;
 };
+
+// What programs are offered, the usual one first. A camera that has another size, or that another program wants in another one, gives
+// what it has, and each program's picture is cut from the middle of it.
+constexpr struct { uint32_t width, height; } kSizes[] = {{640, 480}, {1280, 720}, {320, 240}};
+constexpr uint32_t kSizeCount = sizeof kSizes / sizeof kSizes[0];
+
+inline void fit_nv12(const uint8_t* from, uint32_t fw, uint32_t fh, uint8_t* to, uint32_t w, uint32_t h) {
+    // The largest part of it with the shape that is wanted.
+    uint32_t cw = fw, ch = fh;
+    if (uint64_t(fw) * h > uint64_t(fh) * w) cw = uint32_t(uint64_t(fh) * w / h) & ~1u;
+    else ch = uint32_t(uint64_t(fw) * h / w) & ~1u;
+    const uint32_t x0 = (fw - cw) / 2 & ~1u, y0 = (fh - ch) / 2 & ~1u;
+    for (uint32_t y = 0; y < h; ++y) {
+        const uint8_t* row = from + size_t(y0 + uint64_t(y) * ch / h) * fw + x0;
+        for (uint32_t x = 0; x < w; ++x) to[size_t(y) * w + x] = row[uint64_t(x) * cw / w];
+    }
+    const uint8_t* colors = from + size_t(fw) * fh;
+    uint8_t* out = to + size_t(w) * h;
+    for (uint32_t y = 0; y < h / 2; ++y) {
+        const uint8_t* row = colors + size_t(y0 / 2 + uint64_t(y) * ch / h) * fw + x0;
+        for (uint32_t x = 0; x < w / 2; ++x) {
+            const uint32_t at = uint32_t(uint64_t(x) * cw / w) * 2;
+            out[size_t(y) * w + x * 2] = row[at], out[size_t(y) * w + x * 2 + 1] = row[at + 1];
+        }
+    }
+}
 
 #ifndef _WIN32
 }
