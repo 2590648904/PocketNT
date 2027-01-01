@@ -6,6 +6,7 @@
 - **OpenGL 4.3**: compute shaders, storage buffers, images that shaders write to, and buffers that stay mapped. Tessellation is not there yet.
 - **Vulkan** for programs of all three architectures, x86, x64 and ARM64.
 - **File Explorer's menus are where they belong**: *File*, *New*, *Properties* and the other drop-down menus of its ribbon opened in the corner of the screen, or were not seen at all ([#1120](https://github.com/everettjf/PocketNT/issues/1120)).
+- **Games in full screen have the whole screen.** One that asks for a smaller screen, as most older games do, was pushed aside by the margin for the phone's round corners, and the taskbar lay over its bottom ([#614](https://github.com/everettjf/PocketNT/issues/614), [#1082](https://github.com/everettjf/PocketNT/issues/1082)).
 - **Dev-C++ shows what a program prints.** So does every console program that a 32-bit program starts in a console of its own ([#396](https://github.com/everettjf/PocketNT/issues/396)).
 - **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
 
