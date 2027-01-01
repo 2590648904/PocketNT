@@ -52,9 +52,8 @@ NTSYS(NtUserGetPointerInfoList) {
     std::memcpy(gp<void>(c.arg(7)), &sample, sizeof(sample));
     return 1;
 }
-NTSYS(NtUserEnableMouseInPointerForThread) {
-    pointer_enabled = c.arg32(0) != 0;
-    if (!pointer_enabled) pointer_message = {};
+NTSYS(NtUserEnableMouseInPointerForThread) {  // takes nothing: it is for good
+    pointer_enabled = true;
     return 1;
 }
 

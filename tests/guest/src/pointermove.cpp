@@ -80,10 +80,10 @@ int main() {
     if (!w) return 2;
     SetForegroundWindow(w);
     // This is the per-thread entry used by XAML; do not opt in other threads.
-    using Enable = BOOL (WINAPI *)(BOOL);
+    using Enable = BOOL (WINAPI *)();
     auto enable = reinterpret_cast<Enable>(GetProcAddress(GetModuleHandleW(L"win32u.dll"),
                                                          "NtUserEnableMouseInPointerForThread"));
-    if (!enable || !enable(TRUE)) return 3;
+    if (!enable || !enable()) return 3;
     bool app = click(w) && pointer_down && pointer_up && info_ok;
     pointer_down = pointer_up = info_ok = false;
     bool filtered = click(w, true) && pointer_down && pointer_up && info_ok;
