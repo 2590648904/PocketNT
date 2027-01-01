@@ -328,10 +328,35 @@ NTSYS(NtResetWriteWatch) { return st::SUCCESS; }
 NTSYS(NtLockVirtualMemory) { return st::SUCCESS; }
 NTSYS(NtUnlockVirtualMemory) { return st::SUCCESS; }
 
+// Where the filter does not see every system call, those in ntdll.dll are another instruction (replace_calls in image.cpp). Who reads
+// or writes code with these services does not hear of it: the sandbox of Chromium reads a few of ntdll's functions in a child, wants to
+// find svc and ret there, and puts copies of them elsewhere in that child. Without them the child ends.
+// Gives how many it changed. With only_count the memory stays as it is.
+static size_t swap_calls(u64 data, u64 n, u64 address, u32 from, u32 to, bool only_count = false) {
+    size_t found = 0;
+    for (u64 at = -address & 3; at + 8 <= n; at += 4) {
+        u32 code[2];
+        std::memcpy(code, gp<u8>(data + at), 8);
+        if ((code[0] & 0xFFE0001F) != from || (code[0] >> 5 & 0xFFFF) >= 0x2000 || code[1] != 0xD65F03C0) continue;
+        ++found;
+        if (only_count) continue;
+        code[0] ^= from ^ to;
+        std::memcpy(gp<u8>(data + at), code, 4);
+    }
+    return found;
+}
+
 // Another process's memory: a child's, through the host.
 static NTSTATUS remote_copy(Process& p, u64 remote, u64 local, u64 n, u64 done_out, bool write) {
+    std::vector<u8> changed;
+    if (write && g_untrapped && swap_calls(local, n, remote, kSvc, kHvc, true)) {
+        changed.assign(gp<u8>(local), gp<u8>(local) + n);
+        local = reinterpret_cast<u64>(changed.data());
+        swap_calls(local, n, remote, kSvc, kHvc);
+    }
     iovec l{gp<void>(local), n}, r{reinterpret_cast<void*>(remote), n};
     ssize_t k = write ? process_vm_writev(p.host_pid, &l, 1, &r, 1, 0) : process_vm_readv(p.host_pid, &l, 1, &r, 1, 0);
+    if (!write && k > 0 && g_untrapped) swap_calls(local, static_cast<u64>(k), remote, kHvc, kSvc);
     if (done_out) *gp<u64>(done_out) = k > 0 ? static_cast<u64>(k) : 0;
     if (k < 0) {
         PN_INFO("[vm] %s of a child's memory failed: %s", write ? "write" : "read", strerror(errno));
@@ -346,6 +371,7 @@ NTSYS(NtReadVirtualMemory) {
     u64 n = c.arg(3);
     if (!AddressSpace::get().readable(c.arg(1), n)) return st::PARTIAL_COPY;
     std::memcpy(gp<void>(c.arg(2)), gp<void>(c.arg(1)), n);
+    if (g_untrapped) swap_calls(c.arg(2), n, c.arg(1), kHvc, kSvc);
     if (c.arg(4)) *gp<u64>(c.arg(4)) = n;
     return st::SUCCESS;
 }
@@ -361,6 +387,7 @@ NTSYS(NtWriteVirtualMemory) {
     u64 n = c.arg(3);
     if (!AddressSpace::get().writable(c.arg(1), n)) return st::PARTIAL_COPY;
     std::memcpy(gp<void>(c.arg(1)), gp<void>(c.arg(2)), n);
+    if (g_untrapped) swap_calls(c.arg(1), n, c.arg(1), kSvc, kHvc);
     if (c.arg(4)) *gp<u64>(c.arg(4)) = n;
     return st::SUCCESS;
 }

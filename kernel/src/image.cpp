@@ -824,6 +824,7 @@ static NTSTATUS map_image_impl(const std::shared_ptr<Section>& sec, u64& base, u
 
 // Where the filter does not see every system call, those in Windows' DLLs become an instruction that always faults.
 static void replace_calls(const Section& sec, u64 base) {
+    if (sec.img.x86()) return;  // the DLLs for 32-bit programs have the same names, and other code
     const std::string& path = sec.host_path;
     const size_t slash = path.rfind('/');
     const char* name = path.c_str() + (slash == std::string::npos ? 0 : slash + 1);

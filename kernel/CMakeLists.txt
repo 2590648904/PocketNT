@@ -21,6 +21,8 @@ if (NOT POCKETNT_FORCE_DYNAMIC)
   # Static, so the only host code the seccomp filter lets through is this binary and the vDSO.
   # Far from where programs are: those that cannot be moved are for 0x400000, where static programs are too.
   target_link_options(pocketnt PRIVATE -static)
+  # The C library's own memory stays out of the lower 4 GB (src/hostmap.cpp).
+  target_link_options(pocketnt PRIVATE -Wl,--wrap=mmap -Wl,--wrap=mmap64)
 endif()
 
 # Makes the root filesystem from an image, in the app and on a computer.
