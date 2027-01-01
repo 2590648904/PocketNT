@@ -282,6 +282,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `newkey` | The security of a new registry key: what it is made with, or what its parent has for the keys below it; labels; what a change does |
 | `addresses` | Code runs at every address below 4 GB that a program can have it at, in 32-bit programs too |
 | `resources` | Files opened only for their resources, also those for another processor, in 32-bit programs too |
+| `fontremoval` | Font files that a program adds and takes back: those of Windows stay, others go when they were taken back as often as they were added |
 | `threads` | Suspending, inspecting, redirecting and ending threads |
 | `signals` | Signals while hundreds of threads wait for something else: none is lost, who waits longest is first, and they are as quick as without |
 | `newapc` | APCs for a thread that has just been made run before its own routine |
