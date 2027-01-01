@@ -30,6 +30,7 @@
 
 #include "boot.hpp"
 #include "hardware.hpp"
+#include "hive_cell.hpp"
 #include "hostgpu.hpp"
 #include "hostinfo.hpp"
 #include "log.hpp"
@@ -81,13 +82,7 @@ public:
 
     // The cell's data (after the size field) and its usable length, or nullptr when out of range.
     const u8* cell(u32 off, u32* len = nullptr) const {
-        u64 at = 0x1000ull + off;
-        if (off == 0xFFFFFFFF || at + 4 > size_) return nullptr;
-        int32_t sz = static_cast<int32_t>(u32at(at));
-        u32 n = static_cast<u32>(sz < 0 ? -sz : sz);
-        if (n < 4 || at + n > size_) return nullptr;
-        if (len) *len = n - 4;
-        return base_ + at + 4;
+        return hive_cell(base_, size_, off, len);
     }
 
     bool big_data() const { return minor_ >= 4; }
