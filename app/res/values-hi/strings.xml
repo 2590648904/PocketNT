@@ -362,4 +362,17 @@
     <string name="external_return_short">फ़ोन</string>
     <string name="external_touchpad_title">टचपैड मोड</string>
     <string name="external_touchpad_hint">1 उँगली: हिलाएँ · टैप: क्लिक · 2 उँगलियाँ: स्क्रॉल / राइट क्लिक · दबाए रखें: खींचें</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">पॉइंटर की गति: %1$d%%</string>
+    <string name="pointer_speed_title">पॉइंटर की गति</string>
+    <string name="pointer_speed_description" formatted="false">25-300%। कैप्चर किए गए माउस, ट्रैकपैड और टचस्क्रीन माउस पर लागू होता है। 100% मूल गति है।</string>
+    <string name="pointer_speed_reset" formatted="false">100% पर रीसेट करें</string>
+    <string name="bar_capture_keyboard">कीबोर्ड कैप्चर करें</string>
+    <string name="keyboard_capture_description">Android 16 और पुराने संस्करणों में, Win और Alt+Tab सहित भौतिक कीबोर्ड की कुंजियाँ Windows को भेजने के लिए सुलभता सेटिंग में PocketNT कीबोर्ड सेवा सक्षम करें। कैप्चर केवल Windows स्क्रीन पर फ़ोकस होने पर लागू होता है; अन्य जगहों पर Android और ऐप मेनू की कुंजियाँ सामान्य रूप से काम करती हैं। सेवा स्क्रीन की सामग्री नहीं पढ़ती।</string>
+    <string name="keyboard_capture_enabled">Windows स्क्रीन पर फ़ोकस होने पर भौतिक कीबोर्ड की कुंजियाँ Windows को भेजी जाती हैं, जिनमें Win, Alt+Tab और कीबोर्ड लेआउट के शॉर्टकट शामिल हैं। Android शॉर्टकट इस्तेमाल करने के लिए दूसरे ऐप पर जाएँ या PocketNT मेनू खोलें।</string>
+    <string name="keyboard_capture_enable">कैप्चर सक्षम करें</string>
+    <string name="keyboard_capture_disable">कैप्चर अक्षम करें</string>
+    <string name="bar_capture_mouse">माउस कैप्चर करें</string>
+    <string name="mouse_capture_on">माउस Windows द्वारा कैप्चर किया गया है। सेटिंग बदलने के लिए स्क्रीन छूकर या टास्कबार के मेनू बटन से PocketNT मेनू खोलें। कैप्चर बंद करने से गेम और बाहरी डिस्प्ले का स्वचालित कैप्चर भी बंद हो जाता है।</string>
 </resources>

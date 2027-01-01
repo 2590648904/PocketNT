@@ -362,4 +362,17 @@
     <string name="external_return_short">ফোন</string>
     <string name="external_touchpad_title">টাচপ্যাড মোড</string>
     <string name="external_touchpad_hint">১ আঙুল: সরানো · ট্যাপ: ক্লিক · ২ আঙুল: স্ক্রল / ডান ক্লিক · ধরে রাখুন: টেনে আনা</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">পয়েন্টারের গতি: %1$d%%</string>
+    <string name="pointer_speed_title">পয়েন্টারের গতি</string>
+    <string name="pointer_speed_description" formatted="false">25-300%। ক্যাপচার করা মাউস, ট্র্যাকপ্যাড এবং টাচস্ক্রিন মাউসের জন্য প্রযোজ্য। 100% হলো মূল গতি।</string>
+    <string name="pointer_speed_reset" formatted="false">100%-এ ফিরিয়ে আনুন</string>
+    <string name="bar_capture_keyboard">কীবোর্ড ক্যাপচার করুন</string>
+    <string name="keyboard_capture_description">Android 16 ও তার আগের সংস্করণে, Win এবং Alt+Tab সহ বাহ্যিক কীবোর্ডের কী Windows-এ পাঠাতে অ্যাক্সেসিবিলিটি সেটিংসে PocketNT কীবোর্ড পরিষেবা চালু করুন। শুধু Windows পর্দায় ফোকাস থাকলে ক্যাপচার হয়; অন্যত্র Android এবং অ্যাপ মেনুতে কীগুলো স্বাভাবিকভাবে কাজ করে। পরিষেবাটি পর্দার বিষয়বস্তু পড়ে না।</string>
+    <string name="keyboard_capture_enabled">Windows পর্দায় ফোকাস থাকলে Win, Alt+Tab এবং কীবোর্ড বিন্যাসের শর্টকাট সহ বাহ্যিক কীবোর্ডের কী Windows-এ যায়। Android শর্টকাট ব্যবহার করতে অন্য অ্যাপে যান বা PocketNT মেনু খুলুন।</string>
+    <string name="keyboard_capture_enable">ক্যাপচার চালু করুন</string>
+    <string name="keyboard_capture_disable">ক্যাপচার বন্ধ করুন</string>
+    <string name="bar_capture_mouse">মাউস ক্যাপচার করুন</string>
+    <string name="mouse_capture_on">মাউস Windows দ্বারা ক্যাপচার করা হয়েছে। সেটিং বদলাতে স্পর্শ করে বা টাস্কবারের মেনু বোতাম দিয়ে PocketNT মেনু খুলুন। ক্যাপচার বন্ধ করলে গেম ও বাহ্যিক ডিসপ্লের স্বয়ংক্রিয় ক্যাপচারও বন্ধ হয়।</string>
 </resources>

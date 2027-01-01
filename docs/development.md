@@ -455,3 +455,68 @@ work is in loops or in Windows. Starting a program is what costs most.
   while debugging, not a source to transcribe.
 - Never commit Windows files. The root is built from the user's own install image.
 - No translator of our own: ARM64 code runs as it is, and x64 code with Prism, unmodified, from the user's Windows.
+
+## Physical keyboard capture
+
+On Android 16 and earlier, choose **Capture keyboard** in the app menu, then enable PocketNT's keyboard
+service in Android's Accessibility settings. Only the user can enable this service. It requests key filtering,
+not screen content. Capture applies while a Windows panel or an external-display Windows view has focus;
+Android apps, the PocketNT menu and dialogs retain their normal keyboard behavior. Disable capture from
+the same menu. Android 17 uses the window's native keyboard-capture API instead.
+
+Test Win, Win+E, Alt+Tab, Alt+Shift+Tab, ordinary typing, key repeats, and releasing a modifier after the
+window loses focus. Check that Win opens Windows Start, Alt+Tab opens the Windows switcher, and Android's
+focused activity stays PocketNT. With the PocketNT menu open or another Android app focused, check that
+Android handles the same shortcuts. Repeat in a program's separate window; test an external display when
+one is available. Physical keyboard layout-switch chords also go to Windows while capture is enabled.
+An Android input method continues to receive ordinary physical typing when capture is disabled.
+
+An attached USB/Bluetooth keyboard is preferred. On a rooted real phone, `tests/android/keyboard.c` can
+also create a temporary USB keyboard through `/dev/uinput`. Build it with the NDK's ARM64 clang, push it
+to `/data/local/tmp`, and run it as root with a command file as stdin. For example, this sends a Win tap
+and then holds Alt+Tab long enough to inspect the switcher:
+
+```text
+key 125 1
+wait 100
+key 125 0
+wait 1500
+key 125 1
+key 125 0
+wait 500
+key 56 1
+key 15 1
+wait 100
+key 15 0
+wait 1500
+key 56 0
+```
+
+The keyboard disappears when the helper exits. `adb shell input keyevent` uses Android's virtual keyboard
+and does not exercise this capture path. Keep existing accessibility services and phone settings as they are;
+if another service consumes a shortcut first, record that limitation.
+
+## Mouse capture
+
+**Capture mouse** in the PocketNT menu is independent of keyboard capture and is available before a
+mouse is connected. The checked setting is saved. Closing the menu captures a connected mouse or
+trackpad while the Windows view has focus; opening the menu or leaving the app releases it. Turning
+the setting off overrides automatic capture requested by games and external displays. The phone and
+external Windows view use the same setting. Captured mouse movement, buttons and scrolling go to
+Windows through Android's pointer-capture API; touch navigation on the phone remains available.
+
+With a physical mouse, check movement at every screen edge, left/right/middle clicks, scrolling,
+disconnecting/reconnecting the mouse, and leaving the app during a drag. Verify `dumpsys input` shows
+pointer capture enabled only while the Windows view has focus and the setting is on. Repeat with the
+setting off and after restarting the app. Android 17 can also deliver trackpad fingers; earlier versions
+use relative mouse events. A temporary mouse from `tests/android/mouse.c` exercises the same real-device
+input path on a rooted phone; it accepts `move DX DY`, `button LINUX_CODE VALUE`, `wheel TICKS`, and
+`wait MILLISECONDS`. Both test helpers destroy their temporary devices on exit.
+
+
+**Pointer speed** in the same menu adjusts relative movement from 25% to 300%, in 5% steps.
+100% preserves the original movement. The setting is saved when confirmed, with a reset to 100%;
+cancel leaves it unchanged. It applies to captured mice/trackpads, the touch-screen mouse and captured
+mouse movement on an external display. Direct touch positions, uncaptured absolute mouse positions,
+scrolling and buttons keep their existing behavior. Test the same relative mouse displacement at 50%,
+100% and 200%, check saved settings after restarting the app, and check cancel and reset.

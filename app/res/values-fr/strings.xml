@@ -362,4 +362,17 @@
     <string name="external_return_short">Téléphone</string>
     <string name="external_touchpad_title">Mode pavé tactile</string>
     <string name="external_touchpad_hint">1 doigt : déplacer · Toucher : clic · 2 doigts : défiler / clic droit · Maintenir : glisser</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Vitesse du pointeur : %1$d%%</string>
+    <string name="pointer_speed_title">Vitesse du pointeur</string>
+    <string name="pointer_speed_description" formatted="false">25-300 %. Pour la souris et le pavé tactile capturés, ainsi que la souris sur écran tactile. 100 % correspond à la vitesse initiale.</string>
+    <string name="pointer_speed_reset" formatted="false">Rétablir à 100 %</string>
+    <string name="bar_capture_keyboard">Capturer le clavier</string>
+    <string name="keyboard_capture_description">Sous Android 16 et les versions antérieures, activez le service de clavier PocketNT dans les paramètres d’accessibilité pour envoyer les touches du clavier physique, y compris Win et Alt+Tab, à Windows. La capture se limite à la vue Windows lorsqu’elle a le focus ; ailleurs, Android et le menu de l’application conservent leur fonctionnement habituel. Le service ne lit pas le contenu de l’écran.</string>
+    <string name="keyboard_capture_enabled">Les touches du clavier physique sont envoyées à Windows lorsque sa vue a le focus, y compris Win, Alt+Tab et les raccourcis de disposition du clavier. Passez à une autre application ou ouvrez le menu PocketNT pour utiliser les raccourcis Android.</string>
+    <string name="keyboard_capture_enable">Activer la capture</string>
+    <string name="keyboard_capture_disable">Désactiver la capture</string>
+    <string name="bar_capture_mouse">Capturer la souris</string>
+    <string name="mouse_capture_on">La souris est capturée par Windows. Ouvrez le menu PocketNT en touchant l’écran ou avec le bouton de menu de la barre des tâches pour modifier ce réglage. Désactiver la capture désactive aussi la capture automatique dans les jeux et sur les écrans externes.</string>
 </resources>

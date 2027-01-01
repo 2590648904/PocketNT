@@ -113,6 +113,16 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <service
+            android:name=".KeyboardCapture"
+            android:label="@string/bar_capture_keyboard"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/keyboard_capture" />
+        </service>
+        <service
             android:name=".SessionService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
