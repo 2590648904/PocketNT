@@ -627,6 +627,10 @@ final class Session implements Link.Listener {
             case "battery_saver":
                 primary = Settings.ACTION_BATTERY_SAVER_SETTINGS;
                 break;
+            case "sound":
+                primary = Settings.Panel.ACTION_VOLUME;
+                fallback = Settings.ACTION_SOUND_SETTINGS;
+                break;
             default:
                 return;
         }

@@ -446,9 +446,14 @@ static Layout layout_of(const Snapshot &s) {
     l.footer = {0, y, l.w, y + foot_h};
     const int btn_s = px(32), by = y + (foot_h - btn_s) / 2;
     l.menu_btn = {l.w - pad - btn_s, by, l.w - pad, by + btn_s};
-    l.sound_btn = {l.menu_btn.left - px(4) - btn_s, by, l.menu_btn.left - px(4), by + btn_s};
-    l.kb_btn = {l.sound_btn.left - px(4) - btn_s, by, l.sound_btn.left - px(4), by + btn_s};
-    l.bat_footer = {pad - px(4), by, l.kb_btn.left - px(8), by + btn_s};
+    int right_edge = l.menu_btn.left;
+    if (s.android_valid) {
+        l.sound_btn = {right_edge - px(4) - btn_s, by, right_edge - px(4), by + btn_s};
+        right_edge = l.sound_btn.left;
+        l.kb_btn = {right_edge - px(4) - btn_s, by, right_edge - px(4), by + btn_s};
+        right_edge = l.kb_btn.left;
+    }
+    l.bat_footer = {pad - px(4), by, right_edge - px(8), by + btn_s};
     l.h = y + foot_h;
     return l;
 }
@@ -462,8 +467,8 @@ static int hit_test(const Layout &l, POINT p) {
     if (PtInRect(&l.mute_btn, p)) return kHitMute;
     if (PtInRect(&l.vol_hit, p)) return kHitVolSlider;
     if (g_now.battery >= 0 && PtInRect(&l.bat_footer, p)) return kHitBatFooter;
-    if (PtInRect(&l.kb_btn, p)) return kHitKeyboard;
-    if (PtInRect(&l.sound_btn, p)) return kHitSoundCpl;
+    if (g_now.android_valid && PtInRect(&l.kb_btn, p)) return kHitKeyboard;
+    if (g_now.android_valid && PtInRect(&l.sound_btn, p)) return kHitSoundCpl;
     if (PtInRect(&l.menu_btn, p)) return kHitAppMenu;
     return kHitNone;
 }
@@ -589,11 +594,13 @@ static void draw_popup() {
                ui::kText, ui::font(12));
     }
 
-    // Bottom-right quick action icons: Keyboard, Sound settings, PocketNT menu
-    if (g_hover == kHitKeyboard) c.round(l.kb_btn, px(6), ui::kHover);
-    c.symbol(0xE765, l.kb_btn, ui::kText, 14);
-    if (g_hover == kHitSoundCpl) c.round(l.sound_btn, px(6), ui::kHover);
-    c.symbol(0xE9E9, l.sound_btn, ui::kText, 14);
+    // Bottom-right quick action icons: Keyboard, Android Volume Panel (on Android), PocketNT menu
+    if (g_now.android_valid) {
+        if (g_hover == kHitKeyboard) c.round(l.kb_btn, px(6), ui::kHover);
+        c.symbol(0xE765, l.kb_btn, ui::kText, 14);
+        if (g_hover == kHitSoundCpl) c.round(l.sound_btn, px(6), ui::kHover);
+        c.symbol(0xE9E9, l.sound_btn, ui::kText, 14);
+    }
     if (g_hover == kHitAppMenu) c.round(l.menu_btn, px(6), ui::kHover);
     c.symbol(0xE700, l.menu_btn, ui::kText, 14);
 
@@ -607,7 +614,13 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     const Layout l = layout_of(g_now);
     switch (msg) {
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && g_shown) hide();
+            if (LOWORD(wp) == WA_INACTIVE && g_shown) {
+                if (lp) PostMessageW(w, WM_APP, 0, 0);  // hide after activate() finishes updating the new active window
+                else hide();
+            }
+            return 0;
+        case WM_APP:
+            if (g_shown && GetActiveWindow() != w) hide();
             return 0;
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) hide();
@@ -727,8 +740,10 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     ui::to_android(L"keyboard", L"");
                     break;
                 case kHitSoundCpl:
-                    hide();
-                    ui::open(L"control.exe", L"mmsys.cpl");
+                    if (g_now.android_valid) {
+                        hide();
+                        ui::to_android(L"settings", L"sound");
+                    }
                     break;
                 case kHitAppMenu:
                     hide();
@@ -803,7 +818,7 @@ bool refresh() {
             next.muted = m;
         }
     }
-    if (!got_android && (g_net_at == 0 || g_shown || now - g_net_at >= 3000)) {
+    if (!got_android && (g_net_at == 0 || now - g_net_at >= 10000)) {
         query_network_iphlp(next, false);
         g_net_at = now;
     }
@@ -901,7 +916,6 @@ bool has_android() { return g_now.android_valid; }
 
 void toggle() {
     if (g_shown) return hide();
-    g_net_at = 0;
     refresh();
     g_shown = true;
     g_hover = kHitNone;

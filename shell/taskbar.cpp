@@ -83,7 +83,7 @@ static int clock_width() {
     if (!g_small && date[0]) GetTextExtentPoint32W(dc, date, lstrlenW(date), &sd);
     SelectObject(dc, old);
     ReleaseDC(nullptr, dc);
-    return std::max<int>(px(52), static_cast<int>(std::max(st.cx, sd.cx)) + px(16));
+    return std::max<int>(px(g_small ? 52 : 64), static_cast<int>(std::max(st.cx, sd.cx)) + px(16));
 }
 
 static RECT rect_of(Place p) {

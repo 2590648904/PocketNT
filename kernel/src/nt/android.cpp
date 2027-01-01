@@ -37,7 +37,7 @@ NTSTATUS android_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& 
         return win32k::tell_display(narrow(verb) + " ") ? st::SUCCESS : 0xC00000A3 /* STATUS_DEVICE_NOT_READY */;
     }
     if (verb == u"settings") {
-        if (what != "internet" && what != "bluetooth" && what != "nfc" && what != "battery_saver")
+        if (what != "internet" && what != "bluetooth" && what != "nfc" && what != "battery_saver" && what != "sound")
             return st::INVALID_PARAMETER;
         return win32k::tell_display("settings " + what) ? st::SUCCESS : 0xC00000A3 /* STATUS_DEVICE_NOT_READY */;
     }
