@@ -255,6 +255,7 @@ static void adopt(Cell* c, const std::shared_ptr<Object>& o) {
 bool share(const std::shared_ptr<Object>& o) {
     if (o->cell) return true;
     Guard g;
+    if (g_detached) return false;
     Cell* c = nullptr;
     switch (o->type) {
         case ObjType::Event: {
@@ -611,6 +612,26 @@ u64 process_of_thread(u64 tid) {
 
 // ---- objects on the way -------------------------------------------------------------------
 
+// A process that ends gives its cells back while it still answers others: from then on it has none to send.
+u64 send_cell(const Object& o) {
+    Guard g;
+    if (g_detached || !o.cell) return 0;
+    o.cell->in_flight++;
+    return reinterpret_cast<u64>(o.cell);
+}
+
+std::shared_ptr<Object> receive_cell(u64 at) {
+    Guard g;
+    Cell* c = reinterpret_cast<Cell*>(at);
+    if (g_detached || !win32k::in_session(at) || c->magic != kCellMagic || !c->in_flight.load()) {
+        logf("[object] what another process sent is not there any more");
+        return nullptr;
+    }
+    auto o = proxy(c);
+    c->in_flight--;
+    return o;
+}
+
 bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<int>& fds) {
     auto send_fd = [&](int fd) {
         int d = fd < 0 ? -1 : fcntl(fd, F_DUPFD_CLOEXEC, 3);
@@ -659,12 +680,10 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
         case ObjType::Thread: {
             auto* t = static_cast<Thread*>(o.get());
             auto p = t->remote ? t->remote : process_ref();
-            if (!p->cell) return false;
             h.kind = 6;
-            h.cell = reinterpret_cast<u64>(p->cell);
+            h.cell = send_cell(*p);
             h.size = t->tid;
-            p->cell->in_flight++;
-            return true;
+            return h.cell != 0;
         }
         case ObjType::Section:
             if (!o->cell) {
@@ -687,9 +706,8 @@ bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<
         if (!share(o)) return false;
     }
     h.kind = 2;
-    h.cell = reinterpret_cast<u64>(o->cell);
-    o->cell->in_flight++;
-    return true;
+    h.cell = send_cell(*o);
+    return h.cell != 0;
 }
 
 std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds) {
@@ -720,13 +738,7 @@ std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds
             f->options = h.options;
             return f;
         }
-        case 2: {
-            Guard g;
-            Cell* c = reinterpret_cast<Cell*>(h.cell);
-            auto o = proxy(c);
-            c->in_flight--;
-            return o;
-        }
+        case 2: return receive_cell(h.cell);
         case 3: {
             auto s = std::make_shared<Section>();
             s->fd = take_fd();
@@ -743,10 +755,9 @@ std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds
         case 4: return make_token(h.size);
         case 5: return open_key_path(h.nt_path);
         case 6: {
-            Guard g;
-            Cell* c = reinterpret_cast<Cell*>(h.cell);
-            auto p = std::static_pointer_cast<Process>(proxy(c));
-            c->in_flight--;
+            auto o = receive_cell(h.cell);
+            if (!o || o->type != ObjType::Process) return nullptr;
+            auto p = std::static_pointer_cast<Process>(o);
             if (!p->remote) return find_thread(h.size);
             return remote_thread(p, h.size);
         }

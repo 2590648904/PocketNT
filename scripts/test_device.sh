@@ -110,6 +110,7 @@ if command -v zig >/dev/null; then
     guest newapc
     guest killed
     guest crashlog
+    guest dying
     guest threadends -lntdll
     guest earlystop
     guest known -luser32 tests/guest/src/known.rc

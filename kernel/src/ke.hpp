@@ -51,8 +51,10 @@ struct Job {
     u32 active_limit() const { return *reinterpret_cast<const u32*>(limits + 40); }
 };
 
+constexpr u32 kCellMagic = 0x4C4C4543;
+
 struct Cell {
-    u32 magic = 0x4C4C4543;
+    u32 magic = kCellMagic;
     ObjType type{};
     bool manual = false, state = false, abandoned = false;
     std::atomic<u32> in_flight{0};  // references on their way to a process
@@ -178,6 +180,9 @@ u64 process_of_thread(u64 tid);
 
 // Describes an object for another process; descriptors are appended to fds (the caller closes
 // them). False if it cannot go.
+// A cell on its way to another process, as a number; 0: there is none. Whoever gets it calls receive_cell, once.
+u64 send_cell(const Object& o);
+std::shared_ptr<Object> receive_cell(u64 cell);
 bool encode_object(const std::shared_ptr<Object>& o, SpecHandle& h, std::vector<int>& fds);
 // Makes it there. fds are what arrived; the ones used are taken over.
 std::shared_ptr<Object> decode_object(const SpecHandle& h, std::vector<int>& fds);

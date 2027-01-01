@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (not released yet)
+## 0.6.0
 
 **Graphics**
 
@@ -36,6 +36,7 @@
 
 **When something goes wrong**
 
+- **One program no longer takes the whole desktop with it** when Task Manager or Windows' error report looks at a program that is just ending. All of Windows closed then ([#1152](https://github.com/everettjf/PocketNT/issues/1152)).
 - **The report says why a program ended**: which one, what happened, in which library and where it was called from, how much memory it and the phone had, and what the last exception was if another program ended it, as browsers do. It is kept over the next starts of Windows, so a report may also be made later.
 - **The report says when Android ended PocketNT**, in words: most often because memory was short. The log notes how memory goes down and which programs have it.
 - **Web addresses are typed once** with keyboards that take up a word again after a dot, such as Samsung's: *discord.com* became *discord.discord.com*. We have no such keyboard here to try it with.
