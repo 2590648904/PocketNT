@@ -128,7 +128,7 @@ NTSTATUS sound_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_len
     }
     if (code == sound::kAppVolume) {
         if (r.value == 1) {
-            const u32 target = static_cast<u32>(r.value2);
+            const u32 target = static_cast<u32>(r.value2 / 8);  // Windows PID = host_pid * 8 (ke.cpp)
             const float g = std::clamp(r.gain[0], 0.0f, 1.0f);
             const u32 bits = std::bit_cast<u32>(g);
             if (target) {
@@ -148,9 +148,10 @@ NTSTATUS sound_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_len
         u32 count = 0;
         for (u32 i = 0; i < sound::kStreams; ++i) {
             Stream& s = all->streams[i];
-            const u32 pid = s.pid.load();
-            if (!pid || s.recording.load() != 0) continue;
-            if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH) continue;
+            const u32 host_pid = s.pid.load();
+            if (!host_pid || s.recording.load() != 0) continue;
+            if (::kill(static_cast<pid_t>(host_pid), 0) != 0 && errno == ESRCH) continue;
+            const u32 win_pid = host_pid * 8;
             const u32 run = s.running.load() ? 1u : 0u;
             const float g = std::clamp(std::bit_cast<float>(s.gain[0].load()), 0.0f, 1.0f);
             const float pk = all->alive
@@ -158,7 +159,7 @@ NTSTATUS sound_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_len
                 : 0.0f;
             bool merged = false;
             for (u32 j = 0; j < count; ++j) {
-                if (list[j].pid == pid) {
+                if (list[j].pid == win_pid) {
                     list[j].running |= run;
                     if (run) list[j].gain = g;
                     list[j].peak = std::max(list[j].peak, pk);
@@ -167,7 +168,7 @@ NTSTATUS sound_ioctl(File& f, u32 code, u64 in, u32 in_len, u64 out, u32 out_len
                 }
             }
             if (!merged && count < cap) {
-                list[count++] = {pid, run, g, pk};
+                list[count++] = {win_pid, run, g, pk};
             }
         }
         if (count) std::memcpy(gp<void>(out), list, count * sizeof(sound::AppLevel));
