@@ -56,6 +56,7 @@ final class ExternalOutput {
     static final String PREF_EXTERNAL_FILL = "external_fill";
     private static final int MAX_DIM = 3840;
     private static final int MIN_W = 320, MIN_H = 240;
+    private static final int AUTO_RETRIES = 6, AUTO_RETRY_MS = 500;
 
     interface Listener {
         void onExternalChanged(boolean active, String displayName, int width, int height);
@@ -72,6 +73,9 @@ final class ExternalOutput {
     private int activeDisplayId = Display.INVALID_DISPLAY;
     private String activeDisplayName = "";
     private int pendingDisplayId = Display.INVALID_DISPLAY;
+    private int retryDisplayId = Display.INVALID_DISPLAY;
+    private int retriesLeft;
+    private final Runnable retry = this::tryAgain;
     private int rawWidth, rawHeight;      // physical pixels of the external display
     private int targetWidth, targetHeight; // desktop pixels sent to kernel
 
@@ -97,13 +101,14 @@ final class ExternalOutput {
             Display d = displayManager.getDisplay(displayId);
             if (d == null || !d.isValid()) return;
             Log.i(Kernel.TAG, "external display added (auto): " + displayId + " (" + d.getName() + ")");
-            project(d);
+            projectByItself(d);
         }
 
         @Override
         public void onDisplayRemoved(int displayId) {
             session.displaysChanged();
             if (displayId == pendingDisplayId) pendingDisplayId = Display.INVALID_DISPLAY;
+            if (displayId == retryDisplayId) stopRetrying();
             if (activeDisplayId != displayId) return;
             Log.i(Kernel.TAG, "external display removed: " + displayId);
             bringBack();
@@ -203,11 +208,35 @@ final class ExternalOutput {
     void checkAutoConnect() {
         if (!isAutoEnabled(app) || isActive() || !session.running()) return;
         Display[] displays = externalDisplays(app);
-        if (displays.length > 0) project(displays[0]);
+        if (displays.length > 0) projectByItself(displays[0]);
+    }
+
+    /**
+     * Without somebody who could tap again. A display that has just been connected may refuse a presentation for a
+     * moment (InvalidDisplayException), though it is valid and takes one a little later: seen with Samsung DeX.
+     */
+    private void projectByItself(Display display) {
+        stopRetrying();
+        retryDisplayId = display.getDisplayId();
+        retriesLeft = AUTO_RETRIES;
+        project(display);
+    }
+
+    private void tryAgain() {
+        if (retryDisplayId == Display.INVALID_DISPLAY || isActive() || !session.running() || !isAutoEnabled(app)) return;
+        Display d = displayManager.getDisplay(retryDisplayId);
+        if (d != null && d.isValid()) project(d);
+    }
+
+    private void stopRetrying() {
+        main.removeCallbacks(retry);
+        retryDisplayId = Display.INVALID_DISPLAY;
+        retriesLeft = 0;
     }
 
     /** Manual toggle: return to phone if active, or pick/project onto an external display. */
     void toggle(Activity activity) {
+        stopRetrying();
         if (isActive()) {
             bringBack();
             return;
@@ -266,9 +295,11 @@ final class ExternalOutput {
             return;
         }
         updateRawSizeFromDisplay(display);
+        ExternalPresentation p = null;
         try {
-            ExternalPresentation p = new ExternalPresentation(windowCtx, display);
+            p = new ExternalPresentation(windowCtx, display);
             p.show();
+            stopRetrying();
             presentation = p;
             view = p.displayView;
             activeDisplayId = display.getDisplayId();
@@ -286,12 +317,21 @@ final class ExternalOutput {
                     + " (" + activeDisplayName + ") " + targetWidth + "x" + targetHeight);
         } catch (RuntimeException e) {
             Log.w(Kernel.TAG, "external: failed to show presentation on display " + display.getDisplayId(), e);
+            // show() has started it before the window was refused, and dismiss() does nothing for one that is not shown.
+            if (p != null && presentation != p) p.onStop();
             closePresentationOnly();
+            if (e instanceof WindowManager.InvalidDisplayException && display.getDisplayId() == retryDisplayId && retriesLeft > 0) {
+                retriesLeft--;
+                main.postDelayed(retry, AUTO_RETRY_MS);
+                return;
+            }
+            stopRetrying();
             Toast.makeText(app, R.string.external_failed, Toast.LENGTH_SHORT).show();
         }
     }
 
     void bringBack() {
+        stopRetrying();
         pendingDisplayId = Display.INVALID_DISPLAY;
         boolean wasActive = isActive();
         closePresentationOnly();
