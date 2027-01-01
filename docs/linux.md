@@ -14,7 +14,7 @@ It is the kernel of the Android app. The archives, `PocketNT-VERSION-linux-x64.t
 
 - A computer with an **ARM64 or x64 processor** and Linux with **memory pages of 4 KB**. `getconf PAGESIZE` has to say `4096`. Some systems for
   ARM64 use 16 or 64 KB; Windows cannot run there.
-- On x64, 32-bit programs need Linux 5.9 or newer and a processor with `fsgsbase` in `/proc/cpuinfo`, as nearly all of the last ten years have it.
+- On x64, 32-bit programs are faster with `fsgsbase` in `/proc/cpuinfo` (Linux 5.9 or newer). Without it they need a Linux with `modify_ldt`.
   It has been tried on Ubuntu 24.04 only.
 - For the desktop, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36), and X11 or Wayland.
 - For the GPU, a **Vulkan driver** of the system, as Mesa and NVIDIA have them. Without one the processor draws.

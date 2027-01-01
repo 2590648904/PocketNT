@@ -66,7 +66,19 @@ pn_signal_begin:
     jz      1f
     wrfsbase %rsi
     jmp     2f
-1:  movl    $0x1002, %edi               // ARCH_SET_FS
+// Without WRFSBASE: a 32-bit TEB has a descriptor in the LDT (trap_x64.cpp), whose selector gives FS its base.
+1:  xorl    %ecx, %ecx
+3:  cmpl    pn_ldt_count(%rip), %ecx
+    jae     5f
+    leaq    pn_ldt_base(%rip), %rax
+    cmpq    %rsi, (%rax,%rcx,8)
+    je      4f
+    incl    %ecx
+    jmp     3b
+4:  leal    7(,%rcx,8), %ecx            // in the LDT, ring 3
+    movl    %ecx, %fs
+    jmp     2f
+5:  movl    $0x1002, %edi               // ARCH_SET_FS
     movl    $158, %eax
     syscall
 2:
@@ -134,7 +146,7 @@ pn_signal_entry:
 
 // void pn_segment(void);  Gives this thread's FS the selector of Linux' data segment and leaves its base as it is. 32-bit code cannot
 // use a segment without a selector, whatever its base is, and WRFSBASE, with which wow64cpu.dll and set_fs change that, does not give it
-// one. (QEMU's own processor does not mind; real ones do.) ARCH_SET_FS would take it away again: 32-bit programs need WRFSBASE.
+// one. (QEMU's own processor does not mind; real ones do.) ARCH_SET_FS would take it away again. Without WRFSBASE set_fs uses the LDT instead.
     .global pn_segment
     .type pn_segment, @function
 pn_segment:
