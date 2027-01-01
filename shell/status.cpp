@@ -1149,13 +1149,13 @@ bool refresh() {
     return bar_changed;
 }
 
-int width() {
+int width(bool percent) {
     int w = px(8) + px(22) + px(22);  // the network and the volume
-    if (g_now.battery >= 0) w += px(26) + px(32);
+    if (g_now.battery >= 0) w += px(26) + (percent ? px(32) : 0);
     return w;
 }
 
-void draw(Canvas &c, const RECT &r, bool hover) {
+void draw(Canvas &c, const RECT &r, bool hover, bool percent) {
     if (g_shown || hover) {
         c.round({r.left + px(2), r.top + px(3), r.right - px(2), r.bottom - px(3)}, px(4),
                 g_shown ? ui::kActive : ui::kHover);
@@ -1172,6 +1172,7 @@ void draw(Canvas &c, const RECT &r, bool hover) {
     if (g_now.battery >= 0) {
         c.symbol(battery_glyph(g_now.battery, g_now.charging, g_now.battery_saver), {x, r.top, x + px(24), r.bottom},
                  g_now.charging || g_now.battery_saver ? ui::kAccent : ui::kText, 20);
+        if (!percent) return;
         x += px(26);
         wchar_t pct[12];
         wsprintfW(pct, L"%d%%", g_now.battery);
@@ -1211,8 +1212,6 @@ void tip(wchar_t *out, int cap) {
 }
 
 bool shown() { return g_shown; }
-
-bool has_android() { return g_now.android_valid; }
 
 void toggle() {
     if (g_shown) return hide();

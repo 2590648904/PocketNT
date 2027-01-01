@@ -279,21 +279,27 @@ void toggle_pin(const std::wstring &path, const std::wstring &name, const std::w
     changed();
 }
 
-static int clock_width() {
+// Measured once for a drawing, see measure(): everything on the taskbar asks where it is.
+static int g_clock_width;
+static wchar_t g_lang[8];  // the input language of the window in front, as the two letters Windows' language indicator shows
+static int g_lang_width;
+
+static void measure() {
     wchar_t time[40] = L"", date[40] = L"";
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
     if (!g_small) GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
     HDC dc = GetDC(nullptr);
     HGDIOBJ old = SelectObject(dc, ui::font(12));
-    SIZE st{}, sd{};
-    GetTextExtentPoint32W(dc, time, lstrlenW(time), &st);
-    if (!g_small && date[0]) GetTextExtentPoint32W(dc, date, lstrlenW(date), &sd);
+    auto width = [&](const wchar_t *text) {
+        SIZE s{};
+        GetTextExtentPoint32W(dc, text, lstrlenW(text), &s);
+        return static_cast<int>(s.cx);
+    };
+    g_clock_width = std::max(px(g_small ? 52 : 64), std::max(width(time), width(date)) + px(16));
+    g_lang_width = g_lang[0] ? width(g_lang) + px(16) : 0;
     SelectObject(dc, old);
     ReleaseDC(nullptr, dc);
-    return std::max<int>(px(g_small ? 52 : 64), static_cast<int>(std::max(st.cx, sd.cx)) + px(16));
 }
-
-static int g_lang_width;  // of the input language, see measure_language()
 
 // Unified taskbar app slot: either a compact pinned icon, an expanded labeled button (for a
 // running pinned or unpinned window), or a combined icon-only app group.
@@ -308,11 +314,11 @@ struct Slot {
 struct BarLayout {
     int first = 0, right = 0;
     int button = 0, search_w = 0, pin_w = 0, end = 0, clock = 0, icon = 0, status_w = 0, lang_w = 0, tray = 0, arrow = 0;
-    int menu_count = 0;
     std::vector<Slot> slots;
 };
 
-static int clock_width();
+// On a phone that is held upright the windows need the room more.
+static bool percent_shown() { return bar().right - 2 * g_edge >= px(600); }
 
 static BarLayout compute_layout() {
     RECT all = bar();
@@ -321,18 +327,18 @@ static BarLayout compute_layout() {
     l.search_w = g_search_box ? px(g_small ? 132 : 168) : 0;
     l.pin_w = px(g_small ? 34 : 42);
     l.end = px(10);
-    l.clock = clock_width();
+    if (!g_clock_width) measure();
+    l.clock = g_clock_width;
     l.icon = px(g_small ? 26 : 30);
-    l.menu_count = status::has_android() ? 0 : 1;
     l.tray = tray::on_bar() * l.icon;
-    l.status_w = status::width();
+    l.status_w = status::width(percent_shown());
     l.lang_w = g_lang_width;
     all.right -= g_edge;
     l.arrow = tray::count() > tray::on_bar() ? l.icon : 0;
     l.right = all.right - l.end - l.clock - l.status_w - l.lang_w - l.tray - l.arrow - px(4);
     l.first = g_edge;
 
-    const int left_fixed = (2 + l.menu_count) * l.button + l.search_w;
+    const int left_fixed = 3 * l.button + l.search_w;
     const int gap_before_apps = px(4);
     const int avail = std::max(0, l.right - l.first - left_fixed - gap_before_apps);
 
@@ -429,9 +435,6 @@ static HWND front_window() {
     return g_active && IsWindow(g_active) ? g_active : nullptr;
 }
 
-// The input language of the window in front, as the two letters Windows' language indicator shows.
-static wchar_t g_lang[8];
-
 static void read_language() {
     HWND front = front_window();
     const DWORD tid = front ? GetWindowThreadProcessId(front, nullptr) : 0;
@@ -443,22 +446,8 @@ static void read_language() {
     lstrcpynW(g_lang, code, 8);
 }
 
-// Measured once for a drawing: everything on the taskbar asks where it is.
-static void measure_language() {
-    g_lang_width = 0;
-    if (!g_lang[0]) return;
-    HDC dc = GetDC(nullptr);
-    HGDIOBJ old = SelectObject(dc, ui::font(12));
-    SIZE s{};
-    GetTextExtentPoint32W(dc, g_lang, lstrlenW(g_lang), &s);
-    SelectObject(dc, old);
-    ReleaseDC(nullptr, dc);
-    g_lang_width = static_cast<int>(s.cx) + px(16);
-}
-
-static RECT rect_of(Place p) {
-    RECT all = bar();
-    const BarLayout l = compute_layout();
+static RECT rect_of(const BarLayout &l, Place p) {
+    const RECT all = bar();
     const int right_edge = all.right - g_edge;
     const int after_start = l.first + l.button;
     const int after_search = after_start + l.search_w;
@@ -466,7 +455,7 @@ static RECT rect_of(Place p) {
         case Part::Start: return {l.first, 0, after_start, all.bottom};
         case Part::Search: return l.search_w ? RECT{after_start, 0, after_search, all.bottom} : RECT{};
         case Part::Tasks: return {after_search, 0, after_search + l.button, all.bottom};
-        case Part::Menu: return l.menu_count ? RECT{after_search + l.button, 0, after_search + 2 * l.button, all.bottom} : RECT{};
+        case Part::Menu: return {after_search + l.button, 0, after_search + 2 * l.button, all.bottom};
         case Part::App:
             if (p.index >= 0 && p.index < static_cast<int>(l.slots.size()))
                 return {l.slots[p.index].x, 0, l.slots[p.index].x + l.slots[p.index].w, all.bottom};
@@ -484,11 +473,13 @@ static RECT rect_of(Place p) {
     }
 }
 
+static RECT rect_of(Place p) { return rect_of(compute_layout(), p); }
+
 static Place place_at(int x) {
     x = std::clamp<int>(x, g_edge, std::max<int>(g_edge, bar().right - g_edge - 1));  // the very corners count too
     const BarLayout l = compute_layout();
     auto in = [&](Place p) {
-        RECT r = rect_of(p);
+        RECT r = rect_of(l, p);
         return x >= r.left && x < r.right;
     };
     for (Part p : {Part::Start, Part::Search, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Lang, Part::Status, Part::Overflow})
@@ -613,7 +604,7 @@ static void tell_reach() {
     static int told = -1;
     int at = 0;
     if (IsWindowVisible(g_window)) {
-        const RECT r = on_screen({status::has_android() ? Part::Status : Part::Menu});
+        const RECT r = on_screen({Part::Menu});
         const POINT middle{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
         DWORD process = 0;
         if (HWND there = WindowFromPoint(middle)) GetWindowThreadProcessId(there, &process);
@@ -674,7 +665,8 @@ static void look_again() {
 static void draw(HDC to) {
     RECT all = bar();
     if (all.right <= 0) return;
-    measure_language();
+    measure();
+    const BarLayout layout = compute_layout();
     Canvas c(all.right, all.bottom);
     c.fill(all, ui::kBar);
     c.fill({0, 0, all.right, 1}, ui::kBorder);
@@ -682,9 +674,9 @@ static void draw(HDC to) {
         c.round({r.left + px(2), r.top + px(3), r.right - px(2), r.bottom - px(3)}, px(4), color);
     };
     if (g_hover.part != Part::None && g_hover.part != Part::Desktop && g_hover.part != Part::App && g_hover.part != Part::Search && g_hover.part != Part::Status)
-        back(rect_of(g_hover), ui::kHover);
+        back(rect_of(layout, g_hover), ui::kHover);
 
-    RECT start = rect_of({Part::Start});
+    RECT start = rect_of(layout, {Part::Start});
     if (start::shown()) back(start, ui::kActive);
     int pane = px(g_small ? 7 : 9), gap = px(1), cx = (start.left + start.right) / 2, cy = all.bottom / 2;
     for (int row = 0; row < 2; row++)
@@ -694,7 +686,7 @@ static void draw(HDC to) {
         }
 
     if (g_search_box) {
-        RECT sr = rect_of({Part::Search});
+        RECT sr = rect_of(layout, {Part::Search});
         RECT pill{sr.left + px(4), sr.top + px(g_small ? 4 : 6), sr.right - px(4), sr.bottom - px(g_small ? 4 : 6)};
         const int rad = (pill.bottom - pill.top) / 2;
         c.round(pill, rad, g_hover.part == Part::Search ? ui::kHover : ui::kField);
@@ -702,10 +694,9 @@ static void draw(HDC to) {
         c.text(ui::word(ui::Word::SearchHint), {pill.left + px(30), pill.top, pill.right - px(10), pill.bottom}, ui::kFaint, ui::font(g_small ? 11 : 12));
     }
 
-    c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, g_small ? 14 : 16);
-    if (!status::has_android()) c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, g_small ? 14 : 16);
+    c.symbol(0xE7C4, rect_of(layout, {Part::Tasks}), ui::kText, g_small ? 14 : 16);
+    c.symbol(0xE700, rect_of(layout, {Part::Menu}), ui::kText, g_small ? 14 : 16);
 
-    const BarLayout layout = compute_layout();
     for (int i = 0; i < static_cast<int>(layout.slots.size()); i++) {
         const Slot &s = layout.slots[i];
         RECT r{s.x, 0, s.x + s.w, all.bottom};
@@ -750,22 +741,22 @@ static void draw(HDC to) {
     }
 
     if (tray::count() > tray::on_bar()) {
-        RECT r = rect_of({Part::Overflow});
+        RECT r = rect_of(layout, {Part::Overflow});
         if (tray::overflow_shown()) back(r, ui::kActive);
         c.symbol(tray::overflow_shown() ? 0xE70D : 0xE70E, r, ui::kText, 10);
     }
     for (int i = 0; i < tray::on_bar(); i++) {
-        RECT r = rect_of({Part::Tray, i});
+        RECT r = rect_of(layout, {Part::Tray, i});
         int side = px(16);
         c.icon(tray::icon(i), (r.left + r.right - side) / 2, (r.bottom - side) / 2, side);
     }
 
-    status::draw(c, rect_of({Part::Status}), g_hover.part == Part::Status);
-    if (g_lang[0]) c.text(g_lang, rect_of({Part::Lang}), ui::kText, ui::font(12), DT_CENTER);
+    status::draw(c, rect_of(layout, {Part::Status}), g_hover.part == Part::Status, percent_shown());
+    if (g_lang[0]) c.text(g_lang, rect_of(layout, {Part::Lang}), ui::kText, ui::font(12), DT_CENTER);
 
     wchar_t time[40], date[40];
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
-    RECT clock = rect_of({Part::Clock});
+    RECT clock = rect_of(layout, {Part::Clock});
     if (g_small) {
         c.text(time, {clock.left + px(4), 0, clock.right - px(8), all.bottom}, ui::kText, ui::font(12), DT_RIGHT);
     } else {
@@ -774,7 +765,7 @@ static void draw(HDC to) {
         c.text(date, {clock.left + px(4), all.bottom / 2, clock.right - px(8), all.bottom - px(4)}, ui::kText, ui::font(12), DT_RIGHT);
     }
     if (tray::unread()) c.round({clock.right - px(6), px(6), clock.right - px(1), px(11)}, px(3), ui::kAccent);
-    RECT edge = rect_of({Part::Desktop});
+    RECT edge = rect_of(layout, {Part::Desktop});
     const bool peek_hot = g_hover.part == Part::Desktop || !g_peeked.empty();
     if (peek_hot) {
         c.round({edge.left + px(2), px(3), edge.right - px(1), all.bottom - px(3)}, px(3),
