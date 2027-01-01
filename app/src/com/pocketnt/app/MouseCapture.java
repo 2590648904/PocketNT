@@ -1,13 +1,35 @@
 package com.pocketnt.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.view.InputDevice;
 import android.view.View;
 
 /** One explicit mouse setting is shared by the phone panel and the external Windows view. */
 final class MouseCapture {
-    static final String PREF = "capture";
+    // true or false: what the user chose. Not there: automatic, which is for games that hold the mouse and for external displays.
+    private static final String PREF = "mouse capture";
+    // Until 0.6.1. Its false only meant that the mouse was not captured always.
+    private static final String OLD_PREF = "capture";
+
+    static boolean isSetting(String key) {
+        return PREF.equals(key) || OLD_PREF.equals(key) || key == null;
+    }
+
+    static boolean wanted(Context context, boolean automatic) {
+        SharedPreferences prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE);
+        if (prefs.contains(PREF)) return prefs.getBoolean(PREF, false);
+        return automatic || prefs.getBoolean(OLD_PREF, false);
+    }
+
+    /** What is so by itself is not kept as a choice: that leads back to automatic. */
+    static void choose(Context context, boolean on, boolean automatic) {
+        SharedPreferences.Editor edit = context.getSharedPreferences("app", Context.MODE_PRIVATE).edit().remove(OLD_PREF);
+        if (on == automatic) edit.remove(PREF);
+        else edit.putBoolean(PREF, on);
+        edit.apply();
+    }
 
     static final String SPEED_PREF = "pointer speed";
     static final int MIN_SPEED = 25, MAX_SPEED = 300, DEFAULT_SPEED = 100;

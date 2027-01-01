@@ -273,7 +273,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private boolean held;  // a game turns its view with the mouse, which would stop at the edge of the screen
 
     private boolean wantsCapture() {
-        return getSharedPreferences("app", MODE_PRIVATE).getBoolean(MouseCapture.PREF, held || isExternalOutputActive());
+        return MouseCapture.wanted(this, held || isExternalOutputActive());
     }
 
     /** Android gives the pointer to one window that has the focus, and takes it back with the focus. */
@@ -319,11 +319,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     };
 
     protected void addCaptureButton() {
-        if (Build.VERSION.SDK_INT < 37)
-            barButton(R.string.bar_capture_keyboard, R.drawable.ic_pc_key, () -> KeyboardCapture.show(this));
         captureButton = barButton(R.string.bar_capture_mouse, R.drawable.ic_menu_capture, () -> {
             boolean on = !wantsCapture();
-            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean(MouseCapture.PREF, on).apply();
+            MouseCapture.choose(this, on, held || isExternalOutputActive());
             matchCapture();
             Toast.makeText(this, on ? R.string.mouse_capture_on : R.string.capture_off, Toast.LENGTH_LONG).show();
         });
@@ -1259,7 +1257,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (on && externalKeys != null) externalKeys.release();
         if (on) showMore(false);
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
-        panel.allowCapturedKeyboard(!on);
         refreshMouseDock();  // it would lie on the bar
         matchCapture();
         if (on) handle.setAlpha(1);

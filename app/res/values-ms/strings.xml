@@ -141,9 +141,7 @@
     <string name="display_apply">Gunakan</string>
     <string name="display_restart_about">Skala paparan baharu akan berkuat kuasa selepas Windows dimulakan semula.</string>
     <string name="bar_mouse">Tetikus</string>
-    <string name="bar_capture">Tetikus dan pad jejak untuk Windows sahaja</string>
     <string name="bar_keys">Papan kekunci fizikal untuk Windows sahaja</string>
-    <string name="capture_on">Gerak isyarat tiga dan empat jari pada pad jejak, serta tepi skrin, kini untuk Windows. Ketik skrin atau butang menu pada bar tugas untuk mendapatkan semula penuding.</string>
     <string name="capture_off">Tetikus kembali dikongsi dengan Android.</string>
     <string name="bar_own_window">Buka dalam tetingkap sendiri</string>
     <string name="bar_shortcut">Tambah pada skrin utama</string>
@@ -363,16 +361,11 @@
     <string name="external_touchpad_title">Mod pad sentuh</string>
     <string name="external_touchpad_hint">1 jari: gerak · Ketik: klik · 2 jari: tatal / klik kanan · Tahan: seret</string>
 
-    <!-- Keyboard and mouse capture -->
+    <!-- Mouse capture -->
     <string name="pointer_speed">Kelajuan penuding: %1$d%%</string>
     <string name="pointer_speed_title">Kelajuan penuding</string>
     <string name="pointer_speed_description" formatted="false">25-300%. Digunakan untuk tetikus dan pad jejak yang ditangkap, serta tetikus skrin sentuh. 100% ialah kelajuan asal.</string>
     <string name="pointer_speed_reset" formatted="false">Tetapkan semula kepada 100%</string>
-    <string name="bar_capture_keyboard">Tangkap papan kekunci</string>
-    <string name="keyboard_capture_description">Pada Android 16 dan lebih lama, dayakan perkhidmatan papan kekunci PocketNT dalam tetapan Kebolehcapaian untuk menghantar kekunci papan kekunci fizikal, termasuk Win dan Alt+Tab, ke Windows. Tangkapan hanya berlaku apabila skrin Windows mempunyai fokus; di tempat lain, kekunci Android dan menu aplikasi berfungsi seperti biasa. Perkhidmatan ini tidak membaca kandungan skrin.</string>
-    <string name="keyboard_capture_enabled">Kekunci papan kekunci fizikal dihantar ke Windows apabila skrinnya mempunyai fokus, termasuk Win, Alt+Tab dan pintasan susun atur papan kekunci. Beralih ke aplikasi lain atau buka menu PocketNT untuk menggunakan pintasan Android.</string>
-    <string name="keyboard_capture_enable">Dayakan tangkapan</string>
-    <string name="keyboard_capture_disable">Lumpuhkan tangkapan</string>
     <string name="bar_capture_mouse">Tangkap tetikus</string>
-    <string name="mouse_capture_on">Tetikus ditangkap oleh Windows. Buka menu PocketNT dengan sentuhan atau butang menu pada bar tugas untuk menukar tetapan. Mematikan tangkapan juga melumpuhkan tangkapan automatik dalam permainan dan pada paparan luaran.</string>
+    <string name="mouse_capture_on">Tetikus ditangkap oleh Windows. Buka menu PocketNT dengan sentuhan atau butang menu pada bar tugas untuk menukar tetapan.</string>
 </resources>

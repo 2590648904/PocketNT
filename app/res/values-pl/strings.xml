@@ -141,9 +141,7 @@
     <string name="display_apply">Zastosuj</string>
     <string name="display_restart_about">Nowa skala zacznie obowiązywać po ponownym uruchomieniu Windows.</string>
     <string name="bar_mouse">Mysz</string>
-    <string name="bar_capture">Mysz i touchpad tylko dla Windows</string>
     <string name="bar_keys">Klawiatura fizyczna tylko dla Windows</string>
-    <string name="capture_on">Gesty trzema i czterema palcami na touchpadzie oraz krawędzie ekranu działają teraz w Windows. Aby odzyskać wskaźnik, dotknij ekranu lub przycisku menu na pasku zadań.</string>
     <string name="capture_off">Mysz znowu działa też w Androidzie.</string>
     <string name="bar_own_window">W osobnym oknie</string>
     <string name="bar_shortcut">Dodaj do ekranu głównego</string>
@@ -363,16 +361,11 @@
     <string name="external_touchpad_title">Tryb touchpada</string>
     <string name="external_touchpad_hint">1 palec: ruch · Stuknięcie: kliknięcie · 2 palce: przewijanie / prawy przycisk · Przytrzymanie: przeciąganie</string>
 
-    <!-- Keyboard and mouse capture -->
+    <!-- Mouse capture -->
     <string name="pointer_speed">Szybkość wskaźnika: %1$d%%</string>
     <string name="pointer_speed_title">Szybkość wskaźnika</string>
     <string name="pointer_speed_description" formatted="false">25-300%. Dotyczy przechwyconej myszy, gładzika i myszy na ekranie dotykowym. 100% oznacza pierwotną szybkość.</string>
     <string name="pointer_speed_reset" formatted="false">Przywróć 100%</string>
-    <string name="bar_capture_keyboard">Przechwytuj klawiaturę</string>
-    <string name="keyboard_capture_description">W Androidzie 16 i starszych włącz usługę klawiatury PocketNT w ustawieniach ułatwień dostępu, aby wysyłać klawisze fizycznej klawiatury, w tym Win i Alt+Tab, do Windows. Przechwytywanie działa tylko wtedy, gdy ekran Windows ma fokus; w innych miejscach klawisze w Androidzie i menu aplikacji działają normalnie. Usługa nie odczytuje zawartości ekranu.</string>
-    <string name="keyboard_capture_enabled">Klawisze fizycznej klawiatury trafiają do Windows, gdy jego ekran ma fokus, w tym Win, Alt+Tab i skróty układu klawiatury. Przełącz się do innej aplikacji lub otwórz menu PocketNT, aby używać skrótów Androida.</string>
-    <string name="keyboard_capture_enable">Włącz przechwytywanie</string>
-    <string name="keyboard_capture_disable">Wyłącz przechwytywanie</string>
     <string name="bar_capture_mouse">Przechwytuj mysz</string>
-    <string name="mouse_capture_on">Mysz jest przechwycona przez Windows. Otwórz menu PocketNT dotykiem lub przyciskiem menu na pasku zadań, aby zmienić ustawienie. Wyłączenie przechwytywania wyłącza też automatyczne przechwytywanie w grach i na zewnętrznym ekranie.</string>
+    <string name="mouse_capture_on">Mysz jest przechwycona przez Windows. Otwórz menu PocketNT dotykiem lub przyciskiem menu na pasku zadań, aby zmienić ustawienie.</string>
 </resources>

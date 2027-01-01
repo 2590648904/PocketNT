@@ -141,9 +141,7 @@
     <string name="display_apply">Применить</string>
     <string name="display_restart_about">Новый масштаб начнёт действовать после перезапуска Windows.</string>
     <string name="bar_mouse">Мышь</string>
-    <string name="bar_capture">Мышь и тачпад только для Windows</string>
     <string name="bar_keys">Физическая клавиатура только для Windows</string>
-    <string name="capture_on">Жесты тремя и четырьмя пальцами на тачпаде и края экрана теперь работают для Windows. Чтобы вернуть указатель, коснитесь экрана или кнопки меню на панели задач.</string>
     <string name="capture_off">Мышь снова работает и в Android.</string>
     <string name="bar_own_window">В отдельном окне</string>
     <string name="bar_shortcut">Добавить на главный экран</string>
@@ -363,16 +361,11 @@
     <string name="external_touchpad_title">Режим тачпада</string>
     <string name="external_touchpad_hint">1 палец: движение · Касание: щелчок · 2 пальца: прокрутка / правый щелчок · Удержание: перетаскивание</string>
 
-    <!-- Keyboard and mouse capture -->
+    <!-- Mouse capture -->
     <string name="pointer_speed">Скорость указателя: %1$d%%</string>
     <string name="pointer_speed_title">Скорость указателя</string>
     <string name="pointer_speed_description" formatted="false">25-300%. Применяется к захваченным мыши и тачпаду, а также к мыши на сенсорном экране. 100% — исходная скорость.</string>
     <string name="pointer_speed_reset" formatted="false">Сбросить до 100%</string>
-    <string name="bar_capture_keyboard">Захват клавиатуры</string>
-    <string name="keyboard_capture_description">В Android 16 и более ранних версиях включите службу клавиатуры PocketNT в настройках специальных возможностей, чтобы передавать нажатия физической клавиатуры, включая Win и Alt+Tab, в Windows. Захват действует только когда экран Windows в фокусе; в остальных случаях клавиши в Android и меню приложения работают как обычно. Служба не читает содержимое экрана.</string>
-    <string name="keyboard_capture_enabled">Когда экран Windows в фокусе, нажатия физической клавиатуры передаются в Windows, включая Win, Alt+Tab и сочетания для смены раскладки. Переключитесь в другое приложение или откройте меню PocketNT, чтобы использовать сочетания Android.</string>
-    <string name="keyboard_capture_enable">Включить захват</string>
-    <string name="keyboard_capture_disable">Выключить захват</string>
     <string name="bar_capture_mouse">Захват мыши</string>
-    <string name="mouse_capture_on">Мышь захвачена Windows. Чтобы изменить настройку, откройте меню PocketNT касанием или кнопкой меню на панели задач. Отключение захвата также отключает автоматический захват в играх и на внешнем экране.</string>
+    <string name="mouse_capture_on">Мышь захвачена Windows. Чтобы изменить настройку, откройте меню PocketNT касанием или кнопкой меню на панели задач.</string>
 </resources>

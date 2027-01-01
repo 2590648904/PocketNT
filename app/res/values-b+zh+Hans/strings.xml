@@ -139,9 +139,7 @@
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
-    <string name="bar_capture">鼠标和触控板只给 Windows 用</string>
     <string name="bar_keys">实体键盘只给 Windows 用</string>
-    <string name="capture_on">现在触控板的三指、四指手势和屏幕边缘都归 Windows。点一下屏幕，或点任务栏上的菜单按钮，就能拿回指针。</string>
     <string name="capture_off">鼠标重新和 Android 共用。</string>
     <string name="bar_own_window">独立窗口</string>
     <string name="bar_shortcut">添加到主屏幕</string>
@@ -380,11 +378,6 @@
     <string name="external_pad_gestures">轻点单击\n长按后滑动拖移\n双指滑动滚屏\n双指轻点右击</string>
     <string name="external_controls">手机控制</string>
 
-    <string name="bar_capture_keyboard">捕获键盘</string>
-    <string name="keyboard_capture_description">Android 16 及更早版本需要在辅助功能设置中启用 PocketNT 键盘服务，才能将实体键盘的 Win、Alt+Tab 等按键传给 Windows。仅在 Windows 画面获得焦点时捕获；其他应用和 PocketNT 菜单保留原有按键行为。服务不读取屏幕内容。</string>
-    <string name="keyboard_capture_enabled">Windows 画面获得焦点时，实体键盘按键会传入 Windows，包括 Win、Alt+Tab 和键盘布局快捷键。切换到其他应用或打开 PocketNT 菜单即可使用 Android 快捷键。</string>
-    <string name="keyboard_capture_enable">启用捕获</string>
-    <string name="keyboard_capture_disable">停用捕获</string>
     <string name="bar_capture_mouse">捕获鼠标</string>
-    <string name="mouse_capture_on">鼠标已由 Windows 捕获。触摸屏幕或点击任务栏菜单按钮打开 PocketNT 菜单，即可更改设置。关闭后，游戏和外接显示器也不会自动捕获鼠标。</string>
+    <string name="mouse_capture_on">鼠标已由 Windows 捕获。触摸屏幕或点击任务栏菜单按钮打开 PocketNT 菜单，即可更改设置。</string>
 </resources>

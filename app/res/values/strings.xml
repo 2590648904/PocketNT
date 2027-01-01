@@ -151,9 +151,7 @@
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
     <string name="bar_mouse">Mouse</string>
-    <string name="bar_capture">Mouse and trackpad for Windows only</string>
     <string name="bar_keys">Keyboard with keys for Windows only</string>
-    <string name="capture_on">Three and four fingers on the trackpad, and the edges of the screen, are for Windows now. Tap the screen, or the menu button of the taskbar, to get the pointer back.</string>
     <string name="capture_off">The mouse is shared with Android again.</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
@@ -400,11 +398,6 @@
     <string name="external_pad_gestures">Tap to click\nHold, then slide to drag\nTwo fingers to scroll\nTap with two fingers\nto right-click</string>
     <string name="external_controls">Control Windows from this phone</string>
 
-    <string name="bar_capture_keyboard">Capture keyboard</string>
-    <string name="keyboard_capture_description">On Android 16 and earlier, enable the PocketNT keyboard service in Accessibility settings to send physical keyboard keys, including Win and Alt+Tab, to Windows. Capture is limited to the focused Windows screen; Android and the app menu keep their usual keys elsewhere. The service does not read screen content.</string>
-    <string name="keyboard_capture_enabled">Physical keyboard keys go to Windows while its screen has focus, including Win, Alt+Tab and keyboard layout shortcuts. Switch to another app or open the PocketNT menu to use Android shortcuts.</string>
-    <string name="keyboard_capture_enable">Enable capture</string>
-    <string name="keyboard_capture_disable">Disable capture</string>
     <string name="bar_capture_mouse">Capture mouse</string>
-    <string name="mouse_capture_on">The mouse is captured by Windows. Open the PocketNT menu with a touch or the taskbar menu button to change the setting. Turning capture off also disables automatic game and external-display capture.</string>
+    <string name="mouse_capture_on">The mouse is captured by Windows. Open the PocketNT menu with a touch or the taskbar menu button to change the setting.</string>
 </resources>

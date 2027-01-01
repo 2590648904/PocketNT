@@ -268,9 +268,7 @@
     <string name="gpu_off">الصور غير صحيحة؟ ارسم بدون معالج الرسوميات</string>
     <string name="gpu_next_start">يسري من التشغيل القادم لويندوز</string>
     <string name="bar_mouse">الفأرة</string>
-    <string name="bar_capture">الفأرة ولوحة اللمس لنظام Windows فقط</string>
     <string name="bar_keys">لوحة المفاتيح الفعلية لنظام Windows فقط</string>
-    <string name="capture_on">إيماءات الأصابع الثلاثة والأربعة على لوحة اللمس وحواف الشاشة أصبحت لنظام Windows. المس الشاشة أو زر القائمة في شريط المهام لاستعادة المؤشر.</string>
     <string name="capture_off">عادت الفأرة مشتركة مع Android.</string>
     <string name="mouse_left">يسار</string>
     <string name="mouse_right">يمين</string>
@@ -357,16 +355,11 @@
     <string name="external_touchpad_title">وضع لوحة اللمس</string>
     <string name="external_touchpad_hint">إصبع واحد: تحريك · نقرة: نقر · إصبعان: تمرير / نقر بالزر الأيمن · ضغط مطوّل: سحب</string>
 
-    <!-- Keyboard and mouse capture -->
+    <!-- Mouse capture -->
     <string name="pointer_speed">سرعة المؤشر: %1$d%%</string>
     <string name="pointer_speed_title">سرعة المؤشر</string>
     <string name="pointer_speed_description" formatted="false">25-300%. ينطبق على الفأرة ولوحة اللمس أثناء الالتقاط وفأرة الشاشة اللمسية. 100% هي السرعة الأصلية.</string>
     <string name="pointer_speed_reset" formatted="false">إعادة الضبط إلى 100%</string>
-    <string name="bar_capture_keyboard">التقاط لوحة المفاتيح</string>
-    <string name="keyboard_capture_description">في Android 16 والإصدارات الأقدم، فعّل خدمة لوحة مفاتيح PocketNT في إعدادات تسهيل الاستخدام لإرسال مفاتيح لوحة المفاتيح الفعلية، بما فيها Win وAlt+Tab، إلى Windows. يقتصر الالتقاط على شاشة Windows عندما تكون موضع التركيز؛ وتعمل المفاتيح كالمعتاد في Android وقائمة التطبيق في الحالات الأخرى. لا تقرأ الخدمة محتوى الشاشة.</string>
-    <string name="keyboard_capture_enabled">تُرسل مفاتيح لوحة المفاتيح الفعلية إلى Windows عندما تكون شاشته موضع التركيز، بما فيها Win وAlt+Tab واختصارات تخطيط لوحة المفاتيح. انتقل إلى تطبيق آخر أو افتح قائمة PocketNT لاستخدام اختصارات Android.</string>
-    <string name="keyboard_capture_enable">تفعيل الالتقاط</string>
-    <string name="keyboard_capture_disable">تعطيل الالتقاط</string>
     <string name="bar_capture_mouse">التقاط الفأرة</string>
-    <string name="mouse_capture_on">يلتقط Windows الفأرة. افتح قائمة PocketNT باللمس أو بزر القائمة في شريط المهام لتغيير الإعداد. يؤدي إيقاف الالتقاط أيضًا إلى تعطيل الالتقاط التلقائي للألعاب والشاشة الخارجية.</string>
+    <string name="mouse_capture_on">يلتقط Windows الفأرة. افتح قائمة PocketNT باللمس أو بزر القائمة في شريط المهام لتغيير الإعداد.</string>
 </resources>

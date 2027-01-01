@@ -124,9 +124,7 @@
     <string name="display_apply">Terapkan</string>
     <string name="display_restart_about">Skala tampilan yang baru akan berlaku setelah Windows dimulai ulang.</string>
     <string name="bar_mouse">Mouse</string>
-    <string name="bar_capture">Mouse dan touchpad khusus untuk Windows</string>
     <string name="bar_keys">Keyboard fisik khusus untuk Windows</string>
-    <string name="capture_on">Gestur tiga dan empat jari di touchpad serta tepi layar sekarang digunakan untuk Windows. Ketuk layar atau tombol menu di taskbar untuk mendapatkan kembali pointer.</string>
     <string name="capture_off">Mouse kembali digunakan bersama Android.</string>
     <string name="bar_own_window">Di jendela sendiri</string>
     <string name="bar_shortcut">Tambahkan ke layar utama</string>
@@ -332,16 +330,11 @@
     <string name="external_touchpad_title">Mode touchpad</string>
     <string name="external_touchpad_hint">1 jari: gerakkan · Ketuk: klik · 2 jari: gulir / klik kanan · Tahan: seret</string>
 
-    <!-- Keyboard and mouse capture -->
+    <!-- Mouse capture -->
     <string name="pointer_speed">Kecepatan penunjuk: %1$d%%</string>
     <string name="pointer_speed_title">Kecepatan penunjuk</string>
     <string name="pointer_speed_description" formatted="false">25-300%. Berlaku untuk mouse dan trackpad yang ditangkap, serta mouse layar sentuh. 100% adalah kecepatan semula.</string>
     <string name="pointer_speed_reset" formatted="false">Atur ulang ke 100%</string>
-    <string name="bar_capture_keyboard">Tangkap keyboard</string>
-    <string name="keyboard_capture_description">Pada Android 16 dan versi sebelumnya, aktifkan layanan keyboard PocketNT di setelan Aksesibilitas untuk mengirim tombol keyboard fisik, termasuk Win dan Alt+Tab, ke Windows. Penangkapan hanya berlaku saat layar Windows memiliki fokus; di tempat lain, tombol Android dan menu aplikasi tetap berfungsi seperti biasa. Layanan ini tidak membaca konten layar.</string>
-    <string name="keyboard_capture_enabled">Tombol keyboard fisik dikirim ke Windows saat layarnya memiliki fokus, termasuk Win, Alt+Tab, dan pintasan tata letak keyboard. Beralihlah ke aplikasi lain atau buka menu PocketNT untuk menggunakan pintasan Android.</string>
-    <string name="keyboard_capture_enable">Aktifkan penangkapan</string>
-    <string name="keyboard_capture_disable">Nonaktifkan penangkapan</string>
     <string name="bar_capture_mouse">Tangkap mouse</string>
-    <string name="mouse_capture_on">Mouse ditangkap oleh Windows. Buka menu PocketNT dengan sentuhan atau tombol menu di taskbar untuk mengubah setelan. Menonaktifkan penangkapan juga menonaktifkan penangkapan otomatis pada game dan layar eksternal.</string>
+    <string name="mouse_capture_on">Mouse ditangkap oleh Windows. Buka menu PocketNT dengan sentuhan atau tombol menu di taskbar untuk mengubah setelan.</string>
 </resources>
