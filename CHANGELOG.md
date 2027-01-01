@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not released yet)
 
+- **Blender 4.5 LTS for ARM64** opens with OpenGL and shows its scene, in the solid view on a Pixel 10 Pro and a Pixel 6, and in the material preview on the Pixel 10 Pro ([#713](https://github.com/everettjf/PocketNT/issues/713), [#695](https://github.com/everettjf/PocketNT/issues/695)). On the Pixel 6 the material preview stops the GPU and Blender ends: one of its shaders works in groups of 1024 threads, and that GPU takes 512.
+- **OpenGL 4.3**: compute shaders, storage buffers, images that shaders write to, and buffers that stay mapped. Tessellation is not there yet.
+- **Vulkan** for programs of all three architectures, x86, x64 and ARM64.
 - **Dev-C++ shows what a program prints.** So does every console program that a 32-bit program starts in a console of its own ([#396](https://github.com/everettjf/PocketNT/issues/396)).
 - **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
 

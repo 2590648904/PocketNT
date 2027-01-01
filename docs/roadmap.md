@@ -326,7 +326,7 @@ The first version of 2027. There is no 0.5.8.
 4. **The look of Windows**: neutral dark gray instead of dark blue, a touch keyboard in that style that can be chosen instead of the phone's, the battery and the volume in the taskbar ([#968](https://github.com/everettjf/PocketNT/issues/968), [#987](https://github.com/everettjf/PocketNT/issues/987)).
 5. Small and ready pull requests ([#1060](https://github.com/everettjf/PocketNT/issues/1060), [#1061](https://github.com/everettjf/PocketNT/issues/1061), [#1062](https://github.com/everettjf/PocketNT/issues/1062)).
 
-**Done when** both versions of Blender can be used on the Pixel 10 Pro and the Pixel 6, and all tests pass.
+**Done when** both versions of Blender can be used on the Pixel 10 Pro, 4.5 in its solid view on the Pixel 6 too, and all tests pass. Material preview on the Pixel 6 is put off: its GPU takes 512 threads in a group, and EEVEE asks for 1024.
 
 ## 0.6.1: Devices and touch
 
