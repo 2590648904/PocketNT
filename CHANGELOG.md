@@ -20,6 +20,8 @@
 - **Signing in to Microsoft 365** no longer ends with "Something went wrong [4wp0s]": Office shows Microsoft's page for it ([#935](https://github.com/everettjf/PocketNT/issues/935), [#1033](https://github.com/everettjf/PocketNT/issues/1033)).
 - **Metafiles**: programs can make them, save them and draw them again, as ArcMap and SiDiary do ([#1437](https://github.com/everettjf/PocketNT/issues/1437), [#1436](https://github.com/everettjf/PocketNT/issues/1436)). In another size than they
   were made in, they are not drawn right yet.
+- **SD cards and USB drives** that Android has mounted are drives of their own, from F: on, each with a letter that it keeps (Android 11 and later). By The412Banner,
+  [#1448](https://github.com/everettjf/PocketNT/pull/1448) ([#795](https://github.com/everettjf/PocketNT/issues/795), [#1186](https://github.com/everettjf/PocketNT/issues/1186)).
 - **BITS downloads and the firewall's service run**: setups and updates that load with BITS, as Office's and Edge's do, no longer wait for minutes before they try another way,
   and setups can add their firewall rules. A service now has its own identity, which others ask for.
 - **Networks**: programs see the gateway of the phone's network, and who is there.
