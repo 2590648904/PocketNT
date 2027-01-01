@@ -301,6 +301,7 @@ struct Queue {
     sdeque<Msg> events;  // window events for this thread's hooks (events.cpp)
     u64 menu_owner = 0, move_size = 0;  // GUITHREADINFO
     bool paint_pending = false;
+    bool arranges = false;  // the taskbar's thread, until all is in its place on a screen that has changed
     // TrackMouseEvent
     u64 track_hwnd = 0, hover_due = 0;
     u32 track_flags = 0, hover_time = 400;

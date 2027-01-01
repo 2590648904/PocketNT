@@ -609,7 +609,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (px(96) != before) close_popup();
             place();
             changed();
-            wallpaper::paint();
+            wallpaper::fit(lp);
             return 0;
         }
         case WM_SETTINGCHANGE:
