@@ -990,6 +990,7 @@ final class PanelView extends View {
     public void onPointerCaptureChange(boolean captured) {
         super.onPointerCaptureChange(captured);
         padMost = 0;
+        movedX = movedY = 0;
         if (captured) {
             ensureCursor();
         } else if (virtualButtons != 0) {
@@ -1027,6 +1028,9 @@ final class PanelView extends View {
         if (dst.width() == 0 || dst.height() == 0) return;
         dx *= (float) shown.getWidth() / dst.width();
         dy *= (float) shown.getHeight() / dst.height();
+        float gain = MouseCapture.speed(getContext());
+        dx *= gain;
+        dy *= gain;
         cursorX += dx;
         cursorY += dy;
         clampCursor();
@@ -1312,7 +1316,7 @@ final class PanelView extends View {
             mouseMoveAt = now;
             mouseSpeed = 0;
         }
-        float gain = 1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f);
+        float gain = (1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f)) * MouseCapture.speed(getContext());
         float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
         cursorX += dx * sx * gain;
         cursorY += dy * sy * gain;

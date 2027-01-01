@@ -141,9 +141,7 @@
     <string name="display_apply">Zastosuj</string>
     <string name="display_restart_about">Nowa skala zacznie obowiązywać po ponownym uruchomieniu Windows.</string>
     <string name="bar_mouse">Mysz</string>
-    <string name="bar_capture">Mysz i touchpad tylko dla Windows</string>
     <string name="bar_keys">Klawiatura fizyczna tylko dla Windows</string>
-    <string name="capture_on">Gesty trzema i czterema palcami na touchpadzie oraz krawędzie ekranu działają teraz w Windows. Aby odzyskać wskaźnik, dotknij ekranu lub przycisku menu na pasku zadań.</string>
     <string name="capture_off">Mysz znowu działa też w Androidzie.</string>
     <string name="bar_own_window">W osobnym oknie</string>
     <string name="bar_shortcut">Dodaj do ekranu głównego</string>
@@ -362,4 +360,12 @@
     <string name="external_return_short">Telefon</string>
     <string name="external_touchpad_title">Tryb touchpada</string>
     <string name="external_touchpad_hint">1 palec: ruch · Stuknięcie: kliknięcie · 2 palce: przewijanie / prawy przycisk · Przytrzymanie: przeciąganie</string>
+
+    <!-- Mouse capture -->
+    <string name="pointer_speed">Szybkość wskaźnika: %1$d%%</string>
+    <string name="pointer_speed_title">Szybkość wskaźnika</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Dotyczy przechwyconej myszy, gładzika i myszy na ekranie dotykowym. 100% oznacza pierwotną szybkość.</string>
+    <string name="pointer_speed_reset" formatted="false">Przywróć 100%</string>
+    <string name="bar_capture_mouse">Przechwytuj mysz</string>
+    <string name="mouse_capture_on">Mysz jest przechwycona przez Windows. Otwórz menu PocketNT dotykiem lub przyciskiem menu na pasku zadań, aby zmienić ustawienie.</string>
 </resources>

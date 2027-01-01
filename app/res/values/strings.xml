@@ -151,9 +151,7 @@
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
     <string name="bar_mouse">Mouse</string>
-    <string name="bar_capture">Mouse and trackpad for Windows only</string>
     <string name="bar_keys">Keyboard with keys for Windows only</string>
-    <string name="capture_on">Three and four fingers on the trackpad, and the edges of the screen, are for Windows now. Tap the screen, or the menu button of the taskbar, to get the pointer back.</string>
     <string name="capture_off">The mouse is shared with Android again.</string>
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
@@ -174,6 +172,10 @@
     <string name="no_shortcuts">This home screen takes no shortcuts.</string>
 
     <!-- The mouse dock -->
+    <string name="pointer_speed">Pointer speed: %1$d%%</string>
+    <string name="pointer_speed_title">Pointer speed</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Applies to captured mice, trackpads and the touch-screen mouse. 100% uses the original speed.</string>
+    <string name="pointer_speed_reset" formatted="false">Reset to 100%</string>
     <string name="pointer_size">Pointer size: %1$d%%</string>
     <string name="mouse_dock">Mouse buttons</string>
     <string name="mouse_dock_off">Tap: left button. Two fingers: right button. Press long: drag.</string>
@@ -395,4 +397,7 @@
     <string name="external_resize">Drag to resize the keyboard</string>
     <string name="external_pad_gestures">Tap to click\nHold, then slide to drag\nTwo fingers to scroll\nTap with two fingers\nto right-click</string>
     <string name="external_controls">Control Windows from this phone</string>
+
+    <string name="bar_capture_mouse">Capture mouse</string>
+    <string name="mouse_capture_on">The mouse is captured by Windows. Open the PocketNT menu with a touch or the taskbar menu button to change the setting.</string>
 </resources>

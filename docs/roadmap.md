@@ -475,7 +475,8 @@ Apart from what the next versions are about:
 - .NET programs start slowly in the first minutes after Windows was installed, until the libraries of .NET are compiled.
 - The folder `C:\Windows\Fonts` shows no fonts, though programs have them all.
 - 32-bit PowerShell prints an error at its end after commands such as `Get-CimInstance`. Their results are right.
-- Debuggers do not work: a program cannot be started under one, nor one be attached.
+- Debuggers are new. While one looks at an event, only the thread that it is from stands still; on Windows all threads of the program do. It is not told of
+  DLLs that another process maps into the program, and only a debugger can start threads in another process.
 - Remote Desktop Connection stops where it asks for the password, in a window made with XAML.
 - AAC sound does not play: Windows' decoder asks for a license check that PocketNT does not have.
 - Where a program draws its caret itself, PocketNT looks for it in the picture after a tap. A caret that does not blink, or

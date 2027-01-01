@@ -141,9 +141,7 @@
     <string name="display_apply">Toepassen</string>
     <string name="display_restart_about">De nieuwe schaal wordt toegepast zodra Windows opnieuw is gestart.</string>
     <string name="bar_mouse">Muis</string>
-    <string name="bar_capture">Muis en touchpad alleen voor Windows</string>
     <string name="bar_keys">Fysiek toetsenbord alleen voor Windows</string>
-    <string name="capture_on">Gebaren met drie en vier vingers op de touchpad en de randen van het scherm zijn nu voor Windows. Tik op het scherm of op de menuknop van de taakbalk om de aanwijzer terug te krijgen.</string>
     <string name="capture_off">De muis wordt weer gedeeld met Android.</string>
     <string name="bar_own_window">Eigen venster</string>
     <string name="bar_shortcut">Toevoegen aan startscherm</string>
@@ -362,4 +360,12 @@
     <string name="external_return_short">Telefoon</string>
     <string name="external_touchpad_title">Touchpadmodus</string>
     <string name="external_touchpad_hint">1 vinger: bewegen · Tikken: klikken · 2 vingers: scrollen / rechtsklikken · Vasthouden: slepen</string>
+
+    <!-- Mouse capture -->
+    <string name="pointer_speed">Aanwijzersnelheid: %1$d%%</string>
+    <string name="pointer_speed_title">Aanwijzersnelheid</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Geldt voor vastgelegde muizen, touchpads en de touchscreenmuis. 100% is de oorspronkelijke snelheid.</string>
+    <string name="pointer_speed_reset" formatted="false">Terugzetten naar 100%</string>
+    <string name="bar_capture_mouse">Muis vastleggen</string>
+    <string name="mouse_capture_on">De muis is vastgelegd door Windows. Open het PocketNT-menu met een aanraking of de menuknop op de taakbalk om de instelling te wijzigen.</string>
 </resources>

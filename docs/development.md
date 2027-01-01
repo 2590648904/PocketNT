@@ -455,3 +455,38 @@ work is in loops or in Windows. Starting a program is what costs most.
   while debugging, not a source to transcribe.
 - Never commit Windows files. The root is built from the user's own install image.
 - No translator of our own: ARM64 code runs as it is, and x64 code with Prism, unmodified, from the user's Windows.
+
+## A physical keyboard without one at hand
+
+On a rooted phone, `tests/android/keyboard.c` makes a temporary USB keyboard through `/dev/uinput`. Build it with the NDK's ARM64
+clang, push it to `/data/local/tmp`, and run it as root with commands on stdin: `key LINUX_CODE VALUE` and `wait MILLISECONDS`.
+Unlike `adb shell input keyevent`, its keys take the way of a real keyboard. It is gone when the program ends.
+
+Up to Android 16, Android keeps some keys to itself, such as the Windows key and Alt+Tab. An accessibility service could take them,
+but PocketNT has none on purpose: Play Protect keeps people in several countries from installing an app from outside the Play Store
+that declares one. From Android 17 on, a window can ask for these keys, and PocketNT does.
+
+## Mouse capture
+
+**Capture mouse** in the PocketNT menu is available before a mouse is connected. Without a choice,
+games that hold the mouse and external displays capture it by themselves. Turning the setting off while
+one of them has it keeps it off; turning it off at another time leads back to automatic. Closing the
+menu captures a connected mouse or trackpad while the Windows view has focus; opening the menu or
+leaving the app releases it. The phone and
+external Windows view use the same setting. Captured mouse movement, buttons and scrolling go to
+Windows through Android's pointer-capture API; touch navigation on the phone remains available.
+
+With a physical mouse, check movement at every screen edge, left/right/middle clicks, scrolling,
+disconnecting/reconnecting the mouse, and leaving the app during a drag. Verify `dumpsys input` shows
+pointer capture enabled only while the Windows view has focus and the setting is on. Repeat with the
+setting off and after restarting the app. A captured trackpad tells where its fingers are,
+which both views turn into movement, taps and scrolling. A temporary mouse from `tests/android/mouse.c` exercises the same real-device
+input path on a rooted phone; it accepts `move DX DY`, `button LINUX_CODE VALUE`, `wheel TICKS`, and
+`wait MILLISECONDS`. Both test helpers destroy their temporary devices on exit.
+
+**Pointer speed** in the same menu adjusts relative movement from 25% to 300%, in 5% steps.
+100% preserves the original movement. The setting is saved when confirmed, with a reset to 100%;
+cancel leaves it unchanged. It applies to captured mice/trackpads, the touch-screen mouse and captured
+mouse movement on an external display. Direct touch positions, uncaptured absolute mouse positions,
+scrolling and buttons keep their existing behavior. Test the same relative mouse displacement at 50%,
+100% and 200%, check saved settings after restarting the app, and check cancel and reset.

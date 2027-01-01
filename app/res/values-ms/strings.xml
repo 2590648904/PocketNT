@@ -141,9 +141,7 @@
     <string name="display_apply">Gunakan</string>
     <string name="display_restart_about">Skala paparan baharu akan berkuat kuasa selepas Windows dimulakan semula.</string>
     <string name="bar_mouse">Tetikus</string>
-    <string name="bar_capture">Tetikus dan pad jejak untuk Windows sahaja</string>
     <string name="bar_keys">Papan kekunci fizikal untuk Windows sahaja</string>
-    <string name="capture_on">Gerak isyarat tiga dan empat jari pada pad jejak, serta tepi skrin, kini untuk Windows. Ketik skrin atau butang menu pada bar tugas untuk mendapatkan semula penuding.</string>
     <string name="capture_off">Tetikus kembali dikongsi dengan Android.</string>
     <string name="bar_own_window">Buka dalam tetingkap sendiri</string>
     <string name="bar_shortcut">Tambah pada skrin utama</string>
@@ -362,4 +360,12 @@
     <string name="external_return_short">Telefon</string>
     <string name="external_touchpad_title">Mod pad sentuh</string>
     <string name="external_touchpad_hint">1 jari: gerak · Ketik: klik · 2 jari: tatal / klik kanan · Tahan: seret</string>
+
+    <!-- Mouse capture -->
+    <string name="pointer_speed">Kelajuan penuding: %1$d%%</string>
+    <string name="pointer_speed_title">Kelajuan penuding</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Digunakan untuk tetikus dan pad jejak yang ditangkap, serta tetikus skrin sentuh. 100% ialah kelajuan asal.</string>
+    <string name="pointer_speed_reset" formatted="false">Tetapkan semula kepada 100%</string>
+    <string name="bar_capture_mouse">Tangkap tetikus</string>
+    <string name="mouse_capture_on">Tetikus ditangkap oleh Windows. Buka menu PocketNT dengan sentuhan atau butang menu pada bar tugas untuk menukar tetapan.</string>
 </resources>
