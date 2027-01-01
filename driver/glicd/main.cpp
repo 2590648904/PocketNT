@@ -593,15 +593,23 @@ static int attribute(int format, int what) {
     default: return 0;
     }
 }
-static BOOL WINAPI format_numbers(HDC, int format, int, UINT n, const int* what, int* out) {
+// Windows' own formats come after ours in DescribePixelFormat's count, and programs ask about each of them: nothing of it can be used.
+// An error instead ends the search, and with it the program (older GLFW).
+static bool of_gdi(HDC dc, int format) {
+    return format > format_count && format <= DescribePixelFormat(dc, 1, 0, nullptr);
+}
+static int foreign(int what) { return what == 0x2000 ? format_count : what == 0x2003 ? 0x2025 /*no acceleration*/ : 0; }
+static BOOL WINAPI format_numbers(HDC dc, int format, int, UINT n, const int* what, int* out) {
     if (!format && n == 1 && *what == 0x2000) return *out = format_count, TRUE;  // how many there are is asked of none
-    if (format < 1 || format > format_count) return FALSE;
-    for (UINT i = 0; i < n; ++i) out[i] = attribute(format, what[i]);
+    const bool other = of_gdi(dc, format);
+    if (format < 1 || (format > format_count && !other)) return FALSE;
+    for (UINT i = 0; i < n; ++i) out[i] = other ? foreign(what[i]) : attribute(format, what[i]);
     return TRUE;
 }
-static BOOL WINAPI format_floats(HDC, int format, int, UINT n, const int* what, FLOAT* out) {
-    if (format < 1 || format > format_count) return FALSE;
-    for (UINT i = 0; i < n; ++i) out[i] = float(attribute(format, what[i]));
+static BOOL WINAPI format_floats(HDC dc, int format, int, UINT n, const int* what, FLOAT* out) {
+    const bool other = of_gdi(dc, format);
+    if (format < 1 || (format > format_count && !other)) return FALSE;
+    for (UINT i = 0; i < n; ++i) out[i] = float(other ? foreign(what[i]) : attribute(format, what[i]));
     return TRUE;
 }
 static BOOL WINAPI choose_format(HDC, const int* want, const FLOAT*, UINT room, int* out, UINT* count) {

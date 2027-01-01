@@ -74,6 +74,7 @@ struct Bitmap : GdiObject {
     u64 dib_bits = 0;
     u32 dib_stride = 0;  // bytes
     bool bottom_up = false, shadow = false;
+    bool keeps = false;  // 16 bits with one of alpha: a pixel whose colour stays keeps it
     std::vector<u32> colors;  // of an indexed DIB, as pixels
     u32 masks[3] = {0x7C00, 0x3E0, 0x1F};
     // What else GetObject says of it.

@@ -275,6 +275,9 @@ void gdi_connect() {
     make_stock_objects(t);
     for (u32 i = 0; i < 22; ++i) *gp<u64>(base + 0x1800b0 + 8 * i) = stock_object(i);  // GetStockObject's table
     *gp<u32>(base + 0x180094) = 1;              // the language pack: gdi32 shapes text itself (Uniscribe)
+    // How often the display has changed (GdiEntry13). It is never 0 on Windows, and DXGI asks for the refresh rate only where it differs from its
+    // own 0: without it, a program that wants a picture's statistics divides by zero.
+    *gp<u32>(base + 0x180090) = 1;
     *gp<u64>(process().peb + 0xF8) = base;      // PEB->GdiSharedHandleTable
     PN_INFO("[gdi] handle table at %llx", (unsigned long long)base);
 }

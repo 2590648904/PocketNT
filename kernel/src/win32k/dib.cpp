@@ -285,8 +285,14 @@ void Bitmap::load() {
 }
 
 void Bitmap::store(i32 top, i32 bottom) {
-    for (i32 y = std::max(top, 0); y < std::min(bottom, height); ++y)
+    std::vector<u16> old(keeps ? size_t(width) : 0);
+    for (i32 y = std::max(top, 0); y < std::min(bottom, height); ++y) {
+        u16* row = reinterpret_cast<u16*>(dib_row(y));
+        if (keeps) std::memcpy(old.data(), row, old.size() * 2);
         write_row(dib_row(y), width, bpp, colors, masks, pixels.data() + size_t(y) * width);
+        for (size_t x = 0; x < old.size(); ++x)
+            if (row[x] == (old[x] & 0x7FFF)) row[x] = old[x];
+    }
 }
 
 namespace {
