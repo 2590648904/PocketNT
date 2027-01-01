@@ -1,0 +1,58 @@
+[
+  {
+    "file": "screenshots/01-pocketnt-key-picker.jpg",
+    "sha256": "b837c5ed067502f375be6976372194c811bcddaf4947b27035e6c11f62efa557"
+  },
+  {
+    "file": "screenshots/02-pocketnt-edit-layout.jpg",
+    "sha256": "541a0c3931e34f3020b75410c467aa64db06fbedea2ae715a7d8c61529956d96"
+  },
+  {
+    "file": "screenshots/03-pocketnt-runtime.jpg",
+    "sha256": "3fdd35153b0ec9cd021ec79de1f3b5d1f17d3dccc6eaa76ba68a9054119a742d"
+  },
+  {
+    "file": "screenshots/04-fcl-runtime.jpg",
+    "sha256": "ec8876f4fe665fab63703fb8f2edef8cc7ee2df3553a9a6e321a8b322ef2dee4"
+  },
+  {
+    "file": "screenshots/05-fcl-opacity-menu.jpg",
+    "sha256": "46dd89303b44402170b811dbe038150442a5b9fd7ad813fdfced3f503e36207d"
+  },
+  {
+    "file": "screenshots/06-fcl-context-actions.jpg",
+    "sha256": "1861ef6017ce73dc65e84b3bca03395c6efbc270b6bf38877d825a5ed69d3e7e"
+  },
+  {
+    "file": "screenshots/07-fcl-position-size.jpg",
+    "sha256": "130813a359635e8213e0b137d641518daba138c3f60b70038ce109da0fed2020"
+  },
+  {
+    "file": "screenshots/08-fcl-style-selector.jpg",
+    "sha256": "392ce7a7b290d7927b92d8faec0106545e55800d94cea7d04503f71685950e47"
+  },
+  {
+    "file": "screenshots/09-fcl-trigger-options.jpg",
+    "sha256": "a8e6a8f036fb1a7b61662847222f22c787b95d896828aafa4ad0d274f929bcb0"
+  },
+  {
+    "file": "screenshots/10-fcl-key-mouse-picker.jpg",
+    "sha256": "76f3392aec2ad24abf9ebd695725aa933a7631273b4975c12cabd40c45caec98"
+  },
+  {
+    "file": "screenshots/11-fcl-group-selector.jpg",
+    "sha256": "b35f304c8bb141f4f5274bb0cfd8fa2b8aa282ca004b5f321a0f66909438daf4"
+  },
+  {
+    "file": "screenshots/12-fcl-precise-position.jpg",
+    "sha256": "0ce2914f116c8364fb211e5d841c0f07fc9788f864be8fcfc5f09701c08b0a78"
+  },
+  {
+    "file": "screenshots/13-fcl-hold-repeat.jpg",
+    "sha256": "a128875fcddec8beb46c7f1e989c318a8735d868833c905bc20613068ba5ac86"
+  },
+  {
+    "file": "screenshots/14-fcl-action-settings.jpg",
+    "sha256": "86e97af36ddacf045f2033cb15746a94f64f101759ed7657acd67c140708182e"
+  }
+]
