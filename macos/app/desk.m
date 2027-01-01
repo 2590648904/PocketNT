@@ -30,7 +30,8 @@ static const unsigned char g_keys[128] = {
     int _buttons;
     double _wheel[2];
     bool _held;        // a game turns its view with the mouse, which stays where it is then
-    NSCursor* _cursor;
+    NSCursor *_cursor, *_own;  // the latter: a program's
+    int _shape;
     int _down[128];    // which key of Windows each key of the Mac is while it is down
     NSEventModifierFlags _flags;
     NSEvent* _key;     // the one that the input method has now
@@ -47,7 +48,7 @@ static const unsigned char g_keys[128] = {
     _metal.device = _gpu, _metal.pixelFormat = MTLPixelFormatBGRA8Unorm, _metal.opaque = YES, _metal.framebufferOnly = NO;
     _metal.contentsGravity = kCAGravityTopLeft, _metal.backgroundColor = NSColor.blackColor.CGColor;
     self.layer = _metal, self.wantsLayer = YES;
-    _cursor = NSCursor.arrowCursor, _seen = true;
+    _cursor = NSCursor.arrowCursor, _shape = 32512, _seen = true;
     [self fit];
     return self;
 }
@@ -166,6 +167,21 @@ static NSCursor* cursor_of(int shape) {
         default: return NSCursor.arrowCursor;
     }
 }
+// One that a program brings itself: which of its pixels points, how many of them 32 points are, its width and height, and each as AARRGGBB.
+static NSCursor* own_cursor(const char* s) {
+    int x, y, unit, w, h, at = 0;
+    if (sscanf(s, "r %d %d %d %d %d %n", &x, &y, &unit, &w, &h, &at) != 5 || unit < 1 || w < 1 || h < 1 || w > 256 || h > 256 || strlen(s + at) != (size_t)w * h * 8) return nil;
+    NSBitmapImageRep* b = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+        colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:NSBitmapFormatAlphaFirst | NSBitmapFormatAlphaNonpremultiplied bytesPerRow:w * 4 bitsPerPixel:32];
+    s += at;
+    for (int i = 0; i < w * h * 4; i++) b.bitmapData[i] = (unsigned char)(digittoint(s[2 * i]) << 4 | digittoint(s[2 * i + 1]));
+    const double scale = unit / 32.0;
+    b.size = NSMakeSize(w / scale, h / scale);
+    NSImage* image = [[NSImage alloc] initWithSize:b.size];
+    [image addRepresentation:b];
+    return [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(x / scale, y / scale)];
+}
+- (NSCursor*)pointer { return _cursor; }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_cursor]; }
 - (void)hold:(bool)held {
     if (held == _held) return;
@@ -175,8 +191,11 @@ static NSCursor* cursor_of(int shape) {
 - (bool)says:(NSString*)line {
     int x, y, w, h;
     const char* s = line.UTF8String;
-    if (sscanf(s, "q %d", &x) == 1) {
-        _cursor = cursor_of(x);
+    const bool own = s[0] == 'r' && s[1] == ' ';
+    if (own || sscanf(s, "q %d", &x) == 1) {
+        if (own) _own = own_cursor(s);
+        else _shape = x;
+        _cursor = _shape == 1 && _own ? _own : cursor_of(_shape);
         [self.window invalidateCursorRectsForView:self];
     } else if (sscanf(s, "m %d", &x) == 1) {
         [self hold:x && self.window.keyWindow];
