@@ -52,6 +52,21 @@ downloads and installs Windows with Microsoft Edge.
 
 If something goes wrong, attach `~/.local/state/pocketnt/kernel.log` to your [report](https://github.com/everettjf/PocketNT/issues/new/choose).
 
+### On a server, without a screen
+
+`pocketnt-desktop` needs X11 or Wayland. On a computer that has neither, such as a virtual machine in a data centre, it runs in a virtual X
+server that is a VNC server, such as TigerVNC's `Xvnc`:
+
+```bash
+Xvnc :1 -geometry 1280x800 -depth 24 -localhost -SecurityTypes None &
+DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy POCKETNT_GPU=0 ./pocketnt-desktop
+```
+
+The window is smaller than that screen. A window manager that maximizes it, such as `openbox`, has it fill the screen.
+
+The port is only as safe as you make it: nothing is encrypted, and here nobody is asked for a password. Leave it on `127.0.0.1` and reach it
+through SSH (`ssh -L 5901:127.0.0.1:5901 server`).
+
 ## The command
 
 ```bash
