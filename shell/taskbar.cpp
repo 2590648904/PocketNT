@@ -788,8 +788,9 @@ static void draw(HDC to) {
 
 // ---- tips ---------------------------------------------------------------------------------------
 
-// After a click the pointer may rest on the button, and with touch it always does.
+// No tip after a click or a change of the screen until the pointer leaves the button: with touch it rests where the finger was.
 static bool g_clicked;
+static DWORD g_clicked_at;
 
 // ---- taskbar hover live preview (Windows 11 thumbnail card, supports grouped pinned windows) ----
 
@@ -1614,6 +1615,10 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             const int before = px(96);
             ui::refresh_dpi();
             if (px(96) != before) close_popup();
+            hide_tip();
+            hide_preview();
+            g_clicked = true;
+            g_clicked_at = GetMessagePos();  // the taskbar may come under the resting pointer
             place();
             fit_popups();
             changed();
@@ -1649,6 +1654,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             hide_tip();
             hide_preview();
             g_clicked = true;
+            g_clicked_at = GetMessagePos();
             Place at = place_at(p.x);
             if (msg == WM_RBUTTONDOWN) g_rdown = at;
             p = Canvas::on_screen(w, p);
@@ -1689,7 +1695,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (!(at == g_hover)) {
                 if (g_hover.part == Part::Desktop && at.part != Part::Desktop) end_peek();
                 g_hover = at;
-                g_clicked = false;
+                if (GetMessagePos() != g_clicked_at) g_clicked = false;
                 hide_tip();
                 if (g_preview_shown) {
                     if (std::vector<HWND> targets = preview_windows_of(at); !targets.empty()) {
@@ -1721,6 +1727,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSELEAVE:
             end_peek();
             g_hover = {};
+            if (GetMessagePos() != g_clicked_at) g_clicked = false;
             hide_tip();
             if (g_preview_shown && !g_preview_over) SetTimer(w, kPreviewHide, 220, nullptr);
             changed();
