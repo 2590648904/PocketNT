@@ -187,11 +187,18 @@ static int days_in_month(int y, int m) {
     return kDays[m];
 }
 
-// 0 = Sunday .. 6 = Saturday (Sakamoto's algorithm).
-static int day_of_week(int y, int m, int d) {
-    static const int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
-    if (m < 3) y -= 1;
-    return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+// Of the first of a month: 0 = Sunday .. 6 = Saturday.
+static int first_weekday(int y, int m) {
+    static const int before[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+    const int past = m < 3 ? y - 1 : y;  // the leap day of this year counts from March on
+    return ((y - 1) * 365 + past / 4 - past / 100 + past / 400 + before[m - 1] + 1) % 7;
+}
+
+// The day that the user's weeks begin with, the same way.
+static int week_start() {
+    DWORD day = 6;  // the registry counts from Monday
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK | LOCALE_RETURN_NUMBER, reinterpret_cast<wchar_t *>(&day), sizeof day / sizeof(wchar_t));
+    return static_cast<int>((day + 1) % 7);
 }
 
 static COLORREF accent_ink() {
@@ -216,40 +223,39 @@ static void draw_list() {
         g_cal_month = today.wMonth;
     }
 
-    RECT work = ui::work_area();
-    const int w = px(360), most = work.bottom - work.top - px(24);
-    const int cal_h = px(286);
-    const int notif_max = std::max(px(96), most - cal_h - px(10));
+    // The calendar is under the notifications. A phone that lies on its side has no room for that: it is beside them then.
+    const RECT work = ui::work_area();
+    const int wide = std::min<int>(px(360), work.right - work.left - px(24)), most = work.bottom - work.top - px(24), cal_h = px(286);
+    const bool beside = most < cal_h + px(140) && work.right - work.left >= 2 * wide + px(24);
+    const int w = beside ? 2 * wide : wide, notif_max = beside ? most : std::max(px(96), most - cal_h);
 
     int notif_h = px(48);
     size_t first = g_notes.size();
-    while (first > 0 && notif_h + note_height(g_notes[first - 1], w - px(16)) + px(8) <= notif_max) {
-        notif_h += note_height(g_notes[--first], w - px(16)) + px(8);
+    while (first > 0 && notif_h + note_height(g_notes[first - 1], wide - px(16)) + px(8) <= notif_max) {
+        notif_h += note_height(g_notes[--first], wide - px(16)) + px(8);
     }
     if (g_notes.empty()) notif_h += px(46);
 
-    const int gap = px(1);
-    const int total_h = std::min(most, notif_h + gap + cal_h);
-    const int cal_top = total_h - cal_h;
+    const int total_h = std::min(most, beside ? std::max(notif_h, cal_h) : notif_h + cal_h);
+    const int cal_top = beside ? 0 : total_h - cal_h, cal_left = w - wide, notif_end = beside ? total_h : cal_top;
 
     g_list_frame = std::make_unique<Canvas>(w, total_h);
     Canvas &c = *g_list_frame;
     c.fill({0, 0, w, total_h}, ui::kPanel);
 
-    // Top section: Notifications
-    c.text(ui::word(ui::Word::Notifications), {px(18), px(8), w - px(58), px(42)}, ui::kText, ui::font(13, true));
-    g_clear_rect = g_notes.empty() ? RECT{} : RECT{w - px(46), px(10), w - px(12), px(40)};
+    c.text(ui::word(ui::Word::Notifications), {px(18), px(8), wide - px(58), px(42)}, ui::kText, ui::font(13, true));
+    g_clear_rect = g_notes.empty() ? RECT{} : RECT{wide - px(46), px(10), wide - px(12), px(40)};
     if (g_notes.empty()) {
-        c.text(ui::word(ui::Word::NoNotifications), {0, px(44), w, cal_top - px(8)}, ui::kFaint, ui::font(12), DT_CENTER);
+        c.text(ui::word(ui::Word::NoNotifications), {0, px(44), wide, notif_end - px(8)}, ui::kFaint, ui::font(12), DT_CENTER);
     } else {
         if (g_cal_hover == 3) c.round(g_clear_rect, px(6), ui::kHover);
         c.symbol(0xE74D, g_clear_rect, ui::kText, 14);
         int y = px(46);
         for (size_t i = g_notes.size(); i-- > first;) {
             const Note &n = g_notes[i];
-            int nh = note_height(n, w - px(16));
-            if (y + nh > cal_top - px(6)) break;
-            RECT r{px(8), y, w - px(8), y + nh};
+            int nh = note_height(n, wide - px(16));
+            if (y + nh > notif_end - px(2)) break;
+            RECT r{px(8), y, wide - px(8), y + nh};
             c.round(r, px(6), ui::kHover);
             draw_note(c, n, r);
             wchar_t time[20];
@@ -259,16 +265,16 @@ static void draw_list() {
         }
     }
 
-    // Divider between Notifications and Calendar
-    c.fill({0, cal_top, w, cal_top + 1}, ui::kBorder);
+    if (beside) c.fill({wide, 0, wide + 1, total_h}, ui::kBorder);
+    else c.fill({0, cal_top, w, cal_top + 1}, ui::kBorder);
 
     // Calendar header: full date ("Friday, January 1") — click returns to today's month
     wchar_t full_date[96] = L"";
     GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, &today, nullptr, full_date, 96, nullptr);
-    g_today_rect = {px(10), cal_top + px(6), w - px(10), cal_top + px(38)};
+    g_today_rect = {cal_left + px(10), cal_top + px(6), w - px(10), cal_top + px(38)};
     if (g_cal_hover == 4) c.round(g_today_rect, px(6), ui::kHover);
-    c.text(full_date, {px(18), cal_top + px(10), w - px(18), cal_top + px(36)}, ui::kText, ui::font(13));
-    c.fill({0, cal_top + px(42), w, cal_top + px(43)}, ui::kBorder);
+    c.text(full_date, {cal_left + px(18), cal_top + px(10), w - px(18), cal_top + px(36)}, ui::kText, ui::font(13));
+    c.fill({cal_left, cal_top + px(42), w, cal_top + px(42) + 1}, ui::kBorder);
 
     // Month & Year row + Prev/Next month arrows
     SYSTEMTIME shown_month = today;
@@ -278,7 +284,7 @@ static void draw_list() {
     wchar_t month_title[64] = L"";
     GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_YEARMONTH, &shown_month, nullptr, month_title, 64, nullptr);
     if (!month_title[0]) wsprintfW(month_title, L"%04d-%02d", g_cal_year, g_cal_month);
-    c.text(month_title, {px(18), cal_top + px(48), w - px(92), cal_top + px(80)}, ui::kText, ui::font(13, true));
+    c.text(month_title, {cal_left + px(18), cal_top + px(48), w - px(92), cal_top + px(80)}, ui::kText, ui::font(13, true));
 
     g_prev_rect = {w - px(82), cal_top + px(50), w - px(50), cal_top + px(78)};
     g_next_rect = {w - px(46), cal_top + px(50), w - px(14), cal_top + px(78)};
@@ -287,8 +293,8 @@ static void draw_list() {
     c.symbol(0xE70E, g_prev_rect, ui::kText, 11);  // ChevronUp (prev month)
     c.symbol(0xE70D, g_next_rect, ui::kText, 11);  // ChevronDown (next month)
 
-    // Weekday headers (Su..Sa, localized)
-    const int grid_x = px(14), cell_w = (w - 2 * grid_x) / 7;
+    // The days of the week, from the one that the user's weeks begin with
+    const int grid_x = cal_left + px(14), cell_w = (wide - 2 * px(14)) / 7, begins = week_start();
     const int wd_y = cal_top + px(84), wd_h = px(24);
     static const LCTYPE kDayNames[7] = {
         LOCALE_SSHORTESTDAYNAME7, LOCALE_SSHORTESTDAYNAME1, LOCALE_SSHORTESTDAYNAME2,
@@ -298,13 +304,13 @@ static void draw_list() {
     static const wchar_t *kFallbackDays[7] = {L"Su", L"Mo", L"Tu", L"We", L"Th", L"Fr", L"Sa"};
     for (int col = 0; col < 7; ++col) {
         wchar_t dn[16] = L"";
-        if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, kDayNames[col], dn, 16)) lstrcpynW(dn, kFallbackDays[col], 16);
+        if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, kDayNames[(begins + col) % 7], dn, 16)) lstrcpynW(dn, kFallbackDays[(begins + col) % 7], 16);
         c.text(dn, {grid_x + col * cell_w, wd_y, grid_x + (col + 1) * cell_w, wd_y + wd_h},
                ui::kText, ui::font(11, true), DT_CENTER);
     }
 
     // 6-row x 7-col day matrix
-    const int first_dow = day_of_week(g_cal_year, g_cal_month, 1);
+    const int first_dow = (first_weekday(g_cal_year, g_cal_month) - begins + 7) % 7;
     const int cur_days = days_in_month(g_cal_year, g_cal_month);
     const int prev_m = g_cal_month == 1 ? 12 : g_cal_month - 1;
     const int prev_y = g_cal_month == 1 ? g_cal_year - 1 : g_cal_year;
@@ -340,6 +346,7 @@ static void draw_list() {
 }
 
 static void step_month(int delta) {
+    if ((delta < 0 && g_cal_year <= 1601) || (delta > 0 && g_cal_year >= 9999)) return;  // Windows has no names for the months beyond
     g_cal_month += delta;
     if (g_cal_month < 1) {
         g_cal_month = 12;
