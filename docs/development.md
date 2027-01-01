@@ -235,6 +235,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `msi` | A package made on the device, with a part for 32-bit programs, is installed and removed, also as a program opens it |
 | `changes` | Directory change notifications, file attributes and times |
 | `devices`, `devquery` | The list of devices as Device Manager reads it, Uninstall and the scan; the same list and the classes by query, as `pnputil` asks |
+| `cards` | The drive of a card is in the list while its folder is there, and keeps its files and its label |
 | `sharing` | Share modes, and files that are mapped, run or deleted while open |
 | `shorter` | A file overwritten with a shorter text keeps nothing of the old one; a file that is mapped is not cut |
 | `profile` | `LoadUserProfile` keeps the person's own profile |

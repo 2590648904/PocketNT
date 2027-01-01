@@ -434,8 +434,9 @@ In the app, `WindowsImage` knows the files on Microsoft's server with their size
 `Setup` has the pages, and gives the checked file to `pntsetup`. A new root takes the old one's place only when it is
 complete, and then the user's folders move over (`Kernel.replaceRoot`).
 
-**Files.** With Android's permission the phone's storage is drive D:. Files that other apps open or share go to
-`Downloads` in Windows, unless they are on D: already. *Open in Android* and *Share with Android* in Explorer's menu
+**Files.** With Android's permission the phone's storage is drive D:, and SD cards and USB drives that Android has mounted are drives from F: on
+(`Cards`). The session is given the cards it has seen before, too; a drive is in the list while its folder is there (`present`, `nt/disc.hpp`).
+Files that other apps open or share go to `Downloads` in Windows, unless they are on one of these drives already. *Open in Android* and *Share with Android* in Explorer's menu
 hand a file to Android.
 
 **Discs.** Opening an `.iso` starts `pntshell.exe mount`, which has the kernel mount it (`nt/disc.cpp`). The readers for UDF and ISO 9660 with

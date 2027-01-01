@@ -16,7 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Runs pocketnt, the user-mode NT kernel, as a child of the app.
@@ -32,7 +35,7 @@ final class Kernel {
     private final Context ctx;
     private Process proc;
     private String socket;
-    private volatile boolean driveD;
+    private volatile Map<String, File> drives = Collections.emptyMap();
     private volatile UsbOpticalBridge usbBridge;
     private volatile Integer exit;
     private String why = "?";      // the last session's last words
@@ -253,11 +256,18 @@ final class Kernel {
         cmd.add(binary().getAbsolutePath());
         cmd.add("--root");
         cmd.add(root().getAbsolutePath());
-        driveD = Older.mayUseFiles(ctx);
-        if (driveD) {
+        Map<String, File> given = new TreeMap<>();
+        if (Older.mayUseFiles(ctx)) {
             cmd.add("--drive");
             cmd.add("D=" + WindowsFiles.storage() + "=" + ctx.getString(R.string.phone));
+            given.put("D", WindowsFiles.storage());
+            for (Cards.Card c : Cards.all(ctx)) {
+                cmd.add("--drive");
+                cmd.add(c.letter + "=" + c.folder + "=" + c.label);
+                given.put(String.valueOf(c.letter), c.folder);
+            }
         }
+        drives = given;
         if (usbBridge != null && usbBridge.running()) {
             cmd.add("--usb-drive");
             cmd.add("E=" + usbBridge.socketName());
@@ -386,7 +396,12 @@ final class Kernel {
 
     /** Whether the running session has the phone's storage as drive D:. */
     boolean hasDriveD() {
-        return driveD;
+        return drives.containsKey("D");
+    }
+
+    /** The drives of the running session that are folders of Android's: D:, and those of cards. */
+    Map<String, File> drives() {
+        return drives;
     }
 
     /** Waits for a session that is ending by itself, then tidies up. */

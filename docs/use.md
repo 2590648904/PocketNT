@@ -125,6 +125,9 @@ tiles: programs to install, the keyboard, the mouse, the display, keeping the sc
 - **App language** is for PocketNT's own menus and messages, from Android 13 on. Windows keeps the language it was installed in.
 - **Phone storage** asks Android for access and gives Windows the phone's files as drive D:. Without it, files can be opened in
   PocketNT from other apps, and handed to them with *Open in Android* and *Share with Android* in Explorer's menu.
+- **SD cards and USB drives** are drives of their own with the same access, from F: on, up to three, with Android 11 or later. A card keeps its letter.
+  One that is put in for the first time while Windows runs is there once Windows starts again; later it comes and goes by itself.
+  Close what uses a card before you take it out: Android ends programs that have files open there.
 - **Disc images** (`.iso`): open one in Explorer, and its files are in drive E:. It stays there until you choose *Eject* in the drive's menu or open
   another one. Leave the `.iso` where it is meanwhile. Protected video DVDs do not play.
 - **CD and DVD drives on USB** become drive E: with *USB optical drive* under *More* in the menu, which is there while one is connected. Windows
