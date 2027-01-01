@@ -4,6 +4,9 @@
 
 - **Virus warnings**: some scanners report the APK since 0.5.2, and a browser may then delete it. PocketNT's drivers and its desktop now say who made them, what they are for
   and which version they are, as Windows' own files do; most of them said nothing before ([#1423](https://github.com/everettjf/PocketNT/issues/1423)). Whether that is enough is for the scanners to say.
+- **Older games that ran and showed nothing**: figures and texts that a game draws without their background, games in 256 colours, and pictures that they paint on
+  their surfaces. And programs that were translated or changed after they were made find the texts that were put behind a section of their file; some ended at once
+  without a word ([#1431](https://github.com/everettjf/PocketNT/issues/1431)).
 
 ## 0.6.3
 
