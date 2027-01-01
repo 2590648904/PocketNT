@@ -298,6 +298,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `hiddendc` | The DC of a hidden window: nothing is drawn there, it takes no longer for a large window, and a program that keeps it draws once the window shows |
 | `messages` | Messages between threads and processes, timeouts, programs that hang; work for a `DispatcherQueue` |
 | `messagepos` | Where the pointer was at a message, also at those of timers and for painting: `GetMessagePos`, by which tips find their place |
+| `ansidialogs` | Dialogs and MDI clients of ANSI programs are ANSI windows, and their procedure can be called |
 | `winhooks` | Window hooks, also for a thread of another process, and the hook of the message loop |
 | `automation` | UI Automation reads the windows of another program |
 | `focus` | The focus and the keys go to a child window of another thread, as WebView2's page is |
