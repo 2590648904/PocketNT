@@ -333,7 +333,7 @@ The first version of 2027. There is no 0.5.8. Microsoft 365 and the camera have 
 
 A program with two windows on the GPU, such as Roblox Studio, used up the phone's memory within seconds, and Android then ended all of Windows. The plan for 0.6.1 has become that of 0.6.2, and so on.
 
-## 0.6.2: Stability, and pull requests that wait
+## 0.6.2: Stability, and pull requests that wait (done)
 
 On 2027-01-01 all 230 open issues, the open pull requests and the chats were read again. New users most often meet programs that close by themselves, so that comes before new features. From here on a version has one subject, so that what is promised for it stays in it.
 
@@ -345,14 +345,14 @@ On 2027-01-01 all 230 open issues, the open pull requests and the chats were rea
 - **Small pull requests**: sound ([#1146](https://github.com/everettjf/PocketNT/issues/1146)), the service for devices ([#1194](https://github.com/everettjf/PocketNT/issues/1194)), installing from an .iso file of the same build ([#1167](https://github.com/everettjf/PocketNT/issues/1167), for [#1142](https://github.com/everettjf/PocketNT/issues/1142)).
 - **Repairs already promised**: WPS's settings ([#1153](https://github.com/everettjf/PocketNT/issues/1153), [#1161](https://github.com/everettjf/PocketNT/issues/1161)), the right mouse button that goes back ([#1160](https://github.com/everettjf/PocketNT/issues/1160)), the floating mouse button that jumps ([#1163](https://github.com/everettjf/PocketNT/issues/1163)), one finger that draws ([#1107](https://github.com/everettjf/PocketNT/issues/1107)), a window that shrinks to a strip in portrait ([#1170](https://github.com/everettjf/PocketNT/issues/1170)), the menu with KDE ([#1042](https://github.com/everettjf/PocketNT/issues/1042)).
 
-**Done when** 32-bit programs start on a Huawei phone, as somebody who has one confirms, and Chrome, a music program and *Open with* run on our phones without ending.
+What came of it: all of these but the following, and the pull requests that arrived meanwhile, 27 in all. Moved on, because we could not find the cause yet: the session that one program ends ([#1050](https://github.com/everettjf/PocketNT/issues/1050), [#1039](https://github.com/everettjf/PocketNT/issues/1039)), memory ([#517](https://github.com/everettjf/PocketNT/issues/517), [#975](https://github.com/everettjf/PocketNT/issues/975)), WPS's settings, and the window in portrait, which keeps its size on our phones ([#1170](https://github.com/everettjf/PocketNT/issues/1170)). On a Huawei phone it still has to be confirmed.
 
 ## 0.6.3: Microsoft 365, and the camera
 
 - **Microsoft 365** installs, opens and signs in ([#935](https://github.com/everettjf/PocketNT/issues/935), [#1033](https://github.com/everettjf/PocketNT/issues/1033)), with Microsoft's own sign-in and the user's own account.
 - **The camera** ([#282](https://github.com/everettjf/PocketNT/issues/282), [#965](https://github.com/everettjf/PocketNT/issues/965), [#1064](https://github.com/everettjf/PocketNT/issues/1064)): through Media Foundation for newer programs, and DirectShow for older ones such as QQ ([#980](https://github.com/everettjf/PocketNT/issues/980)).
 - **Discord**: sharing the screen, and the microphone ([#1205](https://github.com/everettjf/PocketNT/issues/1205), [#1044](https://github.com/everettjf/PocketNT/issues/1044)).
-- **The taskbar** shows the battery and the volume ([#968](https://github.com/everettjf/PocketNT/issues/968), [#987](https://github.com/everettjf/PocketNT/issues/987), [#1180](https://github.com/everettjf/PocketNT/issues/1180)), programs can be pinned to it ([#1059](https://github.com/everettjf/PocketNT/issues/1059)), and a touch keyboard in Windows' style can be chosen instead of the phone's.
+- **The taskbar** shows the volume, as it does the battery since 0.6.2 ([#968](https://github.com/everettjf/PocketNT/issues/968), [#987](https://github.com/everettjf/PocketNT/issues/987), [#1180](https://github.com/everettjf/PocketNT/issues/1180)), programs can be pinned to it ([#1059](https://github.com/everettjf/PocketNT/issues/1059)), and a touch keyboard in Windows' style can be chosen instead of the phone's.
 
 **Done when** a document can be written in Word after signing in, and two programs show the camera's picture.
 
