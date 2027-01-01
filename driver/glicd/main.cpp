@@ -328,7 +328,11 @@ static Com<ID3DBlob> compiled(const std::string& text, const char* entry, const 
     }
 
     Com<ID3DBlob> code, said;
-    if (FAILED(D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, flags, 0, code.put(), said.put()))) {
+    HRESULT r = D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, flags, 0, code.put(), said.put());
+    // The compiler's optimizer gives up on some large shaders, without a word about them. Without it they are fine.
+    if (FAILED(r) && said && strstr(static_cast<const char*>(said->GetBufferPointer()), "internal error"))
+        code.reset(), said.reset(), r = D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry, kind, flags | D3DCOMPILE_SKIP_OPTIMIZATION, 0, code.put(), said.put());
+    if (FAILED(r)) {
         std::string err = "does not compile";
         if (said && said->GetBufferPointer() && said->GetBufferSize() > 0) {
             err.assign(static_cast<const char*>(said->GetBufferPointer()), said->GetBufferSize());

@@ -1661,6 +1661,15 @@ string resizes() {
 
 const char kHelpers[] = R"(#pragma pack_matrix(row_major)
 #pragma warning(disable : 3078 3206 3556 3557 3571 4000 4008)
+#ifdef NO_DERIVATIVES
+#define ddx(v) ((v) * 0)
+#define ddy ddx
+#define ddx_fine ddx
+#define ddy_fine ddx
+#define ddx_coarse ddx
+#define ddy_coarse ddx
+#define fwidth ddx
+#endif
 #ifdef NO_GRADIENTS
 #define SAMPLE(t, s, p) t.SampleLevel(s, p, 0)
 #define SAMPLE_AT(t, s, p, o) t.SampleLevel(s, p, 0, o)

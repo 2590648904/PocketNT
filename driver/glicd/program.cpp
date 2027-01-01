@@ -787,8 +787,8 @@ Program::Shaders* shaders_of(Device& d, Program& p, bool swizzled) {
     const Com<ID3DBlob> v = compile(first + p.l.vertex, "main", "vs_5_0", &errors);
     const Com<ID3DBlob> g = v && !p.l.geometry.empty() ? compile(first + p.l.geometry, "main", "gs_5_0", &errors) : Com<ID3DBlob>();
     if (!v || (!g && !p.l.geometry.empty())) return p.log = errors, nullptr;
-    for (;;) {
-        const std::string all = first + (p.no_gradients ? "#define NO_GRADIENTS\n" : "");
+    for (bool derivatives = true;;) {
+        const std::string all = first + (p.no_gradients ? "#define NO_GRADIENTS\n" : "") + (derivatives ? "" : "#define NO_DERIVATIVES\n");
         const Com<ID3DBlob> f = compile(all + p.l.fragment, "main", "ps_5_0", &errors);
         if (f) {
             if (FAILED(d.device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, s.vertex.put())) ||
@@ -799,6 +799,8 @@ Program::Shaders* shaders_of(Device& d, Program& p, bool swizzled) {
             if (!p.code) p.code = v;
             return &s;
         }
+        // How much something differs from the next pixel, where it was read from an image that is also written: Direct3D does not say.
+        if (derivatives && errors.find("X3662") != std::string::npos) { derivatives = false; continue; }
         if (p.no_gradients || errors.find("gradient") == std::string::npos) return p.log = errors, nullptr;
         p.no_gradients = true;
     }
