@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "../boot.hpp"
+#include "../hostgpu.hpp"
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../vm.hpp"
@@ -144,6 +145,7 @@ NTSTATUS connect(Escape& e) {
         } else {
             int sv[2];
             if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return st::INSUFFICIENT_RESOURCES;
+            reinterpret_cast<Header*>(base)->older = host_gpu_info().older;
             int pid = spawn_gpu({sv[1], mem, log_fd()});
             ::close(sv[1]);
             ::close(mem);

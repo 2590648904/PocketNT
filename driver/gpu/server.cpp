@@ -245,6 +245,9 @@ VkPhysicalDevice choose_device(VkInstance instance) {
                         : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU    ? 2
                         : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_OTHER          ? 1
                                                                                  : 0;
+        if (g_probe)
+            log("[gpu] found %s, Vulkan %u.%u%s", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion),
+                worth ? "" : wanted && *wanted ? ", not the one that POCKETNT_GPU names" : ", which is only a program for the processor");
         if (worth > most) most = worth, best = d;
     }
     return best;
@@ -285,9 +288,10 @@ void init_device() {
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ic.pApplicationInfo = &app;
-    VK(vkCreateInstance(&ic, nullptr, &g_instance));
+    if (const VkResult r = vkCreateInstance(&ic, nullptr, &g_instance))
+        die(r == VK_ERROR_INCOMPATIBLE_DRIVER ? "no Vulkan driver is installed, or none that works" : "vkCreateInstance", r);
     g_physical = choose_device(g_instance);
-    if (!g_physical) die("no Vulkan device");
+    if (!g_physical) die("no Vulkan device to draw with");
 #endif
     u32 n = 0;
     vkGetPhysicalDeviceProperties(g_physical, &g_props);
@@ -327,7 +331,7 @@ void init_device() {
     // buffers, so that nothing is drawn where it should be (#148, #67); state set while drawing goes wrong up to r44 and, on GPUs such
     // as the G57, again up to r50 (#182); and so does rendering without a render pass, up to r51.
     const bool old_mali = g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 52;
-    g_old = !new_api || old_mali || getenv("POCKETNT_GPU_OLD");
+    g_old = !new_api || old_mali || getenv("POCKETNT_GPU_OLD") || g_header->older;
     g_xclipse = g_props.vendorID == 0x144Du || strstr(g_props.deviceName, "Xclipse") != nullptr;
     if (g_xclipse && (g_probe || g_verbose)) log("[gpu] xclipse fast path: plain memory, persistent pipeline cache");
     vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
@@ -4804,17 +4808,41 @@ static DeviceInfo query_device_info() {
 #if !defined(__ANDROID__) && !defined(__APPLE__)
     // On a phone the app has tried the driver before it gave this program to Windows; on a computer with Linux this is where it is
     // tried, in a process of its own, since a driver may crash. Without one that is good enough Windows draws with WARP.
+    signal(SIGCHLD, SIG_DFL);  // the kernel's spawner ignores it, and this inherits that: nobody would learn how the child ended
+    int ends[2];
+    if (pipe2(ends, O_CLOEXEC)) return out;
     const pid_t child = fork();
     if (!child) {
-        const int null = open("/dev/null", O_WRONLY);
-        dup2(null, 1);
-        dup2(null, 2);
+        dup2(ends[1], 1);
+        dup2(ends[1], 2);
         g_probe = true;
         probe();
     }
+    close(ends[1]);
+    std::string said;  // at most its end
+    char part[1024];
+    for (ssize_t n; child > 0 && ((n = read(ends[0], part, sizeof part)) > 0 || (n < 0 && errno == EINTR));) {
+        if (n > 0) said.append(part, size_t(n));
+        if (said.size() > 8192) said.erase(0, said.size() - 8192);
+    }
+    close(ends[0]);
     int status = 0;
-    while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {}
-    if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) return out;
+    pid_t ended = -1;
+    while (child > 0 && (ended = waitpid(child, &status, 0)) < 0 && errno == EINTR) {}
+    if (ended < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+        // The reason first: what the probe ended with, or the signal. Then the rest of what it said.
+        std::string why = ended > 0 && WIFSIGNALED(status) ? "the driver ended with signal " + std::to_string(WTERMSIG(status)) : "", rest;
+        for (size_t at = 0; at < said.size();) {
+            const size_t end = std::min(said.find('\n', at), said.size());
+            std::string line = said.substr(at, end - at);
+            at = end + 1;
+            if (line.starts_with("no: ")) why = line.substr(4);
+            else if (!line.empty()) rest += "\n" + (line.starts_with("[gpu] ") ? line.substr(6) : line);
+        }
+        copy_name(out.why, sizeof out.why, (why + rest).c_str());
+        return out;
+    }
+    out.older = said.find("[gpu] draws the older way") != said.npos;
 #endif
 #ifdef __ANDROID__
     if (!pnt_vk_loader::init(false, pnt_vk_loader::Use::Ask)) return out;
@@ -5078,7 +5106,7 @@ static DeviceInfo query_device_info() {
         seen(value, "shared memory is not the same on both sides");
     }
     begin();
-    if (!draws_right()) {
+    if ((lacks("newer") && !g_old) || !draws_right()) {
         if (g_old) die("nothing is drawn right");
         // Once more without the newer ways to draw. The app has Windows' programs do the same when it reads this.
         setenv("POCKETNT_GPU_OLD", "1", 1);
