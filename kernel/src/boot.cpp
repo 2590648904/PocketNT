@@ -776,7 +776,7 @@ static std::u16string fewer_processes(const std::u16string& image, const std::u1
         tok->package_family = pkg.family;
         size_t pkg_count = 0;
         if (const size_t cls_count = appx_register_activatable_classes(pkg, &pkg_count))
-            logf("[appx] registered %zu activatable classes from %zu packages", cls_count, pkg_count);
+            PN_INFO("[appx] registered %zu activatable classes from %zu packages", cls_count, pkg_count);
     }
 
     // PEB.
