@@ -439,11 +439,16 @@ bool shells_own(Window* w) {
     return w->pid == p->pid && p->cls && str(p->cls->name) == u"Progman";
 }
 
-// Whether the window has children with pictures of their own (Window::layer).
+// Whether the window has children with pictures of their own (Window::layer). The shell's WorkerW holds those of the wallpaper.
 bool has_layers(Window* w) {
     if (w->exstyle() & 0x200000)
-        for (Window* k = w->first_child(); k; k = k->next())
-            if (k->layer() && k->visible()) return true;
+        for (Window* k = w->first_child(); k; k = k->next()) {
+            if (!k->visible()) continue;
+            if (k->layer()) return true;
+            if (shells_own(k) && k->cls && str(k->cls->name) == u"WorkerW")
+                for (Window* c = k->first_child(); c; c = c->next())
+                    if (c->visible() && c->layer()) return true;
+        }
     return false;
 }
 
@@ -529,10 +534,25 @@ void show_layers(Window* w, const Rect& r0) {
         if (k->visible() && !k->destroying) kids.push_back(k);
     for (size_t i = kids.size(); i-- > 0;) {
         Window* k = kids[i];
-        // The shell's own layer for the wallpaper is black: ours is below all windows, and shows through.
-        if (shells_own(k) && k->cls && str(k->cls->name) == u"WorkerW") continue;
+        // The shell's own WorkerW holds the wallpaper behind the icons, and its own picture (the shell's background) stays out of sight:
+        // ours is below all windows, and shows through. What other programs put there (Wallpaper Engine, Hoshivetw) is theirs to show.
+        if (shells_own(k) && k->cls && str(k->cls->name) == u"WorkerW") {
+            std::vector<Window*> put;
+            for (Window* c = k->first_child(); c; c = c->next())
+                if (c->visible() && !c->destroying) put.push_back(c);
+            for (size_t j = put.size(); j-- > 0;) {
+                Window* c = put[j];
+                if (c->layer()) {
+                    if ((c->exstyle() & 0x80000) && !(c->layered & 8) && !shells_own(c)) continue;  // not told how to look yet
+                    if (c->surf) blend_window(c, r);
+                }
+                lay_over(c, r);
+            }
+            continue;
+        }
         if (k->layer()) {
-            if (!(k->layered & 8) && !shells_own(k)) continue;  // not told how to look yet
+            // A layer that is not WS_EX_LAYERED is another program's window on the desktop; it has a picture as it is.
+            if ((k->exstyle() & 0x80000) && !(k->layered & 8) && !shells_own(k)) continue;  // not told how to look yet
             if (k->surf) blend_window(k, r);
         }
         lay_over(k, r);
