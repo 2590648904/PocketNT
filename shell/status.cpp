@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using ui::px;
@@ -82,13 +83,32 @@ struct Snapshot {
     }
 };
 
+struct AppAudio {
+    DWORD pid = 0;
+    int volume = 100;  // 0..100
+    bool running = false;
+    float peak = 0.0f;
+    std::wstring name;
+    HICON icon = nullptr;
+    bool operator==(const AppAudio &o) const {
+        return pid == o.pid && volume == o.volume && running == o.running && name == o.name;
+    }
+};
+
+static constexpr int kMaxMixerApps = 6;
+
 static Snapshot g_now;
 static HWND g_popup;
 static bool g_shown;
-static int g_drag = 0;  // 0: none, 1: brightness, 2: volume
+static bool g_mixer_view;
+static int g_drag = 0;  // 0: none, 1: brightness, 2: master volume, 3: app volume
+static DWORD g_drag_pid = 0;
 static int g_hover = -1;
 static ULONGLONG g_net_at;
 static ULONGLONG g_bright_sent_at;
+static std::vector<AppAudio> g_apps;
+static std::unordered_map<DWORD, int> g_saved_app_vol;
+static std::unordered_map<DWORD, HICON> g_app_icons;
 static constexpr UINT_PTR kTick = 1;
 
 enum Hit {
@@ -105,8 +125,12 @@ enum Hit {
     kHitVolSlider = 12,
     kHitBatFooter = 13,
     kHitKeyboard = 14,
-    kHitSoundCpl = 15,
+    kHitSoundMixer = 15,
     kHitAppMenu = 16,
+    kHitMixerBack = 17,
+    kHitAndroidSound = 18,
+    kHitAppMuteBase = 100,    // 100 .. 100 + kMaxMixerApps - 1
+    kHitAppSliderBase = 200,  // 200 .. 200 + kMaxMixerApps - 1
 };
 
 // ---- UTF-8 helper -------------------------------------------------------------------------------
@@ -223,6 +247,157 @@ static void write_mute(bool mute) {
     if (DeviceIoControl(h, sound::kMaster, &req, sizeof req, &m, sizeof m, &got, nullptr)) {
         g_now.has_sound = true;
         g_now.muted = mute;
+    }
+}
+
+static HWND find_window_for_pid(DWORD pid) {
+    struct Find { DWORD pid; HWND best; HWND fallback; } f{pid, nullptr, nullptr};
+    EnumWindows([](HWND w, LPARAM lp) -> BOOL {
+        auto &f = *reinterpret_cast<Find *>(lp);
+        DWORD wp = 0;
+        GetWindowThreadProcessId(w, &wp);
+        if (wp != f.pid || !IsWindowVisible(w)) return TRUE;
+        if (taskbar::on_taskbar(w)) {
+            f.best = w;
+            return FALSE;
+        }
+        wchar_t t[64] = L"";
+        if (!f.fallback && InternalGetWindowText(w, t, 64) > 0) f.fallback = w;
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&f));
+    return f.best ? f.best : f.fallback;
+}
+
+static void describe_app(DWORD pid, std::wstring &name, HICON &icon) {
+    name.clear();
+    icon = nullptr;
+    if (HWND w = find_window_for_pid(pid)) {
+        wchar_t title[128] = L"";
+        if (InternalGetWindowText(w, title, 128) > 0) name = title;
+        icon = taskbar::icon_of(w);
+    }
+    if (name.empty() || !icon) {
+        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (p) {
+            wchar_t path[MAX_PATH] = L"";
+            DWORD len = MAX_PATH;
+            if (QueryFullProcessImageNameW(p, 0, path, &len) && len > 0) {
+                if (name.empty()) {
+                    const wchar_t *base = wcsrchr(path, L'\\');
+                    base = base ? base + 1 : path;
+                    name = base;
+                    if (name.size() > 4 && lstrcmpiW(name.c_str() + name.size() - 4, L".exe") == 0) {
+                        name.resize(name.size() - 4);
+                    }
+                }
+                if (!icon) {
+                    auto it = g_app_icons.find(pid);
+                    if (it != g_app_icons.end()) {
+                        icon = it->second;
+                    } else {
+                        HICON small_ic = nullptr;
+                        if (ExtractIconExW(path, 0, nullptr, &small_ic, 1) > 0 && small_ic) {
+                            g_app_icons[pid] = small_ic;
+                            icon = small_ic;
+                        }
+                    }
+                }
+            }
+            CloseHandle(p);
+        }
+    }
+    if (name.empty()) {
+        wchar_t buf[32];
+        wsprintfW(buf, L"App #%lu", pid);
+        name = buf;
+    }
+    if (!icon) icon = LoadIconW(nullptr, IDI_APPLICATION);
+}
+
+static bool query_app_audio() {
+    HANDLE h = sound_device();
+    if (h == INVALID_HANDLE_VALUE) {
+        bool had = !g_apps.empty();
+        g_apps.clear();
+        return had;
+    }
+    sound::Request req{};
+    req.value = 0;
+    sound::AppLevel raw[sound::kStreams]{};
+    DWORD got = 0;
+    if (!DeviceIoControl(h, sound::kAppVolume, &req, sizeof req, raw, sizeof raw, &got, nullptr)) {
+        return false;
+    }
+    const size_t n = std::min<size_t>(got / sizeof(sound::AppLevel), sound::kStreams);
+    std::vector<AppAudio> next;
+    next.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+        AppAudio a;
+        a.pid = raw[i].pid;
+        a.running = raw[i].running != 0;
+        a.peak = raw[i].peak;
+        a.volume = std::clamp(static_cast<int>(std::lround(std::clamp(raw[i].gain, 0.0f, 1.0f) * 100.0f)), 0, 100);
+        if (g_drag == 3 && a.pid == g_drag_pid) {
+            for (const auto &cur : g_apps) {
+                if (cur.pid == a.pid) {
+                    a.volume = cur.volume;
+                    break;
+                }
+            }
+        }
+        describe_app(a.pid, a.name, a.icon);
+        next.push_back(std::move(a));
+    }
+    // Prune cached extracted icons for exited PIDs.
+    for (auto it = g_app_icons.begin(); it != g_app_icons.end();) {
+        bool alive = std::any_of(next.begin(), next.end(), [&](const AppAudio &a) { return a.pid == it->first; });
+        if (!alive) {
+            DestroyIcon(it->second);
+            it = g_app_icons.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    bool changed = next != g_apps;
+    g_apps = std::move(next);
+    return changed;
+}
+
+static void write_app_volume(DWORD pid, int vol) {
+    HANDLE h = sound_device();
+    if (h == INVALID_HANDLE_VALUE || !pid) return;
+    vol = std::clamp(vol, 0, 100);
+    sound::Request req{};
+    req.value = 1;
+    req.value2 = pid;
+    req.gain[0] = vol / 100.0f;
+    DWORD got = 0;
+    if (DeviceIoControl(h, sound::kAppVolume, &req, sizeof req, nullptr, 0, &got, nullptr)) {
+        for (auto &a : g_apps) {
+            if (a.pid == pid) {
+                a.volume = vol;
+                break;
+            }
+        }
+        if (vol > 0) g_saved_app_vol[pid] = vol;
+    }
+}
+
+static void toggle_app_mute(DWORD pid) {
+    int cur = 100;
+    for (const auto &a : g_apps) {
+        if (a.pid == pid) {
+            cur = a.volume;
+            break;
+        }
+    }
+    if (cur > 0) {
+        g_saved_app_vol[pid] = cur;
+        write_app_volume(pid, 0);
+    } else {
+        auto it = g_saved_app_vol.find(pid);
+        int restore = (it != g_saved_app_vol.end() && it->second > 0) ? it->second : 100;
+        write_app_volume(pid, restore);
     }
 }
 
@@ -398,18 +573,78 @@ static COLORREF contrast_ink(COLORREF bg) {
 
 static constexpr int kPopupW = 364;
 
+struct AppRowLayout {
+    RECT icon{}, title{}, mute_btn{}, slider{}, hit{}, text{};
+};
+
 struct Layout {
     int w, h;
+    bool mixer = false;
     RECT tile[6]{};
     RECT bright_icon{}, bright_slider{}, bright_hit{}, bright_text{};
     RECT mute_btn{}, vol_slider{}, vol_hit{}, vol_text{};
     RECT footer{}, bat_footer{}, kb_btn{}, sound_btn{}, menu_btn{};
+    // Volume mixer sub-view
+    RECT back_btn{}, header_title{}, android_sound_btn{};
+    int sep_y = 0, app_sep_y = 0;
+    int app_count = 0;
+    AppRowLayout app[kMaxMixerApps]{};
+    RECT empty_apps{};
 };
 
 static Layout layout_of(const Snapshot &s) {
     Layout l{};
     l.w = px(kPopupW);
+    l.mixer = g_mixer_view;
     const int pad = px(14), gap = px(8);
+    const int row_h = px(34);
+
+    if (g_mixer_view) {
+        // Header row: Back button + "Volume mixer" + optional Android Volume Panel button
+        const int hdr_h = px(44), btn_s = px(32), by = (hdr_h - btn_s) / 2;
+        l.back_btn = {pad - px(4), by, pad - px(4) + btn_s, by + btn_s};
+        if (s.android_valid) {
+            l.android_sound_btn = {l.w - pad - btn_s, by, l.w - pad, by + btn_s};
+        }
+        l.header_title = {l.back_btn.right + px(6), 0,
+                          s.android_valid ? l.android_sound_btn.left - px(6) : l.w - pad, hdr_h};
+        l.sep_y = hdr_h;
+        int y = hdr_h + px(10);
+
+        // Master volume row
+        l.mute_btn = {pad, y, pad + px(34), y + row_h};
+        l.vol_text = {l.w - pad - px(40), y, l.w - pad, y + row_h};
+        l.vol_slider = {l.mute_btn.right + px(8), y, l.vol_text.left - px(8), y + row_h};
+        l.vol_hit = {l.vol_slider.left - px(6), y, l.vol_slider.right + px(6), y + row_h};
+        y += row_h + px(10);
+
+        l.app_sep_y = y;
+        y += px(10);
+
+        // Per-app volume rows
+        l.app_count = std::min<int>(static_cast<int>(g_apps.size()), kMaxMixerApps);
+        if (l.app_count == 0) {
+            l.empty_apps = {pad, y, l.w - pad, y + px(54)};
+            y += px(54) + pad;
+        } else {
+            const int app_h = px(56);
+            for (int i = 0; i < l.app_count; ++i) {
+                auto &r = l.app[i];
+                r.icon = {pad + px(4), y + px(3), pad + px(20), y + px(19)};
+                r.title = {r.icon.right + px(8), y, l.w - pad, y + px(22)};
+                int sy = y + px(22);
+                r.mute_btn = {pad, sy, pad + px(34), sy + px(30)};
+                r.text = {l.w - pad - px(40), sy, l.w - pad, sy + px(30)};
+                r.slider = {r.mute_btn.right + px(8), sy, r.text.left - px(8), sy + px(30)};
+                r.hit = {r.slider.left - px(6), sy, r.slider.right + px(6), sy + px(30)};
+                y += app_h + px(4);
+            }
+            y += px(8);
+        }
+        l.h = y;
+        return l;
+    }
+
     int y = pad;
 
     // 3x2 Quick Settings tile grid (Windows 11 style)
@@ -425,7 +660,6 @@ static Layout layout_of(const Snapshot &s) {
     y += rows * th + (rows - 1) * gap + px(14);
 
     // Brightness slider (when Android status is present)
-    const int row_h = px(34);
     if (s.android_valid) {
         l.bright_icon = {pad, y, pad + px(34), y + row_h};
         l.bright_text = {l.w - pad - px(40), y, l.w - pad, y + row_h};
@@ -446,10 +680,9 @@ static Layout layout_of(const Snapshot &s) {
     l.footer = {0, y, l.w, y + foot_h};
     const int btn_s = px(32), by = y + (foot_h - btn_s) / 2;
     l.menu_btn = {l.w - pad - btn_s, by, l.w - pad, by + btn_s};
-    int right_edge = l.menu_btn.left;
+    l.sound_btn = {l.menu_btn.left - px(4) - btn_s, by, l.menu_btn.left - px(4), by + btn_s};
+    int right_edge = l.sound_btn.left;
     if (s.android_valid) {
-        l.sound_btn = {right_edge - px(4) - btn_s, by, right_edge - px(4), by + btn_s};
-        right_edge = l.sound_btn.left;
         l.kb_btn = {right_edge - px(4) - btn_s, by, right_edge - px(4), by + btn_s};
         right_edge = l.kb_btn.left;
     }
@@ -459,6 +692,17 @@ static Layout layout_of(const Snapshot &s) {
 }
 
 static int hit_test(const Layout &l, POINT p) {
+    if (l.mixer) {
+        if (PtInRect(&l.back_btn, p)) return kHitMixerBack;
+        if (g_now.android_valid && PtInRect(&l.android_sound_btn, p)) return kHitAndroidSound;
+        if (PtInRect(&l.mute_btn, p)) return kHitMute;
+        if (PtInRect(&l.vol_hit, p)) return kHitVolSlider;
+        for (int i = 0; i < l.app_count; ++i) {
+            if (PtInRect(&l.app[i].mute_btn, p)) return kHitAppMuteBase + i;
+            if (PtInRect(&l.app[i].hit, p)) return kHitAppSliderBase + i;
+        }
+        return kHitNone;
+    }
     for (int i = 0; i < 6; ++i) {
         if (PtInRect(&l.tile[i], p)) return kHitTile0 + i;
     }
@@ -468,7 +712,7 @@ static int hit_test(const Layout &l, POINT p) {
     if (PtInRect(&l.vol_hit, p)) return kHitVolSlider;
     if (g_now.battery >= 0 && PtInRect(&l.bat_footer, p)) return kHitBatFooter;
     if (g_now.android_valid && PtInRect(&l.kb_btn, p)) return kHitKeyboard;
-    if (g_now.android_valid && PtInRect(&l.sound_btn, p)) return kHitSoundCpl;
+    if (PtInRect(&l.sound_btn, p)) return kHitSoundMixer;
     if (PtInRect(&l.menu_btn, p)) return kHitAppMenu;
     return kHitNone;
 }
@@ -522,6 +766,53 @@ static void draw_popup() {
     const Layout l = layout_of(g_now);
     Canvas c(l.w, l.h);
     c.fill({0, 0, l.w, l.h}, ui::kPanel);
+
+    if (l.mixer) {
+        // Header: Back arrow + "Volume mixer" + optional Android Volume Panel shortcut
+        if (g_hover == kHitMixerBack) c.round(l.back_btn, px(6), ui::kHover);
+        c.symbol(Canvas::from_right ? 0xE72A : 0xE72B, l.back_btn, ui::kText, 14);
+        c.text(text_of(Text::VolumeMixer), l.header_title, ui::kText, ui::font(13, true));
+        if (g_now.android_valid) {
+            if (g_hover == kHitAndroidSound) c.round(l.android_sound_btn, px(6), ui::kHover);
+            c.symbol(0xE713, l.android_sound_btn, ui::kText, 14);
+        }
+        c.fill({0, l.sep_y, l.w, l.sep_y + 1}, ui::kBorder);
+
+        // Master volume slider
+        if (g_hover == kHitMute) c.round(l.mute_btn, px(6), ui::kHover);
+        c.symbol(volume_glyph(g_now.volume, g_now.muted), l.mute_btn, g_now.muted ? ui::kFaint : ui::kText, 16);
+        draw_slider(c, l.vol_slider, g_now.muted ? 0 : g_now.volume, g_now.muted, g_drag == 2 || g_hover == kHitVolSlider);
+        wchar_t vbuf[16];
+        wsprintfW(vbuf, L"%d%%", g_now.muted ? 0 : g_now.volume);
+        c.text(vbuf, l.vol_text, g_now.muted ? ui::kFaint : ui::kText, ui::font(12), DT_RIGHT);
+
+        c.fill({0, l.app_sep_y, l.w, l.app_sep_y + 1}, ui::kBorder);
+
+        // Per-app volume list
+        if (l.app_count == 0) {
+            c.text(text_of(Text::NoAudioApps), l.empty_apps, ui::kFaint, ui::font(12), DT_CENTER);
+        } else {
+            for (int i = 0; i < l.app_count; ++i) {
+                const AppAudio &a = g_apps[i];
+                const auto &r = l.app[i];
+                c.icon(a.icon, r.icon.left, r.icon.top, px(16));
+                c.text(a.name.c_str(), r.title, ui::kText, ui::font(12));
+                const bool muted = a.volume == 0;
+                if (g_hover == kHitAppMuteBase + i) c.round(r.mute_btn, px(6), ui::kHover);
+                c.symbol(volume_glyph(a.volume, muted), r.mute_btn, muted ? ui::kFaint : ui::kText, 15);
+                const bool hot = (g_drag == 3 && g_drag_pid == a.pid) || g_hover == kHitAppSliderBase + i;
+                draw_slider(c, r.slider, a.volume, muted, hot);
+                wchar_t abuf[16];
+                wsprintfW(abuf, L"%d%%", a.volume);
+                c.text(abuf, r.text, muted ? ui::kFaint : ui::kText, ui::font(12), DT_RIGHT);
+            }
+        }
+
+        c.panel(px(8), ui::kBorder);
+        RECT work = ui::work_area();
+        c.show(g_popup, work.right - px(12) - l.w, work.bottom - px(12) - l.h);
+        return;
+    }
 
     // Tile 0: Network (Wi-Fi / 5G / 4G / SIM / Ethernet / Offline)
     std::wstring net_title = net_label(g_now);
@@ -594,13 +885,13 @@ static void draw_popup() {
                ui::kText, ui::font(12));
     }
 
-    // Bottom-right quick action icons: Keyboard, Android Volume Panel (on Android), PocketNT menu
+    // Bottom-right quick action icons: Keyboard (Android), Volume Mixer (all platforms), PocketNT menu
     if (g_now.android_valid) {
         if (g_hover == kHitKeyboard) c.round(l.kb_btn, px(6), ui::kHover);
         c.symbol(0xE765, l.kb_btn, ui::kText, 14);
-        if (g_hover == kHitSoundCpl) c.round(l.sound_btn, px(6), ui::kHover);
-        c.symbol(0xE9E9, l.sound_btn, ui::kText, 14);
     }
+    if (g_hover == kHitSoundMixer) c.round(l.sound_btn, px(6), ui::kHover);
+    c.symbol(0xE9E9, l.sound_btn, ui::kText, 14);
     if (g_hover == kHitAppMenu) c.round(l.menu_btn, px(6), ui::kHover);
     c.symbol(0xE700, l.menu_btn, ui::kText, 14);
 
@@ -623,12 +914,21 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_shown && GetActiveWindow() != w) hide();
             return 0;
         case WM_KEYDOWN:
-            if (wp == VK_ESCAPE) hide();
+            if (wp == VK_ESCAPE) {
+                if (g_mixer_view) {
+                    g_mixer_view = false;
+                    g_hover = kHitNone;
+                    draw_popup();
+                } else {
+                    hide();
+                }
+            }
             return 0;
         case WM_TIMER:
             if (wp == kTick && g_shown) {
                 Snapshot before = g_now;
-                if (refresh() || !before.all_same(g_now)) {
+                bool apps_changed = g_mixer_view && query_app_audio();
+                if (refresh() || !before.all_same(g_now) || apps_changed) {
                     draw_popup();
                     taskbar::changed();
                 }
@@ -647,6 +947,13 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 write_volume(pct_from_x(l.vol_slider, p.x, 0), true);
                 draw_popup();
                 taskbar::changed();
+            } else if (hit >= kHitAppSliderBase && hit < kHitAppSliderBase + l.app_count) {
+                int idx = hit - kHitAppSliderBase;
+                g_drag = 3;
+                g_drag_pid = g_apps[idx].pid;
+                SetCapture(w);
+                write_app_volume(g_drag_pid, pct_from_x(l.app[idx].slider, p.x, 0));
+                draw_popup();
             }
             return 0;
         }
@@ -668,6 +975,19 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
+            if (g_drag == 3 && g_drag_pid != 0) {
+                for (int i = 0; i < l.app_count; ++i) {
+                    if (g_apps[i].pid == g_drag_pid) {
+                        int v = pct_from_x(l.app[i].slider, p.x, 0);
+                        if (v != g_apps[i].volume) {
+                            write_app_volume(g_drag_pid, v);
+                            draw_popup();
+                        }
+                        break;
+                    }
+                }
+                return 0;
+            }
             int hit = hit_test(l, p);
             if (hit != g_hover) {
                 g_hover = hit;
@@ -681,11 +1001,29 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_drag != 0) {
                 if (g_drag == 1) write_brightness(g_now.brightness, true);
                 g_drag = 0;
+                g_drag_pid = 0;
                 ReleaseCapture();
                 draw_popup();
                 return 0;
             }
-            switch (hit_test(l, p)) {
+            int hit = hit_test(l, p);
+            if (hit >= kHitAppMuteBase && hit < kHitAppMuteBase + l.app_count) {
+                toggle_app_mute(g_apps[hit - kHitAppMuteBase].pid);
+                draw_popup();
+                return 0;
+            }
+            switch (hit) {
+                case kHitMixerBack:
+                    g_mixer_view = false;
+                    g_hover = kHitNone;
+                    draw_popup();
+                    break;
+                case kHitAndroidSound:
+                    if (g_now.android_valid) {
+                        hide();
+                        ui::to_android(L"settings", L"sound");
+                    }
+                    break;
                 case kHitTile0:
                     hide();
                     if (g_now.android_valid) ui::to_android(L"settings", L"internet");
@@ -739,11 +1077,11 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     hide();
                     ui::to_android(L"keyboard", L"");
                     break;
-                case kHitSoundCpl:
-                    if (g_now.android_valid) {
-                        hide();
-                        ui::to_android(L"settings", L"sound");
-                    }
+                case kHitSoundMixer:
+                    g_mixer_view = true;
+                    g_hover = kHitNone;
+                    query_app_audio();
+                    draw_popup();
                     break;
                 case kHitAppMenu:
                     hide();
@@ -757,6 +1095,7 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CAPTURECHANGED:
             if (g_drag != 0) {
                 g_drag = 0;
+                g_drag_pid = 0;
                 draw_popup();
             }
             return 0;
@@ -767,9 +1106,19 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 RECT cr;
                 if (GetClientRect(w, &cr)) wp_pt.x = cr.right - 1 - wp_pt.x;
             }
-            if (g_now.android_valid && PtInRect(&l.bright_hit, wp_pt)) {
-                int steps = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
-                if (steps == 0) steps = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1;
+            int steps = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
+            if (steps == 0) steps = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1;
+            if (l.mixer) {
+                for (int i = 0; i < l.app_count; ++i) {
+                    RECT row_r{0, l.app[i].title.top, l.w, l.app[i].hit.bottom};
+                    if (PtInRect(&row_r, wp_pt)) {
+                        write_app_volume(g_apps[i].pid, g_apps[i].volume + steps * 5);
+                        draw_popup();
+                        return 0;
+                    }
+                }
+            }
+            if (!l.mixer && g_now.android_valid && PtInRect(&l.bright_hit, wp_pt)) {
                 write_brightness(g_now.brightness + steps * 5, true);
                 draw_popup();
             } else {
@@ -916,6 +1265,7 @@ bool has_android() { return g_now.android_valid; }
 
 void toggle() {
     if (g_shown) return hide();
+    g_mixer_view = false;
     refresh();
     g_shown = true;
     g_hover = kHitNone;
@@ -929,7 +1279,9 @@ void toggle() {
 void hide() {
     if (!g_shown) return;
     g_shown = false;
+    g_mixer_view = false;
     g_drag = 0;
+    g_drag_pid = 0;
     g_hover = kHitNone;
     KillTimer(g_popup, kTick);
     ShowWindow(g_popup, SW_HIDE);
