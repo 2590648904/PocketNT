@@ -182,7 +182,8 @@ there, and *Help and feedback* → *When Android ends Windows*, open the right p
 1. **Android 14 and later**: *Disable child process restrictions* in the developer options takes the limit away. Those options are hidden until you tap the
    build number seven times. It is in *About phone*, on some phones in *Software information* or *Version* there.
 2. **Battery**: let PocketNT run in the background without restrictions. On Samsung's phones, also keep it out of the sleeping apps. Other makers call it
-   *Autostart* or *Background activity*.
+   *Autostart* or *Background activity*. On Huawei's and Honor's it is *App launch*: turn *Manage automatically* off for PocketNT, and turn on
+   *Auto-launch*, *Secondary launch* and *Run in background*.
 3. **Memory**: close other apps, and open fewer programs and tabs at once.
 
 On Android 12L and 13 the first one needs a computer with `adb`, once:
