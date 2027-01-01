@@ -76,7 +76,7 @@ if command -v zig >/dev/null; then
         adb push -q "$out" "$PNT_DIR/rootfs/t/"
     }
     mkdir -p build/guest/x64 build/guest/x86
-    guest graphics -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
+    guest graphics -ldwmapi -ld2d1 -ldwrite -ld3d11 -ldxgi -ldcomp -ld3dcompiler_47 -luser32 -lgdi32
     guest hardware -ldxgi -ladvapi32 -lntdll
     [ -n "${X86:-}" ] || guest manufacturing
     guest limits
@@ -314,6 +314,7 @@ if command -v zig >/dev/null; then
     guest pace -ld3d11 -ldxgi -ldxguid -luser32  # and for pace_gpu
     guest ahead -ld3d11 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32
     guest textures -ld3d11 -ldxgi -ldxguid
+    guest nomotion -ldwmapi -luser32 -lgdi32
     guest rows -ld3d11
     guest sound -lole32 -lwinmm -luser32 -lmf -lmfplat -lmfuuid -ldsound -ldxguid -luuid
     guest wavenames -lole32 -lwinmm
@@ -380,8 +381,9 @@ for n in "${names[@]}"; do
         [ "$n" = crashlog ] && LC_ALL=C sed -i.bak -e '/^<[0-9]*> /d' "$tmp/$n.out"
         # Mali has no distances that cull: see test_gpu.sh. Only that one scene may differ for it.
         if [ "$n" = gpu ] && grep -q "^culled: DIFFERENT" "$tmp/$n.out" && [ "$(adb shell getprop ro.hardware.egl </dev/null | tr -d '\r')" = mali ]; then
+            all=$(sed -n 's/^[0-9]* of \([0-9]*\) scenes.*/\1/p' "$tmp/$n.out")
             sed -i.all -e '/^culled: DIFFERENT/,/pixels off/c\
-culled: same' -e 's/^55 of 56 scenes/56 of 56 scenes/' -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
+culled: same' -e "s/^$((all - 1)) of $all scenes/$all of $all scenes/" -e 's/^exit code 1/exit code 0/' "$tmp/$n.out"
         fi
         expected=tests/guest/$n.expected  # tests/guest/on_x64 has what a Windows for x64 says otherwise
         [ "$machine" = x86_64 ] && [ -f "tests/guest/on_x64/$n.expected" ] && expected=tests/guest/on_x64/$n.expected

@@ -824,7 +824,7 @@ void update_motion(Rect& dirty) {
     // Budget three screens for visible images, in foreground order.
     size_t budget = std::min<size_t>(3ull * width * height, 12u << 20);
     for (Window* w = desktop()->first_child(); w; w = w->next()) {
-        if (!w->visible() || w->destroying || w->server_proc || view_of(w) || !w->opaque_frame() || w->has_shape ||
+        if (!w->visible() || w->destroying || w->server_proc || view_of(w) || !w->opaque_frame() || w->has_shape || w->still ||
             shells_own(w) || see_through(w)) continue;
         const bool list = w->cls && w->cls->name == u"ComboLBox";
         if (!list && ((w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & (WS_EX_TOOLWINDOW | 0x08000000)))) continue;

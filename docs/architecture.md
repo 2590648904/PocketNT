@@ -255,6 +255,7 @@ GDI. It lives in `kernel/src/win32k`.
   On the desktop the host keeps a bounded set of pictures of captioned windows. It moves and scales
   them on open, close, minimize, maximize and restore without sending intermediate sizes to programs.
   The taskbar publishes the centre of each icon in screen pixels in the PocketNT.TaskbarIcon property.
+  A window that asks for none (DWMWA_TRANSITIONS_FORCEDISABLED) appears at once.
   Set POCKETNT_TRACE_MOTION=1 to log each transition's HWND, kind, elapsed milliseconds and four edges.
 - **Views** (`view.cpp`). The desktop can change its size at any time. A program's main window can leave it
   for a view: a screen of its own, which the window fills and where its menus and dialogs open. The app shows each

@@ -89,6 +89,7 @@ struct Window {
     bool frame_ours = true;    // WM_NCPAINT came to us; otherwise uxtheme draws the frame, but for the scroll bars
     bool nc_active = false;    // the caption shows the window as active
     bool dark = false;         // the program wants a dark caption
+    bool still = false;        // and no motion when it opens, closes or changes its size (DWMWA_TRANSITIONS_FORCEDISABLED)
     bool bar_own = false;      // it paints its menu bar itself, see menu_bar_by_program
     bool bar_asked = false;    // it is painting it
     bool dark_bars = false;    // scroll bars, see match_scroll_bars
