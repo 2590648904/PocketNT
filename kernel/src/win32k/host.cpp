@@ -55,6 +55,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "../../../driver/common/camera.hpp"
 #include "../../../driver/common/sound.hpp"

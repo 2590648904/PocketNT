@@ -40,6 +40,10 @@
 #include "win32k.hpp"
 #include "window.hpp"
 
+#ifndef __ANDROID__
+#define pthread_cond_timedwait_monotonic_np(clock, mutex, abstime) pthread_cond_clockwait(clock, mutex, CLOCK_MONOTONIC, abstime)
+#endif
+
 namespace pn::win32k {
 
 namespace {

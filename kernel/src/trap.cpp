@@ -4,6 +4,7 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/uio.h>
 #include <sys/prctl.h>
@@ -28,6 +29,14 @@
 #include "syscall.hpp"
 #include "vm.hpp"
 #include "win32k/session.hpp"
+
+// there are some troubles to include linux/signal.h
+// for only one this define
+#ifdef __linux__
+#ifndef SS_AUTODISARM
+#define SS_AUTODISARM (1U << 31)
+#endif
+#endif
 
 namespace pn {
 
