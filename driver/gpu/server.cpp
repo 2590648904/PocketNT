@@ -55,7 +55,9 @@ struct AHardwareBuffer;
 #include <unordered_map>
 #include <vector>
 
+#ifndef __APPLE__
 #include "../common/linux_memory.hpp"
+#endif
 #include "../common/spirv.hpp"
 #include "../common/protocol.hpp"
 #include "bptc.hpp"
