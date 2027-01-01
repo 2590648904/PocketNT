@@ -269,6 +269,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `startscale` | Start is open and the display gets another scale: it closes, also with a menu open in it, and can be opened again. For another size of the screen it stays |
 | `iconplaces` | The desktop's icons are where they were after Refresh and after it starts again, also those that the shell itself has moved, and none lies on another one |
 | `dragged` | Programs that draw their own title bar have Windows move or size the window, and name no place for it |
+| `dropfiles` | Files that are dropped on a window of another program: it gets the list, and who posted it has it no more |
 | `snapped` | A window that is dragged to an edge of the screen gets half of it, or all, and its own size again when it is dragged away |
 | `captured` | A window hears that it lost the mouse, also when Windows took it: to move the window, for a menu, a scroll bar, a button of the frame |
 | `pictures` | A picture in the clipboard, given in one format and asked for in another |
