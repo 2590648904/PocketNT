@@ -169,6 +169,7 @@ if command -v zig >/dev/null; then
     guest carried -luser32
     guest focus -luser32
     guest ownclass -luser32
+    guest notifyformat -luser32 -lcomctl32
     guest tray -lshell32 -luser32
     guest apphive -ladvapi32
     guest pipenames

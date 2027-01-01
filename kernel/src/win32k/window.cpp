@@ -628,6 +628,7 @@ NTSYS(NtUserCreateWindowEx) {
         return 0;
     }
     w->f<u64>(wnd::actctx) = c.arg(16);  // the one that is active now
+    if (c.arg32(0) & 0x80000000u) w->f<u8>(wnd::state + 3) |= 0x20;
     // Overlapped windows always have a caption; captioned windows clip their siblings.
     if (!(style & (WS_CHILD | WS_POPUP))) style |= WS_CAPTION | WS_CLIPSIBLINGS;
     if ((style & WS_CAPTION) == WS_CAPTION || (style & WS_THICKFRAME) || (exstyle & WS_EX_DLGMODALFRAME))
