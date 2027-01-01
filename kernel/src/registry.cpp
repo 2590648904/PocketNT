@@ -1307,6 +1307,27 @@ void reg_devices_changed(const std::vector<ListedDevice>& before) {
         if (const auto k = listed(before, d) ? nullptr : at(u"Control\\Class\\" + d.cls)) add_devices(*k);
 }
 
+static std::vector<std::u16string> g_adapters;  // those that have their keys
+
+void reg_add_adapters() {
+    const auto all = interfaces();
+    RegistryLock lk;
+    for (auto& i : all) {
+        if (std::find(g_adapters.begin(), g_adapters.end(), i.guid) != g_adapters.end()) continue;
+        g_adapters.push_back(i.guid);
+        std::shared_ptr<RegNode> nic;
+        bool created, there = true;
+        for (const char16_t* stack : {u"Tcpip6", u"Tcpip"})
+            there &= nt_success(reg_create(u"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Services\\" + std::u16string(stack) + u"\\Parameters\\Interfaces\\" + i.guid,
+                                           reg::OPTION_VOLATILE, u"", nic, created));
+        if (!there || i.type == 24 || reg_value(*nic, u"NameServer")) continue;  // one that a person set stays
+        const u32 off = 0;
+        reg_set_value(*nic, u"EnableDHCP", reg::REG_DWORD, reinterpret_cast<const u8*>(&off), sizeof off);
+        reg_set_value(*nic, u"NameServer", reg::REG_SZ, reinterpret_cast<const u8*>(kNameServerText), sizeof kNameServerText);
+        PN_INFO("[registry] %s came: it has the name server, too", i.name.c_str());
+    }
+}
+
 static void load_hive(RegNode& n);
 
 void reg_load(RegNode& n) {
@@ -2451,9 +2472,10 @@ void registry_init(const std::string& root, const std::u16string& user_sid) {
         RegNode& nics = ensure(ensure(ensure(services, stack, false), u"Parameters", false), u"Interfaces", false);
         for (auto& i : interfaces()) {
             RegNode& nic = ensure(nics, i.guid, true);
+            if (stack[5]) g_adapters.push_back(i.guid);
             if (i.type == 24 || stack[5]) continue;
             set_dword(nic, u"EnableDHCP", 0);
-            set_sz(nic, u"NameServer", u"192.0.2.53");
+            set_sz(nic, u"NameServer", kNameServerText);
         }
     }
 

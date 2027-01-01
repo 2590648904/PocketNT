@@ -51,6 +51,7 @@
 
 - **The button with the three lines** in the taskbar opens its menu ([#1042](https://github.com/everettjf/PocketNT/issues/1042)).
 - **Linux**: the log says which GPU is used, or why none is, and a driver that needs the older way gets it ([#1223](https://github.com/everettjf/PocketNT/issues/1223)).
+- **A VPN that connects while Windows runs** has a name server, as the phone's other networks do; on mobile data, programs found no addresses ([#1267](https://github.com/everettjf/PocketNT/issues/1267)).
 - **Mac**: a program that draws starts without a wait of ten seconds after a macOS update, and no longer stays without the GPU. By sinyuryuu, [#1214](https://github.com/everettjf/PocketNT/pull/1214), [#1260](https://github.com/everettjf/PocketNT/pull/1260).
 
 ## 0.6.1
