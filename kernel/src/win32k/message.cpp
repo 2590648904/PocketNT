@@ -194,6 +194,7 @@ void process_gone(u32 pid) {
     menus_gone(pid);
     cursors_gone(pid);
     accels_gone(pid);
+    proc_handles_gone(pid);
     mode_gone(pid);
 }
 

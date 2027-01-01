@@ -432,6 +432,7 @@ void post_quit(Call& c, i32 code);
 
 // A window procedure for callers of the other kind, ANSI or Unicode; and back.
 u64 call_proc_handle(Call& c, u64 proc, bool ansi);
+void proc_handles_gone(u32 pid);
 bool unwrap_proc(u64& proc, bool& ansi);
 // Calls a window procedure of the calling process.
 u64 call_client_proc(Call& c, Window* w, u64 proc, bool ansi, u32 msg, u64 wp, u64 lp);

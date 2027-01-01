@@ -27,7 +27,25 @@ namespace pn::ke {
 
 using win32k::sstring;
 
-constexpr int kMaxProcesses = 64;
+constexpr int kMaxProcesses = 256;
+
+// Some of the processes, by their slots.
+struct Slots {
+    u64 w[kMaxProcesses / 64] = {};
+    static Slots one(int i) {
+        Slots s;
+        if (i >= 0) s.w[i / 64] = 1ull << (i % 64);
+        return s;
+    }
+    bool has(int i) const { return i >= 0 && (w[i / 64] >> (i % 64) & 1); }
+    void add(const Slots& o) { for (int i = 0; i < kMaxProcesses / 64; ++i) w[i] |= o.w[i]; }
+    void remove(const Slots& o) { for (int i = 0; i < kMaxProcesses / 64; ++i) w[i] &= ~o.w[i]; }
+    explicit operator bool() const { for (u64 x : w) if (x) return true; return false; }
+    template <typename F> void each(F f) const {
+        for (int i = 0; i < kMaxProcesses / 64; ++i)
+            for (u64 x = w[i]; x; x &= x - 1) f(i * 64 + __builtin_ctzll(x));
+    }
+};
 
 struct Port;  // nt/alpc.cpp
 struct Cell;
@@ -73,7 +91,7 @@ struct Cell {
     ObjType type{};
     bool manual = false, state = false, abandoned = false;
     std::atomic<u32> in_flight{0};  // references on their way to a process
-    u64 holders = 0;                // process slots with a proxy
+    Slots holders;                  // processes with a proxy
     i32 count = 0, max = 0;
     u64 owner = 0;  // the thread that has the mutant
     u32 recursion = 0;
@@ -163,14 +181,13 @@ void enlist(Wait*& w, const std::vector<std::shared_ptr<Object>>& objects, bool 
 bool ended(const Wait* w);  // whether it has got what it waited for. Guard held.
 // It ends, or is given up. True if it has got what it waited for. Takes the lock.
 bool leave(Wait*& w, u32& index);
-void wake_holders(u64 slots);
+void wake_holders(Slots slots);
 // Waits for messages of ports. Who sends one wakes the reader in the other process itself: no thread
 // there has to pass it on. Look for the message after mail_seen() and before wait_mail().
 void mail(Cell* c);  // to all that hold the port. Guard held.
 void mail_self();
 u32 mail_seen();
 void wait_mail(u32 seen, const std::chrono::steady_clock::time_point* deadline);  // no lock held
-u64 my_slot_bit();
 // Mutants a thread that ended still had.
 void thread_ended(u64 tid);
 
@@ -204,6 +221,7 @@ inline constexpr StandIn stand_ins[] = {{4, 0, 0, u"System"},      {0x20, 4, 0, 
 // Makes a child's object the proxy of its process.
 void adopt_process(u64 pid, const std::shared_ptr<Process>& p);
 std::vector<Cell*> processes();  // Guard held
+bool room_for_process();  // whether one more can start
 u32 handles_elsewhere(ObjType type);  // that the other processes have to objects of a type
 u64 process_of_thread(u64 tid);
 
