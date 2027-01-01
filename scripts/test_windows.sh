@@ -3,6 +3,7 @@
 # recorded from PocketNT. GitHub does this on its Windows 11 for Arm (.github/workflows/windows.yml).
 #
 #   OUT=DIR scripts/test_windows.sh [tests]     DIR gets NAME.out and NAME.diff of each, and summary.txt
+#   PART=3/10 scripts/test_windows.sh           only the third tenth of them: one that takes the computer down loses no others
 #
 # A difference is not always a fault: many tests are about PocketNT's own desktop, its drivers, or a phone's screen.
 # tests/guest/windows.txt names those, each with the reason.
@@ -17,6 +18,11 @@ if [ ${#names[@]} -eq 0 ]; then
         n=$(basename "$f" .expected)
         grep -qE "^$n( |$)" tests/guest/windows.txt || names+=("$n")
     done
+fi
+if [ -n "${PART:-}" ]; then
+    each=$(((${#names[@]} + ${PART#*/} - 1) / ${PART#*/}))
+    names=("${names[@]:(${PART%/*} - 1) * each:each}")
+    echo "part $PART: ${names[*]}"
 fi
 cp tests/guest/*.cmd /c/t/
 for f in tests/guest/*; do  # what the tests read
