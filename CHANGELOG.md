@@ -10,6 +10,7 @@
 - **Open with** works in every program, and lists the apps of Android, too. *Default programs* in the Settings app's place says what opens web pages, pictures, music and other files ([#1168](https://github.com/everettjf/PocketNT/issues/1168), [#1191](https://github.com/everettjf/PocketNT/issues/1191), [#1192](https://github.com/everettjf/PocketNT/issues/1192), [#482](https://github.com/everettjf/PocketNT/issues/482)).
 - **32-bit programs whose files are changed in memory while they run**, such as WeCom with documents. By gggame2, [#1099](https://github.com/everettjf/PocketNT/pull/1099).
 - **Programs drawn with wgpu** start: Direct3D 12 says how fast its timestamps count. By ptrinh, [#1239](https://github.com/everettjf/PocketNT/pull/1239).
+- **A VPN that connects while Windows runs** has a name server, as the phone's other networks do; on mobile data, programs found no addresses ([#1267](https://github.com/everettjf/PocketNT/issues/1267)).
 - **Calls between programs that are canceled** leave no threads behind, and the next ones are made; Citrix Workspace collected a hundred such threads. By sinyuryuu, [#1232](https://github.com/everettjf/PocketNT/pull/1232).
 
 **Video, graphics and sound**
@@ -51,7 +52,6 @@
 
 - **The button with the three lines** in the taskbar opens its menu ([#1042](https://github.com/everettjf/PocketNT/issues/1042)).
 - **Linux**: the log says which GPU is used, or why none is, and a driver that needs the older way gets it ([#1223](https://github.com/everettjf/PocketNT/issues/1223)).
-- **A VPN that connects while Windows runs** has a name server, as the phone's other networks do; on mobile data, programs found no addresses ([#1267](https://github.com/everettjf/PocketNT/issues/1267)).
 - **Mac**: a program that draws starts without a wait of ten seconds after a macOS update, and no longer stays without the GPU. By sinyuryuu, [#1214](https://github.com/everettjf/PocketNT/pull/1214), [#1260](https://github.com/everettjf/PocketNT/pull/1260).
 
 ## 0.6.1
