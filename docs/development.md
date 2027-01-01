@@ -301,6 +301,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `winhooks` | Window hooks, also for a thread of another process, and the hook of the message loop |
 | `automation` | UI Automation reads the windows of another program |
 | `focus` | The focus and the keys go to a child window of another thread, as WebView2's page is |
+| `cameback` | A window that came back to the front while its thread was busy does not hear afterwards that it has left it |
 | `hotkeys` | Hot keys and the shell hook |
 | `hung` | Programs that no longer answer do not stop the taskbar, nor who asks for their windows without waiting |
 | `tray` | An icon and a message in the notification area, what the taskbar tells of its place, and the icons behind the arrow |
