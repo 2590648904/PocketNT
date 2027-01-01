@@ -106,7 +106,7 @@ u64 memory_aside() {
             if (h.flags & 1) most = std::max(most, h.size);  // VK_MEMORY_HEAP_DEVICE_LOCAL_BIT
         if (most) return most & ~u64{0xFFFFF};
     }
-    return std::min<u64>(host_memory().total / 8, 1ull << 30) & ~u64{0xFFFFF};
+    return std::min<u64>(host_memory().total / 4, 4ull << 30) & ~u64{0xFFFFF};
 }
 
 void put(u64 at, std::u16string_view v) {
@@ -1588,6 +1588,7 @@ GpuProcessStats* find_or_add_proc_locked(GpuSessionStats& st, u32 pid) {
 }  // namespace
 
 bool gpu_enabled() { return have_gpu(); }
+u64 gpu_dedicated_memory() { return memory_aside(); }
 u32 gpu_luid_low() { return kGpuLuidLow; }
 u32 gpu_luid_high() { return kLuidHigh; }
 
