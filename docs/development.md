@@ -299,6 +299,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `messages` | Messages between threads and processes, timeouts, programs that hang; work for a `DispatcherQueue` |
 | `messagepos` | Where the pointer was at a message, also at those of timers and for painting: `GetMessagePos`, by which tips find their place |
 | `winhooks` | Window hooks, also for a thread of another process, and the hook of the message loop |
+| `windowstates` | What a window hears when it is shown, hidden, minimized, maximized, restored or destroyed, and when the mouse is captured |
 | `automation` | UI Automation reads the windows of another program |
 | `focus` | The focus and the keys go to a child window of another thread, as WebView2's page is |
 | `hotkeys` | Hot keys and the shell hook |
