@@ -134,6 +134,11 @@ static RECT on_screen(Place p) {
     return r;
 }
 
+int arrow() {
+    const RECT r = rect_of({Part::Overflow});
+    return (r.left + r.right) / 2;
+}
+
 RECT tray_rect(int i) { return on_screen(i < tray::on_bar() ? Place{Part::Tray, i} : Place{Part::Overflow}); }
 
 void changed() { InvalidateRect(g_window, nullptr, FALSE); }
@@ -527,11 +532,7 @@ static void click(Place p, POINT at) {
         case Part::Desktop: show_desktop(); break;
         case Part::Battery: ShellExecuteW(nullptr, nullptr, L"control.exe", L"powercfg.cpl", nullptr, SW_SHOWNORMAL); break;
         case Part::Clock: tray::toggle_list(); break;
-        case Part::Overflow: {
-            const RECT r = rect_of(p);
-            tray::toggle_overflow((r.left + r.right) / 2);
-            break;
-        }
+        case Part::Overflow: tray::toggle_overflow(); break;
         case Part::Tray: tray::mouse(p.index, WM_LBUTTONUP, at); break;
         case Part::Window: {
             // The active window's button minimizes it.
@@ -580,14 +581,20 @@ static LRESULT app_bar(const COPYDATASTRUCT &data) {
     return TRUE;
 }
 
-// Start and the other popups are drawn as they open. One that is open closes, as when another window comes to the front.
+// With another scale everything in a popup has another size. The one in front closes, as when another window comes to the front.
 static void close_popup() {
     HWND front = GetForegroundWindow();
-    if (GetWindowThreadProcessId(front, nullptr) == GetCurrentThreadId()) {
-        EndMenu();  // opened from it, such as the one of the power button
-        SendMessageW(front, WM_ACTIVATE, WA_INACTIVE, 0);
-    }
+    if (GetWindowThreadProcessId(front, nullptr) == GetCurrentThreadId()) SendMessageW(front, WM_ACTIVATE, WA_INACTIVE, 0);
     start::hide();  // while the desktop starts, it would come to the front again
+}
+
+// The popups that are open go to their places on the screen as it is now. After place(): they go by the work area and the taskbar.
+static void fit_popups() {
+    GUITHREADINFO ours{sizeof ours};
+    if (GetGUIThreadInfo(GetCurrentThreadId(), &ours) && ours.hwndMenuOwner) EndMenu();  // a menu of ours would stay where it is; EndMenu() ends anybody's
+    start::fit();
+    switcher::fit();
+    tray::fit();
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -604,11 +611,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == look_message()) {
         ui::load_theme();
-        close_popup();
         if (g_edge != static_cast<int>(wp)) {  // all programs hear of another work area
             g_edge = static_cast<int>(wp);
             place();
         }
+        fit_popups();
         changed();
         return 0;
     }
@@ -633,6 +640,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             ui::refresh_dpi();
             if (px(96) != before) close_popup();
             place();
+            fit_popups();
             changed();
             wallpaper::fit(lp);
             return 0;

@@ -266,6 +266,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `fullmode` | A window that fills the screen stays there when the screen gets another size |
 | `barscale` | The display gets another scale: the taskbar is drawn in all of its new height as soon as it has it |
 | `placement` | `GetWindowPlacement` with a work area smaller than the screen; the least size of a window |
+| `turned` | The screen is turned while Start or another popup of the taskbar is open: it goes to its place on the new screen |
 | `taskbar` | A taskbar of another program takes the place of ours and gives it back: the work area and maximized windows |
 | `startscale` | Start is open and the display gets another scale: it closes, also with a menu open in it, and can be opened again. For another size of the screen it stays |
 | `iconplaces` | The desktop's icons are where they were after Refresh and after it starts again, also those that the shell itself has moved, and none lies on another one |
