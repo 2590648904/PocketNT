@@ -494,6 +494,19 @@ void only_driver(Device& d, const Values& v) {
     memcpy(&driver_values, &v, offsetof(Values, swizzles));
     d.context->UpdateSubresource(driver_constants.get(), 0, nullptr, &driver_values, 0, 0);
 }
+// Where a shader looks that could take its numbers from a buffer, but has them from the program. Mali's GPU stops when there is none at all.
+ID3D11ShaderResourceView* no_arguments(Device& d) {
+    static Com<ID3D11Buffer> b;
+    static Com<ID3D11ShaderResourceView> v;
+    if (v) return v.get();
+    static const UINT zeros[8] = {};
+    const D3D11_BUFFER_DESC w{sizeof zeros, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS, 0};
+    const D3D11_SUBRESOURCE_DATA init{zeros, 0, 0};
+    D3D11_SHADER_RESOURCE_VIEW_DESC r{DXGI_FORMAT_R32_TYPELESS, D3D11_SRV_DIMENSION_BUFFEREX, {}};
+    r.BufferEx = {0, 8, D3D11_BUFFEREX_SRV_FLAG_RAW};
+    if (SUCCEEDED(d.device->CreateBuffer(&w, &init, b.put()))) d.device->CreateShaderResourceView(b.get(), &r, v.put());
+    return v.get();
+}
 // What the GPU has written for a draw, brought here.
 Draw known(Device& d, const Draw& w) {
     w.args->here(d);
@@ -530,6 +543,9 @@ void dispatch(UINT gx, UINT gy, UINT gz, Buffer* args, size_t at) {
     constants(*c, d, values, swizzled);
     if (args) {
         ID3D11ShaderResourceView* v = static_cast<ID3D11ShaderResourceView*>(args->part(d, 0, 0, DXGI_FORMAT_UNKNOWN, 4, false));
+        x.CSSetShaderResources(glsl::kIndirectAt, 1, &v);
+    } else {
+        ID3D11ShaderResourceView* v = no_arguments(d);
         x.CSSetShaderResources(glsl::kIndirectAt, 1, &v);
     }
     if (n) x.CSSetUnorderedAccessViews(0, n, written, nullptr);
@@ -712,6 +728,9 @@ void draw(const Draw& w) {
     struct Captured { ID3D11DeviceContext& x; bool on; ~Captured() { if (on) x.SOSetTargets(0, nullptr, nullptr); } } captured{x, captures};
     if (args && p.asks_draw) {
         ID3D11ShaderResourceView* v = static_cast<ID3D11ShaderResourceView*>(w.args->part(d, 0, 0, DXGI_FORMAT_UNKNOWN, 4, false));
+        x.VSSetShaderResources(glsl::kIndirectAt, 1, &v);
+    } else if (p.asks_draw) {
+        ID3D11ShaderResourceView* v = no_arguments(d);
         x.VSSetShaderResources(glsl::kIndirectAt, 1, &v);
     }
     if (!list.empty()) {

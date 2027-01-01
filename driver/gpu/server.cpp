@@ -1521,10 +1521,17 @@ void only_read(dxbc::Key& key, const Variant& v) {
 }
 
 spirv::Modules g_modules;
-VkShaderModule module_of(const std::vector<u32>& spirv) {
-    if (const char* to = getenv("POCKETNT_GPU_SPIRV")) {  // for looking at them
+VkShaderModule module_of(const std::vector<u32>& said) {
+    std::vector<u32> spirv = said;
+    if (const char* to = getenv("POCKETNT_GPU_SPIRV")) {  // for looking at them, and for trying another in its place: number.use
         static int n = 0;
-        if (FILE* f = fopen((std::string(to) + "/" + std::to_string(n++) + ".spv").c_str(), "wb")) fwrite(spirv.data(), 4, spirv.size(), f), fclose(f);
+        const std::string name = std::string(to) + "/" + std::to_string(n++);
+        if (FILE* f = fopen((name + ".spv").c_str(), "wb")) fwrite(spirv.data(), 4, spirv.size(), f), fclose(f);
+        if (FILE* f = fopen((name + ".use").c_str(), "rb")) {
+            spirv.resize(1 << 20);
+            spirv.resize(fread(spirv.data(), 4, spirv.size(), f));
+            fclose(f);
+        }
     }
     VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, spirv.size() * 4, spirv.data()};
     VkShaderModule m;
@@ -4509,6 +4516,50 @@ void run(const Command* c) {
     }
 }
 
+// For who works on this: POCKETNT_GPU_STEPS names a directory. Each thing that is drawn or computed is waited for, and the shaders of the last
+// one are there, for when the GPU stops.
+const char* g_steps = nullptr;
+void step(const Command& c) {
+    static int n = 0;
+    const bool computes = c.op == Op::Dispatch || c.op == Op::DispatchIndirect;
+    if (!computes && c.op != Op::Draw && c.op != Op::DrawIndexed && c.op != Op::DrawIndirect && c.op != Op::DrawAuto) return;
+    auto file = [](const std::string& name, const void* p, size_t size) {
+        if (FILE* f = fopen((std::string(g_steps) + "/" + name).c_str(), "wb")) fwrite(p, 1, size, f), fclose(f);
+    };
+    std::string t = std::to_string(++n) + (computes ? " computes" : " draws");
+    for (int i = 0; i < 6; ++i) {
+        const Shader* s = g_ctx ? g_shaders.get(g_ctx->stage[i].shader) : nullptr;
+        if (!s || computes != (i == 5)) { file("stage" + std::to_string(i), "", 0); continue; }
+        file("stage" + std::to_string(i), s->code.data(), s->code.size() * 4);
+        t += ", stage " + std::to_string(i) + ": " + std::to_string(s->code.size() * 4) + " bytes";
+    }
+    const auto& d = reinterpret_cast<const DrawCmd&>(c);
+    t += std::string(", primitives ") + std::to_string(g_ctx ? g_ctx->topology : 0) + (c.op == Op::DrawIndexed ? ", by index" : "");
+    t += "; " + std::to_string(d.count) + " " + std::to_string(d.instances) + " " + std::to_string(d.start) + " " + std::to_string(d.base) + " " + std::to_string(d.first_instance) + "\n";
+    if (g_ctx && !computes) {
+        // And what it draws with: where to, how blended, and the vertex shader's constants.
+        const Context& x = *g_ctx;
+        char line[256];
+        auto say = [&](const char* form, auto... a) { snprintf(line, sizeof line, form, a...), t += line; };
+        say("command %u, layout %u, blend %u, depth state %u, raster %u\n", u32(c.op), x.layout, x.blend, x.depth, x.raster);
+        for (u32 i : {x.targets.target[0], x.targets.target[1], x.targets.depth})
+            if (const View* v = g_views.get(i)) say("target %u: format %d, %u by %u, %u samples\n", i, int(v->format), v->width, v->height, v->samples);
+        const float* v = x.viewports.v[0];
+        const int32_t* r = x.scissors.r[0];
+        say("%u viewports: %g %g %g %g %g %g; %u scissors: %d %d %d %d\n", x.viewports.count, v[0], v[1], v[2], v[3], v[4], v[5], x.scissors.count, r[0], r[1], r[2], r[3]);
+        for (u32 i = 0; i < 16; ++i) {
+            const Buffer* b = g_buffers.get(x.stage[0].constants[i]);
+            if (!b) continue;
+            say("constants %u: %u bytes from %u", i, b->size, x.stage[0].constants_at[i]);
+            const float* p = reinterpret_cast<const float*>(static_cast<const u8*>(g_arenas[b->at.arena].map) + b->at.offset + x.stage[0].constants_at[i]);
+            for (u32 k = 0; k < 64 && x.stage[0].constants_at[i] + k * 4 < b->size; ++k) say(k % 4 ? " %g" : "\n    %g", p[k]);
+            t += "\n";
+        }
+    }
+    file("step.txt", t.data(), t.size());
+    flush_and_wait();
+}
+
 [[noreturn]] void ring_loop() {
     u32 tail = g_header->tail;
     auto asked = [] { return __atomic_load_n(&g_header->direct_want, __ATOMIC_ACQUIRE) != g_header->direct_have; };
@@ -4544,6 +4595,7 @@ void run(const Command* c) {
             if (g_verbose) log("[gpu] command %u, %u bytes", u32(c->op), c->size);
             const auto op = c->op;
             run(c);
+            if (g_steps) step(*c);
             tail += c->size;
             __atomic_store_n(&g_header->tail, tail, __ATOMIC_RELEASE);
             if (op == Op::Flush && asked()) break;  // between two submissions, however many wait
@@ -5038,6 +5090,7 @@ static DeviceInfo query_device_info() {
 
 int main(int argc, char** argv) {
     g_verbose = getenv("POCKETNT_GPU_LOG") != nullptr;
+    g_steps = getenv("POCKETNT_GPU_STEPS");
 #ifdef __APPLE__
     g_self = argv[0];
     setenv("MVK_CONFIG_LOG_LEVEL", g_verbose ? "3" : "1", 0);  // MoltenVK tells of itself otherwise

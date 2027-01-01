@@ -1729,8 +1729,8 @@ string storage_helpers() {
         const string head = "(RWByteAddressBuffer b, uint at";
         for (int n = 1; n <= 4; ++n) {
             const string k = n > 1 ? to_string(n) : "";
-            for (const char* t : {"uint", "int", "float"}) s += t + k + " store_" + t + k + head + ", " + t + k + " v) { b.Store" + k + "(at, asuint(v)); return v; }\n";
-            s += "bool" + k + " store_bool" + k + head + ", bool" + k + " v) { b.Store" + k + "(at, (uint" + k + ")v); return v; }\n";
+            for (const char* t : {"uint", "int", "float"}) s += t + k + " store_" + t + k + head + ", " + t + k + " v) { CHOSEN b.Store" + k + "(at, asuint(v)); return v; }\n";
+            s += "bool" + k + " store_bool" + k + head + ", bool" + k + " v) { CHOSEN b.Store" + k + "(at, (uint" + k + ")v); return v; }\n";
         }
         for (int c = 2; c <= 4; ++c)
             for (int r = 2; r <= 4; ++r) {
@@ -1807,7 +1807,7 @@ string image_helpers(const vector<Variable>& images) {
                     : written ? "uint w, h, d; t.GetDimensions(w, h, d); return int3(w, h, d);" : "uint w, h, d, l; t.GetDimensions(0, w, h, d, l); return int3(w, h, d);";
                 all += p + " image_size(" + type + " t) { " + sizes + " }\n";
                 if (!written) continue;
-                all += "void store_image(" + type + " t, " + p + " p, " + four + " v) { t[p] = v" + (one ? ".x" : "") + "; }\n";
+                all += "void store_image(" + type + " t, " + p + " p, " + four + " v) { CHOSEN t[p] = v" + (one ? ".x" : "") + "; }\n";
                 if (!one || b == "float") continue;
                 static const char* const names[][2] = {{"add", "Add"}, {"min", "Min"}, {"max", "Max"}, {"and", "And"}, {"or", "Or"}, {"xor", "Xor"}, {"exchange", "Exchange"}};
                 for (auto& f : names) all += b + " image_" + f[0] + "(" + type + " t, " + p + " p, " + b + " v) { " + b + " o; Interlocked" + f[1] + "(t[p], v, o); return o; }\n";
@@ -1977,6 +1977,8 @@ static Linked link_all(const Shader& v, const Shader* g, const Shader& f, const 
 
     auto beginning = [&](const Shader& s) {
         string t = string(no_gradients ? "#define NO_GRADIENTS\n" : "") + kHelpers;
+        // For who lets all of a group write to the same place, which Direct3D does not take without a condition.
+        t += "#ifdef ANY_WRITER\nstatic bool gl_chosen = true;\n#define CHOSEN if (gl_chosen)\n#else\n#define CHOSEN\n#endif\n";
         if (s.body.find("resize") != string::npos) t += resizes();
         std::set<string> left_out;  // too large for Direct3D: whoever declares such a one for storage buffers does not use it here
         for (const Struct& x : s.structs) {
@@ -2048,13 +2050,14 @@ static Linked link_all(const Shader& v, const Shader* g, const Shader& f, const 
         for (const char* n : {"gl_NumWorkGroups", "gl_WorkGroupID", "gl_LocalInvocationID", "gl_GlobalInvocationID"}) global(t, "uint3", n);
         global(t, "uint", "gl_LocalInvocationIndex");
         t += "static const uint3 gl_WorkGroupSize = uint3(" + x + ", " + y + ", " + z + ");\n";
-        // The GPU's side knows this exchange and makes the barrier of it (gpu/dxbc.cpp).
-        t += "#ifdef OWN_BARRIER\ngroupshared uint gl_all;\nvoid all_here() { GroupMemoryBarrier(); InterlockedCompareStore(gl_all, 0x706E7479u, 0x73796E63u); GroupMemoryBarrier(); }\n#define GroupMemoryBarrierWithGroupSync all_here\n#endif\n";
+        // The GPU's side takes three of these for one that waits (gpu/dxbc.cpp).
+        t += "#ifdef OWN_BARRIER\nvoid all_here() { GroupMemoryBarrier(); GroupMemoryBarrier(); GroupMemoryBarrier(); }\n#define GroupMemoryBarrierWithGroupSync all_here\n#endif\n";
         const bool asks = uses(*compute, "gl_NumWorkGroups");
         if (asks) t += "ByteAddressBuffer indirect : register(t" + to_string(kIndirectAt) + ");\n";
         l.compute = t + compute->body + "[numthreads(" + x + ", " + y + ", " + z + ")]\nvoid main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint3 all : SV_DispatchThreadID, uint number : SV_GroupIndex) {\n" +
                     "    // Where a group is one wide its number does for both, and is the same for all of the group, as barriers want it.\n    gl_WorkGroupID = group, gl_LocalInvocationID = local, gl_GlobalInvocationID = uint3(" + (l.group[0] == 1 ? "group.x" : "all.x") + (l.group[1] == 1 ? ", group.y" : ", all.y") + (l.group[2] == 1 ? ", group.z" : ", all.z") + "), gl_LocalInvocationIndex = number;\n" +
-                    (asks ? "    gl_NumWorkGroups = indirect_at < 0 ? groups : indirect.Load3(indirect_at);\n" : "") + "    main_();\n}\n";
+                    (asks ? "    const uint3 said = indirect.Load3(max(indirect_at, 0));\n    gl_NumWorkGroups = indirect_at < 0 ? groups : said;\n" : "") +
+             "#ifdef ANY_WRITER\n    gl_chosen = all.x != 0xFFFFFFFFu - groups_fill;\n#endif\n    main_();\n}\n";
         return l;
     }
 
@@ -2175,7 +2178,7 @@ static Linked link_all(const Shader& v, const Shader* g, const Shader& f, const 
     t += "    uint vertex : SV_VertexID;\n    uint instance : SV_InstanceID;\n};\n" + pass;
     t += "Between main(In i) {\n    gl_InstanceID = i.instance;\n" + load;
     if (asks) {  // the numbers of a draw that the GPU has written itself are looked up there
-        t += "    int first = first_vertex, base = base_instance;\n    if (indirect_at >= 0) first = int(indirect.Load(indirect_at)), base = int(indirect.Load(indirect_at + 4));\n    gl_VertexID = i.vertex + first;\n";
+        t += "    int first = first_vertex, base = base_instance;\n    // Read in any case, for the compiler does so whatever is said here: then from a place that is there.\n    const int2 said = int2(indirect.Load2(max(indirect_at, 0)));\n    if (indirect_at >= 0) first = said.x, base = said.y;\n    gl_VertexID = i.vertex + first;\n";
         for (int k = 0; k < 6; ++k) if (uses(v, drawn[k])) t += string("    ") + drawn[k] + " = " + (k % 3 == 0 ? "groups.x ? first : 0" : k % 3 == 1 ? "base" : "draw_number") + ";\n";
     }
     t += string("    main_();\n    Between o;\n") + (g ? "    o.position = gl_Position;\n" : turned);

@@ -153,6 +153,10 @@ static void groups() {
     glDispatchCompute(1, 1, 1);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof rounds, r);
     printf("barriers and cases: %u\n", r[1]);
+    program("clayout(local_size_x = 16) in; layout(std430, binding = 3) buffer Rounds { uint rounds; uint result; }; void main() { result = rounds + 7u; }");  // all of them the same
+    glDispatchCompute(1, 1, 1);
+    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof rounds, r);
+    printf("written by all: %u\n", r[1]);
     well("groups");
 }
 

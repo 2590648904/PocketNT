@@ -24,6 +24,9 @@ bool pretend_old_linux() {
 void* map_at(u64 at, u64 size, int prot, int flags, int fd, u64 offset) {
     if (!pretend_old_linux()) flags |= MAP_FIXED_NOREPLACE;
     void* p = mmap(reinterpret_cast<void*>(at), size, prot, flags, fd, static_cast<off_t>(offset));
+    // HarmonyOS' kernel, which is not Linux, can say that it has no such call. Without the flag the place is a wish, which it may fulfill.
+    if (p == MAP_FAILED && (errno == ENOSYS || errno == EOPNOTSUPP) && flags & MAP_FIXED_NOREPLACE)
+        p = mmap(reinterpret_cast<void*>(at), size, prot, flags & ~MAP_FIXED_NOREPLACE, fd, static_cast<off_t>(offset));
     if (p == MAP_FAILED || reinterpret_cast<u64>(p) == at) return p;
     munmap(p, size);
     errno = EEXIST;

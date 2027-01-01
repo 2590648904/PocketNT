@@ -770,7 +770,10 @@ ID3D11ComputeShader* compute_of(Device& d, Program& p, bool swizzled) {
     const std::string first = swizzled ? "#define SWIZZLED\n" : "";
     Com<ID3DBlob> code = compile(first + p.l.compute, "main", "cs_5_0", &errors);
     // Barriers where the compiler does not see that all of a group come to them: OpenGL leaves that to the program.
-    if (!code && errors.find("X3663") != std::string::npos) errors.clear(), code = compile(first + "#define OWN_BARRIER\n" + p.l.compute, "main", "cs_5_0", &errors);
+    // The same for places that several write to.
+    std::string with;
+    for (const auto& [number, word] : {std::pair{"X3663", "#define OWN_BARRIER\n"}, {"X3694", "#define ANY_WRITER\n"}, {"X3663", "#define OWN_BARRIER\n"}})
+        if (!code && errors.find(number) != std::string::npos && with.find(word) == std::string::npos) with += word, errors.clear(), code = compile(first + with + p.l.compute, "main", "cs_5_0", &errors);
     if (!code) return p.log = errors, nullptr;
     if (FAILED(d.device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, s.put()))) return p.log = "ERROR: Direct3D does not take the shader\n", nullptr;
     return s.get();

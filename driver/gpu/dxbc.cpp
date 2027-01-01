@@ -105,6 +105,7 @@ private:
     const bool inner_;
     const u32* code_;
     u32 end_, at_ = 0;
+    u32 said_ = 0;  // so many of the next instructions belong to the last
     const Key& key_;
     u32 set_;
     Info& info_;
@@ -122,7 +123,7 @@ private:
     std::map<u32, u32> cbs_, samplers_;
     std::map<u32, Resource> srvs_, uavs_, groups_;
     std::map<u32, u32> uav_use_;  // 1 read, 2 atomic, 4 its counter
-    u32 icb_ = 0;
+    u32 icb_ = 0, icb_rows_ = 0;  // one more row than that: zeros, for what is outside
     bool calls_ = false;
     bool index_in_ = false, index_out_ = false, index_pc_ = false;
 
@@ -354,6 +355,12 @@ private:
         u32 v = m_.op(OpBitcast, m_.uint(), {m_.op(OpLoad, m_.f32(), {p})});
         return x.imm ? m_.op(OpIAdd, m_.uint(), {v, m_.cu(x.imm)}) : v;
     }
+    // What the shader's own arrays are indexed with: no further than `last`. fxc reads before it knows whether it needs to (table[i - 1] while
+    // i is 0), and Mali's GPU stops at such an address.
+    u32 within(const Index& x, u32 last) {
+        if (!x.relative) return m_.cu(std::min(x.imm, last));
+        return m_.glsl(spv::UMin, m_.uint(), {index(x), m_.cu(last)});
+    }
     u32 temp(u32 i) {
         if (i >= temps_.size()) fail("a temporary register that was not declared");
         return temps_[i];
@@ -381,14 +388,14 @@ private:
             p.pointer = temp(o.idx[0].imm);
             p.storage = local_storage();
             return p;
-        case INDEXABLE_TEMP: chain(x_[o.idx[0].imm].var, local_storage(), {index(o.idx[1])}); return p;
+        case INDEXABLE_TEMP: chain(x_[o.idx[0].imm].var, local_storage(), {within(o.idx[1], x_[o.idx[0].imm].size - 1)}); return p;
         case CONSTANT_BUFFER: {
             auto it = cbs_.find(o.idx[0].imm);
             if (it == cbs_.end()) fail("a constant buffer that was not declared");
             chain(it->second, Uniform, {m_.cu(0), index(o.idx[1])});
             return p;
         }
-        case IMMEDIATE_CONSTANT_BUFFER: chain(icb_, Private, {index(o.idx[0])}); return p;
+        case IMMEDIATE_CONSTANT_BUFFER: chain(icb_, Private, {within(o.idx[0], icb_rows_)}); return p;
         case INPUT:
         case INPUT_CONTROL_POINT: {
             if (o.dims == 2) {  // [vertex][register]
@@ -1392,6 +1399,9 @@ private:
             for (u32 k = 0; k < 4; ++k) c.push_back(float_bits(code_[at_ + i + k]));
             rows.push_back(m_.constant(m_.f32(4), c));
         }
+        icb_rows_ = u32(rows.size());
+        const u32 zero = float_bits(0);
+        rows.push_back(m_.constant(m_.f32(4), {zero, zero, zero, zero}));
         u32 t = m_.array(m_.f32(4), u32(rows.size()));
         icb_ = m_.global(Private, t, m_.constant(t, rows));
     }
@@ -1634,9 +1644,13 @@ private:
             return true;
         }
         case SYNC: {
+            if (said_) return --said_, true;
             u32 f = token >> 11 & 0xF;  // 1 threads, 2 group memory, 4 UAVs of the group, 8 UAVs
             u32 what = 8 | (f & 2 ? 0x100 : 0) | (f & 0xC ? 0x40 | 0x800 : 0), scope = f & 8 ? 1 : 2;
             if (stage_ != Stage::Compute) f &= ~1u, scope = 1;
+            // Three in a row that only order memory are our OpenGL's way to say `barrier()` where Direct3D's compiler is not sure that all
+            // of the group come to it (glicd/glsl.cpp).
+            else if (f == 2 && at_ + 1 < end_ && code_[at_] == token && code_[at_ + 1] == token) f = 3, said_ = 2;
             if (f & 1) m_.put(OpControlBarrier, {m_.cu(2), m_.cu(scope), m_.cu(what)});
             else m_.put(OpMemoryBarrier, {m_.cu(scope), m_.cu(what)});
             return true;
@@ -1956,13 +1970,7 @@ private:
         T t = typed ? r.t : U;
         u32 ty = type(t, 1), scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), none = m_.cu(0), v;
         if (op == ATOMIC_CMP_STORE || op == IMM_CMP_EXCH) {
-            const Operand with = operand(), to = operand();
-            if (op == ATOMIC_CMP_STORE && res.type == THREAD_GROUP_SHARED_MEMORY && with.type == IMMEDIATE32 && to.type == IMMEDIATE32 && with.imm[0] == 0x706E7479 && to.imm[0] == 0x73796E63) {
-                // Our OpenGL's way to say `barrier()` where Direct3D's compiler is not sure that all of the group come to it.
-                m_.put(OpControlBarrier, {m_.cu(2), m_.cu(2), m_.cu(0x108)});
-                return true;
-            }
-            u32 cmp = scalar(with, t), x = scalar(to, t);
+            u32 cmp = scalar(operand(), t), x = scalar(operand(), t);
             v = m_.op(OpAtomicCompareExchange, ty, {p, scope, none, none, x, cmp});
         } else {
             u32 x = scalar(operand(), t);

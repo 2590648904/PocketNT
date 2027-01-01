@@ -11,7 +11,7 @@ ID3D11Buffer* Buffer::on_gpu(Device& d, bool for_storage) {
     if (!gpu) {
         const bool aligned = (data.size() & 3) == 0;
         D3D11_BUFFER_DESC b{UINT(data.size() + 3) & ~3u, D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER | D3D11_BIND_INDEX_BUFFER | D3D11_BIND_SHADER_RESOURCE, 0, 0, 0};
-        if (for_storage) b.BindFlags |= D3D11_BIND_UNORDERED_ACCESS, b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS | D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
+        if (for_storage) b.BindFlags |= D3D11_BIND_UNORDERED_ACCESS, b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS | (data.size() < 12 ? 0 : D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS);
         storage = for_storage;
         const D3D11_SUBRESOURCE_DATA init{data.data(), 0, 0};
         if (FAILED(d.device->CreateBuffer(&b, aligned ? &init : nullptr, gpu.put()))) return nullptr;
