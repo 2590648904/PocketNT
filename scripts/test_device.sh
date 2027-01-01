@@ -115,6 +115,7 @@ if command -v zig >/dev/null; then
     guest signals -luser32
     guest threads -lgdi32 -luser32
     guest newapc
+    guest apcwaits -lws2_32 -luser32
     guest killed
     guest crashlog
     guest dying
