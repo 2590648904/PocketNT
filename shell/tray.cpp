@@ -247,7 +247,6 @@ int unread() { return g_unread; }
 // ---- the icons behind the arrow -----------------------------------------------------------------
 
 static constexpr int kOnBar = 2, kColumns = 5;
-static int g_middle;      // where the arrow is
 static POINT g_corner;    // of the window
 static int g_hover = -1;  // among all icons
 static bool g_clicked;    // as on the taskbar: no tip then
@@ -290,7 +289,7 @@ static void draw_overflow() {
         c.icon(icon(i), (r.left + r.right - side) / 2, (r.top + r.bottom - side) / 2, side);
     }
     c.panel(px(8), ui::kBorder);
-    g_corner = {std::clamp<int>(g_middle - w / 2, work.left + px(12), work.right - px(12) - w), work.bottom - px(12) - h};
+    g_corner = {std::clamp<int>(taskbar::arrow() - w / 2, work.left + px(12), work.right - px(12) - w), work.bottom - px(12) - h};
     c.show(g_overflow, g_corner.x, g_corner.y);
 }
 
@@ -340,10 +339,9 @@ static LRESULT CALLBACK overflow_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 
-void toggle_overflow(int middle) {
+void toggle_overflow() {
     if (g_overflow_shown) return hide_overflow();
     g_overflow_shown = true;
-    g_middle = middle;
     draw_overflow();
     ShowWindow(g_overflow, SW_SHOW);
     SetForegroundWindow(g_overflow);
@@ -450,6 +448,12 @@ void mouse(int n, UINT msg, POINT at) {
         if (msg == WM_LBUTTONUP) tell(i, NIN_SELECT, at);
         if (msg == WM_RBUTTONUP) tell(i, WM_CONTEXTMENU, at);
     }
+}
+
+void fit() {
+    if (IsWindowVisible(g_toast)) draw_toast();
+    if (g_list_shown) draw_list();
+    if (g_overflow_shown) draw_overflow();
 }
 
 void init() {
