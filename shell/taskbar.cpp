@@ -4,6 +4,7 @@
 #include "files.hpp"
 #include "programs.hpp"
 #include "start.hpp"
+#include "status.hpp"
 #include "switcher.hpp"
 #include "texts.hpp"
 #include "tray.hpp"
@@ -41,7 +42,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Battery, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Status, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -55,57 +56,64 @@ static RECT bar() {
     return r;
 }
 
-// Where Windows keeps whether its own taskbar has the icons at the left (0, ours unless told otherwise) or in the middle (1).
-static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kAlign[] = L"TaskbarAl";
-static bool g_middle;
+// Where Windows keeps whether its own taskbar has the icons at the left (0, ours unless told otherwise) or in the middle (1),
+// and whether it uses the compact small taskbar (TaskbarSmallIcons = 1).
+static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+static constexpr wchar_t kAlign[] = L"TaskbarAl", kSmall[] = L"TaskbarSmallIcons";
+static bool g_middle, g_small;
 
 bool in_the_middle() { return g_middle; }
 
 static void read_align() {
     DWORD v = 0, size = sizeof v;
     g_middle = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
+    v = 0;
+    size = sizeof v;
+    g_small = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kSmall, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
 }
 
-// The phone's battery: what is left of it and whether it is charged, or -1 where there is none.
-static int g_battery = -1;
-static bool g_charging;
-
-static bool look_at_battery() {
-    SYSTEM_POWER_STATUS s{};
-    const bool there = GetSystemPowerStatus(&s) && !(s.BatteryFlag & 128) && s.BatteryLifePercent <= 100;
-    const int left = there ? s.BatteryLifePercent : -1;
-    const bool charging = there && s.ACLineStatus == 1;
-    if (left == g_battery && charging == g_charging) return false;
-    g_battery = left;
-    g_charging = charging;
-    return true;
+static int clock_width() {
+    wchar_t time[40] = L"", date[40] = L"";
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
+    if (!g_small) GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, ui::font(12));
+    SIZE st{}, sd{};
+    GetTextExtentPoint32W(dc, time, lstrlenW(time), &st);
+    if (!g_small && date[0]) GetTextExtentPoint32W(dc, date, lstrlenW(date), &sd);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    return std::max<int>(px(52), static_cast<int>(std::max(st.cx, sd.cx)) + px(16));
 }
 
 static RECT rect_of(Place p) {
     RECT all = bar();
-    const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon;
+    const int button = px(g_small ? 36 : 46), end = px(8), clock = clock_width(), icon = px(g_small ? 26 : 30);
+    const int menu_count = status::has_android() ? 0 : 1;
+    const int fixed_left = 2 + menu_count;
+    const int tray = tray::on_bar() * icon, status_w = status::width();
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
-    int right = all.right - end - clock - battery - tray - arrow - px(4), first = g_edge;
-    const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
+    int right = all.right - end - clock - status_w - tray - arrow - px(4), first = g_edge;
+    const int n = static_cast<int>(g_buttons.size()), room = right - first - fixed_left * button - px(4), each = std::min(px(172), n ? room / n : room);
     if (g_middle) {
-        const int wide = 3 * button + (n ? px(4) + n * each : 0);
+        const int wide = fixed_left * button + (n ? px(4) + n * each : 0);
         first = std::max(first, std::min<int>((all.right + g_edge - wide) / 2, right - wide));
     }
     switch (p.part) {
         case Part::Start: return {first, 0, first + button, all.bottom};
         case Part::Tasks: return {first + button, 0, first + 2 * button, all.bottom};
-        case Part::Menu: return {first + 2 * button, 0, first + 3 * button, all.bottom};
+        case Part::Menu: return menu_count ? RECT{first + 2 * button, 0, first + 3 * button, all.bottom} : RECT{};
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
-        case Part::Battery: return {all.right - end - clock - battery, 0, all.right - end - clock, all.bottom};
-        case Part::Overflow: return {all.right - end - clock - battery - tray - arrow, 0, all.right - end - clock - battery - tray, all.bottom};
+        case Part::Status: return {all.right - end - clock - status_w, 0, all.right - end - clock, all.bottom};
+        case Part::Overflow: return {all.right - end - clock - status_w - tray - arrow, 0, all.right - end - clock - status_w - tray, all.bottom};
         case Part::Tray: {
-            int x = all.right - end - clock - battery - tray + p.index * icon;
+            int x = all.right - end - clock - status_w - tray + p.index * icon;
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
-            const int left = first + 3 * button + px(4);
+            const int left = first + fixed_left * button + px(4);
             return {left + p.index * each, 0, left + (p.index + 1) * each, all.bottom};
         }
         default: return {};
@@ -118,7 +126,7 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::Overflow})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Status, Part::Overflow})
         if (in({p})) return {p};
     for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -154,6 +162,7 @@ static bool whole_screen(HWND w) {
 }
 
 static void place();
+static void close_popup();
 
 // Another shell with a taskbar of its own hides this one, as it does with Explorer's. It stays hidden then: showing it again
 // and again would have the two flicker. It comes back when those that may have hidden it, who have a window on top, are gone.
@@ -227,7 +236,7 @@ static void tell_reach() {
     static int told = -1;
     int at = 0;
     if (IsWindowVisible(g_window)) {
-        const RECT r = on_screen({Part::Menu});
+        const RECT r = on_screen({status::has_android() ? Part::Status : Part::Menu});
         const POINT middle{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
         DWORD process = 0;
         if (HWND there = WindowFromPoint(middle)) GetWindowThreadProcessId(there, &process);
@@ -294,18 +303,19 @@ static void draw(HDC to) {
     auto back = [&](const RECT &r, COLORREF color) {
         c.round({r.left + px(2), r.top + px(3), r.right - px(2), r.bottom - px(3)}, px(4), color);
     };
-    if (g_hover.part != Part::None && g_hover.part != Part::Desktop && g_hover.part != Part::Window) back(rect_of(g_hover), ui::kHover);
+    if (g_hover.part != Part::None && g_hover.part != Part::Desktop && g_hover.part != Part::Window && g_hover.part != Part::Status)
+        back(rect_of(g_hover), ui::kHover);
 
     RECT start = rect_of({Part::Start});
     if (start::shown()) back(start, ui::kActive);
-    int pane = px(9), gap = px(1), cx = (start.left + start.right) / 2, cy = all.bottom / 2;
+    int pane = px(g_small ? 7 : 9), gap = px(1), cx = (start.left + start.right) / 2, cy = all.bottom / 2;
     for (int row = 0; row < 2; row++)
         for (int col = 0; col < 2; col++) {
             int x = col ? cx + gap : cx - gap - pane, y = row ? cy + gap : cy - gap - pane;
             c.round({x, y, x + pane, y + pane}, px(1), ui::kAccent);
         }
-    c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
-    c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
+    c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, g_small ? 14 : 16);
+    if (!status::has_android()) c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, g_small ? 14 : 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
         const Button &b = g_buttons[i];
@@ -332,20 +342,19 @@ static void draw(HDC to) {
         c.icon(tray::icon(i), (r.left + r.right - side) / 2, (r.bottom - side) / 2, side);
     }
 
-    if (g_battery >= 0) {
-        const int tenth = (g_battery + 5) / 10;
-        const wchar_t full = g_charging ? 0xEA93 : 0xE83F, nine = g_charging ? 0xE83E : 0xE859;
-        const wchar_t empty = g_charging ? 0xE85A : 0xE850;
-        c.symbol(tenth >= 10 ? full : tenth == 9 ? nine : static_cast<wchar_t>(empty + tenth), rect_of({Part::Battery}), ui::kText, 16);
-    }
+    status::draw(c, rect_of({Part::Status}), g_hover.part == Part::Status);
 
     wchar_t time[40], date[40];
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
-    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
     RECT clock = rect_of({Part::Clock});
-    c.text(time, {clock.left, px(4), clock.right - px(10), all.bottom / 2}, ui::kText, ui::font(12), DT_RIGHT);
-    c.text(date, {clock.left, all.bottom / 2, clock.right - px(10), all.bottom - px(4)}, ui::kText, ui::font(12), DT_RIGHT);
-    if (tray::unread()) c.round({clock.right - px(8), px(8), clock.right - px(2), px(14)}, px(3), ui::kAccent);
+    if (g_small) {
+        c.text(time, {clock.left + px(4), 0, clock.right - px(8), all.bottom}, ui::kText, ui::font(12), DT_RIGHT);
+    } else {
+        GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
+        c.text(time, {clock.left + px(4), px(4), clock.right - px(8), all.bottom / 2}, ui::kText, ui::font(12), DT_RIGHT);
+        c.text(date, {clock.left + px(4), all.bottom / 2, clock.right - px(8), all.bottom - px(4)}, ui::kText, ui::font(12), DT_RIGHT);
+    }
+    if (tray::unread()) c.round({clock.right - px(6), px(6), clock.right - px(1), px(11)}, px(3), ui::kAccent);
     RECT edge = rect_of({Part::Desktop});
     c.fill({edge.left, px(10), edge.left + 1, all.bottom - px(10)}, g_hover.part == Part::Desktop ? ui::kText : ui::kBorder);
     BitBlt(to, 0, 0, all.right, all.bottom, c.dc, 0, 0, SRCCOPY);
@@ -367,7 +376,7 @@ static void show_tip_here() {
         case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
         case Part::Overflow: lstrcpynW(text, ui::word(ui::Word::HiddenIcons), 128); break;
         case Part::Tray: lstrcpynW(text, tray::tip(g_hover.index), 128); break;
-        case Part::Battery: wsprintfW(text, L"%d%%", g_battery); break;
+        case Part::Status: status::tip(text, 128); break;
         case Part::Clock: GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, nullptr, nullptr, text, 128, nullptr); break;
         default: break;
     }
@@ -402,7 +411,7 @@ void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
 
 // Along the bottom of the screen; maximized windows stay above it, and off the round corners.
 static void place() {
-    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(44);
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(g_small ? 32 : 44);
     RECT work{g_edge, 0, w - g_edge, h - tall};
     const bool theirs = !g_hiders.empty();  // the work area is, too
     if (!theirs) SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, SPIF_SENDCHANGE);
@@ -466,7 +475,7 @@ static void snap(int key) {
 static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
-    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart };
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kSmallBar, kOff, kRestart };
     HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
@@ -474,6 +483,7 @@ static void menu(POINT at) {
     AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (g_middle ? MF_CHECKED : 0), kMiddle, text_of(Text::Middle));
+    AppendMenuW(m, MF_STRING | (g_small ? MF_CHECKED : 0), kSmallBar, text_of(Text::SmallTaskbar));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, kOff, ui::word(ui::Word::ShutDown));
     AppendMenuW(m, MF_STRING, kRestart, ui::word(ui::Word::Restart));
@@ -493,6 +503,16 @@ static void menu(POINT at) {
             tell_reach();
             break;
         }
+        case kSmallBar: {
+            const DWORD v = !g_small;
+            RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, kSmall, REG_DWORD, &v, sizeof v);
+            read_align();
+            close_popup();
+            place();
+            changed();
+            tell_reach();
+            break;
+        }
         case kOff: CloseHandle(ui::end_session(false)); break;
         case kRestart: CloseHandle(ui::end_session(true)); break;
     }
@@ -501,7 +521,7 @@ static void menu(POINT at) {
 struct Key { UINT modifiers, vk; };
 static const Key kKeys[] = {
     {MOD_ALT, VK_TAB}, {MOD_ALT | MOD_SHIFT, VK_TAB}, {MOD_WIN, VK_TAB}, {MOD_WIN, 'E'}, {MOD_WIN, 'R'}, {MOD_WIN, 'D'},
-    {MOD_WIN, 'M'}, {MOD_WIN, 'S'}, {MOD_WIN, 'N'}, {MOD_WIN, VK_LEFT}, {MOD_WIN, VK_RIGHT}, {MOD_WIN, VK_UP},
+    {MOD_WIN, 'M'}, {MOD_WIN, 'S'}, {MOD_WIN, 'N'}, {MOD_WIN, 'A'}, {MOD_WIN, VK_LEFT}, {MOD_WIN, VK_RIGHT}, {MOD_WIN, VK_UP},
     {MOD_WIN, VK_DOWN}, {MOD_CONTROL | MOD_SHIFT, VK_ESCAPE},
 };
 
@@ -514,6 +534,7 @@ static void key(const Key &k) {
         case 'M': show_desktop(); break;
         case 'S': start::toggle(); break;
         case 'N': tray::toggle_list(); break;
+        case 'A': status::toggle(); break;
         case VK_ESCAPE: ui::open(L"taskmgr.exe"); break;
         default: snap(k.vk);
     }
@@ -525,7 +546,7 @@ static void click(Place p, POINT at) {
         case Part::Tasks: switcher::toggle(); break;
         case Part::Menu: ui::to_android(L"menu", L""); break;
         case Part::Desktop: show_desktop(); break;
-        case Part::Battery: ShellExecuteW(nullptr, nullptr, L"control.exe", L"powercfg.cpl", nullptr, SW_SHOWNORMAL); break;
+        case Part::Status: status::toggle(); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);
@@ -588,6 +609,7 @@ static void close_popup() {
         SendMessageW(front, WM_ACTIVATE, WA_INACTIVE, 0);
     }
     start::hide();  // while the desktop starts, it would come to the front again
+    status::hide();
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -623,7 +645,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_ERASEBKGND: return 1;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
-            if (bool news = tray::tidy(); look_at_battery() || news) changed();
+            if (bool news = tray::tidy(); status::refresh() || news) changed();
             look_again();
             tell_reach();
             files::look_at_drives();
@@ -699,6 +721,13 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
+        case WM_MOUSEWHEEL: {
+            POINT sp{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(w, &sp);
+            if (Canvas::from_right) sp.x = bar().right - sp.x;
+            if (place_at(sp.x).part == Part::Status) status::wheel(GET_WHEEL_DELTA_WPARAM(wp));
+            return 0;
+        }
         case WM_MOUSEHOVER: show_tip_here(); return 0;
         case WM_MOUSELEAVE:
             g_hover = {};
@@ -740,6 +769,7 @@ static DWORD WINAPI run(void *) {
         g_tip = ui::popup(L"PntTip", DefWindowProcW, WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
         place();
         tray::init();
+        status::init();
         switcher::init();
         start::init();
         g_shell_hook = RegisterWindowMessageW(L"SHELLHOOK");

@@ -20,6 +20,7 @@ import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -64,6 +65,7 @@ final class Session implements Link.Listener {
     final SessionSleep sleep;
     private final Context app;
     private final ExternalOutput external;
+    private final PhoneStatus phoneStatus;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Link link;                    // the running session
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
@@ -88,6 +90,7 @@ final class Session implements Link.Listener {
         kernel = new Kernel(app);
         sleep = new SessionSleep(app, this);
         external = new ExternalOutput(app, this);
+        phoneStatus = new PhoneStatus(app, this);
         clipboard = app.getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(this::sendClipboard);
         gamepads = new Gamepads(app.getSystemService(InputManager.class), main, line -> {
@@ -97,10 +100,15 @@ final class Session implements Link.Listener {
 
     void displaysChanged() {
         if (desktop != null && desktop.panel != null) desktop.matchHandle();
+        phoneStatus.push(false);
     }
 
     ExternalOutput external() {
         return external;
+    }
+
+    PhoneStatus phoneStatus() {
+        return phoneStatus;
     }
 
     boolean running() {
@@ -154,6 +162,7 @@ final class Session implements Link.Listener {
         gamepads.tellAll();
         SessionService.start(app);
         external.startMonitoring();
+        phoneStatus.startMonitoring();
         told = look();
         link.start(shell() + (hasShell() ? told : ""));
         external.checkAutoConnect();
@@ -212,8 +221,10 @@ final class Session implements Link.Listener {
                 if (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) state |= 0x200;
                 if (status == BatteryManager.BATTERY_STATUS_CHARGING) state |= 0x400;
                 if (status == BatteryManager.BATTERY_STATUS_DISCHARGING) state |= 0x800;
+                if (phoneStatus.isBatterySaver()) state |= 0x1000;
             }
             link.battery(state);
+            phoneStatus.push(false);
         }
     };
 
@@ -224,6 +235,7 @@ final class Session implements Link.Listener {
         if (at == null) return;
         Network now = app.getSystemService(ConnectivityManager.class).getActiveNetwork();
         at.networkChanged(now == null ? 0 : now.getNetworkHandle());
+        phoneStatus.push(false);
     }
 
     private final Runnable tellNetwork = this::networkIsNew;
@@ -262,6 +274,7 @@ final class Session implements Link.Listener {
         network = null;
         sleep.ended();
         external.stopMonitoring();
+        phoneStatus.stopMonitoring();
         if (watchingBattery) {
             app.unregisterReceiver(battery);
             watchingBattery = false;
@@ -587,6 +600,49 @@ final class Session implements Link.Listener {
     private void tellAwake() {
         if (desktop != null) desktop.matchAwake();
         for (ProgramActivity p : programs) p.matchAwake();
+        phoneStatus.push(false);
+    }
+
+    private void applyBrightness() {
+        if (desktop != null) desktop.matchBrightness();
+        for (ProgramActivity p : programs) p.matchBrightness();
+    }
+
+    /** Opens the matching Android system panel or settings page when a Quick Settings tile is tapped. */
+    private void openAndroidSettings(String which) {
+        Context from = front != null ? front : (desktop != null ? desktop : app);
+        String primary, fallback = null;
+        switch (which) {
+            case "internet":
+                primary = Settings.Panel.ACTION_INTERNET_CONNECTIVITY;
+                fallback = Settings.ACTION_WIFI_SETTINGS;
+                break;
+            case "bluetooth":
+                primary = Settings.ACTION_BLUETOOTH_SETTINGS;
+                break;
+            case "nfc":
+                primary = Settings.Panel.ACTION_NFC;
+                fallback = Settings.ACTION_NFC_SETTINGS;
+                break;
+            case "battery_saver":
+                primary = Settings.ACTION_BATTERY_SAVER_SETTINGS;
+                break;
+            default:
+                return;
+        }
+        try {
+            Intent i = new Intent(primary);
+            if (from == app) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            from.startActivity(i);
+        } catch (RuntimeException e) {
+            if (fallback == null) return;
+            try {
+                Intent i = new Intent(fallback);
+                if (from == app) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                from.startActivity(i);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     /** The sound process, which runs as this app, gets the microphone once the user allows it. */
@@ -603,6 +659,52 @@ final class Session implements Link.Listener {
         main.post(() -> {
             if (verb.equals("menu")) {
                 if (front != null) front.menuAsked();
+                return;
+            }
+            if (verb.equals("external")) {
+                if (desktop != null) desktop.onSwitchDisplayPressed();
+                phoneStatus.push(true);
+                return;
+            }
+            if (verb.equals("mouse")) {
+                PanelActivity target = front != null ? front : desktop;
+                if (target != null) target.toggleMouseMode();
+                phoneStatus.push(true);
+                return;
+            }
+            if (verb.equals("keyboard")) {
+                PanelActivity target = front != null ? front : desktop;
+                if (target != null && target.panel != null) target.panel.toggleKeyboard();
+                return;
+            }
+            if (verb.equals("awake")) {
+                wantAwake(!wantsAwake());
+                return;
+            }
+            if (verb.equals("autobright")) {
+                if (phoneStatus.toggleAutoBrightness()) {
+                    applyBrightness();
+                } else {
+                    PanelActivity target = front != null ? front : desktop;
+                    if (target != null) target.askForWriteSettings();
+                }
+                return;
+            }
+            if (verb.equals("settings")) {
+                openAndroidSettings(what.trim());
+                return;
+            }
+            if (verb.equals("brightness")) {
+                try {
+                    int pct = Integer.parseInt(what.trim());
+                    phoneStatus.setBrightnessPercent(pct);
+                    applyBrightness();
+                    if (phoneStatus.needsWriteSettingsPermission()) {
+                        PanelActivity target = front != null ? front : desktop;
+                        if (target != null) target.askForWriteSettings();
+                    }
+                } catch (NumberFormatException ignored) {
+                }
                 return;
             }
             if (verb.equals("taskbar")) {

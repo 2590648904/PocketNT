@@ -1580,9 +1580,30 @@ void take_line(const std::string& line, Client* from = nullptr) {
     }
     if (line[0] == 'B') {
         unsigned state;
-        if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100) {
+        if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 8192 && (state & 255) <= 100) {
             display().battery = state;
             power_changed();
+        }
+        return;
+    }
+    if (line[0] == 'S') {
+        unsigned flags = 0, net_type = 0, net_bars = 0, brightness = 50;
+        if (std::sscanf(line.c_str(), "S %u %u %u %u", &flags, &net_type, &net_bars, &brightness) == 4) {
+            size_t t1 = line.find('\t');
+            size_t t2 = t1 != std::string::npos ? line.find('\t', t1 + 1) : std::string::npos;
+            std::string net_d = t1 != std::string::npos
+                ? line.substr(t1 + 1, t2 != std::string::npos ? t2 - t1 - 1 : std::string::npos) : "";
+            std::string bt_d = t2 != std::string::npos ? line.substr(t2 + 1) : "";
+            UserGuard g;
+            auto& p = display().phone;
+            p.flags = flags;
+            p.net_type = net_type;
+            p.net_bars = std::min(net_bars, 4u);
+            p.brightness = std::min(brightness, 100u);
+            std::memset(p.net_detail, 0, sizeof p.net_detail);
+            std::memcpy(p.net_detail, net_d.data(), std::min(net_d.size(), sizeof(p.net_detail) - 1));
+            std::memset(p.bt_detail, 0, sizeof p.bt_detail);
+            std::memcpy(p.bt_detail, bt_d.data(), std::min(bt_d.size(), sizeof(p.bt_detail) - 1));
         }
         return;
     }

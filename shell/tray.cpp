@@ -174,40 +174,180 @@ static void notify(const Icon &i, const wchar_t *title, const wchar_t *text, DWO
     taskbar::changed();
 }
 
-// ---- the list of them ---------------------------------------------------------------------------
+// ---- the list of them + Windows 11 Calendar -----------------------------------------------------
+
+static int g_cal_year, g_cal_month;  // displayed month (1..12)
+static int g_cal_hover;              // 0: none, 1: prev month, 2: next month, 3: clear notifications, 4: today header
+static RECT g_clear_rect, g_prev_rect, g_next_rect, g_today_rect;
+
+static int days_in_month(int y, int m) {
+    static const int kDays[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
+    return kDays[m];
+}
+
+// 0 = Sunday .. 6 = Saturday (Sakamoto's algorithm).
+static int day_of_week(int y, int m, int d) {
+    static const int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    if (m < 3) y -= 1;
+    return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+}
+
+static COLORREF accent_ink() {
+    int lum = GetRValue(ui::kAccent) * 299 + GetGValue(ui::kAccent) * 587 + GetBValue(ui::kAccent) * 114;
+    return lum > 140000 ? RGB(16, 16, 16) : RGB(255, 255, 255);
+}
 
 static void draw_list() {
-    RECT work = ui::work_area();
-    int w = px(380), most = work.bottom - work.top - px(24), h = px(52);
-    size_t first = g_notes.size();
-    while (first > 0 && h + note_height(g_notes[first - 1], w - px(16)) + px(8) <= most) h += note_height(g_notes[--first], w - px(16)) + px(8);
-    if (g_notes.empty()) h += px(60);
-    Canvas c(w, h);
-    c.fill({0, 0, w, h}, ui::kPanel);
-    c.text(ui::word(ui::Word::Notifications), {px(20), px(8), w - px(60), px(44)}, ui::kText, ui::font(13, true));
-    if (g_notes.empty()) c.text(ui::word(ui::Word::NoNotifications), {0, px(44), w, h - px(8)}, ui::kFaint, ui::font(12), DT_CENTER);
-    else c.symbol(0xE74D, {w - px(48), px(10), w - px(12), px(42)}, ui::kText, 14);
-    int y = px(48);
-    for (size_t i = g_notes.size(); i-- > first;) {
-        const Note &n = g_notes[i];
-        RECT r{px(8), y, w - px(8), y + note_height(n, w - px(16))};
-        c.round(r, px(6), ui::kHover);
-        draw_note(c, n, r);
-        wchar_t time[20];
-        GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &n.at, nullptr, time, 20);
-        c.text(time, {r.right - px(64), r.top + px(12), r.right - px(12), r.top + px(36)}, ui::kFaint, ui::font(11), DT_RIGHT);
-        y = r.bottom + px(8);
+    SYSTEMTIME today{};
+    GetLocalTime(&today);
+    if (g_cal_year == 0) {
+        g_cal_year = today.wYear;
+        g_cal_month = today.wMonth;
     }
+
+    RECT work = ui::work_area();
+    const int w = px(360), most = work.bottom - work.top - px(24);
+    const int cal_h = px(286);
+    const int notif_max = std::max(px(96), most - cal_h - px(10));
+
+    int notif_h = px(48);
+    size_t first = g_notes.size();
+    while (first > 0 && notif_h + note_height(g_notes[first - 1], w - px(16)) + px(8) <= notif_max) {
+        notif_h += note_height(g_notes[--first], w - px(16)) + px(8);
+    }
+    if (g_notes.empty()) notif_h += px(46);
+
+    const int gap = px(1);
+    const int total_h = std::min(most, notif_h + gap + cal_h);
+    const int cal_top = total_h - cal_h;
+
+    Canvas c(w, total_h);
+    c.fill({0, 0, w, total_h}, ui::kPanel);
+
+    // Top section: Notifications
+    c.text(ui::word(ui::Word::Notifications), {px(18), px(8), w - px(58), px(42)}, ui::kText, ui::font(13, true));
+    g_clear_rect = g_notes.empty() ? RECT{} : RECT{w - px(46), px(10), w - px(12), px(40)};
+    if (g_notes.empty()) {
+        c.text(ui::word(ui::Word::NoNotifications), {0, px(44), w, cal_top - px(8)}, ui::kFaint, ui::font(12), DT_CENTER);
+    } else {
+        if (g_cal_hover == 3) c.round(g_clear_rect, px(6), ui::kHover);
+        c.symbol(0xE74D, g_clear_rect, ui::kText, 14);
+        int y = px(46);
+        for (size_t i = g_notes.size(); i-- > first;) {
+            const Note &n = g_notes[i];
+            int nh = note_height(n, w - px(16));
+            if (y + nh > cal_top - px(6)) break;
+            RECT r{px(8), y, w - px(8), y + nh};
+            c.round(r, px(6), ui::kHover);
+            draw_note(c, n, r);
+            wchar_t time[20];
+            GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &n.at, nullptr, time, 20);
+            c.text(time, {r.right - px(64), r.top + px(12), r.right - px(12), r.top + px(36)}, ui::kFaint, ui::font(11), DT_RIGHT);
+            y = r.bottom + px(8);
+        }
+    }
+
+    // Divider between Notifications and Calendar
+    c.fill({0, cal_top, w, cal_top + 1}, ui::kBorder);
+
+    // Calendar header: full date ("Friday, January 1") — click returns to today's month
+    wchar_t full_date[96] = L"";
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, &today, nullptr, full_date, 96, nullptr);
+    g_today_rect = {px(10), cal_top + px(6), w - px(10), cal_top + px(38)};
+    if (g_cal_hover == 4) c.round(g_today_rect, px(6), ui::kHover);
+    c.text(full_date, {px(18), cal_top + px(10), w - px(18), cal_top + px(36)}, ui::kText, ui::font(13));
+    c.fill({0, cal_top + px(42), w, cal_top + px(43)}, ui::kBorder);
+
+    // Month & Year row + Prev/Next month arrows
+    SYSTEMTIME shown_month = today;
+    shown_month.wYear = static_cast<WORD>(g_cal_year);
+    shown_month.wMonth = static_cast<WORD>(g_cal_month);
+    shown_month.wDay = 1;
+    wchar_t month_title[64] = L"";
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_YEARMONTH, &shown_month, nullptr, month_title, 64, nullptr);
+    if (!month_title[0]) wsprintfW(month_title, L"%04d-%02d", g_cal_year, g_cal_month);
+    c.text(month_title, {px(18), cal_top + px(48), w - px(92), cal_top + px(80)}, ui::kText, ui::font(13, true));
+
+    g_prev_rect = {w - px(82), cal_top + px(50), w - px(50), cal_top + px(78)};
+    g_next_rect = {w - px(46), cal_top + px(50), w - px(14), cal_top + px(78)};
+    if (g_cal_hover == 1) c.round(g_prev_rect, px(6), ui::kHover);
+    if (g_cal_hover == 2) c.round(g_next_rect, px(6), ui::kHover);
+    c.symbol(0xE70E, g_prev_rect, ui::kText, 11);  // ChevronUp (prev month)
+    c.symbol(0xE70D, g_next_rect, ui::kText, 11);  // ChevronDown (next month)
+
+    // Weekday headers (Su..Sa, localized)
+    const int grid_x = px(14), cell_w = (w - 2 * grid_x) / 7;
+    const int wd_y = cal_top + px(84), wd_h = px(24);
+    static const LCTYPE kDayNames[7] = {
+        LOCALE_SSHORTESTDAYNAME7, LOCALE_SSHORTESTDAYNAME1, LOCALE_SSHORTESTDAYNAME2,
+        LOCALE_SSHORTESTDAYNAME3, LOCALE_SSHORTESTDAYNAME4, LOCALE_SSHORTESTDAYNAME5,
+        LOCALE_SSHORTESTDAYNAME6,
+    };
+    static const wchar_t *kFallbackDays[7] = {L"Su", L"Mo", L"Tu", L"We", L"Th", L"Fr", L"Sa"};
+    for (int col = 0; col < 7; ++col) {
+        wchar_t dn[16] = L"";
+        if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, kDayNames[col], dn, 16)) lstrcpynW(dn, kFallbackDays[col], 16);
+        c.text(dn, {grid_x + col * cell_w, wd_y, grid_x + (col + 1) * cell_w, wd_y + wd_h},
+               ui::kText, ui::font(11, true), DT_CENTER);
+    }
+
+    // 6-row x 7-col day matrix
+    const int first_dow = day_of_week(g_cal_year, g_cal_month, 1);
+    const int cur_days = days_in_month(g_cal_year, g_cal_month);
+    const int prev_m = g_cal_month == 1 ? 12 : g_cal_month - 1;
+    const int prev_y = g_cal_month == 1 ? g_cal_year - 1 : g_cal_year;
+    const int prev_days = days_in_month(prev_y, prev_m);
+    const int grid_y = wd_y + wd_h + px(2), cell_h = px(28);
+    const COLORREF today_fg = accent_ink();
+
+    for (int idx = 0; idx < 42; ++idx) {
+        int row = idx / 7, col = idx % 7;
+        int day_num = idx - first_dow + 1;
+        bool in_month = true;
+        if (day_num < 1) {
+            day_num += prev_days;
+            in_month = false;
+        } else if (day_num > cur_days) {
+            day_num -= cur_days;
+            in_month = false;
+        }
+        RECT cell{grid_x + col * cell_w, grid_y + row * cell_h, grid_x + (col + 1) * cell_w, grid_y + (row + 1) * cell_h};
+        const bool is_today = in_month && g_cal_year == today.wYear && g_cal_month == today.wMonth && day_num == today.wDay;
+        if (is_today) {
+            int r = px(13), cx = (cell.left + cell.right) / 2, cy = (cell.top + cell.bottom) / 2;
+            c.round({cx - r, cy - r, cx + r, cy + r}, r, ui::kAccent);
+        }
+        wchar_t dstr[8];
+        wsprintfW(dstr, L"%d", day_num);
+        c.text(dstr, cell, is_today ? today_fg : (in_month ? ui::kText : ui::kFaint),
+               ui::font(12, is_today), DT_CENTER);
+    }
+
     c.panel(px(8), ui::kBorder);
-    c.show(g_list, work.right - px(12) - w, work.bottom - px(12) - h);
+    c.show(g_list, work.right - px(12) - w, work.bottom - px(12) - total_h);
+}
+
+static void step_month(int delta) {
+    g_cal_month += delta;
+    if (g_cal_month < 1) {
+        g_cal_month = 12;
+        g_cal_year--;
+    } else if (g_cal_month > 12) {
+        g_cal_month = 1;
+        g_cal_year++;
+    }
+    draw_list();
 }
 
 static void hide_list() {
     g_list_shown = false;
+    g_cal_hover = 0;
     ShowWindow(g_list, SW_HIDE);
 }
 
 static LRESULT CALLBACK list_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    const POINT p = Canvas::pointer(w, lp);
     switch (msg) {
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) hide_list();
@@ -215,11 +355,43 @@ static LRESULT CALLBACK list_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) hide_list();
             return 0;
+        case WM_MOUSEMOVE: {
+            int h = PtInRect(&g_prev_rect, p) ? 1
+                  : PtInRect(&g_next_rect, p) ? 2
+                  : PtInRect(&g_clear_rect, p) ? 3
+                  : PtInRect(&g_today_rect, p) ? 4 : 0;
+            if (h != g_cal_hover) {
+                g_cal_hover = h;
+                draw_list();
+                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, w, 0};
+                TrackMouseEvent(&t);
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (g_cal_hover != 0) {
+                g_cal_hover = 0;
+                draw_list();
+            }
+            return 0;
+        case WM_MOUSEWHEEL: {
+            step_month(GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -1 : 1);
+            return 0;
+        }
         case WM_LBUTTONUP: {
-            RECT r;
-            GetClientRect(w, &r);
-            const POINT p = Canvas::pointer(w, lp);
-            if (p.x > r.right - px(52) && p.y < px(46)) {
+            if (PtInRect(&g_prev_rect, p)) {
+                step_month(-1);
+            } else if (PtInRect(&g_next_rect, p)) {
+                step_month(1);
+            } else if (PtInRect(&g_today_rect, p)) {
+                SYSTEMTIME today{};
+                GetLocalTime(&today);
+                if (g_cal_year != today.wYear || g_cal_month != today.wMonth) {
+                    g_cal_year = today.wYear;
+                    g_cal_month = today.wMonth;
+                    draw_list();
+                }
+            } else if (PtInRect(&g_clear_rect, p)) {
                 for (Note &n : g_notes) DestroyIcon(n.icon);
                 g_notes.clear();
                 draw_list();
@@ -233,6 +405,11 @@ static LRESULT CALLBACK list_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
 void toggle_list() {
     if (g_list_shown) return hide_list();
+    SYSTEMTIME today{};
+    GetLocalTime(&today);
+    g_cal_year = today.wYear;
+    g_cal_month = today.wMonth;
+    g_cal_hover = 0;
     g_list_shown = true;
     g_unread = 0;
     end_toast();
