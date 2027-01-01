@@ -33,12 +33,14 @@
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"
         android:theme="@style/App">
+        <!-- crossfade: Android's usual animation fades the old picture out while the new one fades in, and the grey behind them shows through. -->
         <activity
             android:name=".MainActivity"
             android:enabled="@bool/fits"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
+            android:rotationAnimation="crossfade"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize|stateHidden">
@@ -109,6 +111,7 @@
             android:exported="false"
             android:documentLaunchMode="intoExisting"
             android:taskAffinity=""
+            android:rotationAnimation="crossfade"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize|stateHidden" />

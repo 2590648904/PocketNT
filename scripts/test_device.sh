@@ -127,6 +127,7 @@ if command -v zig >/dev/null; then
     guest monitorof -luser32
     guest popupplace -luser32
     guest fullmode -luser32
+    guest wallpaper -luser32 -lgdi32
     guest sharing
     guest shorter
     guest assemblies tests/guest/src/assemblies.rc
@@ -329,6 +330,7 @@ for n in "${names[@]}"; do
         [ "$n" = networks ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/net.in" && adb shell ": > $PNT_DIR/rootfs/t/net.in" </dev/null
         [ "$n" = barscale ] && env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800 POCKETNT_INPUT=$PNT_DIR/rootfs/t/bar.in" && adb shell ": > $PNT_DIR/rootfs/t/bar.in" </dev/null
         [ "$n" = gamepad ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/pad.in" && adb shell ": > $PNT_DIR/rootfs/t/pad.in" </dev/null
+        [ "$n" = wallpaper ] && env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800 POCKETNT_INPUT=$PNT_DIR/rootfs/t/wallpaper.in" && adb shell ": > $PNT_DIR/rootfs/t/wallpaper.in" </dev/null
         [ "$n" = keypoll ] && env+=" POCKETNT_INPUT=$PNT_DIR/rootfs/t/keypoll.in" && adb shell ": > $PNT_DIR/rootfs/t/keypoll.in" </dev/null
         if [[ $n == live_dpi || $n == startscale ]]; then
             adb shell "cd $PNT_DIR && : >rootfs/t/$n.in"
