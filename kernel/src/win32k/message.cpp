@@ -116,9 +116,10 @@ u32 self(Call& c) { return static_cast<u32>(c.th->tid); }
 // What is in the queue now, as QS_* bits.
 u32 queue_bits(Queue& q) {
     u32 b = 0;
-    if (!q.posted.empty() || !q.idle.empty() || q.quit) b |= QS_POSTMESSAGE | QS_ALLPOSTMESSAGE;
+    if (!q.posted.empty() || q.quit) b |= QS_POSTMESSAGE | QS_ALLPOSTMESSAGE;
     if (!q.input.empty()) b |= QS_INPUT | QS_RAWINPUT;
-    if (!q.sent.empty() || !q.ll_keys.empty() || !q.ll_mice.empty()) b |= QS_SENDMESSAGE;
+    // A scheduled dispatch notification wakes the thread without putting a posted message in its queue.
+    if (!q.sent.empty() || !q.ll_keys.empty() || !q.ll_mice.empty() || !q.idle.empty()) b |= QS_SENDMESSAGE;
     if (q.paint_pending) b |= QS_PAINT;
     u64 t = now_ms();
     for (auto& tm : q.timers)
@@ -1320,7 +1321,7 @@ void tell_when_idle(u64 h) {
     if (!w) return;
     Queue& q = queue_of(w->tid);
     if (std::find(q.idle.begin(), q.idle.end(), w->hwnd) == q.idle.end()) q.idle.push_back(w->hwnd);
-    q.notify(QS_POSTMESSAGE);
+    q.notify(QS_SENDMESSAGE);
 }
 // NtUserScheduleDispatchNotification(window): CoreMessaging has work that can wait. 2: the window will be told.
 NTSYS(NtUserScheduleDispatchNotification) {
