@@ -32,14 +32,9 @@ struct Snapshot {
     bool android_valid = false;
     NetKind net = NetKind::Offline;
     int net_bars = 4;   // 0..4
-    bool has_eth = false;
-    bool has_wifi = false;
-    bool has_cell = false;
-    int wifi_bars = 4;
-    int cell_bars = 4;
     bool vpn = false;
     std::wstring net_name;
-    std::wstring net_detail;  // Wi-Fi SSID or "5G · Carrier"
+    std::wstring net_detail;  // who the mobile network is of
     std::wstring ip;
 
     bool bt_present = false;
@@ -55,7 +50,7 @@ struct Snapshot {
     bool external_active = false;
     bool mouse_mode = false;
     bool awake = false;
-    bool auto_brightness = false;
+    bool own_brightness = false;  // not Android's
     int brightness = 50;  // 1..100
 
     bool has_sound = false;
@@ -67,9 +62,7 @@ struct Snapshot {
     bool charging = false;
 
     bool bar_same(const Snapshot &o) const {
-        return android_valid == o.android_valid && net == o.net && net_bars == o.net_bars && has_eth == o.has_eth
-               && has_wifi == o.has_wifi && has_cell == o.has_cell && wifi_bars == o.wifi_bars
-               && cell_bars == o.cell_bars && vpn == o.vpn && has_sound == o.has_sound && volume == o.volume
+        return android_valid == o.android_valid && net == o.net && net_bars == o.net_bars && vpn == o.vpn && has_sound == o.has_sound && volume == o.volume
                && muted == o.muted && battery == o.battery && charging == o.charging && ac == o.ac
                && battery_saver == o.battery_saver;
     }
@@ -79,7 +72,7 @@ struct Snapshot {
                && bt_connected == o.bt_connected && bt_detail == o.bt_detail && nfc_present == o.nfc_present
                && nfc_on == o.nfc_on && external_connected == o.external_connected
                && external_active == o.external_active && mouse_mode == o.mouse_mode && awake == o.awake
-               && auto_brightness == o.auto_brightness && brightness == o.brightness;
+               && own_brightness == o.own_brightness && brightness == o.brightness;
     }
 };
 
@@ -142,6 +135,7 @@ static std::wstring from_utf8(const char *s, size_t max_len) {
     if (need <= 0) return L"";
     std::wstring out(need, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s, static_cast<int>(len), out.data(), need);
+    while (!out.empty() && out.back() == 0xFFFD) out.pop_back();  // the kernel cuts a long name, maybe within a letter
     return out;
 }
 
@@ -186,13 +180,8 @@ static bool query_android(Snapshot &s) {
     s.external_active = (info.flags & phone_status::kExternalActive) != 0;
     s.mouse_mode = (info.flags & phone_status::kMouseMode) != 0;
     s.awake = (info.flags & phone_status::kAwake) != 0;
-    s.auto_brightness = (info.flags & phone_status::kAutoBrightness) != 0;
+    s.own_brightness = (info.flags & phone_status::kOwnBrightness) != 0;
     s.vpn = (info.flags & phone_status::kVpn) != 0;
-    s.has_eth = (info.flags & phone_status::kNetFlagEth) != 0;
-    s.has_wifi = (info.flags & phone_status::kNetFlagWifi) != 0;
-    s.has_cell = (info.flags & phone_status::kNetFlagCell) != 0;
-    s.wifi_bars = std::clamp<int>(static_cast<int>((info.flags >> phone_status::kWifiBarsShift) & 7u), 0, 4);
-    s.cell_bars = std::clamp<int>(static_cast<int>((info.flags >> phone_status::kCellBarsShift) & 7u), 0, 4);
     if (g_drag != 1) s.brightness = std::clamp<int>(static_cast<int>(info.brightness), 1, 100);
     s.net_bars = std::clamp<int>(static_cast<int>(info.net_bars), 0, 4);
     s.net_detail = from_utf8(info.net_detail, sizeof info.net_detail);
@@ -401,9 +390,11 @@ static void toggle_app_mute(DWORD pid) {
     }
 }
 
+// For our windows. 0 leaves it to Android again.
 static void write_brightness(int pct, bool force) {
-    pct = std::clamp(pct, 1, 100);
-    g_now.brightness = pct;
+    pct = std::clamp(pct, 0, 100);
+    if (pct) g_now.brightness = pct;
+    g_now.own_brightness = pct != 0;
     const ULONGLONG now = GetTickCount64();
     if (!force && now - g_bright_sent_at < 35) return;
     g_bright_sent_at = now;
@@ -445,7 +436,6 @@ static void query_network_iphlp(Snapshot &s, bool keep_android_kind) {
     if (!keep_android_kind) {
         s.net = NetKind::Offline;
         s.net_bars = 4;
-        s.has_eth = s.has_wifi = s.has_cell = false;
         s.vpn = false;
     }
     s.net_name.clear();
@@ -470,11 +460,6 @@ static void query_network_iphlp(Snapshot &s, bool keep_android_kind) {
         std::wstring ip = first_ip(a);
         const bool has_gw = a->FirstGatewayAddress != nullptr;
         if (ip.empty() && !has_gw) continue;
-        if (!keep_android_kind) {
-            if (k == NetKind::Ethernet) s.has_eth = true;
-            else if (k == NetKind::Wifi) s.has_wifi = true;
-            else if (k == NetKind::Cellular) s.has_cell = true;
-        }
         int score = (k != NetKind::VpnOnly ? 100 : 0) + (has_gw ? 20 : 0) + priority_of(k);
         if (keep_android_kind && k == s.net) score += 200;
         if (score > best_score) {
@@ -533,27 +518,14 @@ static wchar_t battery_glyph(int pct, bool charging, bool saver) {
 
 static std::wstring net_label(const Snapshot &s) {
     std::wstring base;
-    int multi = (s.has_eth ? 1 : 0) + (s.has_wifi ? 1 : 0) + (s.has_cell ? 1 : 0);
-    if (multi > 1) {
-        if (s.has_eth) base += L"LAN";
-        if (s.has_wifi) {
-            if (!base.empty()) base += L" + ";
-            base += L"Wi-Fi";
-        }
-        if (s.has_cell) {
-            if (!base.empty()) base += L" + ";
-            base += L"4G/5G";
-        }
-    } else {
-        switch (s.net) {
-            case NetKind::Wifi: base = L"Wi-Fi"; break;
-            case NetKind::Cellular: base = L"Cellular"; break;
-            case NetKind::Ethernet: base = L"LAN"; break;
-            case NetKind::VpnOnly: base = L"VPN"; break;
-            default: return text_of(Text::Offline);
-        }
+    switch (s.net) {
+        case NetKind::Wifi: base = L"Wi-Fi"; break;
+        case NetKind::Cellular: base = text_of(Text::Network); break;
+        case NetKind::Ethernet: base = L"LAN"; break;
+        case NetKind::VpnOnly: return L"VPN";
+        default: return text_of(Text::Offline);
     }
-    if (s.vpn && s.net != NetKind::VpnOnly) base += L" \u00B7 VPN";
+    if (s.vpn) base += L" \u00B7 VPN";
     return base;
 }
 
@@ -852,10 +824,10 @@ static void draw_popup() {
               g_now.mouse_mode ? text_of(Text::On) : text_of(Text::Off),
               g_now.mouse_mode, g_hover == kHitTile5);
 
-    // Brightness slider (sun icon toggles Android auto-brightness)
+    // Brightness slider (the sun leaves it to Android again)
     if (g_now.android_valid) {
         if (g_hover == kHitBrightIcon) c.round(l.bright_icon, px(6), ui::kHover);
-        c.symbol(0xE706, l.bright_icon, g_now.auto_brightness ? ui::kAccent : ui::kText, 16);
+        c.symbol(0xE706, l.bright_icon, g_now.own_brightness ? ui::kText : ui::kAccent, 16);
         draw_slider(c, l.bright_slider, g_now.brightness, false, g_drag == 1 || g_hover == kHitBrightSlider);
         wchar_t bbuf[16];
         wsprintfW(bbuf, L"%d%%", g_now.brightness);
@@ -926,6 +898,7 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (wp == kTick && g_shown) {
+                SetTimer(w, kTick, 1000, nullptr);
                 Snapshot before = g_now;
                 bool apps_changed = g_mixer_view && query_app_audio();
                 if (refresh() || !before.all_same(g_now) || apps_changed) {
@@ -1055,9 +1028,8 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     ui::open(L"control.exe", L"powercfg.cpl");
                     break;
                 case kHitBrightIcon:
-                    if (g_now.android_valid) {
-                        ui::to_android(L"autobright", L"");
-                    }
+                    write_brightness(0, true);
+                    draw_popup();
                     break;
                 case kHitTile4:
                     hide();
@@ -1119,7 +1091,7 @@ static LRESULT CALLBACK popup_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             if (!l.mixer && g_now.android_valid && PtInRect(&l.bright_hit, wp_pt)) {
-                write_brightness(g_now.brightness + steps * 5, true);
+                write_brightness(std::max(1, g_now.brightness + steps * 5), true);
                 draw_popup();
             } else {
                 wheel(GET_WHEEL_DELTA_WPARAM(wp));
@@ -1157,6 +1129,7 @@ bool refresh() {
     const ULONGLONG now = GetTickCount64();
     if (g_drag == 1 || (g_bright_sent_at != 0 && now - g_bright_sent_at < 350)) {
         next.brightness = g_now.brightness;
+        next.own_brightness = g_now.own_brightness;
     }
     int v = next.volume;
     bool m = next.muted;
@@ -1176,14 +1149,8 @@ bool refresh() {
     return bar_changed;
 }
 
-static int net_icon_count(const Snapshot &s) {
-    int n = (s.has_eth ? 1 : 0) + (s.has_wifi ? 1 : 0) + (s.has_cell ? 1 : 0);
-    return std::max(1, n);
-}
-
 int width() {
-    // Tight padding + active network icon(s) + Volume + optional (Battery icon + percentage text).
-    int w = px(8) + net_icon_count(g_now) * px(22) + px(22);
+    int w = px(8) + px(22) + px(22);  // the network and the volume
     if (g_now.battery >= 0) w += px(26) + px(32);
     return w;
 }
@@ -1194,25 +1161,9 @@ void draw(Canvas &c, const RECT &r, bool hover) {
                 g_shown ? ui::kActive : ui::kHover);
     }
     int x = r.left + px(4);
-    int multi = (g_now.has_eth ? 1 : 0) + (g_now.has_wifi ? 1 : 0) + (g_now.has_cell ? 1 : 0);
-    if (multi > 0) {
-        if (g_now.has_eth) {
-            c.symbol(0xE839, {x, r.top, x + px(22), r.bottom}, ui::kText, 15);
-            x += px(22);
-        }
-        if (g_now.has_wifi) {
-            c.symbol(net_glyph(NetKind::Wifi, g_now.wifi_bars), {x, r.top, x + px(22), r.bottom}, ui::kText, 15);
-            x += px(22);
-        }
-        if (g_now.has_cell) {
-            c.symbol(net_glyph(NetKind::Cellular, g_now.cell_bars), {x, r.top, x + px(22), r.bottom}, ui::kText, 15);
-            x += px(22);
-        }
-    } else {
-        c.symbol(net_glyph(g_now.net, g_now.net_bars), {x, r.top, x + px(22), r.bottom},
-                 g_now.net == NetKind::Offline ? ui::kFaint : ui::kText, 15);
-        x += px(22);
-    }
+    c.symbol(net_glyph(g_now.net, g_now.net_bars), {x, r.top, x + px(22), r.bottom},
+             g_now.net == NetKind::Offline ? ui::kFaint : ui::kText, 15);
+    x += px(22);
 
     c.symbol(volume_glyph(g_now.volume, g_now.muted), {x, r.top, x + px(22), r.bottom},
              g_now.muted ? ui::kFaint : ui::kText, 15);
@@ -1272,7 +1223,9 @@ void toggle() {
     draw_popup();
     ShowWindow(g_popup, SW_SHOW);
     SetForegroundWindow(g_popup);
-    SetTimer(g_popup, kTick, 1000, nullptr);
+    // The app tells the brightness, Bluetooth and so on only when somebody looks. That takes a moment: the first tick comes early.
+    if (g_now.android_valid) ui::to_android(L"status", L"");
+    SetTimer(g_popup, kTick, 200, nullptr);
     taskbar::changed();
 }
 

@@ -156,8 +156,7 @@ final class Session implements Link.Listener {
             app.registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             watchingBattery = true;
         } else {
-            Intent state = app.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (state != null) battery.onReceive(app, state);
+            tellBattery();
         }
         gamepads.tellAll();
         SessionService.start(app);
@@ -207,6 +206,12 @@ final class Session implements Link.Listener {
         main.post(() -> gamepads.rumble(pad, strong, weak));
     }
 
+    /** Once more: the battery saver, which goes with it, has been turned on or off. */
+    void tellBattery() {
+        Intent state = app.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (state != null) battery.onReceive(app, state);
+    }
+
     private boolean watchingBattery;
     private final BroadcastReceiver battery = new BroadcastReceiver() {
         @Override
@@ -224,7 +229,6 @@ final class Session implements Link.Listener {
                 if (phoneStatus.isBatterySaver()) state |= 0x1000;
             }
             link.battery(state);
-            phoneStatus.push(false);
         }
     };
 
@@ -235,7 +239,7 @@ final class Session implements Link.Listener {
         if (at == null) return;
         Network now = app.getSystemService(ConnectivityManager.class).getActiveNetwork();
         at.networkChanged(now == null ? 0 : now.getNetworkHandle());
-        phoneStatus.push(false);
+        phoneStatus.pushSoon();
     }
 
     private final Runnable tellNetwork = this::networkIsNew;
@@ -275,6 +279,7 @@ final class Session implements Link.Listener {
         sleep.ended();
         external.stopMonitoring();
         phoneStatus.stopMonitoring();
+        applyBrightness();
         if (watchingBattery) {
             app.unregisterReceiver(battery);
             watchingBattery = false;
@@ -608,7 +613,7 @@ final class Session implements Link.Listener {
         for (ProgramActivity p : programs) p.matchBrightness();
     }
 
-    /** Opens the matching Android system panel or settings page when a Quick Settings tile is tapped. */
+    /** The page or panel of Android where the thing behind a tile of Quick Settings is turned on and off: apps may not do it. */
     private void openAndroidSettings(String which) {
         Context from = front != null ? front : (desktop != null ? desktop : app);
         String primary, fallback = null;
@@ -685,13 +690,8 @@ final class Session implements Link.Listener {
                 wantAwake(!wantsAwake());
                 return;
             }
-            if (verb.equals("autobright")) {
-                if (phoneStatus.toggleAutoBrightness()) {
-                    applyBrightness();
-                } else {
-                    PanelActivity target = front != null ? front : desktop;
-                    if (target != null) target.askForWriteSettings();
-                }
+            if (verb.equals("status")) {  // Quick Settings are open now
+                phoneStatus.push(false);
                 return;
             }
             if (verb.equals("settings")) {
@@ -700,15 +700,11 @@ final class Session implements Link.Listener {
             }
             if (verb.equals("brightness")) {
                 try {
-                    int pct = Integer.parseInt(what.trim());
-                    phoneStatus.setBrightnessPercent(pct);
-                    applyBrightness();
-                    if (phoneStatus.needsWriteSettingsPermission()) {
-                        PanelActivity target = front != null ? front : desktop;
-                        if (target != null) target.askForWriteSettings();
-                    }
-                } catch (NumberFormatException ignored) {
+                    phoneStatus.setBrightness(Integer.parseInt(what.trim()));
+                } catch (NumberFormatException e) {
+                    return;
                 }
+                applyBrightness();
                 return;
             }
             if (verb.equals("taskbar")) {

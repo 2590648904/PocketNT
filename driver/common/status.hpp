@@ -19,12 +19,7 @@ constexpr uint32_t kExternalActive = 1u << 8;
 constexpr uint32_t kMouseMode = 1u << 9;
 constexpr uint32_t kAwake = 1u << 10;
 constexpr uint32_t kVpn = 1u << 11;
-constexpr uint32_t kNetFlagEth = 1u << 12;
-constexpr uint32_t kNetFlagWifi = 1u << 13;
-constexpr uint32_t kNetFlagCell = 1u << 14;
-constexpr uint32_t kAutoBrightness = 1u << 15;
-constexpr uint32_t kWifiBarsShift = 16;   // 3 bits (0..4)
-constexpr uint32_t kCellBarsShift = 19;   // 3 bits (0..4)
+constexpr uint32_t kOwnBrightness = 1u << 12;  // chosen in Quick Settings; otherwise it is Android's
 
 constexpr uint32_t kNetOffline = 0;
 constexpr uint32_t kNetWifi = 1;
@@ -37,8 +32,8 @@ struct Info {
     uint32_t net_type;
     uint32_t net_bars;    // 0..4
     uint32_t brightness;  // 0..100
-    char net_detail[64];  // UTF-8 (e.g. "5G · Viettel", "4G LTE", Wi-Fi SSID)
-    char bt_detail[64];   // UTF-8 connected Bluetooth device name
+    char net_detail[64];  // UTF-8: who the mobile network is of
+    char bt_detail[64];   // UTF-8: the headphones or speakers that play
 };
 
 }  // namespace phone_status

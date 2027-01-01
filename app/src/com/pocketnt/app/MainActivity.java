@@ -535,7 +535,6 @@ public final class MainActivity extends PanelActivity {
         if (program != null) session.link().start(program);
         session.external().checkAutoConnect();
         askForNotifications();
-        askForStatusPermissions();
         return true;
     }
 
@@ -553,31 +552,6 @@ public final class MainActivity extends PanelActivity {
                 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
         prefs.edit().putBoolean("asked for notifications", true).apply();
         requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2);
-    }
-
-    /** Once: runtime permissions for 4G/5G/SIM info, Wi-Fi name and connected Bluetooth devices on the taskbar. */
-    void askForStatusPermissions() {
-        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
-        if (prefs.getBoolean("asked for status perms", false)) return;
-        List<String> want = new ArrayList<>();
-        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED)
-            want.add(Manifest.permission.READ_PHONE_STATE);
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            want.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        if (Build.VERSION.SDK_INT >= 31
-                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-            want.add(Manifest.permission.BLUETOOTH_CONNECT);
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            want.add(Manifest.permission.POST_NOTIFICATIONS);
-        prefs.edit().putBoolean("asked for status perms", true).apply();
-        if (!want.isEmpty()) requestPermissions(want.toArray(new String[0]), 4);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (session != null) session.phoneStatus().push(true);
     }
 
     void onLost(String why) {
