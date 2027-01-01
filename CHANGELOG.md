@@ -34,6 +34,12 @@
 - **Dark programs with buttons of their own in the menu bar**, such as MetaTrader 5, should have all of it dark now ([#1045](https://github.com/everettjf/PocketNT/issues/1045)).
 - **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
 
+**When something goes wrong**
+
+- **The report says why a program ended**: which one, what happened, in which library and where it was called from, how much memory it and the phone had, and what the last exception was if another program ended it, as browsers do. It is kept over the next starts of Windows, so a report may also be made later.
+- **The report says when Android ended PocketNT**, in words: most often because memory was short. The log notes how memory goes down and which programs have it.
+- **Web addresses are typed once** with keyboards that take up a word again after a dot, such as Samsung's: *discord.com* became *discord.discord.com*. We have no such keyboard here to try it with.
+
 **Linux and Mac**
 
 - **32-bit programs run on older x64 processors, too**, those without `fsgsbase` (before about 2012) on Linux. By hjfisher, [#1098](https://github.com/everettjf/PocketNT/pull/1098).

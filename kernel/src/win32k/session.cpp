@@ -18,7 +18,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "../../../driver/common/camera.hpp"
 #include "../../../driver/common/sound.hpp"
 #include "../counter.hpp"
 #include "../log.hpp"
@@ -456,9 +455,6 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-sound", 0));
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(sound::kSize)) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kSoundFd);
-    fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-camera", 0));
-    if (fd < 0 || ftruncate(fd, static_cast<off_t>(camera::kSize)) != 0) fatal("memfd: %s", strerror(errno));
-    keep_as(fd, kCameraFd);
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-time", 0));
     if (fd < 0 || ftruncate(fd, kPage) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kTimeFd);
