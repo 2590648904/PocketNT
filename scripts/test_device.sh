@@ -87,6 +87,9 @@ if command -v zig >/dev/null; then
     guest newkey -ladvapi32
     guest keyrights -ladvapi32 -lntdll
     guest packageid -ladvapi32
+    guest appxgraph -ladvapi32
+    [ tests/guest/src/appxgraph_dll.cpp -nt $dir/appxgraph_dll.dll ] && built $dir/appxgraph_dll.dll zig c++ -target $cpu-windows-gnu -O1 -s -w -shared tests/guest/src/appxgraph_dll.cpp
+    adb push -q $dir/appxgraph_dll.dll "$PNT_DIR/rootfs/t/"
     guest handover
     guest handedover
     guest handedmessages -luser32
@@ -125,6 +128,8 @@ if command -v zig >/dev/null; then
     guest threads -lgdi32 -luser32
     guest newapc
     guest apcwaits -lws2_32 -luser32
+    guest packetowner -lws2_32
+    guest auditrights -ladvapi32
     guest routines
     guest killed
     guest crashlog
@@ -370,7 +375,7 @@ for n in "${names[@]}"; do
         # What the kernel logs of DLLs that something looked for in vain comes and goes, with the number of its process.
         # Output goes through a pipe, so it is in the ANSI code page; the tests print ASCII.
         adb shell "cd $PNT_DIR && TZ=Asia/Kolkata $env timeout 120 ./pocketnt --root rootfs cmd.exe /c C:\\\\t\\\\$n.cmd 2>&1; echo \"[exit \$?]\"" |
-            tr -d '\r' | LC_ALL=C sed -e '/^<[0-9]*> \[hard error\]/d' -e '/^\[gpu\] a transfer of a depth/d' >"$tmp/$n.out"
+            tr -d '\r' | LC_ALL=C sed -e '/^<[0-9]*> \[hard error\]/d' -e '/^\[gpu\] a transfer of a depth/d' -e '/^<[0-9]*> \[win32k\] no more user handles/d' >"$tmp/$n.out"
         # It ends by mistakes, of which the kernel says more in its log; the test reads what it writes down.
         [ "$n" = crashlog ] && LC_ALL=C sed -i.bak -e '/^<[0-9]*> /d' "$tmp/$n.out"
         # Mali has no distances that cull: see test_gpu.sh. Only that one scene may differ for it.

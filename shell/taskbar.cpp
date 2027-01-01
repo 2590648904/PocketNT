@@ -28,6 +28,7 @@ static constexpr UINT_PTR kClock = 1;
 struct Button {
     HWND window;
     bool alert;  // it wants to be looked at
+    ULONG_PTR anchor = 0;
 };
 static HWND g_window, g_desktop, g_active, g_tip;
 static std::vector<Button> g_buttons;
@@ -56,14 +57,18 @@ static RECT bar() {
 }
 
 // Where Windows keeps whether its own taskbar has the icons at the left (0, ours unless told otherwise) or in the middle (1).
-static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kAlign[] = L"TaskbarAl";
-static bool g_middle;
+static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kAlign[] = L"TaskbarAl",
+                           kStartOnBar[] = L"StartMenuOnTaskbar";
+static bool g_middle, g_start_on_bar;
 
 bool in_the_middle() { return g_middle; }
+bool start_on_bar() { return g_start_on_bar; }
 
 static void read_align() {
     DWORD v = 0, size = sizeof v;
     g_middle = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
+    v = 0, size = sizeof v;
+    g_start_on_bar = !RegGetValueW(HKEY_CURRENT_USER, ui::kKey, kStartOnBar, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
 }
 
 // The phone's battery: what is left of it and whether it is charged, or -1 where there is none.
@@ -351,11 +356,18 @@ static void draw(HDC to) {
     c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
-        const Button &b = g_buttons[i];
+        Button &b = g_buttons[i];
         RECT r = rect_of({Part::Window, i});
         bool active = b.window == g_active && !IsIconic(b.window), hover = g_hover == Place{Part::Window, i};
         if (active || hover || b.alert) back(r, b.alert ? ui::kAlert : active ? ui::kActive : ui::kHover);
         int side = px(16), x = r.left + px(10);
+        // Publish the actual icon centre in desktop pixels, including centred and crowded layouts.
+        POINT pt{x + side / 2, r.bottom / 2};
+        if (ClientToScreen(g_window, &pt)) {
+            const ULONG_PTR anchor = MAKELONG(pt.x, pt.y);
+            if (anchor != b.anchor && SetPropW(b.window, L"PocketNT.TaskbarIcon", reinterpret_cast<HANDLE>(anchor)))
+                b.anchor = anchor;
+        }
         c.icon(icon_of(b.window), x, (r.bottom - side) / 2, side);
         wchar_t title[128];
         title_of(b.window, title);
@@ -510,7 +522,7 @@ static void snap(int key) {
 static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
-    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart };
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kStartBar, kOff, kRestart };
     HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
@@ -518,6 +530,7 @@ static void menu(POINT at) {
     AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (g_middle ? MF_CHECKED : 0), kMiddle, text_of(Text::Middle));
+    AppendMenuW(m, MF_STRING | (g_start_on_bar ? MF_CHECKED : 0), kStartBar, text_of(Text::StartOnBar));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, kOff, ui::word(ui::Word::ShutDown));
     AppendMenuW(m, MF_STRING, kRestart, ui::word(ui::Word::Restart));
@@ -535,6 +548,12 @@ static void menu(POINT at) {
             read_align();
             changed();
             tell_reach();
+            break;
+        }
+        case kStartBar: {
+            const DWORD v = !g_start_on_bar;
+            RegSetKeyValueW(HKEY_CURRENT_USER, ui::kKey, kStartOnBar, REG_DWORD, &v, sizeof v);
+            read_align();
             break;
         }
         case kOff: CloseHandle(ui::end_session(false)); break;
