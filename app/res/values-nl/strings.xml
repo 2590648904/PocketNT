@@ -362,4 +362,17 @@
     <string name="external_return_short">Telefoon</string>
     <string name="external_touchpad_title">Touchpadmodus</string>
     <string name="external_touchpad_hint">1 vinger: bewegen · Tikken: klikken · 2 vingers: scrollen / rechtsklikken · Vasthouden: slepen</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Aanwijzersnelheid: %1$d%%</string>
+    <string name="pointer_speed_title">Aanwijzersnelheid</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Geldt voor vastgelegde muizen, touchpads en de touchscreenmuis. 100% is de oorspronkelijke snelheid.</string>
+    <string name="pointer_speed_reset" formatted="false">Terugzetten naar 100%</string>
+    <string name="bar_capture_keyboard">Toetsenbord vastleggen</string>
+    <string name="keyboard_capture_description">Schakel op Android 16 en ouder de PocketNT-toetsenbordservice in bij de toegankelijkheidsinstellingen om toetsen van het fysieke toetsenbord, waaronder Win en Alt+Tab, naar Windows te sturen. Vastleggen werkt alleen wanneer het Windows-scherm de focus heeft; elders werken toetsen in Android en het appmenu zoals gewoonlijk. De service leest geen scherminhoud.</string>
+    <string name="keyboard_capture_enabled">Toetsen van het fysieke toetsenbord gaan naar Windows wanneer het scherm de focus heeft, waaronder Win, Alt+Tab en sneltoetsen voor de toetsenbordindeling. Schakel naar een andere app of open het PocketNT-menu om Android-sneltoetsen te gebruiken.</string>
+    <string name="keyboard_capture_enable">Vastleggen inschakelen</string>
+    <string name="keyboard_capture_disable">Vastleggen uitschakelen</string>
+    <string name="bar_capture_mouse">Muis vastleggen</string>
+    <string name="mouse_capture_on">De muis is vastgelegd door Windows. Open het PocketNT-menu met een aanraking of de menuknop op de taakbalk om de instelling te wijzigen. Uitschakelen stopt ook het automatisch vastleggen in games en op externe schermen.</string>
 </resources>

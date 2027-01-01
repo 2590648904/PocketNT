@@ -330,4 +330,17 @@
     <string name="external_return_short">Telefon</string>
     <string name="external_touchpad_title">Mod touchpad</string>
     <string name="external_touchpad_hint">1 deget: mișcare · Atingere: clic · 2 degete: derulare / clic dreapta · Apăsare lungă: tragere</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Viteza indicatorului: %1$d%%</string>
+    <string name="pointer_speed_title">Viteza indicatorului</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Se aplică mouse-ului și touchpadului capturate, precum și mouse-ului de pe ecranul tactil. 100% este viteza inițială.</string>
+    <string name="pointer_speed_reset" formatted="false">Restabilește la 100%</string>
+    <string name="bar_capture_keyboard">Capturează tastatura</string>
+    <string name="keyboard_capture_description">Pe Android 16 și versiunile anterioare, activează serviciul de tastatură PocketNT din setările de accesibilitate pentru a trimite tastele tastaturii fizice, inclusiv Win și Alt+Tab, către Windows. Capturarea se aplică doar când ecranul Windows are focalizarea; în alte locuri, tastele din Android și meniul aplicației funcționează normal. Serviciul nu citește conținutul ecranului.</string>
+    <string name="keyboard_capture_enabled">Tastele tastaturii fizice sunt trimise către Windows când ecranul său are focalizarea, inclusiv Win, Alt+Tab și comenzile rapide pentru aranjamentul tastaturii. Treci la altă aplicație sau deschide meniul PocketNT pentru a folosi comenzile rapide Android.</string>
+    <string name="keyboard_capture_enable">Activează capturarea</string>
+    <string name="keyboard_capture_disable">Dezactivează capturarea</string>
+    <string name="bar_capture_mouse">Capturează mouse-ul</string>
+    <string name="mouse_capture_on">Mouse-ul este capturat de Windows. Deschide meniul PocketNT prin atingere sau cu butonul de meniu din bara de activități pentru a schimba setarea. Dezactivarea capturării dezactivează și capturarea automată în jocuri și pe ecranele externe.</string>
 </resources>

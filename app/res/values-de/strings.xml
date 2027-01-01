@@ -362,4 +362,17 @@
     <string name="external_return_short">Smartphone</string>
     <string name="external_touchpad_title">Touchpad-Modus</string>
     <string name="external_touchpad_hint">1 Finger: bewegen · Tippen: klicken · 2 Finger: scrollen / Rechtsklick · Halten: ziehen</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Zeigergeschwindigkeit: %1$d%%</string>
+    <string name="pointer_speed_title">Zeigergeschwindigkeit</string>
+    <string name="pointer_speed_description" formatted="false">25-300 %. Gilt für erfasste Mäuse, Touchpads und die Touchscreen-Maus. 100 % entspricht der ursprünglichen Geschwindigkeit.</string>
+    <string name="pointer_speed_reset" formatted="false">Auf 100 % zurücksetzen</string>
+    <string name="bar_capture_keyboard">Tastatur erfassen</string>
+    <string name="keyboard_capture_description">Aktiviere unter Android 16 und älter den PocketNT-Tastaturdienst in den Bedienungshilfen, um Tasten der physischen Tastatur einschließlich Win und Alt+Tab an Windows zu senden. Die Erfassung gilt nur bei fokussierter Windows-Ansicht; andernorts behalten Android und das App-Menü ihre übliche Tastenbelegung. Der Dienst liest keine Bildschirminhalte.</string>
+    <string name="keyboard_capture_enabled">Bei fokussierter Windows-Ansicht werden Tasten der physischen Tastatur an Windows gesendet, einschließlich Win, Alt+Tab und Tastenkürzeln für das Tastaturlayout. Wechsle zu einer anderen App oder öffne das PocketNT-Menü, um Android-Tastenkürzel zu verwenden.</string>
+    <string name="keyboard_capture_enable">Erfassung aktivieren</string>
+    <string name="keyboard_capture_disable">Erfassung deaktivieren</string>
+    <string name="bar_capture_mouse">Maus erfassen</string>
+    <string name="mouse_capture_on">Die Maus wird von Windows erfasst. Öffne das PocketNT-Menü per Berührung oder über die Menütaste in der Taskleiste, um die Einstellung zu ändern. Das Ausschalten deaktiviert auch die automatische Erfassung in Spielen und auf externen Displays.</string>
 </resources>

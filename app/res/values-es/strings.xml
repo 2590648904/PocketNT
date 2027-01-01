@@ -358,4 +358,17 @@
     <string name="external_return_short">Teléfono</string>
     <string name="external_touchpad_title">Modo panel táctil</string>
     <string name="external_touchpad_hint">1 dedo: mover · Toque: clic · 2 dedos: desplazar / clic derecho · Mantener: arrastrar</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Velocidad del puntero: %1$d%%</string>
+    <string name="pointer_speed_title">Velocidad del puntero</string>
+    <string name="pointer_speed_description" formatted="false">25-300 %. Se aplica al ratón y al panel táctil capturados, y al ratón de la pantalla táctil. El 100 % corresponde a la velocidad original.</string>
+    <string name="pointer_speed_reset" formatted="false">Restablecer al 100 %</string>
+    <string name="bar_capture_keyboard">Capturar teclado</string>
+    <string name="keyboard_capture_description">En Android 16 y versiones anteriores, activa el servicio de teclado de PocketNT en los ajustes de accesibilidad para enviar las teclas del teclado físico, incluidas Win y Alt+Tab, a Windows. La captura solo se aplica cuando la pantalla de Windows tiene el foco; en otros casos, Android y el menú de la aplicación mantienen su funcionamiento habitual. El servicio no lee el contenido de la pantalla.</string>
+    <string name="keyboard_capture_enabled">Las teclas del teclado físico se envían a Windows mientras su pantalla tiene el foco, incluidas Win, Alt+Tab y los atajos de distribución del teclado. Cambia a otra aplicación o abre el menú de PocketNT para usar los atajos de Android.</string>
+    <string name="keyboard_capture_enable">Activar captura</string>
+    <string name="keyboard_capture_disable">Desactivar captura</string>
+    <string name="bar_capture_mouse">Capturar ratón</string>
+    <string name="mouse_capture_on">Windows está capturando el ratón. Abre el menú de PocketNT mediante un toque o el botón de menú de la barra de tareas para cambiar el ajuste. Desactivar la captura también desactiva la captura automática en juegos y pantallas externas.</string>
 </resources>

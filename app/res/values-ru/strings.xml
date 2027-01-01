@@ -362,4 +362,17 @@
     <string name="external_return_short">Телефон</string>
     <string name="external_touchpad_title">Режим тачпада</string>
     <string name="external_touchpad_hint">1 палец: движение · Касание: щелчок · 2 пальца: прокрутка / правый щелчок · Удержание: перетаскивание</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Скорость указателя: %1$d%%</string>
+    <string name="pointer_speed_title">Скорость указателя</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Применяется к захваченным мыши и тачпаду, а также к мыши на сенсорном экране. 100% — исходная скорость.</string>
+    <string name="pointer_speed_reset" formatted="false">Сбросить до 100%</string>
+    <string name="bar_capture_keyboard">Захват клавиатуры</string>
+    <string name="keyboard_capture_description">В Android 16 и более ранних версиях включите службу клавиатуры PocketNT в настройках специальных возможностей, чтобы передавать нажатия физической клавиатуры, включая Win и Alt+Tab, в Windows. Захват действует только когда экран Windows в фокусе; в остальных случаях клавиши в Android и меню приложения работают как обычно. Служба не читает содержимое экрана.</string>
+    <string name="keyboard_capture_enabled">Когда экран Windows в фокусе, нажатия физической клавиатуры передаются в Windows, включая Win, Alt+Tab и сочетания для смены раскладки. Переключитесь в другое приложение или откройте меню PocketNT, чтобы использовать сочетания Android.</string>
+    <string name="keyboard_capture_enable">Включить захват</string>
+    <string name="keyboard_capture_disable">Выключить захват</string>
+    <string name="bar_capture_mouse">Захват мыши</string>
+    <string name="mouse_capture_on">Мышь захвачена Windows. Чтобы изменить настройку, откройте меню PocketNT касанием или кнопкой меню на панели задач. Отключение захвата также отключает автоматический захват в играх и на внешнем экране.</string>
 </resources>

@@ -362,4 +362,17 @@
     <string name="external_return_short">Telepono</string>
     <string name="external_touchpad_title">Touchpad mode</string>
     <string name="external_touchpad_hint">1 daliri: igalaw · Tap: click · 2 daliri: scroll / right click · Pindutin nang matagal: drag</string>
+
+    <!-- Keyboard and mouse capture -->
+    <string name="pointer_speed">Bilis ng pointer: %1$d%%</string>
+    <string name="pointer_speed_title">Bilis ng pointer</string>
+    <string name="pointer_speed_description" formatted="false">25-300%. Para sa naka-capture na mouse, trackpad at mouse sa touch screen. Ang 100% ang orihinal na bilis.</string>
+    <string name="pointer_speed_reset" formatted="false">Ibalik sa 100%</string>
+    <string name="bar_capture_keyboard">I-capture ang keyboard</string>
+    <string name="keyboard_capture_description">Sa Android 16 at mas luma, paganahin ang serbisyo ng keyboard ng PocketNT sa mga setting ng Accessibility upang ipadala sa Windows ang mga key ng pisikal na keyboard, kasama ang Win at Alt+Tab. Gumagana lang ang capture kapag nakatuon sa screen ng Windows; gumagana pa rin nang karaniwan ang mga key sa Android at menu ng app sa ibang lugar. Hindi binabasa ng serbisyo ang nilalaman ng screen.</string>
+    <string name="keyboard_capture_enabled">Ipinapadala sa Windows ang mga key ng pisikal na keyboard habang nakatuon sa screen nito, kasama ang Win, Alt+Tab at mga shortcut ng layout ng keyboard. Lumipat sa ibang app o buksan ang menu ng PocketNT upang gamitin ang mga shortcut ng Android.</string>
+    <string name="keyboard_capture_enable">Paganahin ang capture</string>
+    <string name="keyboard_capture_disable">I-disable ang capture</string>
+    <string name="bar_capture_mouse">I-capture ang mouse</string>
+    <string name="mouse_capture_on">Naka-capture ng Windows ang mouse. Buksan ang menu ng PocketNT sa pamamagitan ng pagpindot sa screen o sa menu button sa taskbar upang baguhin ang setting. Kapag pinatay ang capture, madi-disable din ang awtomatikong capture sa mga laro at panlabas na display.</string>
 </resources>
