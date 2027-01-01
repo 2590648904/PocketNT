@@ -193,6 +193,21 @@ static void groups() {
         if (made[kFrom * 3 + i] != want && !wrong++) first_wrong = i;
     }
     printf("one buffer, two blocks: %d wrong, first %d\n", wrong, first_wrong);
+    // What is only done on a condition: one side of ?:, and the right sides of && and ||.
+    const unsigned asked[] = {3, 0, 0, 0, 0, 0};
+    storage(3, sizeof asked, asked);
+    program("clayout(local_size_x = 1) in; layout(std430, binding = 3) buffer Asked { uint n; uint r[5]; }; int seed = 0;\n"
+            "int half_of(float m, inout float u) { if (u >= m) { u -= m; return 1; } return 0; } int other(float m, inout float u) { u += 100.0 * m; return 7; }\n"
+            "int next() { return ++seed; } bool at(inout int i) { i += 10; return true; } int given(out int a) { a = 5; return 1; }\n"
+            "void main() { bool no = n == 99u; float u = 0.875; int q = 0; float m = 0.5;\n"
+            "  for (int i = 0; i < 3; ++i, m *= 0.5) q = q * 10 + (no ? other(m, u) : half_of(m, u)); r[0] = uint(q) * 1000u + uint(u * 100.0);\n"
+            "  int a = no ? next() : 4; a += !no ? next() : next(); r[1] = uint(a * 10 + seed);\n"
+            "  int i = 1; bool x = no && at(i), y = !no || at(i), z = !no && (no || at(i)); r[2] = uint(i) + (x ? 1000u : 0u) + (y ? 2000u : 0u) + (z ? 4000u : 0u);\n"
+            "  int k = 2, l = 3; int v = no ? k++ : (l += 4); if (no && ++k > 0) v = 0; r[3] = uint(k * 100 + l * 10 + v);\n"
+            "  int o = 8; int w = no ? given(o) : (no ? given(o) : 2); r[4] = uint(o * 10 + w); }");
+    glDispatchCompute(1, 1, 1);
+    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof asked, r);
+    printf("on a condition: %u %u %u %u %u\n", r[1], r[2], r[3], r[4], r[5]);
     well("groups");
 }
 

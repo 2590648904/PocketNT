@@ -218,7 +218,7 @@ public:
 
 private:
     struct Symbol { Type type; string name; std::optional<long long> known; bool block = false; int of = -1, member = 0; bool shared = false; };
-    struct Function { Type result; vector<Type> args; vector<bool> writes; };
+    struct Function { Type result; vector<Type> args; vector<bool> writes; bool acts = false; /* changes something besides its result */ };
 
     Shader out_;
     vector<Token> t_;
@@ -529,7 +529,7 @@ private:
         e.t = m.type, e.buffer = b.name + "_buffer", e.offset = m.offset, e.tight = b.tight, e.row_major = m.row_major;
         return seen(e);
     }
-    void written(const Expression& e) { out_.writes[e.buffer.substr(0, e.buffer.size() - 7)] = true; }
+    void written(const Expression& e) { acts_ = true, out_.writes[e.buffer.substr(0, e.buffer.size() - 7)] = true; }
     Expression stored(const Expression& l, const string& v) {
         written(l);
         if (!l.t.dims.empty()) {  // element by element
@@ -571,6 +571,41 @@ private:
         return made(n, e.t);
     }
 
+    // ---- what is only done on a condition ----
+    // OpenGL works out one side of ?: and the right side of && and || only when it is wanted, Direct3D always. What changes something there
+    // (a call with `inout`, an assignment) is told the condition, which has a name then.
+
+    string when_;                       // the condition for what is read now; empty: none
+    vector<std::pair<string, bool>> conditions_;  // those around it, and whether something asked for it
+    bool acts_ = false;                 // the function that is read changes something besides its result
+    string wanted() {
+        for (auto& c : conditions_) c.second = true;
+        return when_;
+    }
+    // Reads something with `f` that is only for when `c` is true (or false); then c says its name too, if that was asked for.
+    template <typename Reader>
+    Expression only_when(Expression* c, bool is, const string& name, Reader f) {
+        const string before = when_, mine = is ? name : "!" + name;
+        conditions_.push_back({name, false});
+        when_ = before.empty() ? mine : "(" + before + " && " + mine + ")";
+        Expression r = f();
+        when_ = before;
+        if (conditions_.back().second && out_.helpers.emplace(name, "static bool " + name + " = false;\n").second) c->s = "(" + name + " = " + c->s + ")";
+        conditions_.pop_back();
+        return r;
+    }
+    string condition_name() { return "when" + to_string(t_.size()) + "_" + to_string(temporaries_++); }
+    // A value for a place that is only to have it on the condition.
+    string if_wanted(const string& v, const string& old, const Type& t) { return when_.empty() || !t.dims.empty() || t.base == Base::Struct ? v : "(" + wanted() + " ? " + v + " : " + old + ")"; }
+    void changes(const Expression& l) {  // something of this function's own, or not
+        string n = l.whole.empty() ? l.s : l.whole;
+        n.erase(0, n.find_first_not_of('('));
+        n.erase(std::find_if(n.begin(), n.end(), [](char c) { return !isalnum(Byte(c)) && c != '_'; }), n.end());
+        for (size_t i = 1; i < scopes_.size(); ++i)
+            for (const auto& [name, x] : scopes_[i]) if (x.name == n) return;
+        acts_ = true;
+    }
+
     Expression expression() {
         Expression e = assignment();
         while (take(",")) {
@@ -585,24 +620,26 @@ private:
         for (const char* s : signs)
             if (take(s)) {
                 Expression r = whole(assignment());
-                if (!l.buffer.empty()) return stored(l, string(s) == "=" ? r.parts.empty() ? r.s : hoist(r) : binary(upto(s, strlen(s) - 1), l, r).s);
+                if (!l.buffer.empty()) return stored(l, string(s) == "=" ? r.parts.empty() ? if_wanted(r.s, l.s, l.t) : hoist(r) : if_wanted(binary(upto(s, strlen(s) - 1), l, r).s, l.s, l.t));
+                changes(l);
                 // Direct3D does not write to an element whose number it does not know.
                 if (l.of) {
                     const string t = hlsl(l.t), n = "put_" + t + to_string(l.of);
                     out_.helpers[n] = t + " " + n + "(inout " + t + " a[" + to_string(l.of) + "], int at, " + t + " v) {\n    [unroll] for (int i = 0; i < " + to_string(l.of) + "; ++i) if (i == at) a[i] = v;\n    return v;\n}\n";
-                    return made(n + "(" + l.whole + ", " + l.at + ", " + (string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s) + ")", l.t);
+                    return made(n + "(" + l.whole + ", " + l.at + ", " + if_wanted(string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s, l.s, l.t) + ")", l.t);
                 }
                 auto put = [&](const string& v) { return made(l.at.empty() ? "(" + l.s + " = " + v + ")" : "put(" + l.whole + ", " + l.at + ", " + v + ")", l.t); };
-                return put(string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s);
+                return put(if_wanted(string(s) == "=" ? r.s : binary(upto(s, strlen(s) - 1), l, r).s, l.s, l.t));
             }
         return l;
     }
     Expression conditional() {
         Expression c = level(0);
         if (!take("?")) return c;
-        const Expression a = expression();
+        const string name = condition_name();
+        const Expression a = only_when(&c, true, name, [&] { return expression(); });
         want(":");
-        const Expression b = assignment();
+        const Expression b = only_when(&c, false, name, [&] { return assignment(); });
         if (a.t.base == Base::Struct && a.t.dims.empty()) {
             const string n = out_.structs[a.t.of].name, t = n + "_";
             out_.helpers["pick_" + n] = t + " pick_" + n + "(bool which, " + t + " a, " + t + " b) {\n    if (which) return a;\n    return b;\n}\n";
@@ -620,7 +657,9 @@ private:
             const auto& all = levels[n];
             if (tok().kind != Token::Sign || std::find(all.begin(), all.end(), tok().s) == all.end()) return l;
             const string s = t_[at_++].s;
-            l = binary(s, l, level(n + 1));
+            if (s != "&&" && s != "||") { l = binary(s, l, level(n + 1)); continue; }
+            const Expression r = only_when(&l, s == "&&", condition_name(), [&] { return level(n + 1); });
+            l = binary(s, l, r);
         }
     }
     Expression binary(const string& s, const Expression& l, const Expression& r) {
@@ -675,7 +714,9 @@ private:
         for (const char* s : {"++", "--"})
             if (take(s)) {
                 const Expression e = unary();
-                if (!e.buffer.empty()) return stored(e, "(" + e.s + " " + s[0] + " 1)");
+                if (!e.buffer.empty()) return stored(e, if_wanted("(" + e.s + " " + s[0] + " 1)", e.s, e.t));
+                changes(e);
+                if (!when_.empty() && e.at.empty()) return made("(" + e.s + " = " + if_wanted("(" + e.s + " " + s[0] + " 1)", e.s, e.t) + ")", e.t);
                 return made("(" + string(s) + e.s + ")", e.t);
             }
         for (const char* s : {"-", "+", "!", "~"})
@@ -762,7 +803,13 @@ private:
             } else if (is("++") || is("--")) {
                 if (!e.buffer.empty()) {  // the value before
                     const string sign = t_[at_++].s[0] == '+' ? "+" : "-", back = sign == "+" ? "-" : "+";
-                    e = made("(" + stored(e, "(" + e.s + " " + sign + " 1)").s + " " + back + " 1)", e.t);
+                    e = made("(" + stored(e, if_wanted("(" + e.s + " " + sign + " 1)", e.s, e.t)).s + " " + back + " 1)", e.t);
+                    continue;
+                }
+                changes(e);
+                if (!when_.empty() && e.at.empty()) {
+                    const string sign = t_[at_++].s[0] == '+' ? "+" : "-", back = sign == "+" ? "-" : "+";
+                    e = made("((" + e.s + " = " + if_wanted("(" + e.s + " " + sign + " 1)", e.s, e.t) + ") " + back + " 1)", e.t);
                     continue;
                 }
                 e = made("(" + e.s + t_[at_++].s + ")", e.t);
@@ -994,7 +1041,7 @@ private:
         }
         const string at = "(int" + (places > 1 ? to_string(places) : "") + ")(" + a[1].s + ")";
         if (f == "imageLoad") return made("load_image(" + n + ", " + at + ")", number(b, 4));
-        out_.writes[name.substr(0, name.size() - 1)] = true;
+        acts_ = true, out_.writes[name.substr(0, name.size() - 1)] = true;
         if (f == "imageStore") return made("store_image(" + n + ", " + at + ", " + cast(a[2], number(b, 4)) + ")", Type{});
         static const std::map<string, string> atomic = {{"imageAtomicAdd", "add"}, {"imageAtomicMin", "min"}, {"imageAtomicMax", "max"}, {"imageAtomicAnd", "and"}, {"imageAtomicOr", "or"},
                                                         {"imageAtomicXor", "xor"}, {"imageAtomicExchange", "exchange"}, {"imageAtomicCompSwap", "swap"}};
@@ -1041,6 +1088,10 @@ private:
                     v = a[k].t != best->args[k] ? cast(a[k], best->args[k]) : "((" + hlsl(best->args[k]) + ")" + v + ")";  // said aloud where Direct3D has to choose as well
                 s += (s.empty() ? "" : ", ") + v;
             }
+            const bool acts = best->acts || std::find(best->writes.begin(), best->writes.end(), true) != best->writes.end();
+            acts_ |= best->acts;
+            for (size_t k = 0; k < a.size(); ++k) if (best->writes[k] && a[k].buffer.empty()) changes(a[k]);
+            if (acts && !when_.empty() && out_.stage != Stage::Geometry) return made("when_" + called(f, best->args) + "(" + wanted() + (s.empty() ? "" : ", ") + s + ")", best->result);
             return made(called(f, best->args) + "(" + s + ")", best->result);
         }
         if (!a.empty() && a[0].t.base == Base::Sampler) return sample(f, a);
@@ -1370,6 +1421,7 @@ private:
         Function f;
         f.result = result;
         string s = out_.stage == Stage::Geometry ? "inout STREAM to_stream" : "", first;
+        string on, given;  // the same with a condition: what it takes, and hands on
         push();
         want("(");
         if (is("void") && is(")", 1)) ++at_;
@@ -1382,19 +1434,29 @@ private:
             const string as = a + "_";
             f.args.push_back(t), f.writes.push_back(q.out || q.inout);
             if (!s.empty()) s += ", ";
+            const size_t from = s.size();
             if (t.base == Base::Sampler) s += texture_type(t) + " " + as + brackets(t) + ", " + (shadow(t) ? "SamplerComparisonState " : "SamplerState ") + as + "s" + brackets(t) + ", int " + as + "w" + brackets(t);
             else if (t.base == Base::Image) s += image_type(t, true) + " " + as;
             else s += (q.inout ? "inout " : q.out ? "out " : "") + declare(t, as);
+            on += ", " + (q.out && !q.inout ? "inout " + declare(t, as) : s.substr(from));
+            given += (given.empty() ? "" : ", ") + as + (t.base == Base::Sampler ? ", " + as + "s, " + as + "w" : "");
             define(a, t, as);
             if (q.out && !q.inout) first += as + " = " + zero(t) + ";\n";  // OpenGL lets a function leave it unset or read it
             if (!take(",")) break;
         }
         want(")");
         auto& all = functions_[n];
-        if (std::none_of(all.begin(), all.end(), [&](auto& o) { return o.args == f.args; })) all.push_back(f);
-        const string head = hlsl(result) + " " + called(n, f.args) + "(" + s + ")";
-        if (take(";")) put(head + ";\n");
+        const bool has_body = !is(";");
+        f.acts = !has_body;  // who knows
+        auto known = std::find_if(all.begin(), all.end(), [&](auto& o) { return o.args == f.args; });
+        const size_t which = known - all.begin();
+        const bool announced = known != all.end();
+        if (known == all.end()) all.push_back(f);
+        const string head = hlsl(result) + " " + called(n, f.args) + "(" + s + ")", only = hlsl(result) + " when_" + called(n, f.args) + "(bool wanted" + on + ")";
+        const bool nothing = result.base == Base::Void;
+        if (take(";")) put(head + ";\n" + (out_.stage == Stage::Geometry ? "" : only + ";\n"));
         else {
+            acts_ = false;
             returns_ = result;
             put(head + " {\n" + first);
             push();
@@ -1404,8 +1466,11 @@ private:
                 statement();
             }
             pop();
-            if (result.base != Base::Void) put("return " + zero(result) + ";\n");
+            if (!nothing) put("return " + zero(result) + ";\n");
             put("}\n");
+            functions_[n][which].acts = acts_;
+            if (out_.stage != Stage::Geometry && n != "main" && (acts_ || announced || std::find(f.writes.begin(), f.writes.end(), true) != f.writes.end()))
+                put(only + " {\nif (wanted) " + (nothing ? "" : "return ") + called(n, f.args) + "(" + given + ");\n" + (nothing ? "" : "return " + zero(result) + ";\n") + "}\n");
         }
         pop();
     }
