@@ -164,6 +164,9 @@ Start searches: type a program's name, in English or in the language of Windows.
 
 ![The Start menu](../site/static/images/start.jpg)
 
+A right click on the taskbar opens its menu: *Icons in the middle* puts the taskbar's icons in the middle, and *Start menu rests on the taskbar*
+makes the Start menu touch the taskbar instead of floating a little above it. The second one starts off.
+
 Windows keeps running when you leave the app. The notification leads back to it, or turns it off.
 
 ## A larger screen, a mouse, a keyboard

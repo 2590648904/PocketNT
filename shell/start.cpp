@@ -243,7 +243,8 @@ static void place() {
     const RECT work = ui::work_area();
     const int side = (Canvas::from_right ? GetSystemMetrics(SM_CXSCREEN) - work.right : work.left) + px(12);  // that the taskbar begins at
     const int x = taskbar::in_the_middle() ? std::max<int>(side, (work.left + work.right - g_frame->width) / 2) : side;
-    g_frame->show(g_window, x, work.bottom - px(12) - g_frame->height + static_cast<int>(left * left * px(24)),
+    const int bottom = taskbar::start_on_bar() ? work.bottom : work.bottom - px(12);
+    g_frame->show(g_window, x, bottom - g_frame->height + static_cast<int>(left * left * px(24)),
                   255 - static_cast<int>(left * 150));
 }
 
