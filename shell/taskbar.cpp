@@ -41,7 +41,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Battery, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Battery, Lang, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -81,12 +81,45 @@ static bool look_at_battery() {
     return true;
 }
 
+// The window whose input language the indicator shows: the program in front, or the one that was until the shell took the front.
+static HWND front_window() {
+    HWND front = GetForegroundWindow();
+    if (front && front != g_desktop && GetWindowThreadProcessId(front, nullptr) != GetCurrentThreadId()) return front;
+    return g_active && IsWindow(g_active) ? g_active : nullptr;
+}
+
+// The input language of the window in front, as the two letters Windows' language indicator shows.
+static wchar_t g_lang[8];
+
+static void read_language() {
+    HWND front = front_window();
+    const DWORD tid = front ? GetWindowThreadProcessId(front, nullptr) : 0;
+    const LANGID lang = static_cast<LANGID>(LOWORD(GetKeyboardLayout(tid)));
+    wchar_t code[16] = L"";
+    if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SISO639LANGNAME, code, 16)) code[0] = 0;
+    for (wchar_t *p = code; *p; ++p)
+        if (*p >= 'a' && *p <= 'z') *p -= 32;
+    lstrcpynW(g_lang, code, 8);
+}
+
+static int lang_width() {
+    if (!g_lang[0]) return 0;
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, ui::font(12));
+    SIZE s{};
+    GetTextExtentPoint32W(dc, g_lang, lstrlenW(g_lang), &s);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    return static_cast<int>(s.cx) + px(16);
+}
+
 static RECT rect_of(Place p) {
     RECT all = bar();
-    const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon;
+    const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon,
+              lang_w = lang_width();
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
-    int right = all.right - end - clock - battery - tray - arrow - px(4), first = g_edge;
+    int right = all.right - end - clock - battery - lang_w - tray - arrow - px(4), first = g_edge;
     const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
     if (g_middle) {
         const int wide = 3 * button + (n ? px(4) + n * each : 0);
@@ -99,9 +132,10 @@ static RECT rect_of(Place p) {
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Battery: return {all.right - end - clock - battery, 0, all.right - end - clock, all.bottom};
-        case Part::Overflow: return {all.right - end - clock - battery - tray - arrow, 0, all.right - end - clock - battery - tray, all.bottom};
+        case Part::Lang: return {all.right - end - clock - battery - lang_w, 0, all.right - end - clock - battery, all.bottom};
+        case Part::Overflow: return {all.right - end - clock - battery - lang_w - tray - arrow, 0, all.right - end - clock - battery - lang_w - tray, all.bottom};
         case Part::Tray: {
-            int x = all.right - end - clock - battery - tray + p.index * icon;
+            int x = all.right - end - clock - battery - lang_w - tray + p.index * icon;
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
@@ -118,7 +152,7 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::Overflow})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Lang, Part::Battery, Part::Overflow})
         if (in({p})) return {p};
     for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -338,6 +372,7 @@ static void draw(HDC to) {
         const wchar_t empty = g_charging ? 0xE85A : 0xE850;
         c.symbol(tenth >= 10 ? full : tenth == 9 ? nine : static_cast<wchar_t>(empty + tenth), rect_of({Part::Battery}), ui::kText, 16);
     }
+    if (g_lang[0]) c.text(g_lang, rect_of({Part::Lang}), ui::kText, ui::font(12), DT_CENTER);
 
     wchar_t time[40], date[40];
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
@@ -498,6 +533,40 @@ static void menu(POINT at) {
     }
 }
 
+// The languages of the session, the one in front checked; the chosen one goes to the window in front, or to the shell when there is none.
+static void language_menu(POINT at) {
+    const int n = GetKeyboardLayoutList(0, nullptr);
+    if (n <= 0) return;
+    std::vector<HKL> all(static_cast<size_t>(n)), list;
+    if (GetKeyboardLayoutList(n, all.data()) != n) return;
+    for (HKL h : all)  // two layouts of the same handle are one to pick
+        if (std::find(list.begin(), list.end(), h) == list.end()) list.push_back(h);
+    HWND target = front_window();
+    const HKL cur = GetKeyboardLayout(target ? GetWindowThreadProcessId(target, nullptr) : 0);
+    HMENU m = ui::popup_menu();
+    for (size_t i = 0; i < list.size(); i++) {
+        wchar_t name[128] = L"";
+        const LCID lcid = MAKELCID(static_cast<LANGID>(LOWORD(list[i])), SORT_DEFAULT);
+        if (!GetLocaleInfoW(lcid, LOCALE_SLOCALIZEDDISPLAYNAME, name, 128) && !GetLocaleInfoW(lcid, LOCALE_SLANGUAGE, name, 128)) {
+            wchar_t code[8] = L"";
+            if (GetLocaleInfoW(lcid, LOCALE_SISO639LANGNAME, code, 8))
+                for (wchar_t *c = code; *c; ++c)
+                    if (*c >= 'a' && *c <= 'z') *c -= 32;
+            lstrcpynW(name, code, 128);
+        }
+        AppendMenuW(m, MF_STRING | (list[i] == cur ? MF_CHECKED : 0), 100 + static_cast<UINT>(i), name);
+    }
+    SetForegroundWindow(g_window);
+    const UINT command = TrackPopupMenu(m, Canvas::menu(TPM_RETURNCMD | TPM_BOTTOMALIGN), at.x, at.y, 0, g_window, nullptr);
+    DestroyMenu(m);
+    if (command >= 100 && command < 100 + list.size()) {
+        const HKL pick = list[command - 100];
+        if (target) PostMessageW(target, 0x0050 /*WM_INPUTLANGCHANGEREQUEST*/, 0, reinterpret_cast<LPARAM>(pick));
+        else ActivateKeyboardLayout(pick, 0);
+        changed();
+    }
+}
+
 struct Key { UINT modifiers, vk; };
 static const Key kKeys[] = {
     {MOD_ALT, VK_TAB}, {MOD_ALT | MOD_SHIFT, VK_TAB}, {MOD_WIN, VK_TAB}, {MOD_WIN, 'E'}, {MOD_WIN, 'R'}, {MOD_WIN, 'D'},
@@ -526,6 +595,7 @@ static void click(Place p, POINT at) {
         case Part::Menu: ui::to_android(L"menu", L""); break;
         case Part::Desktop: show_desktop(); break;
         case Part::Battery: ShellExecuteW(nullptr, nullptr, L"control.exe", L"powercfg.cpl", nullptr, SW_SHOWNORMAL); break;
+        case Part::Lang: language_menu(at); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);
@@ -624,6 +694,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
             if (bool news = tray::tidy(); look_at_battery() || news) changed();
+            {
+                const wchar_t before[8] = {g_lang[0], g_lang[1], g_lang[2], g_lang[3], g_lang[4], g_lang[5], g_lang[6], g_lang[7]};
+                read_language();
+                if (lstrcmpW(before, g_lang)) changed();
+            }
             look_again();
             tell_reach();
             files::look_at_drives();
@@ -725,6 +800,7 @@ static DWORD WINAPI run(void *) {
     cls.lpszClassName = L"Shell_TrayWnd";
     RegisterClassExW(&cls);
     read_align();
+    read_language();
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.lpszClassName, L"", WS_POPUP | WS_CLIPCHILDREN, 0,
                                0, 0, 0, nullptr, nullptr, cls.hInstance, nullptr);
     if (g_window) {
