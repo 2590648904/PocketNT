@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.5 (not released yet)
+
+- **Virus warnings**: some scanners report the APK since 0.5.2, and a browser may then delete it. PocketNT's drivers and its desktop now say who made them, what they are for
+  and which version they are, as Windows' own files do; most of them said nothing before ([#1423](https://github.com/everettjf/PocketNT/issues/1423)). Whether that is enough is for the scanners to say.
+
+## 0.6.3
+
+A repair of what 0.6.2 broke.
+
+- **VS Code, Claude, Antigravity and other programs made with Electron** closed by themselves some seconds after their start ([#1333](https://github.com/everettjf/PocketNT/issues/1333), [#1335](https://github.com/everettjf/PocketNT/issues/1335)).
+- **Windows in Spanish** had the taskbar, Start and the menus the wrong way round, as for Arabic ([#1337](https://github.com/everettjf/PocketNT/issues/1337), [#1349](https://github.com/everettjf/PocketNT/issues/1349)).
+- **No taskbar and no desktop icons** on phones whose Linux does not let one program look into another ([#1284](https://github.com/everettjf/PocketNT/issues/1284)).
+- **Games on phones with 8 GB of memory or less** see as much graphics memory as with 0.6.1, in case that is why some became slower. We could not repeat it on our phones, so please tell us whether it helps ([#1353](https://github.com/everettjf/PocketNT/issues/1353), [#1332](https://github.com/everettjf/PocketNT/issues/1332)).
+- **Everything starts faster again after large programs were installed or removed**, such as Microsoft 365: what Windows remembers of its settings is made smaller at the next start after 2 MB of changes, not 16. On a Pixel 10 Pro with Office, the desktop came after 1 second instead of 12, and File Explorer after 6 instead of 58.
+- **Check marks in menus** keep their shape where menus are laid out from the right. By MosheL, [#1291](https://github.com/everettjf/PocketNT/pull/1291).
+- **The volume mixer** finds the speakers. By sinyuryuu, [#1313](https://github.com/everettjf/PocketNT/pull/1313).
+- **Mac**: pictures of more than 3 million pixels can be pasted into Windows programs. By sinyuryuu, [#1294](https://github.com/everettjf/PocketNT/pull/1294).
+
 ## 0.6.2
 
 **Programs that closed by themselves, or did not start**
