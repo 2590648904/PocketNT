@@ -7,6 +7,8 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,8 +25,8 @@ struct Entry {
 
 struct SavedWindow {
     HWND window;
-    bool iconic;
     bool taskbar_item;
+    bool gone;  // seen hidden since: a program that is busy does it later
 };
 
 struct Desktop {
@@ -33,7 +35,7 @@ struct Desktop {
     Canvas *thumb = nullptr;  // per-desktop preview (pure wallpaper + this desktop's windows only)
 };
 
-static constexpr int kMaxDesktops = 8;
+static constexpr int kMaxDesktops = 6;  // as many as fit side by side on a phone that is held upright
 static std::vector<Desktop> g_desktops;
 static int g_current = 0;
 static int g_next_number = 2;
@@ -48,8 +50,9 @@ static int g_columns;
 static int g_desk_hover = -1, g_desk_close_hover = -1;
 static constexpr UINT_PTR kWatch = 1;
 
-static int tile_width() { return px(216); }
-static int tile_height() { return px(164); }
+static int g_tile;  // the width, see fit_tiles()
+static int tile_width() { return g_tile; }
+static int tile_height() { return px(52) + MulDiv(g_tile - px(24), 112, 192); }
 static int deskbar_height() { return px(134); }
 
 static RECT tile(int i) {
@@ -63,12 +66,25 @@ static RECT close_button(int i) {
 
 // ---- Virtual desktop helpers --------------------------------------------------------------------
 
+// What another desktop has is hidden, and has this property. So it is found again when the shell itself was started anew and knows of no desktops,
+// and by the process that ends the session.
+static constexpr wchar_t kAway[] = L"PocketNT.OtherDesktop";
+
+bool away(HWND w) { return GetPropW(w, kAway) != nullptr; }
+
+// Forgets what is closed, and what its program has shown again by itself: that is on this desktop now.
 static void prune_desktops() {
-    for (Desktop &d : g_desktops) {
-        std::erase_if(d.hidden, [](const SavedWindow &s) {
-            return !s.window || !IsWindow(s.window) || IsWindowVisible(s.window);
+    for (Desktop &d : g_desktops)
+        std::erase_if(d.hidden, [](SavedWindow &s) {
+            if (!away(s.window)) return true;
+            if (!IsWindowVisible(s.window)) s.gone = true;
+            else if (s.gone) return RemovePropW(s.window, kAway), true;
+            return false;
         });
-    }
+}
+
+void tidy() {
+    if (g_desktops.size() > 1) prune_desktops();
 }
 
 static bool is_shell_window(HWND w) {
@@ -94,39 +110,49 @@ static std::vector<SavedWindow> collect_current_desktop_windows() {
         auto &g = *reinterpret_cast<Gather *>(p);
         if (!IsWindowVisible(w) || is_shell_window(w)) return TRUE;
         if (std::find(g.roots->begin(), g.roots->end(), w) != g.roots->end()) {
-            g.out.push_back({w, IsIconic(w) != 0, true});
+            g.out.push_back({w, true, false});
             return TRUE;
         }
         HWND root = GetAncestor(w, GA_ROOTOWNER);
         if (root && root != w && std::find(g.roots->begin(), g.roots->end(), root) != g.roots->end()) {
-            g.out.push_back({w, IsIconic(w) != 0, false});
+            g.out.push_back({w, false, false});
         }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&g));
     return g.out;
 }
 
-static void hide_saved_list(const std::vector<SavedWindow> &list) {
-    // Hide owned dialogs first, then their main taskbar windows.
-    for (const SavedWindow &s : list)
-        if (!s.taskbar_item && IsWindow(s.window)) ShowWindow(s.window, SW_HIDE);
-    for (const SavedWindow &s : list)
-        if (s.taskbar_item && IsWindow(s.window)) ShowWindow(s.window, SW_HIDE);
+// A program that hangs must not hold up the taskbar, so nobody waits for the windows one by one. Most of them are done in a moment.
+static void settle(const std::vector<SavedWindow> &list, bool visible) {
+    for (int tries = 0; tries < 20; ++tries) {
+        if (std::none_of(list.begin(), list.end(), [&](const SavedWindow &s) { return IsWindow(s.window) && !IsWindowVisible(s.window) == visible; })) return;
+        Sleep(10);
+    }
 }
 
+static void hide_saved_list(const std::vector<SavedWindow> &list) {
+    // The front goes to the desktop before: it would go from one of them to the next otherwise.
+    const HWND front = GetForegroundWindow();
+    if (taskbar::desktop() && std::any_of(list.begin(), list.end(), [&](const SavedWindow &s) { return s.window == front; }))
+        SetForegroundWindow(taskbar::desktop());
+    // Owned dialogs first, then their main windows.
+    for (const bool main : {false, true})
+        for (const SavedWindow &s : list)
+            if (s.taskbar_item == main && SetPropW(s.window, kAway, reinterpret_cast<HANDLE>(1))) ShowWindowAsync(s.window, SW_HIDE);
+    settle(list, false);
+}
+
+// SW_SHOWNA leaves them minimized or maximized, and in their order. The one to come to the front is returned.
 static HWND restore_saved_list(const std::vector<SavedWindow> &list) {
-    HWND top_focus = nullptr;
-    // Restore main windows first, then owned dialogs on top. SW_SHOWNA preserves WS_MAXIMIZE/WS_MINIMIZE.
-    for (auto it = list.rbegin(); it != list.rend(); ++it) {
-        if (!it->taskbar_item || !IsWindow(it->window)) continue;
-        ShowWindow(it->window, it->iconic ? SW_SHOWMINNOACTIVE : SW_SHOWNA);
-        if (!it->iconic) top_focus = it->window;
-    }
-    for (auto it = list.rbegin(); it != list.rend(); ++it) {
-        if (it->taskbar_item || !IsWindow(it->window)) continue;
-        ShowWindow(it->window, it->iconic ? SW_SHOWMINNOACTIVE : SW_SHOWNA);
-    }
-    return top_focus;
+    HWND front = nullptr;
+    for (const bool main : {true, false})
+        for (const SavedWindow &s : list) {
+            if (s.taskbar_item != main || !RemovePropW(s.window, kAway)) continue;
+            ShowWindowAsync(s.window, SW_SHOWNA);
+            if (main && !front && !IsIconic(s.window)) front = s.window;
+        }
+    settle(list, true);
+    return front;
 }
 
 int desktop_count() { return static_cast<int>(g_desktops.size()); }
@@ -159,7 +185,6 @@ void switch_desktop(int index) {
     HWND focus = restore_saved_list(entering);
     if (!g_shown) {
         if (focus && IsWindow(focus)) SetForegroundWindow(focus);
-        else if (HWND desk = taskbar::desktop()) SetForegroundWindow(desk);
     }
 
     g_switching = prev_switching;
@@ -219,13 +244,13 @@ void move_window_to_desktop(HWND w, int target_index) {
         auto &pk = *reinterpret_cast<Pack *>(p);
         if (!IsWindowVisible(h) || is_shell_window(h)) return TRUE;
         if (h == pk.root) {
-            pk.list.push_back({h, IsIconic(h) != 0, true});
+            pk.list.push_back({h, true, false});
         } else if (GetAncestor(h, GA_ROOTOWNER) == pk.root) {
-            pk.list.push_back({h, IsIconic(h) != 0, false});
+            pk.list.push_back({h, false, false});
         }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&pk));
-    if (pk.list.empty()) pk.list.push_back({w, IsIconic(w) != 0, true});
+    if (pk.list.empty()) return;  // it is hidden, for a reason of its own
     hide_saved_list(pk.list);
     auto &dst = g_desktops[target_index].hidden;
     dst.insert(dst.end(), pk.list.begin(), pk.list.end());
@@ -235,47 +260,92 @@ void move_window_to_desktop(HWND w, int target_index) {
 }
 
 void restore_all_desktops() {
+    std::vector<SavedWindow> all;
+    EnumWindows([](HWND w, LPARAM p) -> BOOL {
+        if (away(w)) reinterpret_cast<std::vector<SavedWindow> *>(p)->push_back({w, true, false});
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&all));
+    restore_saved_list(all);
+}
+
+void follow(HWND w) {
+    if (g_switching || g_shown || !w || IsWindowVisible(w) || !away(w)) return;
+    // As the windows of a desktop are hidden, each gives the front to the next one, and is there for a moment. One that stays there has asked for it.
+    for (int i = 0; i < 10; ++i, Sleep(10))
+        if (GetForegroundWindow() != w || IsWindowVisible(w)) return;
     for (int i = 0; i < static_cast<int>(g_desktops.size()); ++i) {
-        if (i == g_current) continue;
-        restore_saved_list(g_desktops[i].hidden);
-        g_desktops[i].hidden.clear();
+        if (i == g_current || std::none_of(g_desktops[i].hidden.begin(), g_desktops[i].hidden.end(), [&](const SavedWindow &s) { return s.window == w; })) continue;
+        switch_desktop(i);
+        SetForegroundWindow(w);
+        return;
     }
 }
 
 // ---- Window & wallpaper capture -----------------------------------------------------------------
 
-// What the window looks like, small. Uses PrintWindow(PW_RENDERFULLCONTENT) when responsive so
-// DirectComposition / DXGI / child-surface apps (like Edge and games) render instead of black.
-Canvas *capture(HWND w, int max_w, int max_h) {
+// PrintWindow has the program paint the window again, and waits for it however long that takes. The taskbar must not: this is done by a thread of
+// its own, which is left alone when it is late.
+struct Print {
+    Print(HWND w, int width, int height) : window(w), picture(width, height) { ++running; }
+    ~Print() {
+        CloseHandle(done);
+        --running;
+    }
+    HWND window;
+    Canvas picture;
+    HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    bool ok = false;
+    static std::atomic<int> running;
+};
+std::atomic<int> Print::running;
+
+static std::shared_ptr<Print> print(HWND w, int width, int height, DWORD wait) {
+    if (Print::running >= 4) return nullptr;  // programs that hang: each has one of them
+    auto job = std::make_shared<Print>(w, width, height);
+    auto *theirs = new std::shared_ptr<Print>(job);
+    HANDLE t = CreateThread(nullptr, 0, [](void *p) -> DWORD {
+        std::unique_ptr<std::shared_ptr<Print>> job(static_cast<std::shared_ptr<Print> *>(p));
+        (*job)->ok = PrintWindow((*job)->window, (*job)->picture.dc, PW_RENDERFULLCONTENT);
+        GdiFlush();
+        SetEvent((*job)->done);
+        return 0;
+    }, theirs, 0, nullptr);
+    if (!t) return delete theirs, nullptr;
+    CloseHandle(t);
+    return WaitForSingleObject(job->done, wait) == WAIT_OBJECT_0 && job->ok ? job : nullptr;
+}
+
+// What the window looks like, small. What Direct3D and DirectComposition show is only in the picture that PrintWindow makes; the window's own, which
+// is there at once, does for a program that is busy, and for all after `until`.
+Canvas *capture(HWND w, int max_w, int max_h, ULONGLONG until) {
     RECT r;
     // Some programs have an empty window on the taskbar, and the one to look at belongs to it.
     if (GetWindowRect(w, &r) && (r.right <= r.left || r.bottom <= r.top)) w = GetLastActivePopup(w);
     if (!w || IsIconic(w) || !GetWindowRect(w, &r) || r.right <= r.left || r.bottom <= r.top) return nullptr;
     const int ww = r.right - r.left, wh = r.bottom - r.top;
-    if (ww <= 0 || wh <= 0 || max_w <= 0 || max_h <= 0) return nullptr;
+    if (max_w <= 0 || max_h <= 0) return nullptr;
     int cw = max_w, ch = MulDiv(wh, max_w, ww);
     if (ch > max_h) ch = max_h, cw = std::max(1, MulDiv(ww, max_h, wh));
     auto *c = new Canvas(cw, std::max(1, ch));
-    SetStretchBltMode(c->dc, HALFTONE);
-    SetBrushOrgEx(c->dc, 0, 0, nullptr);
 
     DWORD_PTR alive = 0;
-    bool printed = false;
-    if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 40, &alive)) {
-        Canvas full(ww, wh);
-        if (PrintWindow(w, full.dc, PW_RENDERFULLCONTENT)) {
-            StretchBlt(c->dc, 0, 0, cw, c->height, full.dc, 0, 0, ww, wh, SRCCOPY);
-            printed = true;
+    const ULONGLONG now = GetTickCount64();
+    if (now < until && SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 40, &alive))
+        if (auto full = print(w, ww, wh, static_cast<DWORD>(std::min<ULONGLONG>(until - now, 150)))) {
+            StretchBlt(c->dc, 0, 0, cw, c->height, full->picture.dc, 0, 0, ww, wh, SRCCOPY);
+            return c;
         }
-    }
-    if (!printed) {
-        HDC from = GetWindowDC(w);
-        if (from) {
-            StretchBlt(c->dc, 0, 0, cw, c->height, from, 0, 0, ww, wh, SRCCOPY);
-            ReleaseDC(w, from);
-        }
+    if (HDC from = GetWindowDC(w)) {
+        StretchBlt(c->dc, 0, 0, cw, c->height, from, 0, 0, ww, wh, SRCCOPY);
+        ReleaseDC(w, from);
     }
     return c;
+}
+
+// The wallpaper is read and made small only when it is another one: that takes a while.
+void forget_wallpaper() {
+    delete g_wall_thumb;
+    g_wall_thumb = nullptr;
 }
 
 static void ensure_wall_thumb() {
@@ -320,19 +390,29 @@ static void snapshot_current_desktop(bool use_existing_entries) {
         return;
     }
     // Hotkey desktop switch (Task View not open): capture visible non-minimized windows on this desktop.
-    std::vector<Entry> temp;
+    struct Some {
+        std::vector<Entry> list;
+        ULONGLONG until;
+    } some{{}, GetTickCount64() + 200};
     EnumWindows([](HWND w, LPARAM p) -> BOOL {
         if (!taskbar::on_taskbar(w) || IsIconic(w)) return TRUE;
-        auto *list = reinterpret_cast<std::vector<Entry> *>(p);
-        list->push_back({w, L"", nullptr, capture(w, px(152), px(86))});
-        return list->size() < 12;
-    }, reinterpret_cast<LPARAM>(&temp));
+        auto &some = *reinterpret_cast<Some *>(p);
+        some.list.push_back({w, L"", nullptr, capture(w, px(152), px(86), some.until)});
+        return some.list.size() < 12;
+    }, reinterpret_cast<LPARAM>(&some));
+    std::vector<Entry> &temp = some.list;
     if (!temp.empty()) g_desktops[g_current].thumb = compose_desktop_thumb(temp);
     for (Entry &e : temp) delete e.picture;
 }
 
-static Canvas *picture_of(HWND w) {
-    return capture(w, tile_width() - px(24), tile_height() - px(52));
+// The largest size with which all windows are on the screen, above the desktops: a phone on its side has room for one row of large ones.
+static void fit_tiles(int n) {
+    const RECT work = ui::work_area();
+    const int room_w = work.right - work.left - px(48), room_h = work.bottom - work.top - px(24) - px(16) - (g_held ? 0 : deskbar_height());
+    for (g_tile = px(216); ; g_tile -= px(8)) {
+        g_columns = std::clamp(room_w / g_tile, 1, std::max(1, std::min(n, g_tile == px(216) ? 6 : 8)));
+        if ((n + g_columns - 1) / g_columns * tile_height() <= room_h || g_tile <= px(112)) return;
+    }
 }
 
 static void collect() {
@@ -342,9 +422,12 @@ static void collect() {
         if (!taskbar::on_taskbar(w)) return TRUE;
         wchar_t title[128] = L"";
         InternalGetWindowText(w, title, 128);
-        g_all.push_back({w, title, taskbar::icon_of(w), picture_of(w)});
+        g_all.push_back({w, title, taskbar::icon_of(w), nullptr});
         return g_all.size() < 24;
     }, 0);
+    fit_tiles(static_cast<int>(g_all.size()));
+    const ULONGLONG until = GetTickCount64() + (g_held ? 150 : 400);  // Alt+Tab is for a moment only
+    for (Entry &e : g_all) e.picture = capture(e.window, tile_width() - px(24), tile_height() - px(52), until);
 }
 
 // ---- Desktop strip layout & rendering -----------------------------------------------------------
@@ -360,16 +443,16 @@ struct DeskLayout {
 static DeskLayout desk_layout() {
     RECT work = ui::work_area();
     DeskLayout l{};
-    l.bar_w = std::max<int>(px(320), work.right - work.left);
+    l.bar_w = work.right - work.left;
     l.bar_h = deskbar_height();
     l.has_add = static_cast<int>(g_desktops.size()) < kMaxDesktops;
     l.slots = static_cast<int>(g_desktops.size()) + (l.has_add ? 1 : 0);
-    l.gap = px(16);
+    l.gap = l.bar_w < px(600) ? px(8) : px(16);
     l.label_h = px(20);
     l.top_pad = px(8);
-    int max_cw = (l.bar_w - px(48) - (l.slots - 1) * l.gap) / std::max(1, l.slots);
-    l.card_w = std::clamp(max_cw, px(96), px(152));
-    l.card_h = std::min(px(86), std::max(px(54), MulDiv(l.card_w, 9, 16)));
+    int max_cw = (l.bar_w - px(24) - (l.slots - 1) * l.gap) / std::max(1, l.slots);
+    l.card_w = std::clamp(max_cw, px(40), px(152));
+    l.card_h = std::min(px(86), std::max(px(40), MulDiv(l.card_w, 9, 16)));
     int total_w = l.slots * l.card_w + (l.slots - 1) * l.gap;
     l.start_x = (l.bar_w - total_w) / 2;
     return l;
@@ -382,6 +465,7 @@ static RECT desk_card_rect(const DeskLayout &l, int slot) {
 }
 
 static RECT desk_close_rect(const DeskLayout &l, int slot) {
+    if (l.card_w < px(80) && slot != g_current) return {};  // a finger that wants to go there would close it
     RECT r = desk_card_rect(l, slot);
     return {r.right - px(24), r.top + px(4), r.right - px(4), r.top + px(24)};
 }
@@ -417,10 +501,7 @@ static void draw_deskbar() {
     ensure_wall_thumb();
     snapshot_current_desktop(true);
     const DeskLayout l = desk_layout();
-    const bool dark = GetRValue(ui::kText) >= 128;
-    const COLORREF bg = dark ? RGB(22, 22, 26) : RGB(240, 242, 247);
-    const COLORREF card_bg = dark ? RGB(54, 54, 62) : RGB(218, 222, 230);
-    const COLORREF card_hot = dark ? RGB(74, 74, 84) : RGB(204, 210, 222);
+    const COLORREF bg = ui::kPanel, card_bg = ui::kHover, card_hot = ui::kActive;
 
     Canvas c(l.bar_w, l.bar_h);
     c.fill({0, 0, l.bar_w, l.bar_h}, bg);
@@ -436,7 +517,8 @@ static void draw_deskbar() {
 
         if (!is_add) {
             wchar_t label[64];
-            wsprintfW(label, L"%s %d", text_of(Text::Desktop), g_desktops[i].number);
+            if (l.card_w < px(80)) wsprintfW(label, L"%d", g_desktops[i].number);
+            else wsprintfW(label, L"%s %d", text_of(Text::Desktop), g_desktops[i].number);
             c.text(label, lr, ui::kText, ui::font(12, active));
 
             if (active) {
@@ -459,6 +541,8 @@ static void draw_deskbar() {
 
             // Show mini icons of open apps belonging to this desktop.
             std::vector<HICON> icons = desktop_icons(i);
+            const size_t room = static_cast<size_t>(std::max(0, static_cast<int>(cr.right - cr.left) - px(20)) / px(17));
+            if (icons.size() > room) icons.resize(room);
             if (!icons.empty()) {
                 int side = px(14), pad = px(4), gap = px(3);
                 int pill_w = pad * 2 + static_cast<int>(icons.size()) * side + static_cast<int>(icons.size() - 1) * gap;
@@ -471,7 +555,9 @@ static void draw_deskbar() {
 
             if (n_desks > 1) {
                 RECT xr = desk_close_rect(l, i);
-                if (i == g_desk_close_hover) {
+                if (xr.right <= xr.left) {
+                    // it has none
+                } else if (i == g_desk_close_hover) {
                     c.round(xr, px(4), RGB(196, 43, 28));
                     c.symbol(0xE711, xr, RGB(255, 255, 255), 9);
                 } else if (hot) {
@@ -505,10 +591,8 @@ static void draw_windows() {
         return;
     }
     RECT work = ui::work_area();
-    const int reserve_bottom = g_held ? 0 : (deskbar_height() + px(12));
-    const int avail_h = std::max<int>(tile_height() + px(24), (work.bottom - reserve_bottom) - work.top);
-    int n = static_cast<int>(g_all.size());
-    g_columns = std::clamp<int>((work.right - work.left - px(48)) / tile_width(), 1, std::max(1, std::min(n, 6)));
+    const int n = static_cast<int>(g_all.size()), avail_h = work.bottom - work.top - (g_held ? 0 : deskbar_height());
+    fit_tiles(n);
     int w = px(24) + g_columns * tile_width(), h = px(24) + (n + g_columns - 1) / g_columns * tile_height();
     Canvas c(w, h);
     c.fill({0, 0, w, h}, ui::kPanel);
@@ -526,9 +610,14 @@ static void draw_windows() {
         c.text(e.title.c_str(), {r.left + px(36), r.top + px(8), r.right - px(g_held ? 12 : 40), r.top + px(32)}, ui::kText, ui::font(12));
         if (!g_held) c.symbol(0xE711, close_button(i), ui::kFaint, 10);
         int top = r.top + px(38), room = r.bottom - px(12) - top;
-        if (e.picture)
-            c.picture(*e.picture, r.left + (tile_width() - e.picture->width) / 2, top + (room - e.picture->height) / 2);
-        else
+        if (e.picture) {  // it was made for tiles of another size, if the screen has turned since
+            int pw = e.picture->width, ph = e.picture->height;
+            const int most = tile_width() - px(24);
+            if (pw > most) ph = std::max(1, MulDiv(ph, most, pw)), pw = most;
+            if (ph > room) pw = std::max(1, MulDiv(pw, room, ph)), ph = room;
+            const int x = r.left + (tile_width() - pw) / 2;
+            StretchBlt(c.dc, Canvas::from_right ? w - x - pw : x, top + (room - ph) / 2, pw, ph, e.picture->dc, 0, 0, e.picture->width, e.picture->height, SRCCOPY);
+        } else
             c.icon(e.icon, r.left + (tile_width() - px(32)) / 2, top + (room - px(32)) / 2, px(32));
     }
     c.panel(px(8), ui::kBorder);
@@ -551,8 +640,6 @@ void hide() {
     if (g_deskbar) ShowWindow(g_deskbar, SW_HIDE);
     for (Entry &e : g_all) delete e.picture;
     g_all.clear();
-    delete g_wall_thumb;
-    g_wall_thumb = nullptr;
 }
 
 static void choose(int i) {
@@ -562,16 +649,11 @@ static void choose(int i) {
 }
 
 static bool show(bool held) {
+    g_held = held;
     collect();
     if (held && g_all.empty()) return false;
-    g_held = held;
     g_shown = true;
     g_selected = 0;
-    if (!held) {
-        delete g_wall_thumb;
-        g_wall_thumb = nullptr;
-        ensure_wall_thumb();
-    }
     return true;
 }
 
@@ -777,6 +859,7 @@ void init() {
     g_next_number = 2;
     g_window = ui::popup(L"PntSwitcher", proc);
     g_deskbar = ui::popup(L"PntDesktops", deskbar_proc);
+    restore_all_desktops();  // of a shell before this one, which has ended unexpectedly
 }
 
 }

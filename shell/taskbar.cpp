@@ -517,8 +517,8 @@ void refresh_now() {
 bool on_taskbar(HWND w) {
     if (!IsWindowVisible(w) || w == g_window || w == g_desktop) return false;
     LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
-    if (ex & WS_EX_APPWINDOW) return true;
-    return !(ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && !GetWindow(w, GW_OWNER) && GetWindowTextLengthW(w) > 0;
+    if (ex & WS_EX_APPWINDOW) return !switcher::away(w);
+    return !(ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && !GetWindow(w, GW_OWNER) && GetWindowTextLengthW(w) > 0 && !switcher::away(w);
 }
 
 // A window that covers the whole screen, as a video or a game does, has it to itself.
@@ -573,6 +573,8 @@ static bool hidden_by_others() {
 
 // Brings the list up to date; windows keep their places and new ones go last.
 static void refresh() {
+    switcher::tidy();
+    switcher::follow(GetForegroundWindow());  // a program may have brought its window to the front
     std::vector<HWND> now;
     EnumWindows([](HWND w, LPARAM p) -> BOOL {
         if (on_taskbar(w)) reinterpret_cast<std::vector<HWND> *>(p)->push_back(w);
@@ -883,9 +885,10 @@ static void show_preview(const std::vector<HWND> &targets, int center_x) {
     const RECT work = ui::work_area();
     const int fit = (work.right - work.left - 2 * px(8) - 2 * preview_pad() + preview_gap()) / (preview_card_w() + preview_gap());
     const size_t limit = std::min<size_t>(targets.size(), std::clamp(fit, 1, 4));
+    const ULONGLONG until = GetTickCount64() + 250;
     for (size_t i = 0; i < limit; ++i) {
         if (!targets[i] || !IsWindow(targets[i])) continue;
-        g_preview_items.push_back({targets[i], switcher::capture(targets[i], cap_w, cap_h)});
+        g_preview_items.push_back({targets[i], switcher::capture(targets[i], cap_w, cap_h, until)});
     }
     if (g_preview_items.empty()) return hide_preview();
     g_preview_anchor_x = center_x;
@@ -1431,6 +1434,7 @@ static const Key kKeys[] = {
 
 static void key(const Key &k) {
     if (k.modifiers == (MOD_WIN | MOD_CONTROL)) {
+        switcher::hide();  // it shows the windows of the desktop that is left
         if (k.vk == 'D') switcher::add_desktop(true);
         else if (k.vk == VK_LEFT) switcher::switch_desktop(switcher::current_desktop() - 1);
         else if (k.vk == VK_RIGHT) switcher::switch_desktop(switcher::current_desktop() + 1);
@@ -1616,7 +1620,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (auto f = reinterpret_cast<Regenerate>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "RegenerateUserEnvironment")))
                     f(&env, TRUE);
             }
-            if (wp == SPI_SETDESKWALLPAPER) wallpaper::paint();
+            if (wp == SPI_SETDESKWALLPAPER) wallpaper::paint(), switcher::forget_wallpaper();
             return 0;
         case WM_HOTKEY:
             if (wp < ARRAYSIZE(kKeys)) key(kKeys[wp]);

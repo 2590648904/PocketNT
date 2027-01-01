@@ -233,6 +233,7 @@ if command -v zig >/dev/null; then
     guest taskbar -luser32
     guest turned -luser32 -lshell32 -lgdi32
     guest hung -luser32 -lshell32
+    guest desktops -luser32
     guest startscale -luser32
     guest iconplaces -luser32 -lshell32 -lole32 -luuid -ladvapi32
     guest awake -lpowrprof
