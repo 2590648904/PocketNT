@@ -236,7 +236,7 @@ Larger pieces, which would hold up the fixes:
 
 - **Programs that do not know about DPI, enlarged as a picture**, as Windows does it. Here they are told the real DPI, which nearly all take well; TongdaXin ([#518](https://github.com/everettjf/PocketNT/issues/518)) puts its parts in the wrong places. The mouse, menus and what other programs see of such a window have to be converted, too.
 - **Recording the screen and what programs play**, as OBS does ([#352](https://github.com/everettjf/PocketNT/issues/352)).
-- **Tasks that run.** Since 0.2.12 the Task Scheduler keeps tasks, but does not start them: one of the system stays "Queued", and one of the user has "not run".
+- **Tasks that run by themselves.** The Task Scheduler starts a task when it is asked to (`schtasks /run`) and at its time, but the service itself starts only when a program asks for it: after a restart of Windows nothing runs until then, and a task "at log on" does not run.
 - **Windows' feature configuration.** Windows ships with about 5000 switches for parts of its programs; the kernel does not hand them out yet, so each program goes by its built-in state. A first version works, on the branch `feature-configuration`, and has to be tried with many programs before it can be on.
 - **Debugging**: Visual Studio builds and starts programs, but *Start Debugging* (F5) fails with "Incorrect function", since the kernel has no debug objects yet.
 - **The rest of Windows.UI.Composition**, with which newer programs and desktops, such as Smooth and [PixelPerch](https://github.com/Rover1218/PixelPerch), draw their windows. PixelPerch starts and shows
