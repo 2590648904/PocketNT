@@ -52,7 +52,7 @@ struct PinnedApp {
     HICON icon = nullptr;
 };
 static std::vector<PinnedApp> g_pinned;
-static std::vector<HWND> g_peeked;
+static std::vector<PutAway> g_peeked;  // for as long as the pointer is in the corner
 static HWND g_peek_active;
 
 // Taskbar hover thumbnail preview card (Windows 11 style, supports grouped pinned windows).
@@ -87,7 +87,7 @@ static constexpr wchar_t kAlign[] = L"TaskbarAl", kSmall[] = L"TaskbarSmallIcons
 static constexpr wchar_t kGlom[] = L"TaskbarGlomLevel", kSearchMode[] = L"SearchboxTaskbarMode";
 static constexpr wchar_t kTaskbarPins[] = L"TaskbarPinned", kStartOnBar[] = L"StartMenuOnTaskbar";
 enum class Combine { Always = 0, WhenFull = 1, Never = 2 };
-static bool g_middle, g_small, g_peek_enabled = true, g_search_box = false, g_start_on_bar;
+static bool g_middle, g_small, g_peek_enabled, g_search_box = false, g_start_on_bar;
 static Combine g_combine = Combine::WhenFull;
 
 bool in_the_middle() { return g_middle; }
@@ -103,7 +103,7 @@ static void read_align() {
     g_small = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kSmall, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1;
     v = 0;
     size = sizeof v;
-    g_peek_enabled = !(!RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kNoPeek, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 1);
+    g_peek_enabled = !RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kNoPeek, RRF_RT_REG_DWORD, nullptr, &v, &size) && v == 0;  // off unless told otherwise, as on Windows 11
     v = 1;
     size = sizeof v;
     if (!RegGetValueW(HKEY_CURRENT_USER, kAdvanced, kGlom, RRF_RT_REG_DWORD, nullptr, &v, &size) && v <= 2)
@@ -582,7 +582,8 @@ static void refresh() {
     for (size_t i = now.size(); i-- > 0;)
         if (std::none_of(g_buttons.begin(), g_buttons.end(), [&](const Button &b) { return b.window == now[i]; }))
             g_buttons.push_back({now[i], false, exe_of_window(now[i]), 0});
-    for (PutAway &p : g_put_away) p.gone |= IsIconic(p.window) != 0;
+    for (auto *list : {&g_put_away, &g_peeked})
+        for (PutAway &p : *list) p.gone |= IsIconic(p.window) != 0;
     HWND front = GetForegroundWindow();
     // The window in front stays marked under the shell's own popups.
     DWORD process = 0;
@@ -1037,35 +1038,32 @@ void bring(HWND w) {
 }
 
 static void begin_peek() {
-    if (!g_peek_enabled || !g_peeked.empty()) return;
+    // With touch the pointer stays where the finger was: a tap there has shown the desktop, or brought the windows back.
+    if (!g_peek_enabled || g_clicked || !g_peeked.empty()) return;
     refresh();
-    std::vector<HWND> open;
     for (const Button &b : g_buttons)
-        if (!IsIconic(b.window)) open.push_back(b.window);
-    if (open.empty()) return;
+        if (!IsIconic(b.window)) g_peeked.push_back({b.window, false});
+    if (g_peeked.empty()) return;
     g_peek_active = GetForegroundWindow();
-    g_peeked = std::move(open);
-    for (HWND w : g_peeked) ShowWindowAsync(w, SW_SHOWMINNOACTIVE);
+    for (const PutAway &p : g_peeked) ShowWindowAsync(p.window, SW_SHOWMINNOACTIVE);
     changed();
 }
 
-static void end_peek(bool restore) {
+static void end_peek() {
     if (g_peeked.empty()) return;
-    std::vector<HWND> was = std::move(g_peeked);
-    HWND prev = g_peek_active;
+    const std::vector<PutAway> was = std::move(g_peeked);
+    g_peeked.clear();
+    // One that is not minimized yet will be: it is told to come back after that. One that came back by itself stays as it is.
+    for (const PutAway &p : was)
+        if (IsIconic(p.window) || !p.gone) ShowWindowAsync(p.window, SW_RESTORE);
+    if (IsWindow(g_peek_active)) SetForegroundWindow(g_peek_active);
     g_peek_active = nullptr;
-    if (restore) {
-        for (HWND w : was)
-            if (IsWindow(w) && IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
-        if (prev && IsWindow(prev)) SetForegroundWindow(prev);
-    }
     changed();
 }
 
 static void show_desktop() {
     if (!g_peeked.empty()) {
-        g_put_away.clear();
-        for (HWND w : g_peeked) g_put_away.push_back({w, false});
+        g_put_away = std::move(g_peeked);
         g_peeked.clear();
         g_peek_active = nullptr;
         g_active = nullptr;
@@ -1280,7 +1278,7 @@ static LRESULT CALLBACK settings_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     const DWORD disable = g_peek_enabled ? 1 : 0;
                     RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, kNoPeek, REG_DWORD, &disable, sizeof disable);
                     read_align();
-                    if (!g_peek_enabled) end_peek(true);
+                    if (!g_peek_enabled) end_peek();
                     draw_settings();
                 } else if (r == 5) {
                     const DWORD v = !g_start_on_bar;
@@ -1589,6 +1587,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (lstrcmpW(before, g_lang)) changed();
             }
             look_again();
+            if (POINT at; !g_peeked.empty() && GetCursorPos(&at) && WindowFromPoint(at) != w) end_peek();  // nobody told that the pointer has left
             tell_reach();
             files::look_at_drives();
             return 0;
@@ -1647,7 +1646,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             Place at = place_at(p.x);
             Place down = g_rdown;
             g_rdown = {};
-            end_peek(true);
+            end_peek();
             hide_preview();
             p = Canvas::on_screen(w, p);
             if (at.part == Part::Tray) tray::mouse(at.index, msg, p);
@@ -1669,7 +1668,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 tray::mouse(at.index, msg, Canvas::on_screen(w, p));
             }
             if (!(at == g_hover)) {
-                if (g_hover.part == Part::Desktop && at.part != Part::Desktop) end_peek(true);
+                if (g_hover.part == Part::Desktop && at.part != Part::Desktop) end_peek();
                 g_hover = at;
                 g_clicked = false;
                 hide_tip();
@@ -1701,7 +1700,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             show_tip_here();
             return 0;
         case WM_MOUSELEAVE:
-            end_peek(true);
+            end_peek();
             g_hover = {};
             hide_tip();
             if (g_preview_shown && !g_preview_over) SetTimer(w, kPreviewHide, 220, nullptr);
