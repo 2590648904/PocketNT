@@ -64,7 +64,11 @@ void APIENTRY Flush() {
     if (!formats[c->format - 1].twice) c->surface->present(d);  // with one buffer this is when it shows
     d.context->Flush();
 }
-void APIENTRY Finish() { Flush(); }
+void APIENTRY Finish() {
+    Flush();
+    Lock l(*Device::get());
+    Buffer::arrived(*Device::get());
+}
 
 const char* const extensions[] = {
     "GL_ARB_multitexture", "GL_ARB_texture_env_add", "GL_ARB_texture_env_combine", "GL_EXT_texture_env_combine", "GL_ARB_texture_env_dot3", "GL_ARB_texture_cube_map",
@@ -78,13 +82,16 @@ const char* const extensions[] = {
     "GL_ARB_shading_language_420pack", "GL_ARB_shading_language_packing", "GL_ARB_shader_bit_encoding", "GL_ARB_gpu_shader5", "GL_ARB_texture_gather", "GL_ARB_texture_query_levels", "GL_ARB_texture_query_lod", "GL_ARB_draw_indirect", "GL_ARB_multi_draw_indirect",
     "GL_ARB_base_instance", "GL_ARB_shader_draw_parameters", "GL_ARB_draw_buffers_blend", "GL_ARB_viewport_array", "GL_ARB_fragment_layer_viewport", "GL_ARB_clip_control", "GL_ARB_texture_view", "GL_ARB_stencil_texturing", "GL_ARB_texture_buffer_range",
     "GL_ARB_texture_storage_multisample", "GL_ARB_texture_cube_map_array", "GL_ARB_copy_image", "GL_ARB_clear_buffer_object", "GL_ARB_program_interface_query", "GL_ARB_vertex_attrib_binding", "GL_ARB_framebuffer_no_attachments", "GL_ARB_invalidate_subdata",
-    "GL_ARB_ES2_compatibility", "GL_ARB_arrays_of_arrays", "GL_ARB_map_buffer_alignment", "GL_KHR_debug", "GL_ARB_vertex_type_2_10_10_10_rev", "GL_ARB_depth_clamp", "GL_EXT_texture_mirror_clamp"};
-constexpr int extension_count = sizeof extensions / sizeof *extensions;
+    "GL_ARB_ES2_compatibility", "GL_ARB_arrays_of_arrays", "GL_ARB_map_buffer_alignment", "GL_KHR_debug", "GL_ARB_vertex_type_2_10_10_10_rev", "GL_ARB_depth_clamp", "GL_EXT_texture_mirror_clamp",
+    "GL_ARB_buffer_storage" /* the last: see below */};
+// Lasting maps cost something, and are said to be there only where the newest was asked for.
+int extension_count(const Context& c) { return int(sizeof extensions / sizeof *extensions) - (c.major > 3 ? 0 : 1); }
 
 const GLubyte* APIENTRY GetString(GLenum what) {
     NEED(c) nullptr;
     static const std::string name = Device::get()->name + " (Direct3D 11)";
-    static const std::string all = [] { std::string s; for (auto e : extensions) s += s.empty() ? "" : " ", s += e; return s; }();
+    static const std::string both[2] = {[&] { std::string s; for (int i = 0; i < int(sizeof extensions / sizeof *extensions) - 1; ++i) s += i ? " " : "", s += extensions[i]; return s; }(), both[0] + " " + extensions[sizeof extensions / sizeof *extensions - 1]};
+    const std::string& all = both[c->major > 3];
     const char* s = nullptr;
     switch (what) {
     case GL_VENDOR: s = "PocketNT"; break;
@@ -181,7 +188,7 @@ int value(Context& c, GLenum what, double* v) {
     case GL_POINT_FADE_THRESHOLD_SIZE: return *v = 1, 1;
     case GL_POINT_SPRITE_COORD_ORIGIN: return *v = GL_UPPER_LEFT, 1;
     case GL_PRIMITIVE_RESTART_INDEX: return *v = c.restart, 1;
-    case GL_NUM_EXTENSIONS: return *v = extension_count, 1;
+    case GL_NUM_EXTENSIONS: return *v = extension_count(c), 1;
     case GL_CURRENT_PROGRAM: return *v = c.program_name, 1;
     case GL_VERTEX_ARRAY_BINDING: return *v = c.array_name, 1;
     case GL_MAX_VERTEX_ATTRIBS: case GL_MAX_TEXTURE_IMAGE_UNITS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: return *v = 16, 1;
@@ -313,7 +320,7 @@ void APIENTRY Hint(GLenum, GLenum) {}
 void APIENTRY PrimitiveRestartIndex(GLuint v) { NEED(c); c->restart = v; }
 const GLubyte* APIENTRY GetStringi(GLenum what, GLuint i) {
     NEED(c) nullptr;
-    if (what != GL_EXTENSIONS || i >= GLuint(extension_count)) return c->fail(what == GL_EXTENSIONS ? GL_INVALID_VALUE : GL_INVALID_ENUM), nullptr;
+    if (what != GL_EXTENSIONS || i >= GLuint(extension_count(*c))) return c->fail(what == GL_EXTENSIONS ? GL_INVALID_VALUE : GL_INVALID_ENUM), nullptr;
     return reinterpret_cast<const GLubyte*>(extensions[i]);
 }
 void APIENTRY GetInteger64v(GLenum what, GLint64* to) { get(what, to); }

@@ -5,8 +5,28 @@
 
 namespace gl {
 
+static std::vector<Buffer*> lasting;
+void Buffer::stays(bool on) {
+    Lock l(*Device::get());
+    std::erase(lasting, this), sent.clear();
+    if (!on) return;
+    lasting.push_back(this);
+    if (mapped & GL_MAP_WRITE_BIT && !(mapped & GL_MAP_FLUSH_EXPLICIT_BIT)) sent = data;
+}
+void Buffer::look() {
+    if (sent.size() != data.size()) return;
+    constexpr size_t kPart = 1024;
+    for (size_t at = map_at; at < map_at + map_size; at += kPart) {
+        const size_t n = std::min(kPart, map_at + map_size - at);
+        if (memcmp(data.data() + at, sent.data() + at, n)) memcpy(sent.data() + at, data.data() + at, n), touch(at, at + n);
+    }
+}
+void Buffer::arrived(Device& d) {
+    for (Buffer* b : lasting) if (b->newer && b->mapped & GL_MAP_READ_BIT) b->look(), b->here(d);
+}
 ID3D11Buffer* Buffer::on_gpu(Device& d, bool for_storage) {
     if (data.empty()) return nullptr;
+    look();
     if (gpu && for_storage && !storage) here(d), lose();
     if (!gpu) {
         const bool aligned = (data.size() & 3) == 0;
@@ -37,6 +57,7 @@ void Buffer::here(Device& d) {
     d.context->CopyResource(copy.get(), gpu.get());
     if (FAILED(d.context->Map(copy.get(), 0, D3D11_MAP_READ, 0, &m))) return;
     memcpy(data.data(), m.pData, data.size());
+    if (sent.size() == data.size()) sent = data;
     d.context->Unmap(copy.get(), 0);
 }
 void Buffer::given(Device& d) {  // the rest of `data` is old, so this part goes there at once
@@ -139,6 +160,8 @@ void APIENTRY BufferData(GLenum target, GLsizeiptr size, const void* data, GLenu
     Buffer* b = bound(*c, target);
     if (!b) return;
     if (size < 0) return c->fail(GL_INVALID_VALUE);
+    if (b->fixed) return c->fail(GL_INVALID_OPERATION);
+    if (b->mapped & GL_MAP_PERSISTENT_BIT) b->stays(false);
     if (b->data.size() != size_t(size)) {
         Lock l(*Device::get());
         b->lose();
@@ -148,6 +171,12 @@ void APIENTRY BufferData(GLenum target, GLsizeiptr size, const void* data, GLenu
     if (data) memcpy(b->data.data(), data, size);
     b->usage = usage, b->mapped = 0;
     b->dirty_from = 0, b->dirty_to = size;
+}
+void APIENTRY BufferStorage(GLenum target, GLsizeiptr size, const void* data, GLbitfield flags) {
+    NEED(c);
+    if (size <= 0) return c->fail(GL_INVALID_VALUE);
+    BufferData(target, size, data, GL_DYNAMIC_DRAW);
+    if (Buffer* b = place(*c, target)->get()) b->fixed = true, b->flags = flags;
 }
 void APIENTRY BufferSubData(GLenum target, GLintptr at, GLsizeiptr size, const void* data) {
     NEED(c);
@@ -179,6 +208,7 @@ void APIENTRY CopyBufferSubData(GLenum from, GLenum to, GLintptr a, GLintptr b, 
     if (!x || !y) return;
     if (a < 0 || b < 0 || size < 0 || size_t(a + size) > x->data.size() || size_t(b + size) > y->data.size()) return c->fail(GL_INVALID_VALUE);
     if (!size) return;
+    x->look(), y->look();
     if (x->newer || y->newer) {  // over there
         Device& d = *Device::get();
         Lock l(d);
@@ -202,6 +232,7 @@ void* APIENTRY MapBufferRange(GLenum target, GLintptr at, GLsizeiptr size, GLbit
         else if (!(how & GL_MAP_INVALIDATE_RANGE_BIT)) b->here(*Device::get());
     }
     b->mapped = how, b->map_at = at, b->map_size = size;
+    if (how & GL_MAP_PERSISTENT_BIT) b->stays(true);
     return b->data.data() + at;
 }
 void* APIENTRY MapBuffer(GLenum target, GLenum how) {
@@ -227,6 +258,7 @@ GLboolean APIENTRY UnmapBuffer(GLenum target) {
         Lock l(*Device::get());
         b->given(*Device::get());
     }
+    if (b->mapped & GL_MAP_PERSISTENT_BIT) b->stays(false);
     b->mapped = 0;
     return 1;
 }
@@ -234,14 +266,14 @@ void APIENTRY GetBufferParameteriv(GLenum target, GLenum what, GLint* to) {
     NEED(c);
     Buffer* b = bound(*c, target);
     if (!b) return;
-    *to = what == GL_BUFFER_SIZE ? GLint(b->data.size()) : what == GL_BUFFER_USAGE ? GLint(b->usage) : what == GL_BUFFER_MAPPED ? b->mapped != 0 : 0;
+    *to = what == GL_BUFFER_SIZE ? GLint(b->data.size()) : what == GL_BUFFER_USAGE ? GLint(b->usage) : what == GL_BUFFER_MAPPED ? b->mapped != 0 : what == GL_BUFFER_IMMUTABLE_STORAGE ? b->fixed : what == GL_BUFFER_STORAGE_FLAGS ? b->flags : 0;
 }
 
 void APIENTRY GetBufferParameteri64v(GLenum target, GLenum what, GLint64* to) {
     NEED(c);
     Buffer* b = bound(*c, target);
     if (!b) return;
-    *to = what == GL_BUFFER_SIZE ? GLint64(b->data.size()) : what == GL_BUFFER_MAP_OFFSET ? GLint64(b->map_at) : what == GL_BUFFER_MAP_LENGTH ? GLint64(b->map_size) : what == GL_BUFFER_USAGE ? b->usage : what == GL_BUFFER_MAPPED ? b->mapped != 0 : 0;
+    *to = what == GL_BUFFER_SIZE ? GLint64(b->data.size()) : what == GL_BUFFER_MAP_OFFSET ? GLint64(b->map_at) : what == GL_BUFFER_MAP_LENGTH ? GLint64(b->map_size) : what == GL_BUFFER_USAGE ? b->usage : what == GL_BUFFER_MAPPED ? b->mapped != 0 : what == GL_BUFFER_IMMUTABLE_STORAGE ? b->fixed : what == GL_BUFFER_STORAGE_FLAGS ? b->flags : 0;
 }
 void APIENTRY GetBufferPointerv(GLenum target, GLenum, void** to) {
     NEED(c);
@@ -427,7 +459,7 @@ bool begin_capture(Context& c, Device& d) {
 const Entry object_functions[] = {
 #define F(name) {"gl" #name, reinterpret_cast<PROC>(name)}
     F(GenBuffers), F(DeleteBuffers), F(IsBuffer), F(BindBuffer), F(BindBufferRange), F(BindBufferBase), F(BufferData), F(BufferSubData), F(GetBufferSubData), F(CopyBufferSubData),
-    F(MapBufferRange), F(MapBuffer), F(FlushMappedBufferRange), F(UnmapBuffer), F(GetBufferParameteriv), F(GenVertexArrays), F(BindVertexArray), F(DeleteVertexArrays), F(IsVertexArray),
+    F(BufferStorage), F(MapBufferRange), F(MapBuffer), F(FlushMappedBufferRange), F(UnmapBuffer), F(GetBufferParameteriv), F(GenVertexArrays), F(BindVertexArray), F(DeleteVertexArrays), F(IsVertexArray),
     F(VertexAttribPointer), F(VertexAttribIPointer), F(EnableVertexAttribArray), F(DisableVertexAttribArray), F(VertexAttribDivisor), F(VertexAttrib4f), F(VertexAttrib3f),
     F(VertexAttrib2f), F(VertexAttrib1f), F(VertexAttrib4fv), F(VertexAttrib3fv), F(VertexAttrib2fv), F(VertexAttribI4i), F(VertexAttrib1fv), F(GetBufferParameteri64v), F(GetBufferPointerv), F(BeginTransformFeedback), F(EndTransformFeedback),
 #define R(s) F(VertexAttrib1##s), F(VertexAttrib2##s), F(VertexAttrib3##s), F(VertexAttrib4##s), F(VertexAttrib1##s##v), F(VertexAttrib2##s##v), F(VertexAttrib3##s##v), F(VertexAttrib4##s##v)

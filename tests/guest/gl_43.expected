@@ -10,6 +10,7 @@ barriers and cases: 2121407
 written by all: 10
 one buffer, two blocks: 0 wrong, first -1
 on a condition: 111000 51 6011 277 82
+lasting maps: 1 111 221, 0
 groups: 0
 an image: ff33ffff
 counted: 256

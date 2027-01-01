@@ -107,6 +107,15 @@ struct Buffer {
     ID3D11View* part(Device& d, size_t at, size_t size, DXGI_FORMAT f, int bytes, bool write);
     // The part as it is now, for a shader that reads it here while it writes to the same buffer there: Direct3D has a buffer for one of both.
     ID3D11View* as_it_was(Device& d, size_t at, size_t size);
+    // GL_ARB_buffer_storage: mapped while it is used. The program's pointer is into `data`, so what it has written there is looked for when
+    // the buffer is used (against `sent`), and what the GPU has written comes when the program has waited for the GPU.
+    GLbitfield flags = 0;                 // of glBufferStorage
+    bool fixed = false;                   // was made with it
+    std::vector<u_char> sent;
+    void look();
+    void stays(bool on);                  // mapped for as long as it likes
+    static void arrived(Device& d);
+    ~Buffer() { if (mapped & 0x40) stays(false); }
     Com<ID3D11Buffer> twin;
     Com<ID3D11ShaderResourceView> twin_view;
     size_t twin_size = 0;

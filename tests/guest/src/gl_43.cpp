@@ -208,6 +208,25 @@ static void groups() {
     glDispatchCompute(1, 1, 1);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof asked, r);
     printf("on a condition: %u %u %u %u %u\n", r[1], r[2], r[3], r[4], r[5]);
+    // Buffers that stay mapped: one that the program writes, one that the GPU does.
+    auto lasting = [&](GLuint at, GLbitfield how) {
+        GLuint b;
+        glGenBuffers(1, &b), glBindBufferBase(GL_SHADER_STORAGE_BUFFER, at, b);
+        reinterpret_cast<PFNGLBUFFERSTORAGEPROC>(wglGetProcAddress("glBufferStorage"))(GL_SHADER_STORAGE_BUFFER, 4096, nullptr, how | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT);
+        return static_cast<volatile unsigned*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 4096, how | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT));
+    };
+    volatile unsigned *into = lasting(6, GL_MAP_WRITE_BIT), *out_of = lasting(7, GL_MAP_READ_BIT);
+    program("clayout(local_size_x = 1) in; layout(std430, binding = 6) readonly buffer In { uint v[1024]; }; layout(std430, binding = 7) writeonly buffer Out { uint w[1024]; };\n"
+            "void main() { uint i = gl_GlobalInvocationID.x; w[i] = v[i] + v[1023] + 1u; }");
+    unsigned got[3] = {};
+    for (unsigned k = 0; k < 3; ++k) {
+        into[5] = 10 * k, into[1023] = 100 * k;
+        glDispatchCompute(8, 1, 1);
+        const GLsync s = reinterpret_cast<PFNGLFENCESYNCPROC>(wglGetProcAddress("glFenceSync"))(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        while (reinterpret_cast<PFNGLCLIENTWAITSYNCPROC>(wglGetProcAddress("glClientWaitSync"))(s, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000) == GL_TIMEOUT_EXPIRED) {}
+        got[k] = out_of[5];
+    }
+    printf("lasting maps: %u %u %u, %x\n", got[0], got[1], got[2], glGetError());
     well("groups");
 }
 
