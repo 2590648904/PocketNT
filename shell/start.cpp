@@ -23,7 +23,6 @@ static constexpr UINT kFound = WM_APP;  // lParam: the programs
 static constexpr UINT kBack = WM_APP + 1;  // to the front again
 static ULONGLONG g_begun;
 static constexpr UINT_PTR kSlide = 1, kGlide = 2;
-static constexpr ULONGLONG kSlideTime = 100;  // ms
 
 static HWND g_window;
 static bool g_shown, g_looking;
@@ -239,13 +238,10 @@ static void paint_frame() {
 // Where the menu is while it slides in.
 static void place() {
     if (!g_shown || !g_frame) return;
-    const float left = 1 - std::min<float>(1, static_cast<float>(GetTickCount64() - g_opened) / kSlideTime);
     const RECT work = ui::work_area();
     const int side = (Canvas::from_right ? GetSystemMetrics(SM_CXSCREEN) - work.right : work.left) + px(12);  // that the taskbar begins at
     const int x = taskbar::in_the_middle() ? std::max<int>(side, (work.left + work.right - g_frame->width) / 2) : side;
-    const int bottom = taskbar::start_on_bar() ? work.bottom : work.bottom - px(12);
-    g_frame->show(g_window, x, bottom - g_frame->height + static_cast<int>(left * left * px(24)),
-                  255 - static_cast<int>(left * 150));
+    ui::slide_panel(*g_frame, g_window, x, taskbar::start_on_bar() ? work.bottom + px(12) : work.bottom, g_opened);
 }
 
 static void draw() {
@@ -332,7 +328,7 @@ static void show() {
     ShowWindow(g_window, SW_SHOW);
     SetForegroundWindow(g_window);
     SetFocus(g_window);
-    SetTimer(g_window, kSlide, 15, nullptr);
+    SetTimer(g_window, kSlide, ui::kSlideTick, nullptr);
     // What was installed since the list was made: it is there in a moment, in this menu. Also the first time, which may be long
     // after the desktop came up, and is where somebody looks for the program they have just installed.
     look();
@@ -470,7 +466,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_TIMER:
             if (wp == kSlide) {
-                if (GetTickCount64() - g_opened >= kSlideTime) KillTimer(w, kSlide);
+                if (GetTickCount64() - g_opened >= ui::kSlideTime) KillTimer(w, kSlide);
                 place();
             } else if (wp == kGlide) {
                 const DWORD now = GetTickCount(), past = std::min<DWORD>(now - g_last_time, 50);

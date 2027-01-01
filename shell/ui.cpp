@@ -4,6 +4,7 @@
 
 #include <shellapi.h>
 
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -13,6 +14,12 @@
 #include "texts.hpp"
 
 namespace ui {
+
+void slide_panel(const Canvas &panel, HWND window, int x, int bottom, ULONGLONG opened) {
+    const float left = 1 - std::min<float>(1, static_cast<float>(GetTickCount64() - opened) / kSlideTime);
+    panel.show(window, x, bottom - px(12) - panel.height + static_cast<int>(left * left * px(24)),
+               255 - static_cast<int>(left * 150));
+}
 
 static std::atomic<int> g_dpi{96};
 static LOGFONTW g_base;

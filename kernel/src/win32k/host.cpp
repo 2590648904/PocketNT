@@ -561,7 +561,7 @@ void show_layers(Window* w, const Rect& r0) {
 Rect visible_frame(Window* w) {
     const u32 s = w->style();
     if ((s & WS_CAPTION) != WS_CAPTION || (s & (WS_MINIMIZE | WS_MAXIMIZE)) ||
-        w->layered || w->has_shape || w->server_proc || w->own_picture || see_through(w) || w->view_w) return {};
+        !w->opaque_frame() || w->has_shape || w->server_proc || w->own_picture || see_through(w) || w->view_w) return {};
     Rect r = w->rect(), c = w->client();
     if (c.empty() || r.width() < dp(32) || r.height() < dp(32)) return {};
     const i32 inset = std::max(0, frame_width(w) - 1);
@@ -694,7 +694,7 @@ bool awaits_picture(Window* w) {
 // middle, whereas the trip to the taskbar accelerates almost to the end.
 enum class Motion { Still, Open, Close, Resize, Minimize, Restore };
 
-float progress(Motion kind, u64 elapsed) {
+float progress(Motion kind, u64 elapsed, bool dropdown) {
     auto sample = [elapsed](int duration, std::initializer_list<float> points) {
         if (elapsed >= u64(duration)) return 1.f;
         float pos = float(elapsed) * (points.size() - 1) / duration;
@@ -702,6 +702,9 @@ float progress(Motion kind, u64 elapsed) {
         auto p = points.begin() + i;
         return p[0] + (p[1] - p[0]) * (pos - i);
     };
+    if (dropdown)
+        return kind == Motion::Close ? sample(90, {0, .08f, .28f, .58f, 1})
+                                     : sample(140, {0, .3f, .55f, .74f, .88f, .97f, 1});
     switch (kind) {
     case Motion::Open: return sample(200, {0, .34f, .57f, .74f, .85f, .93f, .97f, .99f, 1});
     case Motion::Close: return sample(100, {0, .08f, .24f, .52f, 1});
@@ -741,6 +744,14 @@ struct Picture {
     u64 start = 0, below = 0;
     bool minimized = false, maximized = false, active = false, seen = false;
 
+    bool dropdown = false, above = false;
+
+    Rect collapsed(Rect b) const {
+        if (above) b.top = b.bottom - 1;
+        else b.bottom = b.top + 1;
+        return b;
+    }
+
     void begin(Motion next, Rect a, Rect b, u64 now) {
         kind = next;
         start = now;
@@ -749,13 +760,24 @@ struct Picture {
     }
 
     void step(u64 now) {
-        float p = progress(kind, now - start);
+        float p = progress(kind, now - start, dropdown);
         auto at = [p](int a, int b) { return int(std::lround(a + (b - a) * p)); };
         box = {at(from.left, to.left), at(from.top, to.top), at(from.right, to.right), at(from.bottom, to.bottom)};
         if (p >= 1) kind = Motion::Still;
     }
 
     void draw(Rect clip) const {
+        if (dropdown) {
+            // Reveal rows at their real size, without changing the control's
+            // layout, item positions or mouse capture.
+            clip = intersect(clip, intersect(box, source));
+            if (clip.empty()) return;
+            for (int y = clip.top; y < clip.bottom; ++y)
+                std::memcpy(frame_pixels() + size_t(y) * g_to.w + clip.left,
+                            pixels.data() + size_t(y - source.top) * source.width() + (clip.left - source.left),
+                            size_t(clip.width()) * 4);
+            return;
+        }
         // Pixel-centred bilinear sampling keeps text stable during small changes in scale.
         auto coord = [](int i, int src, int dst) {
             return std::clamp(int((2LL * i + 1) * src * 128 / dst) - 128, 0, (src - 1) * 256);
@@ -800,9 +822,10 @@ void update_motion(Rect& dirty) {
     // Budget three screens for visible images, in foreground order.
     size_t budget = std::min<size_t>(3ull * width * height, 12u << 20);
     for (Window* w = desktop()->first_child(); w; w = w->next()) {
-        if (!w->visible() || w->destroying || w->server_proc || view_of(w) || w->layered || w->has_shape ||
-            (w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & (WS_EX_TOOLWINDOW | 0x08000000)) ||
+        if (!w->visible() || w->destroying || w->server_proc || view_of(w) || !w->opaque_frame() || w->has_shape ||
             shells_own(w) || see_through(w)) continue;
+        const bool list = w->cls && w->cls->name == u"ComboLBox";
+        if (!list && ((w->style() & WS_CAPTION) != WS_CAPTION || (w->exstyle() & (WS_EX_TOOLWINDOW | 0x08000000)))) continue;
         bool mini = w->style() & WS_MINIMIZE, maxi = w->style() & WS_MAXIMIZE;
         auto& p = pictures[w->hwnd];
         p.seen = true;
@@ -817,7 +840,7 @@ void update_motion(Rect& dirty) {
         b = intersect(b, screen);
         size_t count = size_t(b.width()) * b.height();
         const Rect wr = w->rect();
-        if (b.width() < dp(32) || b.height() < dp(32) || count > budget ||
+        if (b.empty() || (!list && (b.width() < dp(32) || b.height() < dp(32))) || count > budget ||
             b.right - wr.left > w->surf_w || b.bottom - wr.top > w->surf_h) {
             if (p.kind != Motion::Still) dirty = unite(dirty, shadow_bounds(p.box));
             // Eviction or a move off-screen must not look like another launch.
@@ -834,7 +857,16 @@ void update_motion(Rect& dirty) {
         bool first = p.source.empty();
         bool moved = first || p.source.left != b.left || p.source.top != b.top ||
                      p.source.right != b.right || p.source.bottom != b.bottom;
+        p.dropdown = list;
         if (resized || (!first && p.pixels.empty() && !p.minimized)) p.box = b;
+        else if (list && (first || p.kind == Motion::Close)) {
+            // The focus can be the combo's edit child. The edge touching
+            // the control stays fixed when the list opens above it.
+            Queue* q = find_queue(w->tid);
+            Window* focus = q ? window(q->focus) : nullptr;
+            p.above = focus && focus != w && b.bottom <= focus->rect().top + dp(2);
+            p.begin(Motion::Open, first || moved ? p.collapsed(b) : p.box, b, now);
+        }
         else if (p.kind == Motion::Close || (p.minimized && p.kind == Motion::Minimize))
             p.begin(Motion::Restore, p.box, b, now);
         else if (p.minimized) p.begin(Motion::Restore, task_icon(w, b), b, now);
@@ -884,7 +916,7 @@ void update_motion(Rect& dirty) {
             }
         }
         if (!p.seen && !p.minimized && !p.pixels.empty() && p.kind != Motion::Close)
-            p.begin(Motion::Close, p.box, inset_picture(p.box, 5), now);
+            p.begin(Motion::Close, p.box, p.dropdown ? p.collapsed(p.box) : inset_picture(p.box, 5), now);
         if (p.kind != Motion::Still) {
             dirty = unite(dirty, shadow_bounds(p.box));
             auto kind = p.kind;
@@ -974,9 +1006,10 @@ void compose(const Rect& dirty) {
     for (size_t i = later.size(); i-- > 0;)
         for (const Rect& r : later[i].r) {
             if (!later[i].frame.empty()) {
-                if (Picture* p = later[i].image)
-                    compose_frame(p->active, p->box, r, [&](Rect area) { p->draw(area); });
-                else {
+                if (Picture* p = later[i].image) {
+                    if (p->dropdown) p->draw(r);
+                    else compose_frame(p->active, p->box, r, [&](Rect area) { p->draw(area); });
+                } else {
                     Window* w = later[i].w;
                     compose_frame(w->nc_active, later[i].frame, r, [&](Rect area) { opaque_window(w, area); });
                 }
