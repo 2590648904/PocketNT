@@ -21,6 +21,7 @@
 - **Programs that wait for a pipe of messages** find it ([#1081](https://github.com/everettjf/PocketNT/issues/1081)).
 - **The Startup folder works**: what is in it starts with Windows, and so do screen readers such as NVDA that are set to start after signing in ([#1049](https://github.com/everettjf/PocketNT/issues/1049)).
 - **Programs start faster where large ones are installed**, such as Visual Studio or Office: changes to the registry are tidied up sooner, which every program reads when it starts.
+- **x64 games on newer phones** no longer end with `c000008e` when they take the logarithm of 0, as some did while loading a world or a room (#1144, #1165).
 - **DISM** has its files. This is for a Windows that is installed from now on; what is there already is not changed ([#1143](https://github.com/everettjf/PocketNT/issues/1143)).
 - **Programs see who they are**: one that is installed as a package learns its name and its place from Windows, and others are told clearly that they are none. By Tushar-AI-Dev, [#1060](https://github.com/everettjf/PocketNT/pull/1060), [#1061](https://github.com/everettjf/PocketNT/pull/1061), [#1062](https://github.com/everettjf/PocketNT/pull/1062).
 - **Large pictures take less memory** where nothing is drawn on them, and Start closes when the display scale changes. By VdanielVPL, [#1096](https://github.com/everettjf/PocketNT/pull/1096), [#1097](https://github.com/everettjf/PocketNT/pull/1097).

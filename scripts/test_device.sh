@@ -111,6 +111,7 @@ if command -v zig >/dev/null; then
     guest killed
     guest crashlog
     guest dying
+    guest unmasked
     guest threadends -lntdll
     guest earlystop
     guest known -luser32 tests/guest/src/known.rc

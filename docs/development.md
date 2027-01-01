@@ -280,6 +280,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `killed` | Threads are terminated while their code is being translated, and new code still runs |
 | `crashlog` | Programs end by mistake in eight ways, and the kernel writes down which one, what it was and where |
 | `dying` | Handles are taken out of programs that are just ending, and the session goes on |
+| `unmasked` | A thread starts with no exception of floating point wanted, in x64 programs, too |
 | `readback` | x64 code that reads after it has written does not wait for the write, unless the processor is too old for that |
 | `threadends` | Threads leave no memory behind, whichever way they end, so that a 32-bit program does not run out of room for new ones |
 | `earlystop` | Threads can be suspended and looked at from their first moment on, while the processors are busy |
