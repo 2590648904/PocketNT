@@ -314,11 +314,9 @@ struct Slot {
 struct BarLayout {
     int first = 0, right = 0;
     int button = 0, search_w = 0, pin_w = 0, end = 0, clock = 0, icon = 0, status_w = 0, lang_w = 0, tray = 0, arrow = 0;
+    status::Room status = status::Room::Some;
     std::vector<Slot> slots;
 };
-
-// On a phone that is held upright the windows need the room more.
-static bool percent_shown() { return bar().right - 2 * g_edge >= px(600); }
 
 static BarLayout compute_layout() {
     RECT all = bar();
@@ -331,8 +329,15 @@ static BarLayout compute_layout() {
     l.clock = g_clock_width;
     l.icon = px(g_small ? 26 : 30);
     l.tray = tray::on_bar() * l.icon;
-    l.status_w = status::width(percent_shown());
     l.lang_w = g_lang_width;
+    // On a phone that is held upright the windows need the room more than the numbers, and where things are shown large there is hardly any.
+    const int wide = all.right - 2 * g_edge;
+    if (wide >= px(600)) l.status = status::Room::Much;
+    const auto left = [&] { return wide - 3 * l.button - l.search_w - l.end - l.clock - status::width(l.status) - l.lang_w - l.tray; };  // for the windows
+    if (left() < px(100)) l.search_w = 0;
+    if (left() < px(60)) l.status = status::Room::Little;
+    if (left() < px(60)) l.button = px(36);
+    l.status_w = status::width(l.status);
     all.right -= g_edge;
     l.arrow = tray::count() > tray::on_bar() ? l.icon : 0;
     l.right = all.right - l.end - l.clock - l.status_w - l.lang_w - l.tray - l.arrow - px(4);
@@ -409,8 +414,11 @@ static BarLayout compute_layout() {
                 l.slots.push_back({-1, {b.window}, false, b.alert, 0, 0});
             }
         }
+        // Programs that are only pinned are in Start as well: the last of them make room for what runs.
+        for (size_t i = l.slots.size(); i-- > 0 && static_cast<int>(l.slots.size()) * px(24) > avail;)
+            if (l.slots[i].windows.empty()) l.slots.erase(l.slots.begin() + static_cast<ptrdiff_t>(i));
         const int n = static_cast<int>(l.slots.size());
-        const int each = n ? std::min(l.pin_w, std::max(px(24), avail / n)) : l.pin_w;
+        const int each = n ? std::min(l.pin_w, avail / n) : l.pin_w;
         for (Slot &s : l.slots) s.w = each;
     }
 
@@ -688,7 +696,7 @@ static void draw(HDC to) {
             c.round({x, y, x + pane, y + pane}, px(1), ui::kAccent);
         }
 
-    if (g_search_box) {
+    if (layout.search_w) {
         RECT sr = rect_of(layout, {Part::Search});
         RECT pill{sr.left + px(4), sr.top + px(g_small ? 4 : 6), sr.right - px(4), sr.bottom - px(g_small ? 4 : 6)};
         const int rad = (pill.bottom - pill.top) / 2;
@@ -754,7 +762,7 @@ static void draw(HDC to) {
         c.icon(tray::icon(i), (r.left + r.right - side) / 2, (r.bottom - side) / 2, side);
     }
 
-    status::draw(c, rect_of(layout, {Part::Status}), g_hover.part == Part::Status, percent_shown());
+    status::draw(c, rect_of(layout, {Part::Status}), g_hover.part == Part::Status, layout.status);
     if (g_lang[0]) c.text(g_lang, rect_of(layout, {Part::Lang}), ui::kText, ui::font(12), DT_CENTER);
 
     wchar_t time[40], date[40];

@@ -566,7 +566,8 @@ struct Layout {
 
 static Layout layout_of(const Snapshot &s) {
     Layout l{};
-    l.w = px(kPopupW);
+    const RECT screen = ui::work_area();
+    l.w = std::min<int>(px(kPopupW), screen.right - screen.left - 2 * px(12));
     l.mixer = g_mixer_view;
     const int pad = px(14), gap = px(8);
     const int row_h = px(34);
@@ -1156,20 +1157,27 @@ bool refresh() {
     return bar_changed;
 }
 
-int width(bool percent) {
+int width(Room room) {
+    if (room == Room::Little) return px(8) + px(24);
     int w = px(8) + px(22) + px(22);  // the network and the volume
-    if (g_now.battery >= 0) w += px(26) + (percent ? px(32) : 0);
+    if (g_now.battery >= 0) w += px(26) + (room == Room::Much ? px(32) : 0);
     return w;
 }
 
-void draw(Canvas &c, const RECT &r, bool hover, bool percent) {
+void draw(Canvas &c, const RECT &r, bool hover, Room room) {
     if (g_shown || hover) {
         c.round({r.left + px(2), r.top + px(3), r.right - px(2), r.bottom - px(3)}, px(4),
                 g_shown ? ui::kActive : ui::kHover);
     }
     int x = r.left + px(4);
+    const auto battery = [&] {
+        c.symbol(battery_glyph(g_now.battery, g_now.charging, g_now.battery_saver), {x, r.top, x + px(24), r.bottom},
+                 g_now.charging || g_now.battery_saver ? ui::kAccent : ui::kText, 20);
+    };
+    if (room == Room::Little && g_now.battery >= 0) return battery();
     c.symbol(net_glyph(g_now.net, g_now.net_bars), {x, r.top, x + px(22), r.bottom},
              g_now.net == NetKind::Offline ? ui::kFaint : ui::kText, 15);
+    if (room == Room::Little) return;
     x += px(22);
 
     c.symbol(volume_glyph(g_now.volume, g_now.muted), {x, r.top, x + px(22), r.bottom},
@@ -1177,9 +1185,8 @@ void draw(Canvas &c, const RECT &r, bool hover, bool percent) {
     x += px(22);
 
     if (g_now.battery >= 0) {
-        c.symbol(battery_glyph(g_now.battery, g_now.charging, g_now.battery_saver), {x, r.top, x + px(24), r.bottom},
-                 g_now.charging || g_now.battery_saver ? ui::kAccent : ui::kText, 20);
-        if (!percent) return;
+        battery();
+        if (room != Room::Much) return;
         x += px(26);
         wchar_t pct[12];
         wsprintfW(pct, L"%d%%", g_now.battery);

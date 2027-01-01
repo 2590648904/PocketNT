@@ -6,8 +6,9 @@ namespace status {
 
 void init();
 bool refresh();          // polls battery, volume and network; true if what is shown on the taskbar changed
-int width(bool percent);  // on the taskbar, with what is left of the battery as a number or only as a picture
-void draw(Canvas &c, const RECT &r, bool hover, bool percent);
+enum class Room { Little, Some, Much };  // on the taskbar: for one picture, for all of them, or also for what is left of the battery as a number
+int width(Room room);
+void draw(Canvas &c, const RECT &r, bool hover, Room room);
 void tip(wchar_t *out, int cap);
 bool shown();            // whether the quick-status flyout is open
 void toggle();           // opens or closes the quick-status flyout
