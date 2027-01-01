@@ -116,7 +116,7 @@ private:
         Kind kind = Kind::Texture;
         Dim dim = Unknown;
         T t = F;
-        u32 image = 0, var = 0, stride = 0;
+        u32 image = 0, var = 0, stride = 0, words = 1;
         u32 parts = 1;  // of a typed buffer
         u32 counter = 0;
     };
@@ -1284,7 +1284,8 @@ private:
             r.t = U;
             r.stride = op == DCL_TGSM_STRUCTURED ? code_[at_] : 0;
             u32 bytes = r.stride ? r.stride * code_[at_ + 1] : code_[at_];
-            r.var = m_.global(Workgroup, m_.array(m_.uint(), std::max(1u, bytes / 4)));
+            r.words = std::max(1u, bytes / 4);
+            r.var = m_.global(Workgroup, m_.array(m_.uint(), r.words));
             groups_[o.idx[0].imm] = r;
             break;
         }
@@ -1910,7 +1911,8 @@ private:
         return m_.op(OpShiftRightLogical, m_.uint(), {v, m_.cu(2)});
     }
     u32 word_pointer(const Operand& res, const Resource& r, u32 at) {
-        if (res.type == THREAD_GROUP_SHARED_MEMORY) return m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, at});
+        if (res.type == THREAD_GROUP_SHARED_MEMORY)  // within it: see within()
+            return m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, m_.glsl(spv::UMin, m_.uint(), {at, m_.cu(r.words - 1)})});
         return m_.op(OpAccessChain, m_.pointer(StorageBuffer, m_.uint()), {r.var, m_.cu(0), at});
     }
     u32 plus(u32 a, u32 k) { return k ? m_.op(OpIAdd, m_.uint(), {a, m_.cu(k)}) : a; }
