@@ -9,3 +9,4 @@ with a caption: client at 0,0; in the work area: no
 an ordinary one: client at 258,171; in the work area: yes
 0x0: 0
 exit code 0
+[exit 0]

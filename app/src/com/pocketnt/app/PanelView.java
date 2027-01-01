@@ -1812,7 +1812,7 @@ final class PanelView extends View {
     private void matchKeyboard() {
         Configuration c = getResources().getConfiguration();
         boolean keys = c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO;
-        composeKeys(keys && !externalTouchpad && !caret.isEmpty() && composes());
+        composeKeys(keys && !externalTouchpad && !keysForWindows && !caret.isEmpty() && composes());
         if (onlyAsked || externalTouchpad || keys) return;
         if (caret.isEmpty()) {
             if (byItself && keyboardWanted) showKeyboard(false);
@@ -1823,6 +1823,21 @@ final class PanelView extends View {
             tapTime = 0;
             showKeyboard(true);
         }
+    }
+
+    private boolean keysForWindows;  // no letter of a keyboard with keys goes to Android's input method
+
+    void keysForWindows(boolean on) {
+        keysForWindows = on;
+        matchKeyboard();
+    }
+
+    static boolean hasKeyboard() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d != null && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) return true;
+        }
+        return false;
     }
 
     private boolean composingKeys;  // the letters of a keyboard with keys go to the input method first, and none is on the screen
@@ -1914,7 +1929,17 @@ final class PanelView extends View {
     @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
         if (link == null || !fromKeyboard(event) || event.isSystem()) return super.onKeyPreIme(keyCode, event);
-        if (event.getAction() == KeyEvent.ACTION_UP) return held.containsKey(keyCode) && onKeyUp(keyCode, event);
+        final boolean first = (keyboardWanted || composingKeys) && !keysForWindows && composes();  // the input method has the first look
+        final boolean shift = keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT;
+        // Shift is for both: a tap of it alone switches many input methods between two scripts.
+        if (event.getAction() == KeyEvent.ACTION_UP) return held.containsKey(keyCode) && onKeyUp(keyCode, event) && !(shift && first);
+        if (keyCode == KeyEvent.KEYCODE_SPACE && event.isCtrlPressed() && event.isAltPressed()) {
+            if (event.getRepeatCount() == 0) {
+                link.key(0, true);
+                toggleKeyboard();
+            }
+            return true;
+        }
         if (layoutSwitchChord(event)) {
             link.key(0, true);  // cancel a tap of Alt or a pending Windows chord even if the IME takes Space
             removeCallbacks(matchKeyboard);
@@ -1922,12 +1947,17 @@ final class PanelView extends View {
             return false;
         }
         // Either key can come first. If the IME takes Shift, Windows only sees Alt or Ctrl.
-        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
-                || keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
+        if (shift) return onKeyDown(keyCode, event) && !first;
+        if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
                 || keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT)
             return onKeyDown(keyCode, event);
         if (!composing.isEmpty() || virtualKey(keyCode) == 0) return false;
-        if ((keyboardWanted || composingKeys) && !commandHeld(event)
+        // Some show what they compose in a window of their own and do not tell: Backspace, Esc and the arrows may be for that.
+        // What they do not want comes to onKeyDown.
+        if (first && !commandHeld(event) && (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_ENTER
+                || (keyCode >= KeyEvent.KEYCODE_DPAD_UP && keyCode <= KeyEvent.KEYCODE_DPAD_RIGHT)
+                || keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) return false;
+        if ((keyboardWanted || composingKeys) && !keysForWindows && !commandHeld(event)
                 && (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_CAPS_LOCK || event.getUnicodeChar() != 0))
             return false;
         return onKeyDown(keyCode, event);
@@ -1936,6 +1966,9 @@ final class PanelView extends View {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (link == null) return super.onKeyDown(keyCode, event);
+        // Shift, which Windows has already when the input method lets it through.
+        if (fromKeyboard(event) && event.getRepeatCount() == 0 && held.containsKey(keyCode)
+                && (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT)) return true;
         if (handleKeyDown(link, held, keyCode, event)) return true;
         return super.onKeyDown(keyCode, event);
     }
