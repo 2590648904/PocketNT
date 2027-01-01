@@ -421,6 +421,7 @@ void init_device() {
     if (lacks("geometry")) f.features.geometryShader = VK_FALSE;
     g_no_geometry = !f.features.geometryShader;
     if (g_no_geometry) dxbc::no_geometry();
+    if (f.features.shaderStorageImageReadWithoutFormat && !lacks("anyimage")) dxbc::any_image();
     if (!f.features.multiViewport) dxbc::one_viewport();
     dxbc::clip_in_pixels(!f.features.shaderClipDistance, !f.features.shaderCullDistance);
     g_can = f.features;
@@ -506,6 +507,7 @@ void init_device() {
     g_header->max_samples = s & 0xE;
     g_header->level_11_1 = g_can.logicOp && g_can.fragmentStoresAndAtomics;
     g_header->wireframe = g_can.fillModeNonSolid;
+    g_header->loads = g_can.shaderStorageImageReadWithoutFormat && !lacks("anyimage");
     g_header->timestamp_frequency = u64(1e9 / g_props.limits.timestampPeriod);
 #ifdef __ANDROID__
     if (p_android) g_header->direct_present = 1;

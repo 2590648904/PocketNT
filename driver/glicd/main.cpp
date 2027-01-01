@@ -543,11 +543,11 @@ static HGLRC WINAPI create_context(HDC dc, HGLRC share, const int* what) {
         case 0x2093: case 0x2094: case 0x2097: case 0x31B3: case 0x8256: break;  // LAYER_PLANE, FLAGS and hints
         default: return SetLastError(ERROR_INVALID_PARAMETER), nullptr;
         }
-    if (w.major > 3 || (w.major == 3 && w.minor > 3)) {
+    if (w.major > 4 || (w.major == 4 && w.minor > 3) || (w.major == 3 && w.minor > 3)) {
         say("[pntgl] OpenGL %d.%d is asked for and not there", w.major, w.minor);
         return SetLastError(0xC0070000 | 0x2095 /*ERROR_INVALID_VERSION_ARB*/), nullptr;
     }
-    w.core = w.major == 3 && w.minor >= 2 && profile & 1;
+    w.core = (w.major > 3 || (w.major == 3 && w.minor >= 2)) && profile & 1;
     const HMODULE gl = GetModuleHandleW(L"opengl32.dll");
     const auto make = reinterpret_cast<HGLRC(WINAPI*)(HDC)>(GetProcAddress(gl, "wglCreateContext"));
     const auto drop = reinterpret_cast<BOOL(WINAPI*)(HGLRC)>(GetProcAddress(gl, "wglDeleteContext"));
@@ -653,7 +653,10 @@ DHGLRC WINAPI DrvCreateLayerContext(HDC dc, INT layer) {
     if (layer || !s || !s->format || !Device::get()) return 0;
     auto c = new Context;
     c->format = s->format;
-    if (const Wish* w = static_cast<Wish*>(TlsGetValue(wish_slot))) c->core = w->core;
+    if (const Wish* w = static_cast<Wish*>(TlsGetValue(wish_slot))) {
+        c->core = w->core;
+        if (w->major > 3) c->major = 4, c->minor = 3;
+    }
     return reinterpret_cast<DHGLRC>(c);
 }
 DHGLRC WINAPI DrvCreateContext(HDC dc) { return DrvCreateLayerContext(dc, 0); }

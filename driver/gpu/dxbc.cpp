@@ -9,7 +9,7 @@
 namespace dxbc {
 namespace {
 
-bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false;
+bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false, g_any_image = false;
 u32 g_view_bits = 27;
 
 using namespace spv;
@@ -1242,7 +1242,8 @@ private:
             r.t = return_type(code_[at_]);
             r.kind = d == Buffer ? Kind::ImageBuffer : Kind::Image;
             u32 format = 0;
-            if (uav_use_[i]) format = r.t == F ? 3 : r.t == I ? 24 : 33;  // R32f, R32i, R32ui: only those can be read
+            if (uav_use_[i] == 1 && g_any_image) m_.cap(55), m_.cap(56);      // StorageImageReadWithoutFormat
+            else if (uav_use_[i]) format = r.t == F ? 3 : r.t == I ? 24 : 33;  // R32f, R32i, R32ui: only those can be read
             else m_.cap(56);                                              // StorageImageWriteWithoutFormat
             r.image = image_type(d, r.t, true, format);
             r.var = m_.global(UniformConstant, r.image);
@@ -2474,6 +2475,7 @@ void texels_in_view(u32 log2) { g_view_bits = log2; }
 void kill_pixels() { g_kill = true; }
 void clip_in_pixels(bool clip, bool cull) { g_no_clip = clip, g_no_cull = cull; }
 void work_on_inputs() { g_work = true; }
+void any_image() { g_any_image = true; }
 void no_geometry() { g_no_geometry = true; }
 void one_viewport() { g_one_viewport = true; }
 
