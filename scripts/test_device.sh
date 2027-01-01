@@ -242,6 +242,7 @@ if command -v zig >/dev/null; then
     guest todesktop -luser32
     guest reframe -luser32 -lgdi32
     guest layers -luser32 -lgdi32
+    guest movingwall -luser32 -lgdi32
     guest menuvisuals -ld3d11 -ldxgi -ldcomp -lgdi32 -luser32
     guest folders -lshell32 -lole32 -luuid
     guest records -lole32 -loleaut32 -luuid
@@ -301,6 +302,7 @@ for n in "${names[@]}"; do
         [ "$n" = dpi ] && env+=" POCKETNT_DPI=192 POCKETNT_SCREEN_SIZE=2560x1600"
         [ "$n" = gpu ] && env+=" POCKETNT_GPU_LACKS=transcode"  # its block scenes compare random bytes with WARP
         [[ $n == powersettings || $n == typing ]] && env+=" POCKETNT_INPUT=rootfs/t/input.txt"
+        [ "$n" = movingwall ] && env+=" POCKETNT_DPI=96 POCKETNT_SCREEN_SIZE=1280x800"
         [ "$n" = langswitch ] && env+=" POCKETNT_KEYBOARD=00000409,00000419 POCKETNT_KEYBOARD_EXTRA=00000409,0000040D,0002040D POCKETNT_CTRL_SHIFT_LAYOUT=1 POCKETNT_INPUT=rootfs/t/input.txt"
         [ "$n" = crashlog ] && env+=" POCKETNT_VERSION=9.9.9 POCKETNT_CRASHES=$PNT_DIR/rootfs/t/crashes.txt" && adb shell "rm -f $PNT_DIR/rootfs/t/crashes.txt" </dev/null
         [ "$n" = direction ] && env+=" POCKETNT_KEYBOARD=00000409,0000040D,0002040D POCKETNT_INPUT=rootfs/t/input.txt"
