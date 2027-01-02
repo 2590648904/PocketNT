@@ -125,8 +125,9 @@ u32 Client::flush(bool wake_now) {
 }
 
 bool Client::wait(u32 serial) {
+    if (lost()) return false;
     const bool flushed = int(serial - serial_) >= 0;
-    if (!flushed && done(serial)) return true;
+    if (!flushed && done(serial)) return !lost();
     if (flushed) {
         flush(!wait_wakes_);
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
@@ -137,7 +138,7 @@ bool Client::wait(u32 serial) {
     }
     if (!__atomic_load_n(&header_->sleeping, __ATOMIC_RELAXED)) {
         for (int i = 0; i < 500; ++i) {
-            if (done(serial)) return true;
+            if (done(serial)) return !lost();
             YieldProcessor();
         }
     }
@@ -145,9 +146,9 @@ bool Client::wait(u32 serial) {
         if (lost()) return false;
         u32 b = 1000;
         u64 p = 0;
-        escape(gpu::Escape::Wait, serial, b, p);
+        if (!escape(gpu::Escape::Wait, serial, b, p)) return false;
     }
-    return true;
+    return !lost();
 }
 
 u32 Client::add_arena(gpu::ArenaKind kind, u64 size) {
@@ -163,8 +164,9 @@ u32 Client::add_arena(gpu::ArenaKind kind, u64 size) {
 }
 
 void Client::reclaim() {
-    if (!used_count_) return;
+    if (!used_count_ || lost()) return;
     cached_completed_ = __atomic_load_n(&header_->completed, __ATOMIC_ACQUIRE);
+    if (lost()) return;  // the server can advance completed when it exits without retiring work
     const u32 mask = u32(used_.size() - 1);
     while (used_count_ && int(cached_completed_ - used_[used_head_].serial) >= 0) {
         const Slice s = used_[used_head_].slice;
@@ -191,18 +193,48 @@ void Client::reclaim() {
 }
 
 Slice Client::take(u32 size, gpu::ArenaKind kind) {
+    if (lost()) return {};
     Pool& p = pools_[kind];
     if (size < 256) size = 256;
     if (size <= kLargest) {
         u32 c = 32 - u32(__builtin_clz(size - 1));  // rounded up to a power of two
         size = 1u << c;
-        auto& f = p.free[c - 8];
-        if (f.empty()) reclaim();
-        if (f.empty() && used_bytes_ > 256u << 20 && used_count_) wait(used_[used_head_].serial), reclaim();
-        if (!f.empty()) {
-            Slice s = f.back();
-            f.pop_back();
-            return s;
+        if (p.free[c - 8].empty()) reclaim();
+        if (lost()) return {};
+        auto take_free = [&]() -> Slice {
+            // Preserve the bump and larger buckets until growth would be necessary.
+            const u32 last = p.bump.size < size ? u32(__builtin_ctz(kLargest)) : c;
+            for (u32 b = c; b <= last; ++b) {
+                auto& f = p.free[b - 8];
+                if (f.empty()) continue;
+                Slice s = f.back();
+                f.pop_back();
+                while (b > c) {
+                    --b;
+                    s.size /= 2;
+                    p.free[b - 8].push_back({s.arena, s.offset + s.size, s.size, s.kind});
+                }
+                return s;
+            }
+            if (p.bump.size >= size) return {};
+            // These ranges belong to this pool and contain only retired slices
+            // or untouched arena space. Leave their remaining bytes available.
+            for (size_t i = 0; i < p.big.size(); ++i) {
+                Range& r = p.big[i];
+                if (r.size < size) continue;
+                Slice s{r.arena, r.offset, size, u8(kind)};
+                r.offset += size, r.size -= size;
+                if (!r.size) p.big.erase(p.big.begin() + long(i));
+                return s;
+            }
+            return {};
+        };
+        if (Slice s = take_free()) return s;
+        if (used_bytes_ > 256u << 20 && used_count_) {
+            if (!wait(used_[used_head_].serial)) return {};
+            reclaim();
+            if (lost()) return {};
+            if (Slice s = take_free()) return s;
         }
         if (p.bump.size < size) {  // what is left of the old one goes to the lists
             while (p.bump.size >= 256) {
@@ -220,7 +252,7 @@ Slice Client::take(u32 size, gpu::ArenaKind kind) {
         return s;
     }
     size = (size + 0xFFFF) & ~0xFFFFu;
-    for (int pass = 0; pass < 3; ++pass) {
+    for (int pass = 0; ; ++pass) {
         for (size_t i = 0; i < p.big.size(); ++i) {
             Range& r = p.big[i];
             if (r.size < size) continue;
@@ -231,15 +263,20 @@ Slice Client::take(u32 size, gpu::ArenaKind kind) {
         }
         if (pass == 0) {
             reclaim();
-            if (used_bytes_ > 256u << 20 && used_count_) wait(used_[used_head_].serial), reclaim();
-        } else if (pass == 1) {
+            if (lost()) return {};
+            // Search reclaimed/coalesced ranges before forcing a submission.
+        } else if (pass == 1 && used_bytes_ > 256u << 20 && used_count_) {
+            if (!wait(used_[used_head_].serial)) return {};
+            reclaim();
+            if (lost()) return {};
+        } else {
             u32 room = size > kArena - gpu::kArenaTail ? size : kArena - gpu::kArenaTail;
             u32 a = add_arena(kind, u64(room) + gpu::kArenaTail);
             if (!a) return {};
-            p.big.push_back({a, 0, room});
+            if (room > size) p.big.push_back({a, size, room - size});
+            return {a, 0, size, u8(kind)};
         }
     }
-    return {};
 }
 
 void Client::give(const Slice& s) {
