@@ -9,7 +9,7 @@
 namespace dxbc {
 namespace {
 
-bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false, g_any_image = false;
+bool g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false, g_any_image = false;
 u32 g_view_bits = 27;
 
 using namespace spv;
@@ -116,7 +116,7 @@ private:
         Kind kind = Kind::Texture;
         Dim dim = Unknown;
         T t = F;
-        u32 image = 0, var = 0, stride = 0, words = 1;
+        u32 image = 0, var = 0, stride = 0, words = 0;
         u32 parts = 1;  // of a typed buffer
         u32 counter = 0;
     };
@@ -186,10 +186,26 @@ private:
         return opcode(t) == CUSTOMDATA ? std::max(2u, code_[at + 1]) : std::max(1u, t >> 24 & 0x7F);
     }
 
+    void check_constant_buffer(u32 at) {
+        u32 words = length(at);
+        if (words < 4 || words > end_ - at) fail("invalid constant buffer declaration length");
+        // The opcode and operand may both have extensions. Leave two immediate indices for cb#[rows].
+        u32 indices = at + words - 2;
+        auto next_token = [&](u32 pos) {
+            while (pos < indices && code_[pos] >> 31) ++pos;
+            if (pos == indices) fail("truncated constant buffer declaration");
+            return pos + 1;
+        };
+        u32 arg = next_token(at), t = code_[arg];
+        if (next_token(arg) != indices || (t >> 12 & 0xff) != CONSTANT_BUFFER || (t >> 20 & 3) != 2 || (t >> 22 & 0x3f))
+            fail("invalid constant buffer declaration");
+    }
+
     void prescan() {
         if (inner_ && stage_ == Stage::Geometry) index_in_ = true;  // its inputs are in an array of ours
         for (u32 at = 2; at < end_; at += length(at)) {
             u32 op = opcode(code_[at]);
+            if (op == DCL_CONSTANT_BUFFER) check_constant_buffer(at);
             if (op == CALL || op == CALLC || op == LABEL) calls_ = true;
             if (op == DCL_INDEX_RANGE) {
                 u32 save = at_;
@@ -1145,10 +1161,10 @@ private:
 
     // ---- declarations ----
 
-    void slot(Kind k, Dim d, u32 i, u32 base, u32 var, u32 count = 1) {
+    void slot(Kind k, Dim d, u32 i, u32 base, u32 var, u32 count = 1, u32 bytes = 0) {
         m_.decorate(var, DescriptorSet, {set_});
         m_.decorate(var, Binding, {base + i});
-        info_.slots.push_back({k, d, u8(i), base + i, count});
+        info_.slots.push_back({k, d, u8(i), base + i, count, bytes});
     }
 
     u32 image_type(Dim d, T t, bool storage, u32 format) {
@@ -1194,14 +1210,17 @@ private:
         case DCL_CONSTANT_BUFFER: {
             Operand o = operand();
             u32 i = o.idx[0].imm, n = o.idx[1].imm;
-            if (!n) n = 4096;
+            if (i >= kSamplers - kConstants) fail("constant buffer slot out of range");
+            if (cbs_.contains(i)) fail("duplicate constant buffer declaration");
+            if (!n) n = 4096;  // unspecified size uses the full buffer
+            if (n > 4096) fail("constant buffer size out of range");
             u32 a = m_.own_type(OpTypeArray, {m_.f32(4), m_.cu(n)});
             m_.decorate(a, ArrayStride, {16});
             u32 s = m_.own_type(OpTypeStruct, {a});
             m_.decorate(s, Block);
             m_.decorate_member(s, 0, Offset, {0});
             u32 v = m_.global(Uniform, s);
-            slot(Kind::Constants, Buffer, i, kConstants, v);
+            slot(Kind::Constants, Buffer, i, kConstants, v, 1, n * 16);
             cbs_[i] = v;
             break;
         }
@@ -1222,6 +1241,8 @@ private:
             r.kind = d == Buffer ? Kind::TypedBuffer : Kind::Texture;
             r.image = image_type(d, r.t, false, 0);
             if (auto it = key_.texels.find(i); d == Buffer && it != key_.texels.end()) r.parts = it->second.parts;
+            if (d == Buffer && (!r.parts || r.parts > kMostParts || g_view_bits >= 32 ||
+                                (uint64_t(r.parts - 1) << g_view_bits) > UINT32_MAX)) fail("invalid typed buffer parts");
             r.var = m_.global(UniformConstant, r.parts > 1 ? m_.array(r.image, r.parts) : r.image);
             slot(r.kind, d, i, kResources, r.var, r.parts);
             srvs_[i] = r;
@@ -1235,6 +1256,7 @@ private:
             r.kind = Kind::RawBuffer;
             r.t = U;
             r.stride = op == DCL_RESOURCE_STRUCTURED ? code_[at_] : 0;
+            if (op == DCL_RESOURCE_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
             r.var = m_.global(StorageBuffer, words_block(true));
             slot(r.kind, Buffer, i, kResources, r.var);
             srvs_[i] = r;
@@ -1267,6 +1289,7 @@ private:
             r.kind = Kind::RwBuffer;
             r.t = U;
             r.stride = op == DCL_UAV_STRUCTURED ? code_[at_] : 0;
+            if (op == DCL_UAV_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
             r.var = m_.global(StorageBuffer, words_block(false));
             if (token >> 16 & 1) m_.decorate(r.var, Coherent);
             slot(r.kind, Buffer, i, kUavs, r.var);
@@ -1283,8 +1306,10 @@ private:
             Resource r;
             r.t = U;
             r.stride = op == DCL_TGSM_STRUCTURED ? code_[at_] : 0;
-            u32 bytes = r.stride ? r.stride * code_[at_ + 1] : code_[at_];
-            r.words = std::max(1u, bytes / 4);
+            if (op == DCL_TGSM_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
+            uint64_t bytes = r.stride ? uint64_t(r.stride) * code_[at_ + 1] : code_[at_];
+            if (bytes > UINT32_MAX) fail("group shared size overflow");
+            r.words = std::max(1u, u32(bytes / 4));
             r.var = m_.global(Workgroup, m_.array(m_.uint(), r.words));
             groups_[o.idx[0].imm] = r;
             break;
@@ -1660,6 +1685,20 @@ private:
         return false;
     }
 
+    // Branch before the access: selecting zero afterwards still issues the access.
+    // The body can end in another merge, for example a split typed-buffer view.
+    template<class Emit>
+    u32 guarded(u32 in, u32 result_type, Emit emit) {
+        const u32 before = m_.current_label(), yes = m_.id(), merge = m_.id();
+        m_.put(OpSelectionMerge, {merge, 0});
+        m_.put(OpBranchConditional, {in, yes, merge});
+        m_.label(yes);
+        u32 value = emit(), after = m_.current_label();
+        m_.put(OpBranch, {merge});
+        m_.label(merge);
+        return result_type ? m_.op(OpPhi, result_type, {value, after, m_.null(result_type), before}) : 0;
+    }
+
     // ---- textures ----
 
     static u32 coords(Dim d) {
@@ -1686,11 +1725,50 @@ private:
     u32 image(const Resource& r, u32 part = 0) {
         return m_.op(OpLoad, r.image, {r.parts > 1 ? m_.op(OpAccessChain, m_.pointer(UniformConstant, r.image), {r.var, m_.cu(part)}) : r.var});
     }
-    // How many texels a typed buffer has, with those before its first.
-    u32 texel_count(const Resource& r) {
+    // How many texels fit in the D3D view, excluding Vulkan's alignment prefix.
+    u32 texel_count(const Resource& r, u32 prefix = 0) {
         m_.cap(50);  // ImageQuery
         u32 n = m_.op(OpBitcast, m_.uint(), {m_.op(OpImageQuerySize, m_.sint(), {image(r, r.parts - 1)})});
-        return r.parts > 1 ? m_.op(OpIAdd, m_.uint(), {n, m_.cu((r.parts - 1) << g_view_bits)}) : n;
+        if (r.parts > 1) {
+            u32 base = (r.parts - 1) << g_view_bits;
+            n = m_.op(OpIAdd, m_.uint(), {m_.glsl(UMin, m_.uint(), {n, m_.cu(~base)}), m_.cu(base)});
+        }
+        if (prefix) {
+            u32 p = m_.cu(prefix);
+            n = m_.op(OpISub, m_.uint(), {m_.glsl(UMax, m_.uint(), {n, p}), p});
+        }
+        return n;
+    }
+    static u32 size_components(Dim d) { return d == Cube ? 2 : d == CubeArray ? 3 : coords(d); }
+    u32 valid_mip(u32 img, u32 lod) {
+        m_.cap(50);
+        return m_.op(OpULessThan, m_.bool_(), {lod, m_.op(OpImageQueryLevels, m_.sint(), {img})});
+    }
+    u32 image_size(const Resource& r, u32 img, u32 lod = 0) {
+        m_.cap(50);
+        u32 t = m_.sint(size_components(r.dim));
+        if (!lod) return m_.op(OpImageQuerySize, t, {img});
+        // The size query itself is undefined for an invalid mip, even on robust GPUs.
+        return guarded(valid_mip(img, lod), t, [&] { return m_.op(OpImageQuerySizeLod, t, {img, lod}); });
+    }
+    u32 in_image(const Resource& r, u32 img, u32 xy, u32 lod = 0) {
+        if (coords(r.dim) != size_components(r.dim)) fail("integer access to a cube image");
+        u32 n = coords(r.dim), size = image_size(r, img, lod);
+        // Includes the array layer; unsigned comparisons also reject signed negatives.
+        u32 in = m_.op(OpULessThan, m_.bool_(n), {xy, size});
+        return n > 1 ? m_.op(OpAll, m_.bool_(), {in}) : in;
+    }
+    u32 load_image(const Resource& r, bool uav, u32 img, u32 xy, u32 lod = 0, u32 sample = 0) {
+        u32 t = type(r.t, 4), in = in_image(r, img, xy, lod);
+        if (sample) {
+            m_.cap(50);
+            u32 valid = m_.op(OpULessThan, m_.bool_(), {sample, m_.op(OpImageQuerySamples, m_.sint(), {img})});
+            in = m_.op(OpLogicalAnd, m_.bool_(), {in, valid});
+        }
+        return guarded(in, t, [&] {
+            if (uav) return m_.op(OpImageRead, t, {img, xy});
+            return m_.op(OpImageFetch, t, {img, xy, sample ? 64u : 2u, sample ? sample : lod});
+        });
     }
     // A texel of a buffer in several views. The views are named one by one, since not every GPU can compute which it is.
     u32 fetch_part(const Resource& r, u32 at) {
@@ -1778,8 +1856,6 @@ private:
         case LD: case LD_MS: {
             Operand to = operand(), at = operand(), res = operand();
             Resource& r = resource(res);
-            std::vector<u32> a;
-            if (r.parts == 1) a.push_back(image(r));
             u32 xy = src(at, low(coords(r.dim)), I);
             if (offsets) {  // added here: a constant offset is not allowed with every image
                 int n = int(coords(r.dim)), s = int(spatial(r.dim));
@@ -1787,17 +1863,20 @@ private:
                 for (int i = 0; i < n; ++i) p.push_back(m_.ci(i < s ? off[i] : 0));
                 xy = m_.op(OpIAdd, m_.sint(n), {xy, n == 1 ? p[0] : m_.constant(m_.sint(n), p)});
             }
-            // Fetch from the aligned view, but check the original index against the D3D view.
-            u32 prefix = prefix_of(res, r);
-            a.push_back(prefix ? m_.op(OpIAdd, m_.sint(), {xy, m_.ci(prefix)}) : xy);
-            if (op == LD_MS) a.push_back(64), a.push_back(scalar(operand(), I));
-            else if (r.dim != Buffer) a.push_back(2), a.push_back(src(at, 8, I));
-            u32 v = r.parts > 1 ? fetch_part(r, a[0]) : m_.op(OpImageFetch, type(r.t, 4), a);
-            if (r.dim == Buffer && (g_check_buffers || prefix)) {
-                u32 end = texel_count(r);
-                if (prefix) end = m_.op(OpISub, m_.uint(), {end, m_.cu(prefix)});
+            u32 v;
+            if (r.dim == Buffer) {
+                u32 t = type(r.t, 4), prefix = prefix_of(res, r), end = texel_count(r, prefix);
                 u32 in = m_.op(OpULessThan, m_.bool_(), {m_.op(OpBitcast, m_.uint(), {xy}), end});
-                v = m_.op(OpSelect, type(r.t, 4), {m_.op(OpCompositeConstruct, m_.bool_(4), {in, in, in, in}), v, m_.null(type(r.t, 4))});
+                v = guarded(in, t, [&] {
+                    // Add the alignment prefix only after checking the original index.
+                    u32 at = prefix ? m_.op(OpIAdd, m_.sint(), {xy, m_.ci(prefix)}) : xy;
+                    return r.parts > 1 ? fetch_part(r, at) : m_.op(OpImageFetch, t, {image(r), at});
+                });
+            } else {
+                u32 img = image(r), lod = 0, sample = 0;
+                if (op == LD_MS) sample = scalar(operand(), I);
+                else lod = src(at, 8, I);
+                v = load_image(r, false, img, xy, lod, sample);
             }
             store4(to, res, v, r.t);
             return true;
@@ -1805,13 +1884,18 @@ private:
         case LD_UAV_TYPED: {
             Operand to = operand(), at = operand(), res = operand();
             Resource& r = resource(res);
-            store4(to, res, m_.op(OpImageRead, type(r.t, 4), {image(r), src(at, low(coords(r.dim)), I)}), r.t);
+            u32 img = image(r), xy = src(at, low(coords(r.dim)), I);
+            store4(to, res, load_image(r, true, img, xy), r.t);
             return true;
         }
         case STORE_UAV_TYPED: {
             Operand res = operand(), at = operand(), v = operand();
             Resource& r = resource(res);
-            m_.put(OpImageWrite, {image(r), src(at, low(coords(r.dim)), I), src(v, 0xF, r.t)});
+            u32 img = image(r), xy = src(at, low(coords(r.dim)), I);
+            guarded(in_image(r, img, xy), 0, [&] {
+                m_.put(OpImageWrite, {img, xy, src(v, 0xF, r.t)});
+                return 0u;
+            });
             return true;
         }
         case RESINFO: {
@@ -1823,8 +1907,8 @@ private:
             int n = int(r.dim == Cube ? 2 : r.dim == CubeArray ? 3 : coords(r.dim));
             u32 img = image(r);
             u32 lv = src(level, 1, I);
-            u32 size = storage || ms ? m_.op(OpImageQuerySize, m_.sint(n), {img}) : m_.op(OpImageQuerySizeLod, m_.sint(n), {img, lv});
-            u32 levels = storage || ms ? m_.ci(1) : m_.op(OpImageQueryLevels, m_.sint(), {img});
+            u32 size = image_size(r, img, storage || ms || r.dim == Buffer ? 0 : lv);
+            u32 levels = storage || ms || r.dim == Buffer ? m_.ci(1) : m_.op(OpImageQueryLevels, m_.sint(), {img});
             std::vector<u32> p;
             for (int i = 0; i < 3; ++i) {
                 u32 v = i < n ? (n == 1 ? size : part(size, u32(i), I)) : m_.ci(0);
@@ -1846,11 +1930,10 @@ private:
             Resource& r = resource(res);
             u32 v;
             if (r.kind == Kind::TypedBuffer || r.kind == Kind::ImageBuffer) {
-                v = texel_count(r);
-                if (u32 prefix = prefix_of(res, r)) v = m_.op(OpISub, m_.uint(), {v, m_.cu(prefix)});
+                v = texel_count(r, prefix_of(res, r));
             } else {
-                v = m_.op(OpArrayLength, m_.uint(), {r.var, 0});
-                v = r.stride ? m_.op(OpUDiv, m_.uint(), {v, m_.cu(r.stride / 4)}) : m_.op(OpIMul, m_.uint(), {v, m_.cu(4)});
+                v = buffer_count(r);
+                if (!r.stride) v = m_.op(OpIMul, m_.uint(), {v, m_.cu(4)});
             }
             int n = count(to.mask);
             store(to, n == 1 ? v : m_.op(OpCompositeConstruct, m_.uint(n), std::vector<u32>(n, v)), U);
@@ -1904,18 +1987,52 @@ private:
 
     // ---- buffers ----
 
-    // The address, in words, of byte `offset` of element `element`.
-    u32 word(const Resource& r, u32 element, u32 offset) {
-        u32 v = offset;
-        if (r.stride) v = m_.op(OpIAdd, m_.uint(), {m_.op(OpIMul, m_.uint(), {element, m_.cu(r.stride)}), offset});
-        return m_.op(OpShiftRightLogical, m_.uint(), {v, m_.cu(2)});
-    }
-    u32 word_pointer(const Operand& res, const Resource& r, u32 at) {
-        if (res.type == THREAD_GROUP_SHARED_MEMORY)  // within it: see within()
-            return m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, m_.glsl(spv::UMin, m_.uint(), {at, m_.cu(r.words - 1)})});
-        return m_.op(OpAccessChain, m_.pointer(StorageBuffer, m_.uint()), {r.var, m_.cu(0), at});
-    }
     u32 plus(u32 a, u32 k) { return k ? m_.op(OpIAdd, m_.uint(), {a, m_.cu(k)}) : a; }
+
+    // Whole structures, or words for a raw buffer. A nonzero words member is
+    // the declared group-shared array size; other buffers use the descriptor length.
+    u32 buffer_count(Resource& r) {
+        u32 n = r.words ? m_.cu(r.words) : m_.op(OpArrayLength, m_.uint(), {r.var, 0});
+        u32 step = r.stride / 4;
+        if (step > 1) {
+            if (step & (step - 1)) n = m_.op(OpUDiv, m_.uint(), {n, m_.cu(step)});
+            else n = m_.op(OpShiftRightLogical, m_.uint(), {n, m_.cu(__builtin_ctz(step))});
+        }
+        return n;
+    }
+
+    // Raw accesses may straddle the end of the view, so test each addressed word. For a
+    // structure, test the element before multiplying (a large index could wrap to zero)
+    // and the largest field offset once for the whole instruction.
+    template<class Emit>
+    u32 access_words(Resource& r, u32 element, u32 offset, const std::vector<u32>& lanes, bool read, Emit emit) {
+        if (lanes.empty() || bool(element) != bool(r.stride) || r.stride % 4) fail("invalid buffer access");
+        u32 n = buffer_count(r);
+        u32 field = m_.op(OpShiftRightLogical, m_.uint(), {offset, m_.cu(2)});
+        auto access = [&](u32 first) {
+            std::vector<u32> values;
+            for (u32 i = 0; i < lanes.size(); ++i) {
+                u32 at = plus(first, lanes[i]);
+                auto one = [&] {
+                    u32 p = r.words ? m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, at})
+                                    : m_.op(OpAccessChain, m_.pointer(StorageBuffer, m_.uint()), {r.var, m_.cu(0), at});
+                    return emit(p, i);
+                };
+                u32 v = r.stride ? one() : guarded(m_.op(OpULessThan, m_.bool_(), {at, n}), read ? m_.uint() : 0, one);
+                if (read) values.push_back(v);
+            }
+            return read ? vec(values, U) : 0u;
+        };
+        if (!r.stride) return access(field);
+        u32 step = m_.cu(r.stride / 4);
+        u32 last = plus(field, *std::max_element(lanes.begin(), lanes.end()));
+        u32 valid = m_.op(OpULessThan, m_.bool_(), {element, n});
+        u32 fits = m_.op(OpULessThan, m_.bool_(), {last, step});
+        return guarded(m_.op(OpLogicalAnd, m_.bool_(), {valid, fits}), read ? m_.uint(u32(lanes.size())) : 0, [&] {
+            u32 base = m_.op(OpIMul, m_.uint(), {element, step});
+            return access(m_.op(OpIAdd, m_.uint(), {base, field}));
+        });
+    }
 
     bool memory(u32 op, u32 token) {
         (void)token;
@@ -1925,11 +2042,12 @@ private:
             if (op == LD_STRUCTURED) off = operand();
             Operand res = operand();
             Resource& r = resource(res);
-            u32 w = op == LD_STRUCTURED ? word(r, scalar(at, U), scalar(off, U)) : word(r, 0, scalar(at, U));
-            std::vector<u32> p;
+            std::vector<u32> lanes;
             for (u32 i = 0; i < 4; ++i)
-                if (to.mask >> i & 1) p.push_back(m_.op(OpLoad, m_.uint(), {word_pointer(res, r, plus(w, res.swizzle[i]))}));
-            store(to, vec(p, U), U);
+                if (to.mask >> i & 1) lanes.push_back(res.swizzle[i]);
+            u32 element = op == LD_STRUCTURED ? scalar(at, U) : 0, offset = scalar(element ? off : at, U);
+            u32 v = access_words(r, element, offset, lanes, true, [&](u32 p, u32) { return m_.op(OpLoad, m_.uint(), {p}); });
+            store(to, v, U);
             return true;
         }
         case STORE_RAW: case STORE_STRUCTURED: {
@@ -1937,10 +2055,14 @@ private:
             if (op == STORE_STRUCTURED) off = operand();
             Operand v = operand();
             Resource& r = resource(res);
-            u32 w = op == STORE_STRUCTURED ? word(r, scalar(at, U), scalar(off, U)) : word(r, 0, scalar(at, U));
-            u32 k = 0;
+            std::vector<u32> lanes, components;
             for (u32 i = 0; i < 4; ++i)
-                if (res.mask >> i & 1) m_.put(OpStore, {word_pointer(res, r, plus(w, k++)), src(v, 1u << i, U)});
+                if (res.mask >> i & 1) lanes.push_back(u32(lanes.size())), components.push_back(i);
+            u32 element = op == STORE_STRUCTURED ? scalar(at, U) : 0, offset = scalar(element ? off : at, U);
+            access_words(r, element, offset, lanes, false, [&](u32 p, u32 i) {
+                m_.put(OpStore, {p, src(v, 1u << components[i], U)});
+                return 0u;
+            });
             return true;
         }
         case IMM_ALLOC: case IMM_CONSUME: {
@@ -1960,17 +2082,24 @@ private:
         if (gives) to = operand();
         Operand res = operand(), at = operand();
         Resource& r = resource(res);
-        u32 p;
-        bool typed = r.kind == Kind::Image || r.kind == Kind::ImageBuffer;
-        if (typed && res.type == UNORDERED_ACCESS_VIEW) {
-            p = m_.op(OpImageTexelPointer, m_.pointer(Storage(11), type(r.t, 1)), {r.var, src(at, low(coords(r.dim)), I), m_.cu(0)});
-        } else if (r.stride) {  // the address has the element in x and the byte in y
-            p = word_pointer(res, r, word(r, src(at, 1, U), src(at, 2, U)));
+        u32 scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), v;
+        if (r.kind == Kind::Image || r.kind == Kind::ImageBuffer) {
+            u32 xy = src(at, low(coords(r.dim)), I), ty = type(r.t, 1);
+            v = guarded(in_image(r, image(r), xy), gives ? ty : 0, [&] {
+                u32 p = m_.op(OpImageTexelPointer, m_.pointer(Storage(11), ty), {r.var, xy, m_.cu(0)});
+                return atomic(op, p, scope, r.t);
+            });
         } else {
-            p = word_pointer(res, r, word(r, 0, scalar(at, U)));
+            // The address of a structure has the element in x and the byte in y.
+            u32 element = r.stride ? src(at, 1, U) : 0, offset = src(at, r.stride ? 2 : 1, U);
+            v = access_words(r, element, offset, {0}, gives, [&](u32 p, u32) { return atomic(op, p, scope, U); });
         }
-        T t = typed ? r.t : U;
-        u32 ty = type(t, 1), scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), none = m_.cu(0), v;
+        if (gives) store(to, v, r.t);
+        return true;
+    }
+
+    u32 atomic(u32 op, u32 p, u32 scope, T t) {
+        u32 ty = type(t, 1), none = m_.cu(0), v;
         if (op == ATOMIC_CMP_STORE || op == IMM_CMP_EXCH) {
             u32 cmp = scalar(operand(), t), x = scalar(operand(), t);
             v = m_.op(OpAtomicCompareExchange, ty, {p, scope, none, none, x, cmp});
@@ -1990,8 +2119,7 @@ private:
             }
             v = m_.op(o, ty, {p, scope, none, x});
         }
-        if (gives) store(to, v, t);
-        return true;
+        return v;
     }
 
     // ---- arithmetic ----
@@ -2486,7 +2614,7 @@ bool merge(const Part& vertex, const Part* geometry, const Merge& k, std::vector
 }
 
 void write_older(bool has_1_4) { g_spirv = has_1_4 ? 0x00010400 : 0x00010300; }
-void check_buffers() { g_check_buffers = true; }
+void check_buffers() {}  // Checks precede every typed-buffer fetch, on every GPU.
 void texels_in_view(u32 log2) { g_view_bits = log2; }
 void kill_pixels() { g_kill = true; }
 void clip_in_pixels(bool clip, bool cull) { g_no_clip = clip, g_no_cull = cull; }

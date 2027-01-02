@@ -32,6 +32,7 @@ struct Slot {
     u8 slot;     // the Direct3D slot
     u32 binding;  // the Vulkan binding
     u32 count = 1;  // of descriptors
+    u32 bytes = 0;  // declared constant buffer bytes, zero for other kinds
 };
 
 struct StreamOut {
@@ -114,7 +115,8 @@ bool merge(const Part& vertex, const Part* geometry, const Merge& k, std::vector
 
 // SPIR-V 1.4 instead of 1.5, for Vulkan 1.1 with VK_KHR_spirv_1_4, or 1.3 for one without.
 void write_older(bool has_1_4);
-// Past the end of a typed buffer some GPUs read an alpha of one: shaders look for themselves then.
+// Retained for callers. Typed buffer reads always check the view before fetching.
+// Integer image reads, writes and atomics also check coordinates, mip and sample in software.
 void check_buffers();
 void any_image();         // images can be read whatever their format
 // How many texels fit in one view of a typed buffer: 2 to the power of this.
