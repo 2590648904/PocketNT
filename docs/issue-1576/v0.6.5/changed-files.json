@@ -1,0 +1,219 @@
+{
+  "baseline": {
+    "version": "0.6.5",
+    "archive": "PocketNT-0.6.5.zip",
+    "sha256": "3d446c2f46d43cab529ce7c4cc8cf84695a992b5662da970827e458b703cdc70",
+    "source_root": "PocketNT-0.6.5",
+    "source_file_count": 1578,
+    "scope": "Source directory only. The separate signed APK member is not source."
+  },
+  "summary": {
+    "modified": 12,
+    "added": 4
+  },
+  "patch_sha256": "69d22b1354ed8a6c88dc1bf07e1e8f1964718e19dda743ed67f61b4e8815dc75",
+  "excludes": [
+    "docs/modifications/"
+  ],
+  "exclusion_reason": "Generated records excluded from their own patch to avoid recursion",
+  "changes": [
+    {
+      "path": "driver/common/protocol.hpp",
+      "status": "modified",
+      "before": {
+        "sha256": "685152bf05176d24343e76c7509aa0c4349187387179217f4d924625ff9812e9",
+        "bytes": 13077
+      },
+      "after": {
+        "sha256": "590ea609e20cf12d362971cd2332514a0de917756fc6fba048ef89c385a20ce9",
+        "bytes": 13231
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/gpu/dxbc.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "c3f3792db6a101ba41a4a54f786fcef1cf4ce935650f30b8c5e3927f78a5f101",
+        "bytes": 117754
+      },
+      "after": {
+        "sha256": "1233aa6d74f8caf83ba19c8e562934050c4a9b09da2ace794a655e65ed411b0d",
+        "bytes": 124211
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/gpu/dxbc.hpp",
+      "status": "modified",
+      "before": {
+        "sha256": "249db187f894bb98db249497886b478b601ec2117fe765b3932aa8832cc6535e",
+        "bytes": 6868
+      },
+      "after": {
+        "sha256": "49984ae8abb89ac1902b3ce6a7c5376d6e0dbd1024fbfdcfc254397bcf119367",
+        "bytes": 7022
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/gpu/server.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "affc2c819eb152876a0a8c7c405331dd7c3e9e8b16afcbb87f3e56017f6e06fb",
+        "bytes": 249565
+      },
+      "after": {
+        "sha256": "cd2bf57493a40c6d3d7abd7a5049a537591a256220ad39f82c822e467f69f3d8",
+        "bytes": 254161
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/gpu/spirv.hpp",
+      "status": "modified",
+      "before": {
+        "sha256": "5cfb58e009dddb6c694286d55d80fd919a946a131874b2aac025061f5125ebb0",
+        "bytes": 11019
+      },
+      "after": {
+        "sha256": "d8a4c2477f9e4f18ff77baa5cca0b8395294d52773ce8c6d3ed3fc98d8be81cf",
+        "bytes": 11129
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/gpu/tests/dxbc_bounds_test.cpp",
+      "status": "added",
+      "before": null,
+      "after": {
+        "sha256": "949a754f786d518842708bab94a42b025b5cc5289922f1e57029be77e11b4f4c",
+        "bytes": 10312
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/umd/client.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "a4c3be5588a28f99b1f68ff39929906528e8bff678704ce33ed31c77cdb53c94",
+        "bytes": 9199
+      },
+      "after": {
+        "sha256": "d0c2490f321eea68ab2c12e7b050cd8426be026fdb1911addb1760e9cdeaf447",
+        "bytes": 10932
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/umd/main.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "0cea510fefb73dd4cfd633723fdade86711e85131e8d1af765aa09939af1f4bd",
+        "bytes": 82835
+      },
+      "after": {
+        "sha256": "0a7c0b742e70f7cd060b3ea7df10d0bfbeebbc212753d4ca0fb4d1f67f074d9f",
+        "bytes": 83159
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/umd/shared.hpp",
+      "status": "modified",
+      "before": {
+        "sha256": "536319dc8b078cf0fafc4340574439f2650aff3c6775a20da3db10135af0914a",
+        "bytes": 5560
+      },
+      "after": {
+        "sha256": "986eda66b306284f5aff908c1aafecde12aa4619ffa3378dc166ba93c371e352",
+        "bytes": 5785
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/umd/tests/bindings_test.cpp",
+      "status": "added",
+      "before": null,
+      "after": {
+        "sha256": "873571496d039fcd5be7372d6230f877b7c882fd9e75915cc6e355cc040a395c",
+        "bytes": 8448
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "driver/umd/tests/client_test.cpp",
+      "status": "added",
+      "before": null,
+      "after": {
+        "sha256": "c63e112518ab335edd4a5cfb0aeee89e38e673e490047cffb8b1176f60bf2908",
+        "bytes": 8640
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "kernel/src/win32k/dxgk.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "a36b26eccebb1247121b6f050f0c17945410e17eafc8616a08a267ca1424aae4",
+        "bytes": 84965
+      },
+      "after": {
+        "sha256": "146bd434f6d9bedbdf96d17028d756dfd8e3c8399e774e9d524f303e13e0d367",
+        "bytes": 84989
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "kernel/src/win32k/dxgk_share.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "889566a3a074cf88f4d78e49139ac457b81764467158ca00e724ff8335730764",
+        "bytes": 18695
+      },
+      "after": {
+        "sha256": "a1a14e1c90d6070ce637fd6a2f59ab231ecbbe77af419330e402728fe7e983db",
+        "bytes": 18711
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "kernel/src/win32k/gpu.cpp",
+      "status": "modified",
+      "before": {
+        "sha256": "266180cc87da0ef45af79b29fc29a1111e07746aa66e1b3d0e319a51c67c695e",
+        "bytes": 19375
+      },
+      "after": {
+        "sha256": "8bbb773fc721bd79e41d13eb5e50982a896987faa3322f5deee2ce056a4995fd",
+        "bytes": 19505
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "kernel/src/win32k/gpu.hpp",
+      "status": "modified",
+      "before": {
+        "sha256": "eca2f96b957557f9f54c53b3fbe23407a9263707e20e15c2634d099974766d32",
+        "bytes": 2714
+      },
+      "after": {
+        "sha256": "f137dd0d376e4a109e39433beb657159db678cc1cc39ea6ceffc9b65c79d0c3e",
+        "bytes": 2788
+      },
+      "git_mode": "100644"
+    },
+    {
+      "path": "tests/android/gpu_socket.cpp",
+      "status": "added",
+      "before": null,
+      "after": {
+        "sha256": "e8104c71858799df8fe972c44b26830a67f06ef332ce4088800aba5491ca7e32",
+        "bytes": 5119
+      },
+      "git_mode": "100644"
+    }
+  ],
+  "patch_application_check": "passed",
+  "runtime_tests": "not run at user request"
+}

@@ -1,0 +1,2093 @@
+From 781e57c4de8091588fd3e198e1946e04cc4432e1 Mon Sep 17 00:00:00 2001
+From: 2590648904 <166786720+2590648904@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:19:41 +0800
+Subject: [PATCH 1/5] Preserve advertised core buffer robustness
+
+Retain the core robustBufferAccess feature returned by the Vulkan driver. Keep robustBufferAccess2 disabled. Log the retained feature only when existing probe or verbose logging is enabled.
+
+Validation is limited to source compilation in the complete package and static review. The user reports that the combined modified 0.6.5 APK restores playability in Scawy Game and PUKEY GODDESS SHOT TRICK on OnePlus PLC110. No per-commit device comparison, automated regression execution or FPS measurement was performed. Included regression sources, where present, were not executed.
+
+Related to everettjf/PocketNT#1576.
+---
+ driver/gpu/server.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/driver/gpu/server.cpp b/driver/gpu/server.cpp
+index d6da7eda..98d057a7 100644
+--- a/driver/gpu/server.cpp
++++ b/driver/gpu/server.cpp
+@@ -422,7 +422,8 @@ void init_device() {
+         g_list_formats = want("VK_KHR_image_format_list") || g_props.apiVersion >= VK_API_VERSION_1_2;
+     const bool tell = g_probe || g_verbose;  // not into the output of every program
+     if (tell && (g_old || !g_null)) log("[gpu] %s, null descriptors %u", g_old ? "as for Vulkan 1.1" : "dynamic rendering", g_null);
+-    f.features.robustBufferAccess = VK_FALSE;  // the arenas are the process's own memory
++    // Keep the queried core protection. A resource view can still be smaller than its arena.
++    if (tell) log("[gpu] core robustBufferAccess %u", f.features.robustBufferAccess);
+     robust.robustBufferAccess2 = VK_FALSE;
+     f.features.pipelineStatisticsQuery = VK_FALSE;
+     if (lacks("clip")) f.features.shaderClipDistance = f.features.shaderCullDistance = VK_FALSE;
+
+From a3ec8f74fc2c61ea75ec6331e1f36c4584f810cf Mon Sep 17 00:00:00 2001
+From: 2590648904 <166786720+2590648904@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:19:41 +0800
+Subject: [PATCH 2/5] Guard shader resource accesses before executing them
+
+Check raw and structured buffer accesses, typed-buffer fetches and integer image operations before forming resource pointers or accessing memory. Validate mip, coordinate, layer and sample bounds. Carry validated constant-buffer declaration sizes for the following window patch. Preserve existing view splitting and feature-dependent image support.
+
+Validation is limited to source compilation in the complete package and static review. The user reports that the combined modified 0.6.5 APK restores playability in Scawy Game and PUKEY GODDESS SHOT TRICK on OnePlus PLC110. No per-commit device comparison, automated regression execution or FPS measurement was performed. Included regression sources, where present, were not executed.
+
+Related to everettjf/PocketNT#1576.
+---
+ driver/gpu/dxbc.cpp                   | 250 +++++++++++++++++++-------
+ driver/gpu/dxbc.hpp                   |   4 +-
+ driver/gpu/spirv.hpp                  |   7 +-
+ driver/gpu/tests/dxbc_bounds_test.cpp | 212 ++++++++++++++++++++++
+ 4 files changed, 408 insertions(+), 65 deletions(-)
+ create mode 100644 driver/gpu/tests/dxbc_bounds_test.cpp
+
+diff --git a/driver/gpu/dxbc.cpp b/driver/gpu/dxbc.cpp
+index d84b73dc..09fb7c22 100644
+--- a/driver/gpu/dxbc.cpp
++++ b/driver/gpu/dxbc.cpp
+@@ -9,7 +9,7 @@
+ namespace dxbc {
+ namespace {
+ 
+-bool g_check_buffers = false, g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false, g_any_image = false;
++bool g_kill = false, g_work = false, g_no_clip = false, g_no_cull = false, g_no_geometry = false, g_one_viewport = false, g_any_image = false;
+ u32 g_view_bits = 27;
+ 
+ using namespace spv;
+@@ -116,7 +116,7 @@ private:
+         Kind kind = Kind::Texture;
+         Dim dim = Unknown;
+         T t = F;
+-        u32 image = 0, var = 0, stride = 0, words = 1;
++        u32 image = 0, var = 0, stride = 0, words = 0;
+         u32 parts = 1;  // of a typed buffer
+         u32 counter = 0;
+     };
+@@ -186,10 +186,26 @@ private:
+         return opcode(t) == CUSTOMDATA ? std::max(2u, code_[at + 1]) : std::max(1u, t >> 24 & 0x7F);
+     }
+ 
++    void check_constant_buffer(u32 at) {
++        u32 words = length(at);
++        if (words < 4 || words > end_ - at) fail("invalid constant buffer declaration length");
++        // The opcode and operand may both have extensions. Leave two immediate indices for cb#[rows].
++        u32 indices = at + words - 2;
++        auto next_token = [&](u32 pos) {
++            while (pos < indices && code_[pos] >> 31) ++pos;
++            if (pos == indices) fail("truncated constant buffer declaration");
++            return pos + 1;
++        };
++        u32 arg = next_token(at), t = code_[arg];
++        if (next_token(arg) != indices || (t >> 12 & 0xff) != CONSTANT_BUFFER || (t >> 20 & 3) != 2 || (t >> 22 & 0x3f))
++            fail("invalid constant buffer declaration");
++    }
++
+     void prescan() {
+         if (inner_ && stage_ == Stage::Geometry) index_in_ = true;  // its inputs are in an array of ours
+         for (u32 at = 2; at < end_; at += length(at)) {
+             u32 op = opcode(code_[at]);
++            if (op == DCL_CONSTANT_BUFFER) check_constant_buffer(at);
+             if (op == CALL || op == CALLC || op == LABEL) calls_ = true;
+             if (op == DCL_INDEX_RANGE) {
+                 u32 save = at_;
+@@ -1145,10 +1161,10 @@ private:
+ 
+     // ---- declarations ----
+ 
+-    void slot(Kind k, Dim d, u32 i, u32 base, u32 var, u32 count = 1) {
++    void slot(Kind k, Dim d, u32 i, u32 base, u32 var, u32 count = 1, u32 bytes = 0) {
+         m_.decorate(var, DescriptorSet, {set_});
+         m_.decorate(var, Binding, {base + i});
+-        info_.slots.push_back({k, d, u8(i), base + i, count});
++        info_.slots.push_back({k, d, u8(i), base + i, count, bytes});
+     }
+ 
+     u32 image_type(Dim d, T t, bool storage, u32 format) {
+@@ -1194,14 +1210,17 @@ private:
+         case DCL_CONSTANT_BUFFER: {
+             Operand o = operand();
+             u32 i = o.idx[0].imm, n = o.idx[1].imm;
+-            if (!n) n = 4096;
++            if (i >= kSamplers - kConstants) fail("constant buffer slot out of range");
++            if (cbs_.contains(i)) fail("duplicate constant buffer declaration");
++            if (!n) n = 4096;  // unspecified size uses the full buffer
++            if (n > 4096) fail("constant buffer size out of range");
+             u32 a = m_.own_type(OpTypeArray, {m_.f32(4), m_.cu(n)});
+             m_.decorate(a, ArrayStride, {16});
+             u32 s = m_.own_type(OpTypeStruct, {a});
+             m_.decorate(s, Block);
+             m_.decorate_member(s, 0, Offset, {0});
+             u32 v = m_.global(Uniform, s);
+-            slot(Kind::Constants, Buffer, i, kConstants, v);
++            slot(Kind::Constants, Buffer, i, kConstants, v, 1, n * 16);
+             cbs_[i] = v;
+             break;
+         }
+@@ -1222,6 +1241,8 @@ private:
+             r.kind = d == Buffer ? Kind::TypedBuffer : Kind::Texture;
+             r.image = image_type(d, r.t, false, 0);
+             if (auto it = key_.texels.find(i); d == Buffer && it != key_.texels.end()) r.parts = it->second.parts;
++            if (d == Buffer && (!r.parts || r.parts > kMostParts || g_view_bits >= 32 ||
++                                (uint64_t(r.parts - 1) << g_view_bits) > UINT32_MAX)) fail("invalid typed buffer parts");
+             r.var = m_.global(UniformConstant, r.parts > 1 ? m_.array(r.image, r.parts) : r.image);
+             slot(r.kind, d, i, kResources, r.var, r.parts);
+             srvs_[i] = r;
+@@ -1235,6 +1256,7 @@ private:
+             r.kind = Kind::RawBuffer;
+             r.t = U;
+             r.stride = op == DCL_RESOURCE_STRUCTURED ? code_[at_] : 0;
++            if (op == DCL_RESOURCE_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
+             r.var = m_.global(StorageBuffer, words_block(true));
+             slot(r.kind, Buffer, i, kResources, r.var);
+             srvs_[i] = r;
+@@ -1267,6 +1289,7 @@ private:
+             r.kind = Kind::RwBuffer;
+             r.t = U;
+             r.stride = op == DCL_UAV_STRUCTURED ? code_[at_] : 0;
++            if (op == DCL_UAV_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
+             r.var = m_.global(StorageBuffer, words_block(false));
+             if (token >> 16 & 1) m_.decorate(r.var, Coherent);
+             slot(r.kind, Buffer, i, kUavs, r.var);
+@@ -1283,8 +1306,10 @@ private:
+             Resource r;
+             r.t = U;
+             r.stride = op == DCL_TGSM_STRUCTURED ? code_[at_] : 0;
+-            u32 bytes = r.stride ? r.stride * code_[at_ + 1] : code_[at_];
+-            r.words = std::max(1u, bytes / 4);
++            if (op == DCL_TGSM_STRUCTURED && (!r.stride || r.stride % 4)) fail("invalid structured stride");
++            uint64_t bytes = r.stride ? uint64_t(r.stride) * code_[at_ + 1] : code_[at_];
++            if (bytes > UINT32_MAX) fail("group shared size overflow");
++            r.words = std::max(1u, u32(bytes / 4));
+             r.var = m_.global(Workgroup, m_.array(m_.uint(), r.words));
+             groups_[o.idx[0].imm] = r;
+             break;
+@@ -1660,6 +1685,20 @@ private:
+         return false;
+     }
+ 
++    // Branch before the access: selecting zero afterwards still issues the access.
++    // The body can end in another merge, for example a split typed-buffer view.
++    template<class Emit>
++    u32 guarded(u32 in, u32 result_type, Emit emit) {
++        const u32 before = m_.current_label(), yes = m_.id(), merge = m_.id();
++        m_.put(OpSelectionMerge, {merge, 0});
++        m_.put(OpBranchConditional, {in, yes, merge});
++        m_.label(yes);
++        u32 value = emit(), after = m_.current_label();
++        m_.put(OpBranch, {merge});
++        m_.label(merge);
++        return result_type ? m_.op(OpPhi, result_type, {value, after, m_.null(result_type), before}) : 0;
++    }
++
+     // ---- textures ----
+ 
+     static u32 coords(Dim d) {
+@@ -1686,11 +1725,50 @@ private:
+     u32 image(const Resource& r, u32 part = 0) {
+         return m_.op(OpLoad, r.image, {r.parts > 1 ? m_.op(OpAccessChain, m_.pointer(UniformConstant, r.image), {r.var, m_.cu(part)}) : r.var});
+     }
+-    // How many texels a typed buffer has, with those before its first.
+-    u32 texel_count(const Resource& r) {
++    // How many texels fit in the D3D view, excluding Vulkan's alignment prefix.
++    u32 texel_count(const Resource& r, u32 prefix = 0) {
+         m_.cap(50);  // ImageQuery
+         u32 n = m_.op(OpBitcast, m_.uint(), {m_.op(OpImageQuerySize, m_.sint(), {image(r, r.parts - 1)})});
+-        return r.parts > 1 ? m_.op(OpIAdd, m_.uint(), {n, m_.cu((r.parts - 1) << g_view_bits)}) : n;
++        if (r.parts > 1) {
++            u32 base = (r.parts - 1) << g_view_bits;
++            n = m_.op(OpIAdd, m_.uint(), {m_.glsl(UMin, m_.uint(), {n, m_.cu(~base)}), m_.cu(base)});
++        }
++        if (prefix) {
++            u32 p = m_.cu(prefix);
++            n = m_.op(OpISub, m_.uint(), {m_.glsl(UMax, m_.uint(), {n, p}), p});
++        }
++        return n;
++    }
++    static u32 size_components(Dim d) { return d == Cube ? 2 : d == CubeArray ? 3 : coords(d); }
++    u32 valid_mip(u32 img, u32 lod) {
++        m_.cap(50);
++        return m_.op(OpULessThan, m_.bool_(), {lod, m_.op(OpImageQueryLevels, m_.sint(), {img})});
++    }
++    u32 image_size(const Resource& r, u32 img, u32 lod = 0) {
++        m_.cap(50);
++        u32 t = m_.sint(size_components(r.dim));
++        if (!lod) return m_.op(OpImageQuerySize, t, {img});
++        // The size query itself is undefined for an invalid mip, even on robust GPUs.
++        return guarded(valid_mip(img, lod), t, [&] { return m_.op(OpImageQuerySizeLod, t, {img, lod}); });
++    }
++    u32 in_image(const Resource& r, u32 img, u32 xy, u32 lod = 0) {
++        if (coords(r.dim) != size_components(r.dim)) fail("integer access to a cube image");
++        u32 n = coords(r.dim), size = image_size(r, img, lod);
++        // Includes the array layer; unsigned comparisons also reject signed negatives.
++        u32 in = m_.op(OpULessThan, m_.bool_(n), {xy, size});
++        return n > 1 ? m_.op(OpAll, m_.bool_(), {in}) : in;
++    }
++    u32 load_image(const Resource& r, bool uav, u32 img, u32 xy, u32 lod = 0, u32 sample = 0) {
++        u32 t = type(r.t, 4), in = in_image(r, img, xy, lod);
++        if (sample) {
++            m_.cap(50);
++            u32 valid = m_.op(OpULessThan, m_.bool_(), {sample, m_.op(OpImageQuerySamples, m_.sint(), {img})});
++            in = m_.op(OpLogicalAnd, m_.bool_(), {in, valid});
++        }
++        return guarded(in, t, [&] {
++            if (uav) return m_.op(OpImageRead, t, {img, xy});
++            return m_.op(OpImageFetch, t, {img, xy, sample ? 64u : 2u, sample ? sample : lod});
++        });
+     }
+     // A texel of a buffer in several views. The views are named one by one, since not every GPU can compute which it is.
+     u32 fetch_part(const Resource& r, u32 at) {
+@@ -1778,8 +1856,6 @@ private:
+         case LD: case LD_MS: {
+             Operand to = operand(), at = operand(), res = operand();
+             Resource& r = resource(res);
+-            std::vector<u32> a;
+-            if (r.parts == 1) a.push_back(image(r));
+             u32 xy = src(at, low(coords(r.dim)), I);
+             if (offsets) {  // added here: a constant offset is not allowed with every image
+                 int n = int(coords(r.dim)), s = int(spatial(r.dim));
+@@ -1787,17 +1863,20 @@ private:
+                 for (int i = 0; i < n; ++i) p.push_back(m_.ci(i < s ? off[i] : 0));
+                 xy = m_.op(OpIAdd, m_.sint(n), {xy, n == 1 ? p[0] : m_.constant(m_.sint(n), p)});
+             }
+-            // Fetch from the aligned view, but check the original index against the D3D view.
+-            u32 prefix = prefix_of(res, r);
+-            a.push_back(prefix ? m_.op(OpIAdd, m_.sint(), {xy, m_.ci(prefix)}) : xy);
+-            if (op == LD_MS) a.push_back(64), a.push_back(scalar(operand(), I));
+-            else if (r.dim != Buffer) a.push_back(2), a.push_back(src(at, 8, I));
+-            u32 v = r.parts > 1 ? fetch_part(r, a[0]) : m_.op(OpImageFetch, type(r.t, 4), a);
+-            if (r.dim == Buffer && (g_check_buffers || prefix)) {
+-                u32 end = texel_count(r);
+-                if (prefix) end = m_.op(OpISub, m_.uint(), {end, m_.cu(prefix)});
++            u32 v;
++            if (r.dim == Buffer) {
++                u32 t = type(r.t, 4), prefix = prefix_of(res, r), end = texel_count(r, prefix);
+                 u32 in = m_.op(OpULessThan, m_.bool_(), {m_.op(OpBitcast, m_.uint(), {xy}), end});
+-                v = m_.op(OpSelect, type(r.t, 4), {m_.op(OpCompositeConstruct, m_.bool_(4), {in, in, in, in}), v, m_.null(type(r.t, 4))});
++                v = guarded(in, t, [&] {
++                    // Add the alignment prefix only after checking the original index.
++                    u32 at = prefix ? m_.op(OpIAdd, m_.sint(), {xy, m_.ci(prefix)}) : xy;
++                    return r.parts > 1 ? fetch_part(r, at) : m_.op(OpImageFetch, t, {image(r), at});
++                });
++            } else {
++                u32 img = image(r), lod = 0, sample = 0;
++                if (op == LD_MS) sample = scalar(operand(), I);
++                else lod = src(at, 8, I);
++                v = load_image(r, false, img, xy, lod, sample);
+             }
+             store4(to, res, v, r.t);
+             return true;
+@@ -1805,13 +1884,18 @@ private:
+         case LD_UAV_TYPED: {
+             Operand to = operand(), at = operand(), res = operand();
+             Resource& r = resource(res);
+-            store4(to, res, m_.op(OpImageRead, type(r.t, 4), {image(r), src(at, low(coords(r.dim)), I)}), r.t);
++            u32 img = image(r), xy = src(at, low(coords(r.dim)), I);
++            store4(to, res, load_image(r, true, img, xy), r.t);
+             return true;
+         }
+         case STORE_UAV_TYPED: {
+             Operand res = operand(), at = operand(), v = operand();
+             Resource& r = resource(res);
+-            m_.put(OpImageWrite, {image(r), src(at, low(coords(r.dim)), I), src(v, 0xF, r.t)});
++            u32 img = image(r), xy = src(at, low(coords(r.dim)), I);
++            guarded(in_image(r, img, xy), 0, [&] {
++                m_.put(OpImageWrite, {img, xy, src(v, 0xF, r.t)});
++                return 0u;
++            });
+             return true;
+         }
+         case RESINFO: {
+@@ -1823,8 +1907,8 @@ private:
+             int n = int(r.dim == Cube ? 2 : r.dim == CubeArray ? 3 : coords(r.dim));
+             u32 img = image(r);
+             u32 lv = src(level, 1, I);
+-            u32 size = storage || ms ? m_.op(OpImageQuerySize, m_.sint(n), {img}) : m_.op(OpImageQuerySizeLod, m_.sint(n), {img, lv});
+-            u32 levels = storage || ms ? m_.ci(1) : m_.op(OpImageQueryLevels, m_.sint(), {img});
++            u32 size = image_size(r, img, storage || ms || r.dim == Buffer ? 0 : lv);
++            u32 levels = storage || ms || r.dim == Buffer ? m_.ci(1) : m_.op(OpImageQueryLevels, m_.sint(), {img});
+             std::vector<u32> p;
+             for (int i = 0; i < 3; ++i) {
+                 u32 v = i < n ? (n == 1 ? size : part(size, u32(i), I)) : m_.ci(0);
+@@ -1846,11 +1930,10 @@ private:
+             Resource& r = resource(res);
+             u32 v;
+             if (r.kind == Kind::TypedBuffer || r.kind == Kind::ImageBuffer) {
+-                v = texel_count(r);
+-                if (u32 prefix = prefix_of(res, r)) v = m_.op(OpISub, m_.uint(), {v, m_.cu(prefix)});
++                v = texel_count(r, prefix_of(res, r));
+             } else {
+-                v = m_.op(OpArrayLength, m_.uint(), {r.var, 0});
+-                v = r.stride ? m_.op(OpUDiv, m_.uint(), {v, m_.cu(r.stride / 4)}) : m_.op(OpIMul, m_.uint(), {v, m_.cu(4)});
++                v = buffer_count(r);
++                if (!r.stride) v = m_.op(OpIMul, m_.uint(), {v, m_.cu(4)});
+             }
+             int n = count(to.mask);
+             store(to, n == 1 ? v : m_.op(OpCompositeConstruct, m_.uint(n), std::vector<u32>(n, v)), U);
+@@ -1904,19 +1987,53 @@ private:
+ 
+     // ---- buffers ----
+ 
+-    // The address, in words, of byte `offset` of element `element`.
+-    u32 word(const Resource& r, u32 element, u32 offset) {
+-        u32 v = offset;
+-        if (r.stride) v = m_.op(OpIAdd, m_.uint(), {m_.op(OpIMul, m_.uint(), {element, m_.cu(r.stride)}), offset});
+-        return m_.op(OpShiftRightLogical, m_.uint(), {v, m_.cu(2)});
+-    }
+-    u32 word_pointer(const Operand& res, const Resource& r, u32 at) {
+-        if (res.type == THREAD_GROUP_SHARED_MEMORY)  // within it: see within()
+-            return m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, m_.glsl(spv::UMin, m_.uint(), {at, m_.cu(r.words - 1)})});
+-        return m_.op(OpAccessChain, m_.pointer(StorageBuffer, m_.uint()), {r.var, m_.cu(0), at});
+-    }
+     u32 plus(u32 a, u32 k) { return k ? m_.op(OpIAdd, m_.uint(), {a, m_.cu(k)}) : a; }
+ 
++    // Whole structures, or words for a raw buffer. A nonzero words member is
++    // the declared group-shared array size; other buffers use the descriptor length.
++    u32 buffer_count(Resource& r) {
++        u32 n = r.words ? m_.cu(r.words) : m_.op(OpArrayLength, m_.uint(), {r.var, 0});
++        u32 step = r.stride / 4;
++        if (step > 1) {
++            if (step & (step - 1)) n = m_.op(OpUDiv, m_.uint(), {n, m_.cu(step)});
++            else n = m_.op(OpShiftRightLogical, m_.uint(), {n, m_.cu(__builtin_ctz(step))});
++        }
++        return n;
++    }
++
++    // Raw accesses may straddle the end of the view, so test each addressed word. For a
++    // structure, test the element before multiplying (a large index could wrap to zero)
++    // and the largest field offset once for the whole instruction.
++    template<class Emit>
++    u32 access_words(Resource& r, u32 element, u32 offset, const std::vector<u32>& lanes, bool read, Emit emit) {
++        if (lanes.empty() || bool(element) != bool(r.stride) || r.stride % 4) fail("invalid buffer access");
++        u32 n = buffer_count(r);
++        u32 field = m_.op(OpShiftRightLogical, m_.uint(), {offset, m_.cu(2)});
++        auto access = [&](u32 first) {
++            std::vector<u32> values;
++            for (u32 i = 0; i < lanes.size(); ++i) {
++                u32 at = plus(first, lanes[i]);
++                auto one = [&] {
++                    u32 p = r.words ? m_.op(OpAccessChain, m_.pointer(Workgroup, m_.uint()), {r.var, at})
++                                    : m_.op(OpAccessChain, m_.pointer(StorageBuffer, m_.uint()), {r.var, m_.cu(0), at});
++                    return emit(p, i);
++                };
++                u32 v = r.stride ? one() : guarded(m_.op(OpULessThan, m_.bool_(), {at, n}), read ? m_.uint() : 0, one);
++                if (read) values.push_back(v);
++            }
++            return read ? vec(values, U) : 0u;
++        };
++        if (!r.stride) return access(field);
++        u32 step = m_.cu(r.stride / 4);
++        u32 last = plus(field, *std::max_element(lanes.begin(), lanes.end()));
++        u32 valid = m_.op(OpULessThan, m_.bool_(), {element, n});
++        u32 fits = m_.op(OpULessThan, m_.bool_(), {last, step});
++        return guarded(m_.op(OpLogicalAnd, m_.bool_(), {valid, fits}), read ? m_.uint(u32(lanes.size())) : 0, [&] {
++            u32 base = m_.op(OpIMul, m_.uint(), {element, step});
++            return access(m_.op(OpIAdd, m_.uint(), {base, field}));
++        });
++    }
++
+     bool memory(u32 op, u32 token) {
+         (void)token;
+         switch (op) {
+@@ -1925,11 +2042,12 @@ private:
+             if (op == LD_STRUCTURED) off = operand();
+             Operand res = operand();
+             Resource& r = resource(res);
+-            u32 w = op == LD_STRUCTURED ? word(r, scalar(at, U), scalar(off, U)) : word(r, 0, scalar(at, U));
+-            std::vector<u32> p;
++            std::vector<u32> lanes;
+             for (u32 i = 0; i < 4; ++i)
+-                if (to.mask >> i & 1) p.push_back(m_.op(OpLoad, m_.uint(), {word_pointer(res, r, plus(w, res.swizzle[i]))}));
+-            store(to, vec(p, U), U);
++                if (to.mask >> i & 1) lanes.push_back(res.swizzle[i]);
++            u32 element = op == LD_STRUCTURED ? scalar(at, U) : 0, offset = scalar(element ? off : at, U);
++            u32 v = access_words(r, element, offset, lanes, true, [&](u32 p, u32) { return m_.op(OpLoad, m_.uint(), {p}); });
++            store(to, v, U);
+             return true;
+         }
+         case STORE_RAW: case STORE_STRUCTURED: {
+@@ -1937,10 +2055,14 @@ private:
+             if (op == STORE_STRUCTURED) off = operand();
+             Operand v = operand();
+             Resource& r = resource(res);
+-            u32 w = op == STORE_STRUCTURED ? word(r, scalar(at, U), scalar(off, U)) : word(r, 0, scalar(at, U));
+-            u32 k = 0;
++            std::vector<u32> lanes, components;
+             for (u32 i = 0; i < 4; ++i)
+-                if (res.mask >> i & 1) m_.put(OpStore, {word_pointer(res, r, plus(w, k++)), src(v, 1u << i, U)});
++                if (res.mask >> i & 1) lanes.push_back(u32(lanes.size())), components.push_back(i);
++            u32 element = op == STORE_STRUCTURED ? scalar(at, U) : 0, offset = scalar(element ? off : at, U);
++            access_words(r, element, offset, lanes, false, [&](u32 p, u32 i) {
++                m_.put(OpStore, {p, src(v, 1u << components[i], U)});
++                return 0u;
++            });
+             return true;
+         }
+         case IMM_ALLOC: case IMM_CONSUME: {
+@@ -1960,17 +2082,24 @@ private:
+         if (gives) to = operand();
+         Operand res = operand(), at = operand();
+         Resource& r = resource(res);
+-        u32 p;
+-        bool typed = r.kind == Kind::Image || r.kind == Kind::ImageBuffer;
+-        if (typed && res.type == UNORDERED_ACCESS_VIEW) {
+-            p = m_.op(OpImageTexelPointer, m_.pointer(Storage(11), type(r.t, 1)), {r.var, src(at, low(coords(r.dim)), I), m_.cu(0)});
+-        } else if (r.stride) {  // the address has the element in x and the byte in y
+-            p = word_pointer(res, r, word(r, src(at, 1, U), src(at, 2, U)));
++        u32 scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), v;
++        if (r.kind == Kind::Image || r.kind == Kind::ImageBuffer) {
++            u32 xy = src(at, low(coords(r.dim)), I), ty = type(r.t, 1);
++            v = guarded(in_image(r, image(r), xy), gives ? ty : 0, [&] {
++                u32 p = m_.op(OpImageTexelPointer, m_.pointer(Storage(11), ty), {r.var, xy, m_.cu(0)});
++                return atomic(op, p, scope, r.t);
++            });
+         } else {
+-            p = word_pointer(res, r, word(r, 0, scalar(at, U)));
++            // The address of a structure has the element in x and the byte in y.
++            u32 element = r.stride ? src(at, 1, U) : 0, offset = src(at, r.stride ? 2 : 1, U);
++            v = access_words(r, element, offset, {0}, gives, [&](u32 p, u32) { return atomic(op, p, scope, U); });
+         }
+-        T t = typed ? r.t : U;
+-        u32 ty = type(t, 1), scope = m_.cu(res.type == THREAD_GROUP_SHARED_MEMORY ? 2 : 1), none = m_.cu(0), v;
++        if (gives) store(to, v, r.t);
++        return true;
++    }
++
++    u32 atomic(u32 op, u32 p, u32 scope, T t) {
++        u32 ty = type(t, 1), none = m_.cu(0), v;
+         if (op == ATOMIC_CMP_STORE || op == IMM_CMP_EXCH) {
+             u32 cmp = scalar(operand(), t), x = scalar(operand(), t);
+             v = m_.op(OpAtomicCompareExchange, ty, {p, scope, none, none, x, cmp});
+@@ -1990,8 +2119,7 @@ private:
+             }
+             v = m_.op(o, ty, {p, scope, none, x});
+         }
+-        if (gives) store(to, v, t);
+-        return true;
++        return v;
+     }
+ 
+     // ---- arithmetic ----
+@@ -2486,7 +2614,7 @@ bool merge(const Part& vertex, const Part* geometry, const Merge& k, std::vector
+ }
+ 
+ void write_older(bool has_1_4) { g_spirv = has_1_4 ? 0x00010400 : 0x00010300; }
+-void check_buffers() { g_check_buffers = true; }
++void check_buffers() {}  // Checks precede every typed-buffer fetch, on every GPU.
+ void texels_in_view(u32 log2) { g_view_bits = log2; }
+ void kill_pixels() { g_kill = true; }
+ void clip_in_pixels(bool clip, bool cull) { g_no_clip = clip, g_no_cull = cull; }
+diff --git a/driver/gpu/dxbc.hpp b/driver/gpu/dxbc.hpp
+index 90ad5602..aab3cdbe 100644
+--- a/driver/gpu/dxbc.hpp
++++ b/driver/gpu/dxbc.hpp
+@@ -32,6 +32,7 @@ struct Slot {
+     u8 slot;     // the Direct3D slot
+     u32 binding;  // the Vulkan binding
+     u32 count = 1;  // of descriptors
++    u32 bytes = 0;  // declared constant buffer bytes, zero for other kinds
+ };
+ 
+ struct StreamOut {
+@@ -114,7 +115,8 @@ bool merge(const Part& vertex, const Part* geometry, const Merge& k, std::vector
+ 
+ // SPIR-V 1.4 instead of 1.5, for Vulkan 1.1 with VK_KHR_spirv_1_4, or 1.3 for one without.
+ void write_older(bool has_1_4);
+-// Past the end of a typed buffer some GPUs read an alpha of one: shaders look for themselves then.
++// Retained for callers. Typed buffer reads always check the view before fetching.
++// Integer image reads, writes and atomics also check coordinates, mip and sample in software.
+ void check_buffers();
+ void any_image();         // images can be read whatever their format
+ // How many texels fit in one view of a typed buffer: 2 to the power of this.
+diff --git a/driver/gpu/spirv.hpp b/driver/gpu/spirv.hpp
+index 5b5080ef..e2b3ef14 100644
+--- a/driver/gpu/spirv.hpp
++++ b/driver/gpu/spirv.hpp
+@@ -24,7 +24,7 @@ enum Op : u32 {
+     OpImageQueryLod = 105, OpImageQueryLevels = 106, OpImageQuerySamples = 107, OpConvertFToU = 109, OpConvertFToS = 110,
+     OpConvertSToF = 111, OpConvertUToF = 112, OpBitcast = 124, OpSNegate = 126, OpFNegate = 127, OpIAdd = 128, OpFAdd = 129, OpISub = 130,
+     OpFSub = 131, OpIMul = 132, OpFMul = 133, OpUDiv = 134, OpFDiv = 136, OpUMod = 137, OpVectorTimesScalar = 142, OpDot = 148,
+-    OpIAddCarry = 149, OpISubBorrow = 150, OpUMulExtended = 151, OpSMulExtended = 152, OpAny = 154, OpLogicalOr = 166, OpLogicalAnd = 167,
++    OpIAddCarry = 149, OpISubBorrow = 150, OpUMulExtended = 151, OpSMulExtended = 152, OpAny = 154, OpAll = 155, OpLogicalOr = 166, OpLogicalAnd = 167,
+     OpLogicalNot = 168, OpSelect = 169, OpIEqual = 170, OpINotEqual = 171, OpUGreaterThan = 172, OpSGreaterThan = 173,
+     OpUGreaterThanEqual = 174, OpSGreaterThanEqual = 175, OpULessThan = 176, OpSLessThan = 177, OpULessThanEqual = 178,
+     OpSLessThanEqual = 179, OpFOrdEqual = 180, OpFUnordNotEqual = 183, OpFOrdLessThan = 184, OpFOrdGreaterThan = 186,
+@@ -141,7 +141,8 @@ public:
+         put(w, OpSwitch, a);
+         code_.insert(code_.begin() + long(at), w.begin(), w.end());
+     }
+-    void label(u32 l) { put(OpLabel, {l}); }
++    void label(u32 l) { put(OpLabel, {l}); current_label_ = l; }
++    u32 current_label() const { return current_label_; }
+     size_t code_size() const { return code_.size(); }
+ 
+     void mode(u32 m, std::initializer_list<u32> a = {}) {
+@@ -198,7 +199,7 @@ private:
+         return r;
+     }
+ 
+-    u32 next_ = 2;
++    u32 next_ = 2, current_label_ = 0;
+     static constexpr u32 glsl_ = 1;
+     std::map<u32, int> caps_;
+     std::map<std::vector<u32>, u32> known_;
+diff --git a/driver/gpu/tests/dxbc_bounds_test.cpp b/driver/gpu/tests/dxbc_bounds_test.cpp
+new file mode 100644
+index 00000000..21ba853c
+--- /dev/null
++++ b/driver/gpu/tests/dxbc_bounds_test.cpp
+@@ -0,0 +1,212 @@
++// Standalone regression source; no production build integration.
++// c++ -std=c++20 driver/gpu/tests/dxbc_bounds_test.cpp -o /tmp/dxbc-bounds
++// /tmp/dxbc-bounds [older13|older14] [emit] > /tmp/dxbc-bounds.spv
++// spirv-val --target-env vulkan1.2 /tmp/dxbc-bounds.spv
++// Include the translator for its internal DXBC opcode names, in this executable only.
++#include "../dxbc.cpp"
++#include <cstdio>
++#include <set>
++
++namespace {
++using namespace dxbc;
++using namespace spv;
++bool require(bool ok, const char* why) {
++    if (!ok) std::fprintf(stderr, "%s\n", why);
++    return ok;
++}
++
++// Verify true-edge dominance, not simply the presence of a nearby branch.
++// In particular, split typed-buffer switches must stay inside the bounds guard.
++bool check_accesses(const std::vector<u32>& out) {
++    struct Block {
++        std::set<u32> predecessors, successors, dominators;
++        std::vector<size_t> instructions;
++        u32 yes = 0, no = 0;
++    };
++    std::map<u32, Block> blocks;
++    std::map<u32, u32> pointers;
++    std::set<u32> entries, nulls;
++    u32 label = 0;
++    bool entry = false;
++    for (size_t i = 5; i < out.size();) {
++        u32 n = out[i] >> 16, op = out[i] & 0xffff;
++        if (!require(n && n <= out.size() - i, "malformed SPIR-V instruction")) return false;
++        if (op == OpTypePointer) pointers[out[i + 1]] = out[i + 2];
++        if (op == OpConstantNull) nulls.insert(out[i + 2]);
++        if (op == OpFunction) entry = true;
++        if (op == OpFunctionEnd) label = 0;
++        if (op == OpLabel) {
++            label = out[i + 1];
++            blocks[label];
++            if (entry) entries.insert(label), entry = false;
++        }
++        if (label) {
++            Block& b = blocks[label];
++            b.instructions.push_back(i);
++            if (op == OpBranch) b.successors.insert(out[i + 1]);
++            if (op == OpBranchConditional) {
++                b.yes = out[i + 2];
++                b.no = out[i + 3];
++                b.successors.insert(b.yes);
++                b.successors.insert(b.no);
++            }
++            if (op == OpSwitch) {
++                b.successors.insert(out[i + 2]);
++                for (u32 k = 4; k < n; k += 2) b.successors.insert(out[i + k]);
++            }
++        }
++        i += n;
++    }
++    std::set<u32> all;
++    for (const auto& [id, b] : blocks) all.insert(id);
++    for (auto& [id, b] : blocks) {
++        b.dominators = entries.count(id) ? std::set<u32>{id} : all;
++        for (u32 to : b.successors) {
++            if (!require(blocks.count(to), "missing branch target")) return false;
++            blocks[to].predecessors.insert(id);
++        }
++    }
++    bool changed;
++    do {
++        changed = false;
++        for (auto& [id, b] : blocks) {
++            if (entries.count(id)) continue;
++            std::set<u32> d = all;
++            for (u32 from : b.predecessors) {
++                std::set<u32> next;
++                for (u32 x : d) if (blocks[from].dominators.count(x)) next.insert(x);
++                d = std::move(next);
++            }
++            d.insert(id);
++            if (d != b.dominators) b.dominators = std::move(d), changed = true;
++        }
++    } while (changed);
++    u32 fetches = 0, queries = 0, reads = 0, writes = 0, atomics = 0, words = 0, phis = 0;
++    for (const auto& [id, b] : blocks) {
++        bool guarded = false;
++        for (const auto& [from, branch] : blocks)
++            if (branch.yes && b.dominators.count(from) && b.dominators.count(branch.yes) &&
++                !b.dominators.count(branch.no)) guarded = true;
++        for (size_t i : b.instructions) {
++            u32 op = out[i] & 0xffff, n = out[i] >> 16;
++            bool memory = false;
++            if (op == OpImageFetch) ++fetches, memory = true;
++            if (op == OpImageQuerySizeLod) ++queries, memory = true;
++            if (op == OpImageRead) ++reads, memory = true;
++            if (op == OpImageWrite) ++writes, memory = true;
++            if (op == OpImageTexelPointer || op == OpAtomicIAdd || op == OpAtomicCompareExchange)
++                ++atomics, memory = true;
++            if (op == OpAccessChain && (pointers[out[i + 1]] == StorageBuffer || pointers[out[i + 1]] == Workgroup))
++                ++words, memory = true;
++            if (memory && !require(guarded, "resource access precedes its guard")) return false;
++            if (op == OpPhi) {
++                ++phis;
++                std::set<u32> from;
++                bool zero = false;
++                for (u32 k = 3; k < n; k += 2) {
++                    zero |= nulls.count(out[i + k]) != 0;
++                    from.insert(out[i + k + 1]);
++                }
++                if (!require(from == b.predecessors, "Phi labels differ from actual predecessors") ||
++                    !require(zero, "invalid read does not merge zero")) return false;
++            }
++        }
++    }
++    return require(fetches >= 5 && queries >= 3 && reads >= 2 && writes >= 2 && atomics >= 4 && words >= 7 && phis >= 10,
++                   "fixture did not exercise all access families");
++}
++}  // namespace
++
++static bool check_constant_buffers() {
++    using namespace dxbc;
++    constexpr u32 dcl = 4u << 24 | DCL_CONSTANT_BUFFER, cb = 0x208e46, ret = 1u << 24 | RET, extended = 1u << 31;
++    std::vector<u32> code{
++        0x50, 0, dcl, cb, 0, 1, dcl, cb, 15, 4096,
++        dcl | 1u << 11, cb, 2, 0,  // dynamic access, unspecified size
++        6u << 24 | DCL_CONSTANT_BUFFER | extended, 0, cb | extended, 0, 3, 8,
++        3u << 24 | DCL_SAMPLER, 0x106000, 0, ret,
++    };
++    code[1] = u32(code.size());
++    Info info;
++    std::vector<u32> out;
++    std::string error;
++    if (!translate(code.data(), code[1], {}, 0, out, info, error)) return std::fprintf(stderr, "%s\n", error.c_str()), false;
++    auto matches = [&](u32 index, u32 slot, u32 bytes) {
++        const Slot& s = info.slots[index];
++        return s.kind == Kind::Constants && s.slot == slot && s.binding == kConstants + slot && s.count == 1 && s.bytes == bytes;
++    };
++    if (info.slots.size() != 5 || !matches(0, 0, 16) || !matches(1, 15, 65536) || !matches(2, 2, 65536) ||
++        !matches(3, 3, 128) || info.slots[4].bytes != 0) return false;
++
++    auto rejects = [&](std::vector<u32> bad) {
++        bad[1] = u32(bad.size());
++        error.clear();
++        return !translate(bad.data(), bad[1], {}, 0, out, info, error) && !error.empty();
++    };
++    return rejects({0x50, 0, dcl, cb, 0, 4097, ret}) && rejects({0x50, 0, dcl, cb, 0, ~0u, ret}) &&
++           rejects({0x50, 0, dcl, cb, 16, 1, ret}) && rejects({0x50, 0, dcl, cb, 256, 1, ret}) &&
++           rejects({0x50, 0, dcl, cb, 0, 1, dcl, cb, 0, 2, ret}) &&
++           rejects({0x50, 0, dcl, 0x207e46, 0, 1, ret}) && rejects({0x50, 0, dcl, 0x108e46, 0, 1, ret}) &&
++           rejects({0x50, 0, dcl, cb | 2u << 25, 0, 1, ret}) && rejects({0x50, 0, dcl, cb | extended, 0, 1, ret}) &&
++           rejects({0x50, 0, 3u << 24 | DCL_CONSTANT_BUFFER, cb, 0, ret}) && rejects({0x50, 0, dcl, cb, 0});
++}
++
++int main(int argc, char** argv) {
++    using namespace dxbc;
++    if (!check_constant_buffers()) return 4;
++    if (argc > 1 && std::string(argv[1]) == "older13") write_older(false);
++    if (argc > 1 && std::string(argv[1]) == "older14") write_older(true);
++    any_image();
++    // No check_buffers() call: these protections must be enabled by default.
++    constexpr u32 dst = 0x1000f2, srv = 0x107e46, uav = 0x11e000, imm = 0x4001, xyzw = 0x4002;
++    constexpr u32 dst_x = 0x100012, dst_w = 0x100082, srv_x = 0x107006, srv_w = 0x107ff6;
++    std::vector<u32> code{
++        0x50050, 0, 4u << 24 | DCL_THREAD_GROUP, 1, 1, 1, 2u << 24 | DCL_TEMPS, 1,
++        4u << 24 | DCL_RESOURCE | Buffer << 11, 0x107000, 0, 0x4444,
++        4u << 24 | DCL_RESOURCE | Tex2DArray << 11, 0x107000, 1, 0x4444,
++        4u << 24 | DCL_RESOURCE | Tex2DMSArray << 11 | 4u << 16, 0x107000, 2, 0x4444,
++        4u << 24 | DCL_UAV_STRUCTURED, uav, 0, 16,
++        3u << 24 | DCL_UAV_RAW, uav, 1,
++        4u << 24 | DCL_UAV_TYPED | Tex2D << 11, uav, 2, 0x4444,
++        4u << 24 | DCL_UAV_TYPED | Buffer << 11, uav, 3, 0x4444,
++        4u << 24 | DCL_TGSM_RAW, 0x11f000, 0, 16,
++        5u << 24 | DCL_TGSM_STRUCTURED, 0x11f000, 1, 16, 4,
++        7u << 24 | LD, dst, 0, imm, ~0u, srv, 0,  // adding the prefix first would wrap
++        10u << 24 | LD, dst, 0, xyzw, 0, 0, 1, ~0u, srv, 1,
++        12u << 24 | LD_MS, dst, 0, xyzw, 0, 0, 1, 0, srv, 2, imm, 4,
++        10u << 24 | LD, dst_x, 0, xyzw, ~0u, 0, 0, 0, srv_w, 1,  // visible alpha
++        10u << 24 | LD, dst_w, 0, xyzw, 0, 0, ~0u, 0, srv_x, 1,  // only red, invalid layer
++        7u << 24 | LD, dst_x, 0, 0x100e46, 0, srv, 1,  // dynamic mip
++        12u << 24 | LD_MS, dst_x, 0, xyzw, 0, 0, 1, 0, srv, 2, imm, 0,
++        12u << 24 | LD_MS, dst_x, 0, xyzw, 0, 0, 1, 0, srv, 2, imm, 4,
++        7u << 24 | RESINFO | 2u << 11, dst, 0, imm, ~0u, srv, 1,
++        9u << 24 | LD_STRUCTURED, dst, 0, imm, 0x10000000, imm, 0, uav | 0xe46, 0,
++        7u << 24 | STORE_RAW, uav | 0x32, 1, imm, 12, imm, 1,
++        7u << 24 | ATOMIC_IADD, uav, 1, imm, ~3u, imm, 1,
++        10u << 24 | STORE_UAV_TYPED, uav | 0xf2, 2, xyzw, ~0u, 0, 0, 0, imm, 1,
++        7u << 24 | STORE_UAV_TYPED, uav | 0xf2, 3, imm, ~0u, imm, 1,
++        10u << 24 | ATOMIC_IADD, uav, 2, xyzw, 0, ~0u, 0, 0, imm, 1,
++        10u << 24 | LD_UAV_TYPED, dst_x, 0, xyzw, ~0u, 0, 0, 0, uav | 0xe46, 2,  // after a store
++        7u << 24 | LD_UAV_TYPED, dst_x, 0, imm, ~0u, uav | 0xe46, 3,
++        9u << 24 | LD_STRUCTURED, dst, 0, imm, 0, imm, ~3u, uav | 0xe46, 0,
++        9u << 24 | STORE_STRUCTURED, uav | 0xf2, 0, imm, ~0u, imm, 0, imm, 1,
++        11u << 24 | IMM_CMP_EXCH, dst_x, 0, uav, 1, imm, ~3u, imm, 0, imm, 1,
++        7u << 24 | LD_RAW, dst, 0, imm, ~3u, uav | 0xe46, 1,
++        7u << 24 | LD_RAW, dst, 0, imm, ~3u, 0x11fe46, 0,
++        9u << 24 | LD_STRUCTURED, dst, 0, imm, ~0u, imm, 0, 0x11fe46, 1,
++        1u << 24 | RET,
++    };
++    code[1] = u32(code.size());
++    Key key;
++    key.texels[0] = {3, 2};
++    texels_in_view(16);
++    Info info;
++    std::string error;
++    std::vector<u32> out;
++    if (!translate(code.data(), code[1], key, 0, out, info, error))
++        return std::fprintf(stderr, "%s\n", error.c_str()), 1;
++    if (!check_accesses(out)) return 2;
++    if (argc > 2 && std::string(argv[2]) == "emit")
++        return std::fwrite(out.data(), sizeof(u32), out.size(), stdout) == out.size() ? 0 : 3;
++    return 0;
++}
+
+From dc828a7380577b331754868c309be561e02443b4 Mon Sep 17 00:00:00 2001
+From: 2590648904 <166786720+2590648904@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:19:41 +0800
+Subject: [PATCH 3/5] Respect constant buffer windows and zero padding
+
+Transmit and cache the effective first/count byte window, clip it against declaration, resource and arena bounds, and prepare GPU-padded snapshots for short or unaligned windows. Retain submission-owned staging and invalidate snapshots on writes. End rendering for a new padded copy only when needed. Depends on the declaration-size metadata in the preceding shader commit.
+
+Validation is limited to source compilation in the complete package and static review. The user reports that the combined modified 0.6.5 APK restores playability in Scawy Game and PUKEY GODDESS SHOT TRICK on OnePlus PLC110. No per-commit device comparison, automated regression execution or FPS measurement was performed. Included regression sources, where present, were not executed.
+
+Related to everettjf/PocketNT#1576.
+---
+ driver/common/protocol.hpp         |   5 +-
+ driver/gpu/server.cpp              | 151 ++++++++++++++----
+ driver/umd/main.cpp                |  41 +++--
+ driver/umd/shared.hpp              |   6 +
+ driver/umd/tests/bindings_test.cpp | 246 +++++++++++++++++++++++++++++
+ 5 files changed, 404 insertions(+), 45 deletions(-)
+ create mode 100644 driver/umd/tests/bindings_test.cpp
+
+diff --git a/driver/common/protocol.hpp b/driver/common/protocol.hpp
+index 52b7522c..a489fdce 100644
+--- a/driver/common/protocol.hpp
++++ b/driver/common/protocol.hpp
+@@ -173,7 +173,10 @@ struct CopyImageCmd : Command { u32 to, to_mip, to_layer, x, y, z, from, from_mi
+ struct VertexBuffer { u32 buffer, stride, offset; };
+ struct VertexBuffersCmd : Command { u32 start, count; /* VertexBuffer, padded */ };
+ struct IndexBufferCmd : Command { u32 buffer, format, offset, pad; };
+-struct BindCmd : Command { u32 stage, start, count, parts; /* numbers, padded; with parts, for each the first byte of a constant buffer */ };
++// Each array holds count u32s, with IDs first. Constants can add byte offsets
++// (parts = 1), or offsets and visible byte lengths (parts = 2). Only the end
++// of the command is padded. An empty window has zero ID, offset and length.
++struct BindCmd : Command { u32 stage, start, count, parts; };
+ struct TargetsCmd : Command { u32 target[8], depth, uav_start, uav_count, pad; u32 uav[64], counts[64]; };
+ struct UavsCmd : Command { u32 start, count; u32 uav[64], counts[64]; };
+ struct ViewportsCmd : Command { u32 count, pad; float v[16][6]; };
+diff --git a/driver/gpu/server.cpp b/driver/gpu/server.cpp
+index 98d057a7..3ef1922a 100644
+--- a/driver/gpu/server.cpp
++++ b/driver/gpu/server.cpp
+@@ -1241,7 +1241,16 @@ void release_staging(std::vector<StagingSlab>& slabs) {
+     slabs.clear();
+ }
+ 
++// Cached GPU-padded constant windows are valid only until a buffer write.
++struct PaddedUniform {
++    u64 epoch = 0;
++    u32 arena = 0, offset = 0, bytes = 0, declared = 0;
++    VkBuffer buffer = {};
++    u32 pos = 0;
++};
+ struct Submission {
++    PaddedUniform padded[6][16] = {};
++    u64 uniform_epoch = 1;
+     CacheRanges before, after;
+     VkCommandPool pool = {};
+     VkCommandBuffer cmd = {};
+@@ -1356,7 +1365,10 @@ u64 g_begun = 0;  // submissions so far: g_now may be the same object again, and
+ // over the GPU's result. Only GPU writes need a second pass after the fence.
+ void track(Place p, u64 size, bool written = false) {
+     g_now->before.add(p, size);
+-    if (written) g_now->after.add(p, size);
++    if (written) {
++        ++g_now->uniform_epoch;
++        g_now->after.add(p, size);
++    }
+ }
+ 
+ Buffer* use_buffer(u32 id, bool written = false) {
+@@ -1394,6 +1406,7 @@ void start_submission() {
+     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+     VK(vkBeginCommandBuffer(s->cmd, &bi));
+     g_now = s;
++    ++s->uniform_epoch;
+     ++g_begun;
+     g_cmd = s->cmd;
+ }
+@@ -2215,6 +2228,7 @@ struct Stage {
+     u32 shader = 0;
+     u32 constants[16] = {}, textures[128] = {}, samplers[16] = {};
+     u32 constants_at[16] = {};         // where in its buffer each begins
++    u32 constants_size[16] = {};       // visible bytes, before clipping to the resource
+     bool dirty = true;                 // the set has to be written again
+     bool has_general_tex = false;      // a tracked texture was bound in GENERAL layout
+     VkDescriptorSet set = {};          // the last one,
+@@ -2638,18 +2652,77 @@ void make_nothing() {
+     g_dirty = true;
+ }
+ 
++struct ScratchSlice {
++    VkBuffer buffer = {};
++    VkDeviceSize offset = 0;
++    void* map = nullptr;
++};
++
++ScratchSlice scratch(u64 size);
++
++struct UniformBindings {
++    VkBuffer buffers[16] = {};
++    u32 offsets[16] = {};
++};
++
++bool uses_uavs(const Variant& v) {
++    return std::any_of(v.info.slots.begin(), v.info.slots.end(), [](const auto& x) { return x.binding >= dxbc::kUavs; });
++}
++
++// Prepare before rendering. A short or unaligned window is copied and padded
++// on the GPU, so shader-written constants and devices without robustness2 work.
++// scratch() retains its pooled slices until the submission's fence completes.
++void prepare_uniforms(const Stage& s, const Variant& v, UniformBindings& out, bool& copying) {
++    const u64 mask = std::max<u64>(1, g_props.limits.minUniformBufferOffsetAlignment) - 1;
++    for (size_t n = 0; n < v.constants.size(); ++n) {
++        const auto& c = v.constants[n];
++        const Buffer* b = g_buffers.get(s.constants[c.slot]);
++        const u32 first = s.constants_at[c.slot];
++        if (!b || first >= b->size || !b->at.arena || b->at.arena >= std::size(g_arenas)) continue;
++        const auto& a = g_arenas[b->at.arena];
++        const u64 at = u64(b->at.offset) + first;
++        if (!a.buffer || at >= a.size || at > ~0u || (at & 3)) continue;
++        const u32 bytes = std::min({c.bytes, s.constants_size[c.slot], b->size - first,
++                                   u32(std::min<u64>(65536, a.size - at))}) & ~3u;
++        if (!bytes) continue;
++        track({b->at.arena, u32(at)}, bytes);
++        if (bytes == c.bytes && !(at & mask)) {
++            out.buffers[n] = a.buffer;
++            out.offsets[n] = u32(at);
++            continue;
++        }
++        auto& cached = g_now->padded[u32(v.info.stage)][c.slot];
++        if (cached.epoch == g_now->uniform_epoch && cached.arena == b->at.arena && cached.offset == at &&
++            cached.bytes == bytes && cached.declared == c.bytes) {
++            out.buffers[n] = cached.buffer;
++            out.offsets[n] = cached.pos;
++            continue;
++        }
++        if (!copying) {
++            // A preceding UAV draw may still be in the active render pass.
++            // Synchronize only when a new padded copy actually reads a buffer.
++            g_dirty = true;
++            outside();
++        }
++        copying = true;
++        const ScratchSlice dest = scratch(c.bytes);
++        const VkBufferCopy copy{at, dest.offset, bytes};
++        vkCmdCopyBuffer(g_cmd, a.buffer, dest.buffer, 1, &copy);
++        if (bytes < c.bytes) vkCmdFillBuffer(g_cmd, dest.buffer, dest.offset + bytes, c.bytes - bytes, 0);
++        cached = {g_now->uniform_epoch, b->at.arena, u32(at), bytes, c.bytes, dest.buffer, u32(dest.offset)};
++        out.buffers[n] = dest.buffer;
++        out.offsets[n] = u32(dest.offset);
++        g_dirty = true;
++    }
++}
++
+ // Binds the set of one stage for shader variant v. Returns whether anything was written.
+-void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipelineBindPoint point, const u32* uavs, u32 uav_start, u32 uav_count) {
+-    u32 offsets[16], n = 0;
+-    VkBuffer buffers[16];
++void bind_stage(Stage& s, Variant* v, const UniformBindings& uniform, VkPipelineLayout layout, u32 set, VkPipelineBindPoint point, const u32* uavs, u32 uav_start, u32 uav_count) {
++    const auto* buffers = uniform.buffers;
++    const auto* offsets = uniform.offsets;
++    const u32 n = u32(v->constants.size());
+     bool same = !s.dirty && s.set_for == v;
+-    for (auto& c : v->constants) {
+-        Buffer* b = use_buffer(s.constants[c.slot]);
+-        buffers[n] = b ? g_arenas[b->at.arena].buffer : VkBuffer{};
+-        offsets[n] = b ? b->at.offset + s.constants_at[c.slot] : 0;
+-        if (same && buffers[n] != s.set_buffers[n]) same = false;
+-        ++n;
+-    }
++    if (same && memcmp(buffers, s.set_buffers, n * sizeof *buffers)) same = false;
+     if (!same) {
+         s.set = {};
+         s.has_general_tex = false;
+@@ -2700,7 +2773,7 @@ void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipeli
+                 }
+                 switch (x.kind) {
+                 case dxbc::Kind::Constants:
+-                    bi[nbi] = {buffers[cb] ? buffers[cb] : g_nothing[0].buffer, 0, buffers[cb] ? 65536 : VK_WHOLE_SIZE};
++                    bi[nbi] = {buffers[cb] ? buffers[cb] : g_nothing[0].buffer, 0, buffers[cb] ? x.bytes : VK_WHOLE_SIZE};
+                     ++cb;
+                     d.pBufferInfo = &bi[nbi++];
+                     break;
+@@ -3044,6 +3117,7 @@ void set_vertices() {
+ }
+ 
+ bool g_streaming = false;
++bool g_uniform_writes = false;
+ 
+ // At the first draw: a query with nothing in it makes PowerVR lose the device.
+ void start_queries() {
+@@ -3083,6 +3157,14 @@ void prepare_stage_textures(Stage& s, Variant* v) {
+ bool before_draw() {
+     if (!g_ctx || !prepare_pipeline()) return false;
+     auto& x = *g_ctx;
++    UniformBindings uniform[5];
++    bool copying = false;
++    g_uniform_writes = false;
++    for (u32 i = 0; i < 5; ++i) {
++        if (!g_vs[i]) continue;
++        g_uniform_writes |= uses_uavs(*g_vs[i]);
++        prepare_uniforms(x.stage[i], *g_vs[i], uniform[i], copying);
++    }
+     Image* rt_im[8] = {};
+     for (u32 i = 0; i < 8; ++i)
+         if (auto* v = g_views.get(x.targets.target[i]); v && v->image) rt_im[i] = v->image.get();
+@@ -3114,6 +3196,7 @@ bool before_draw() {
+         if (need_general_here || x.stage[i].has_general_tex) x.stage[i].dirty = true;
+     }
+     if (npending) transition_batch(pending, npending);
++    if (copying) before_use();
+     start_queries();
+     begin_rendering(general_mask);
+     if (g_rec.pipeline != g_pipe->pipeline) {
+@@ -3124,7 +3207,7 @@ bool before_draw() {
+         g_rec.layout = g_pipe->layout;
+     }
+     for (u32 i = 0; i < 5; ++i)
+-        if (g_vs[i]) bind_stage(x.stage[i], g_vs[i], g_pipe->layout, set_of(i), VK_PIPELINE_BIND_POINT_GRAPHICS, x.targets.uav, x.targets.uav_start, x.targets.uav_count);
++        if (g_vs[i]) bind_stage(x.stage[i], g_vs[i], uniform[i], g_pipe->layout, set_of(i), VK_PIPELINE_BIND_POINT_GRAPHICS, x.targets.uav, x.targets.uav_start, x.targets.uav_count);
+     if (g_rec.state) set_state();
+     if (g_rec.vertices) set_vertices();
+     Shader* so = g_shaders.get(x.stage[2].shader);
+@@ -3153,6 +3236,8 @@ bool before_draw() {
+     return true;
+ }
+ void after_draw() {
++    // UAV writes invalidate snapshots, without ending an otherwise reusable pass.
++    if (g_streaming || g_uniform_writes) ++g_now->uniform_epoch;
+     if (g_streaming) {
+         VkBuffer c[4];
+         VkDeviceSize co[4];
+@@ -3164,15 +3249,10 @@ void after_draw() {
+     }
+ }
+ 
+-struct ScratchSlice {
+-    VkBuffer buffer = {};
+-    VkDeviceSize offset = 0;
+-    void* map = nullptr;
+-};
+-
+ // Pooled host-visible staging memory. Recycled when the submission finishes.
+ ScratchSlice scratch(u64 size) {
+-    const u64 align = std::max<u64>(256, std::max(g_props.limits.optimalBufferCopyOffsetAlignment, g_props.limits.minStorageBufferOffsetAlignment));
++    const u64 align = std::max({u64(256), u64(g_props.limits.optimalBufferCopyOffsetAlignment),
++                                u64(g_props.limits.minStorageBufferOffsetAlignment), u64(g_props.limits.minUniformBufferOffsetAlignment)});
+     const u64 need = std::max<u64>(size, 16);
+     if (!g_now->staging.empty()) {
+         auto& slab = g_now->staging.back();
+@@ -3194,7 +3274,7 @@ ScratchSlice scratch(u64 size) {
+     StagingSlab slab{};
+     slab.size = std::max(need, kStagingSlabSize);
+     constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+-                                          VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
++                                          VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, slab.size, kUsage};
+     VK(vkCreateBuffer(g_dev, &bi, nullptr, &slab.buffer));
+     VkMemoryRequirements r;
+@@ -3404,10 +3484,15 @@ void stream_out(const DrawCmd& k) {
+         outside();
+         prepare_stage_textures(x.stage[1], &m->vertex);
+         if (geometry) prepare_stage_textures(x.stage[2], &m->geometry);
++        UniformBindings vertex_uniform, geometry_uniform;
++        bool copying = false;
++        prepare_uniforms(x.stage[1], m->vertex, vertex_uniform, copying);
++        if (geometry) prepare_uniforms(x.stage[2], m->geometry, geometry_uniform, copying);
++        if (copying) before_use();
+         vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m->pipeline);
+         x.stage[1].bound = x.stage[2].bound = false;
+-        bind_stage(x.stage[1], &m->vertex, m->pipeline_layout, set_of(1), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
+-        if (geometry) bind_stage(x.stage[2], &m->geometry, m->pipeline_layout, set_of(2), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
++        bind_stage(x.stage[1], &m->vertex, vertex_uniform, m->pipeline_layout, set_of(1), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
++        if (geometry) bind_stage(x.stage[2], &m->geometry, geometry_uniform, m->pipeline_layout, set_of(2), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
+         bind_fetch(*m, k, primitives, VK_PIPELINE_BIND_POINT_COMPUTE, m->pipeline_layout, records, n, u32(first));
+         for (u32 i = 0; i < 4; ++i)
+             if (use_buffer(x.streams.buffer[i], true)) track(x.streams.counter[i], 4, true);
+@@ -3476,9 +3561,14 @@ bool before_dispatch() {
+     if (!p.pipeline) return false;
+     outside();
+     prepare_stage_textures(s, v);
++    UniformBindings uniform;
++    bool copying = false;
++    prepare_uniforms(s, *v, uniform, copying);
++    if (copying) before_use();
+     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline);
+     s.bound = false;
+-    bind_stage(s, v, p.layout, 0, VK_PIPELINE_BIND_POINT_COMPUTE, g_ctx->compute.uav, g_ctx->compute.start, g_ctx->compute.count);
++    bind_stage(s, v, uniform, p.layout, 0, VK_PIPELINE_BIND_POINT_COMPUTE, g_ctx->compute.uav, g_ctx->compute.start, g_ctx->compute.count);
++    if (uses_uavs(*v)) ++g_now->uniform_epoch;
+     return true;
+ }
+ 
+@@ -4109,6 +4199,7 @@ void run(const Command* c) {
+         break;
+     }
+     case Op::CreateBuffer: {
++        ++g_now->uniform_epoch;
+         auto& k = as<BufferCmd>(c);
+         auto b = std::make_shared<Buffer>();
+         *b = {k.at, k.size_bytes, k.bind, k.stride};
+@@ -4116,6 +4207,7 @@ void run(const Command* c) {
+         break;
+     }
+     case Op::MoveBuffer: {
++        ++g_now->uniform_epoch;
+         auto& k = as<BufferCmd>(c);
+         if (Buffer* b = g_buffers.get(k.id)) {
+             b->at = k.at;
+@@ -4313,11 +4405,16 @@ void run(const Command* c) {
+     }
+     case Op::Constants: {
+         auto& k = as<BindCmd>(c);
++        if (k.stage >= kStages || k.start >= 16 || k.count > 16 - k.start || k.parts > 2 ||
++            k.size < sizeof k + k.count * (k.parts + 1) * sizeof(u32)) break;
+         auto* ids = reinterpret_cast<const u32*>(&k + 1);
+-        for (u32 i = 0; i < k.count && k.start + i < 16; ++i) {
+-            x.stage[k.stage].constants[k.start + i] = ids[i];
+-            x.stage[k.stage].constants_at[k.start + i] = k.parts ? ids[k.count + i] : 0;
++        auto& s = x.stage[k.stage];
++        for (u32 i = 0; i < k.count; ++i) {
++            s.constants[k.start + i] = ids[i];
++            s.constants_at[k.start + i] = k.parts ? ids[k.count + i] : 0;
++            s.constants_size[k.start + i] = k.parts == 2 ? ids[2 * k.count + i] : 65536;
+         }
++        s.dirty = true;
+         break;
+     }
+     case Op::Textures: {
+diff --git a/driver/umd/main.cpp b/driver/umd/main.cpp
+index 0c44a926..2b70d440 100644
+--- a/driver/umd/main.cpp
++++ b/driver/umd/main.cpp
+@@ -135,7 +135,7 @@ struct Device {
+     Pace pace;
+     u32 direct_slot;
+     u32 cur_shader[6];
+-    u32 cur_cb[6][16], cur_cb_off[6][16];
++    ConstantBinding cur_cb[6][16];
+     u32 cur_srv[6][128];
+     u32 cur_sampler[6][16];
+     VertexBuffer cur_vb[32];
+@@ -152,8 +152,7 @@ struct Device {
+ 
+     void reset_cached_state() {
+         memset(cur_shader, 0xFF, sizeof cur_shader);
+-        memset(cur_cb, 0xFF, sizeof cur_cb);
+-        memset(cur_cb_off, 0xFF, sizeof cur_cb_off);
++        memset(cur_cb, 0, sizeof cur_cb);
+         memset(cur_srv, 0xFF, sizeof cur_srv);
+         memset(cur_sampler, 0xFF, sizeof cur_sampler);
+         memset(cur_vb, 0xFF, sizeof cur_vb);
+@@ -167,7 +166,7 @@ struct Device {
+     void forget_buffer(u32 id) {
+         for (int s = 0; s < 6; ++s)
+             for (int i = 0; i < 16; ++i)
+-                if (cur_cb[s][i] == id) cur_cb[s][i] = ~0u;
++                if (cur_cb[s][i].id == id) cur_cb[s][i].valid = false;
+         for (auto& v : cur_vb)
+             if (v.buffer == id) v.buffer = ~0u;
+         if (cur_ib == id) cur_ib = ~0u;
+@@ -987,37 +986,45 @@ void WINAPI set_slots(Handle h, UINT start, UINT n, const Handle* o) {
+     u.c.push();
+ }
+ 
+-// Of each buffer the part from first[i] on, in constants of 16 bytes. What lies behind count[i] can still be read.
++// The DDI specifies 16-byte constants, with at most 4096 visible from first[i].
+ template <StageNumber S>
+ void set_constants_range(Handle h, UINT start, UINT n, const Handle* o, const UINT* first, const UINT* count) {
+     if (!n || start >= 16) return;
+     if (n > 16 - start) n = 16 - start;
+     Use u(h);
+-    u32 ids[16], offs[16];
+-    const bool ranged = first && count;
++    if (!o) return u.d.error(E_INVALIDARG);
++    u32 ids[16], offs[16], lengths[16];
++    const bool ranged = first || count;
+     UINT lo = n, hi = 0;
+     for (UINT i = 0; i < n; ++i) {
+         auto* r = static_cast<Resource*>(o[i].p);
+-        ids[i] = id_of(o[i]);
+-        offs[i] = ranged && r && first[i] * 16 < r->bytes ? first[i] * 16 : 0;
++        const u64 at = r && first ? u64(first[i]) * 16 : 0;
++        if (!r || !r->id || (ranged && (at >= r->bytes || (count && !count[i])))) {
++            ids[i] = offs[i] = lengths[i] = 0;
++        } else {
++            ids[i] = r->id;
++            offs[i] = u32(at);
++            lengths[i] = ranged ? min_u(r->bytes - u32(at), (count ? min_u(count[i], 4096) : 4096) * 16) : 65536;
++        }
+         const UINT slot = start + i;
+-        if (u.d.cur_cb[S][slot] != ids[i] || u.d.cur_cb_off[S][slot] != offs[i]) {
+-            u.d.cur_cb[S][slot] = ids[i];
+-            u.d.cur_cb_off[S][slot] = offs[i];
++        const auto& cached = u.d.cur_cb[S][slot];
++        if (!cached.valid || cached.id != ids[i] || cached.offset != offs[i] || cached.length != lengths[i]) {
+             if (lo == n) lo = i;
+             hi = i + 1;
+         }
+     }
+     if (lo >= hi) return;
+     const UINT m = hi - lo;
+-    bool any_off = false;
+-    for (UINT i = lo; i < hi; ++i) any_off |= offs[i] != 0;
+-    auto& k = u.add<BindCmd>(Op::Constants, m * (any_off ? 8 : 4));
+-    k.stage = S, k.start = start + lo, k.count = m, k.parts = any_off;
++    auto& k = u.add<BindCmd>(Op::Constants, m * (ranged ? 12 : 4));
++    k.stage = S, k.start = start + lo, k.count = m, k.parts = ranged ? 2 : 0;
+     auto* p = reinterpret_cast<u32*>(&k + 1);
+     memcpy(p, ids + lo, m * 4);
+-    if (any_off) memcpy(p + m, offs + lo, m * 4);
++    if (ranged) {
++        memcpy(p + m, offs + lo, m * 4);
++        memcpy(p + 2 * m, lengths + lo, m * 4);
++    }
+     u.c.push();
++    for (UINT i = lo; i < hi; ++i) u.d.cur_cb[S][start + i] = {ids[i], offs[i], lengths[i], true};
+ }
+ template <StageNumber S>
+ void WINAPI set_constants0(Handle h, UINT start, UINT n, const Handle* o) {
+diff --git a/driver/umd/shared.hpp b/driver/umd/shared.hpp
+index 712f1101..4a16ded9 100644
+--- a/driver/umd/shared.hpp
++++ b/driver/umd/shared.hpp
+@@ -24,6 +24,12 @@ inline FormatInfo format_info(u32 f) {
+ inline u32 max_u(u32 a, u32 b) { return a > b ? a : b; }
+ inline u32 min_u(u32 a, u32 b) { return a < b ? a : b; }
+ 
++// Both constant-buffer DDIs cache the effective byte window. Validity is
++// separate from the ID so a first null binding is sent and reused IDs rebind.
++struct ConstantBinding {
++    u32 id, offset, length;
++    bool valid;
++};
+ 
+ struct Surface {  // of a resource that is shown: a copy the kernel can read
+     Slice memory;
+diff --git a/driver/umd/tests/bindings_test.cpp b/driver/umd/tests/bindings_test.cpp
+new file mode 100644
+index 00000000..fe10c4b9
+--- /dev/null
++++ b/driver/umd/tests/bindings_test.cpp
+@@ -0,0 +1,246 @@
++// Windows-only unit test of the real UMD setters, with an in-memory transport.
++// Build from driver/umd: x86_64-w64-mingw32-g++ -std=c++17 -O2 tests/bindings_test.cpp -o bindings_test.exe
++// Run bindings_test.exe on Windows. No GPU process or display device is used.
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <cassert>
++#include <cstdlib>
++
++#ifdef NDEBUG
++#error This test requires assertions.
++#endif
++
++#include "../main.cpp"
++
++namespace {
++Header test_header{};
++alignas(8) u8 ring[kRingSize];
++HRESULT reported = S_OK;
++
++void WINAPI on_error(Handle, HRESULT e) { reported = e; }
++
++struct Fixture {
++    Client c = *Client::get();
++    void* callbacks[1] = {fn(on_error)};
++    Device d{};
++    Handle h{&d};
++    Fixture() {
++        test_header = {};
++        reported = S_OK;
++        d.client = &c;
++        d.callbacks = callbacks;
++    }
++    u32 head() { c.wake(); return test_header.head; }
++};
++
++// Check complete packet sizes and suppress only identical effective windows.
++template <typename F>
++const BindCmd& once(Fixture& f, u32 extra, F bind) {
++    const u32 at = f.head(), bytes = (sizeof(BindCmd) + extra + 7) & ~7u;
++    bind();
++    assert(reported == S_OK && f.head() == at + bytes);
++    const auto& k = *reinterpret_cast<const BindCmd*>(ring + at);
++    assert(k.op == Op::Constants && k.size == bytes);
++    const u32 end = f.head();
++    bind();
++    assert(reported == S_OK && f.head() == end);
++    return k;
++}
++
++template <typename F>
++void window(Fixture& f, F bind, u32 id, u32 offset, u32 length) {
++    const auto& k = once(f, 12, bind);
++    assert(k.stage == PS && k.start == 7 && k.count == 1 && k.parts == 2);
++    const auto* p = reinterpret_cast<const u32*>(&k + 1);
++    assert(p[0] == id && p[1] == offset && p[2] == length);
++}
++
++void test_constant_windows() {
++    Fixture f;
++    Resource r{};
++    r.buffer = true, r.id = 5, r.bytes = 131072;
++    Handle buffer{&r};
++    UINT first = 2, count = 3;
++    auto bind = [&] { set_constants<PS>(f.h, 7, 1, &buffer, &first, &count); };
++    window(f, bind, r.id, 32, 48);
++    count = 2;  // A length-only change must rebind.
++    window(f, bind, r.id, 32, 32);
++    first = 8191, count = 16;
++    window(f, bind, r.id, 131056, 16);
++    first = 8192;
++    window(f, bind, 0, 0, 0);
++    const u32 empty = f.head();
++    first = 0x10000000;  // first * 16 must not wrap in 32 bits.
++    bind();
++    assert(f.head() == empty);
++    first = 0, count = 0;
++    bind();
++    assert(f.head() == empty);
++
++    auto plain = [&] { set_constants0<PS>(f.h, 7, 1, &buffer); };
++    const auto& legacy = once(f, 4, plain);
++    assert(legacy.stage == PS && legacy.start == 7 && legacy.count == 1 && !legacy.parts);
++    assert(*reinterpret_cast<const u32*>(&legacy + 1) == r.id);
++    count = 4096;
++    const u32 full = f.head();
++    bind();
++    count = ~0u;
++    bind();
++    assert(f.head() == full);  // The legacy and ranged full windows share a cache.
++    count = 1;
++    window(f, bind, r.id, 0, 16);
++    // Returning to the legacy DDI restores the full window.
++    once(f, 4, plain);
++    count = 0;
++    window(f, bind, 0, 0, 0);
++    count = 1;
++    window(f, bind, r.id, 0, 16);
++    first = 1;
++    window(f, [&] { set_constants<PS>(f.h, 7, 1, &buffer, &first, nullptr); }, r.id, 16, 65536);
++    count = 2;
++    window(f, [&] { set_constants<PS>(f.h, 7, 1, &buffer, nullptr, &count); }, r.id, 0, 32);
++    buffer = {};
++    window(f, bind, 0, 0, 0);
++    const u32 null_at = f.head();
++    plain();
++    assert(f.head() == null_at);  // Null bindings have the same zero window in both DDIs.
++}
++
++void test_first_null_and_resource_end() {
++    Fixture f;
++    Handle buffer{};
++    auto plain = [&] { set_constants0<PS>(f.h, 7, 1, &buffer); };
++    const auto& null = once(f, 4, plain);
++    assert(!*reinterpret_cast<const u32*>(&null + 1));
++    f.d.reset_cached_state();
++    UINT first = 0, count = 1;
++    auto bind = [&] { set_constants<PS>(f.h, 7, 1, &buffer, &first, &count); };
++    window(f, bind, 0, 0, 0);
++    Resource r{};
++    r.buffer = true, r.id = 9, r.bytes = 64;
++    buffer = {&r};
++    count = 4096;
++    window(f, bind, r.id, 0, 64);
++    first = 3;
++    window(f, bind, r.id, 48, 16);
++    first = 4;
++    window(f, bind, 0, 0, 0);
++    first = 0, r.bytes = 0;
++    const u32 at = f.head();
++    bind();
++    assert(f.head() == at);
++    r.bytes = 64, r.id = 0;
++    bind();
++    assert(f.head() == at);
++}
++
++void test_trimming_and_reuse() {
++    Fixture f;
++    Resource resources[3]{};
++    Handle buffers[3];
++    UINT first[] = {0, 1, 2}, count[] = {16, 16, 16};
++    for (UINT i = 0; i < 3; ++i) {
++        resources[i].buffer = true, resources[i].bytes = 4096;
++        resources[i].id = f.c.new_id(Buffers);
++        buffers[i] = {resources + i};
++    }
++    auto bind = [&] { set_constants<VS>(f.h, 4, 3, buffers, first, count); };
++    once(f, 36, bind);
++    count[1] = 8;
++    const auto& middle = once(f, 12, bind);
++    assert(middle.stage == VS && middle.start == 5 && middle.count == 1 && middle.parts == 2);
++    const auto* p = reinterpret_cast<const u32*>(&middle + 1);
++    assert(p[0] == resources[1].id && p[1] == 16 && p[2] == 128);
++    const u32 id = resources[1].id;
++    destroy_resource(f.h, buffers[1]);
++    resources[1].id = f.c.new_id(Buffers);
++    assert(resources[1].id == id);
++    const auto& reused = once(f, 12, bind);
++    assert(reused.start == 5 && reused.count == 1 && reused.parts == 2);
++    const auto* q = reinterpret_cast<const u32*>(&reused + 1);
++    assert(q[0] == id && q[1] == 16 && q[2] == 128);
++    // The same slot of another stage has independent validity.
++    const auto& ps = once(f, 36, [&] { set_constants<PS>(f.h, 4, 3, buffers, first, count); });
++    assert(ps.stage == PS && ps.start == 4 && ps.count == 3);
++}
++
++void test_slot_bounds() {
++    Fixture f;
++    const u32 at = f.head();
++    set_constants<PS>(f.h, 16, 0, nullptr, nullptr, nullptr);
++    set_constants<PS>(f.h, 16, 1, nullptr, nullptr, nullptr);
++    assert(reported == S_OK && f.head() == at);
++    // Preserve 0.6.5's clipping at slot 16 without reading a second input.
++    Resource r{};
++    r.id = 6, r.bytes = 64;
++    Handle buffer{&r};
++    UINT first = 0, count = 1;
++    const auto& last = once(f, 12, [&] { set_constants<PS>(f.h, 15, 2, &buffer, &first, &count); });
++    assert(last.start == 15 && last.count == 1);
++    const u32 before = f.head();
++    set_constants<PS>(f.h, 0, 1, nullptr, nullptr, nullptr);
++    assert(reported == E_INVALIDARG && f.head() == before);
++}
++
++void test_context_rebind() {
++    Fixture f;
++    Resource r{};
++    r.id = 1, r.bytes = 256;
++    Handle buffer{&r};
++    UINT first = 0, count = 2;
++    auto bind = [&](Handle h) { set_constants<CS>(h, 1, 1, &buffer, &first, &count); };
++    f.d.context = 1;
++    bind(f.h);
++    const u32 at = f.head();
++    bind(f.h);
++    assert(f.head() == at);
++    Device other{};
++    other.client = &f.c, other.context = 2, other.callbacks = f.callbacks;
++    bind({&other});
++    const u32 back = f.head();
++    bind(f.h);
++    const auto& context = *reinterpret_cast<const ContextCmd*>(ring + back);
++    const auto& k = *reinterpret_cast<const BindCmd*>(ring + back + sizeof(ContextCmd));
++    assert(context.op == Op::Context && context.id == 1);
++    assert(k.op == Op::Constants && k.stage == CS && k.parts == 2);
++    assert(f.head() == back + sizeof(ContextCmd) + ((sizeof(BindCmd) + 12 + 7) & ~7u));
++}
++}  // namespace
++
++// Only the transport and allocator are replaced. The setters, cache invalidation,
++// packet layouts, context switching and resource destruction come from main.cpp.
++Client* Client::get() {
++    static Client c;
++    c.header_ = &test_header;
++    c.ring_ = ring;
++    return &c;
++}
++void* Client::reserve(u32 size) {
++    assert(size && !(size & 7) && head_ + size <= kRingSize);
++    pending_ = size;
++    return ring_ + head_;
++}
++void Client::push() { head_ += pending_; pending_ = 0; }
++void Client::wake() { header_->head = head_; }
++u32 Client::new_id(int table) {
++    auto& t = ids_[table];
++    if (t.free.empty()) return t.next++;
++    const u32 id = t.free.back();
++    t.free.pop_back();
++    return id;
++}
++void Client::give(const Slice& s) { assert(!s); }
++Slice Client::take(u32, gpu::ArenaKind) { std::abort(); }
++u32 Client::flush(bool) { std::abort(); }
++bool Client::wait(u32) { std::abort(); }
++bool Client::escape(u32, u32, u32&, u64&) { std::abort(); }
++void say(const char*, ...) { std::abort(); }
++
++int main() {
++    test_constant_windows();
++    test_first_null_and_resource_end();
++    test_trimming_and_reuse();
++    test_slot_bounds();
++    test_context_rebind();
++}
+
+From 75eb186fdc33ca0277b9e532d9472d487aeaf422 Mon Sep 17 00:00:00 2001
+From: 2590648904 <166786720+2590648904@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:19:41 +0800
+Subject: [PATCH 4/5] Stop frame publication and texture export after GPU wait
+ failure
+
+Return failure from gpu_wait and consume it in direct readback, presentation and shared texture export. Preserve existing deferred signal/event notification behavior during device loss so existing waiters can still be woken.
+
+Validation is limited to source compilation in the complete package and static review. The user reports that the combined modified 0.6.5 APK restores playability in Scawy Game and PUKEY GODDESS SHOT TRICK on OnePlus PLC110. No per-commit device comparison, automated regression execution or FPS measurement was performed. Included regression sources, where present, were not executed.
+
+Related to everettjf/PocketNT#1576.
+---
+ kernel/src/win32k/dxgk.cpp       |  11 ++-
+ kernel/src/win32k/dxgk_share.cpp |   2 +-
+ kernel/src/win32k/gpu.cpp        |  11 ++-
+ kernel/src/win32k/gpu.hpp        |   2 +-
+ tests/android/gpu_socket.cpp     | 129 +++++++++++++++++++++++++++++++
+ 5 files changed, 145 insertions(+), 10 deletions(-)
+ create mode 100644 tests/android/gpu_socket.cpp
+
+diff --git a/kernel/src/win32k/dxgk.cpp b/kernel/src/win32k/dxgk.cpp
+index c2d61670..fd3a86b9 100644
+--- a/kernel/src/win32k/dxgk.cpp
++++ b/kernel/src/win32k/dxgk.cpp
+@@ -1191,8 +1191,7 @@ void show_later(u32 serial, u64 hwnd, std::function<void()> show) {
+             }
+             auto& f = g_coming.front();  // stays there until it is shown: that is what frames_shown waits for
+             lk.unlock();
+-            gpu_wait(f.serial);
+-            if (!gpu_lost()) f.show();  // as before, when the driver saw it and did not present
++            if (gpu_wait(f.serial) && !gpu_lost()) f.show();
+             lk.lock();
+             g_coming.pop_front();
+             g_last_shown = display_clock();
+@@ -1357,12 +1356,16 @@ NTSYS(NtGdiDdDDIPresent) {
+         }
+         gpu_direct_others(a.width, a.height, hwnd);
+         if (was_direct && !gpu_direct_is_of(hwnd, direct)) {
+-            if (gpu_direct_read(direct)) rgba = true;
++            if (!gpu_direct_read(direct)) return st::UNSUCCESSFUL;
++            rgba = true;
+             was_direct = false;
+         }
+     }
+     const bool later = gpu && has_win && !other_bits && (was_direct || (!(flags & 1) && !gpu_done(serial)));
+-    if (gpu && !later) frames_shown(), gpu_wait(serial);
++    if (gpu && !later) {
++        frames_shown();
++        if (!gpu_wait(serial)) return st::UNSUCCESSFUL;
++    }
+     std::vector<u32> made;
+     if (other_bits) to_8_bits(a, src->memory, made);
+     if (!(flags & 1) && !*gp<u64>(p + 8) && !whole) return present_composed(p, flags, src, rgba, made);  // not Blt
+diff --git a/kernel/src/win32k/dxgk_share.cpp b/kernel/src/win32k/dxgk_share.cpp
+index 7661423d..8f386b1a 100644
+--- a/kernel/src/win32k/dxgk_share.cpp
++++ b/kernel/src/win32k/dxgk_share.cpp
+@@ -347,7 +347,7 @@ int texture_to_send(const pn::Object& handle) {
+     auto* to = reinterpret_cast<u8*>(c->at);
+     for (int i = 0; i < 3; ++i) std::memcpy(to + x.parts[i * 2], parts[i]->data(), parts[i]->size());
+     // The driver has the picture copied to the allocation's memory whenever the program flushes.
+-    gpu_wait(gpu_submitted());
++    if (!gpu_wait(gpu_submitted())) return -1;
+     std::memcpy(to + x.pixels, gp<void>(a.memory), x.bytes);
+     {
+         std::lock_guard lk(g_mu);
+diff --git a/kernel/src/win32k/gpu.cpp b/kernel/src/win32k/gpu.cpp
+index ac225e32..47b3cf2c 100644
+--- a/kernel/src/win32k/gpu.cpp
++++ b/kernel/src/win32k/gpu.cpp
+@@ -218,16 +218,19 @@ bool gpu_remote_info(DeviceInfo& info) {
+ }
+ 
+ u32 gpu_submitted() { return g_header ? __atomic_load_n(&g_header->submitted, __ATOMIC_ACQUIRE) : 0; }
+-bool gpu_done(u32 serial) { return !g_header || g_header->lost || static_cast<i32>(g_header->completed - serial) >= 0; }
++bool gpu_done(u32 serial) {
++    return !g_header || g_header->lost || static_cast<i32>(__atomic_load_n(&g_header->completed, __ATOMIC_ACQUIRE) - serial) >= 0;
++}
+ void gpu_crossed() {
+     if (g_header) __atomic_fetch_add(&g_header->crossed, 1, __ATOMIC_RELEASE);
+ }
+ bool gpu_lost() { return g_header && g_header->lost; }
+-void gpu_wait(u32 serial) {
++bool gpu_wait(u32 serial) {
+     while (!gpu_done(serial)) {
+         Escape e{Escape::kMagic, Escape::Wait, serial, 1000, 0};
+-        gpu_escape(e);
++        if (!nt_success(gpu_escape(e))) return false;
+     }
++    return g_header && !g_header->lost;
+ }
+ 
+ namespace {
+@@ -325,7 +328,7 @@ void gpu_direct_others(u32 width, u32 height, u64 hwnd) {
+ }
+ 
+ bool gpu_direct_read(const DirectFrame& f) {
+-    gpu_wait(f.serial);  // before that the image has an older frame
++    if (!gpu_wait(f.serial)) return false;  // before that the image has an older frame
+     std::lock_guard lk(g_mu);  // the images stay meanwhile
+     if (!g_header || g_header->lost || f.swap_id != g_direct_last) return false;
+     std::memcpy(const_cast<DirectFrame*>(&g_header->direct_read), &f, sizeof f);
+diff --git a/kernel/src/win32k/gpu.hpp b/kernel/src/win32k/gpu.hpp
+index b3e18c1e..a44acbf3 100644
+--- a/kernel/src/win32k/gpu.hpp
++++ b/kernel/src/win32k/gpu.hpp
+@@ -27,7 +27,7 @@ bool gpu_remote_info(::gpu::DeviceInfo& info);  // asks the computer around this
+ u32 gpu_submitted();
+ bool gpu_done(u32 serial);
+ bool gpu_lost();  // the Vulkan process has ended: what it was drawing is not whole
+-void gpu_wait(u32 serial);
++bool gpu_wait(u32 serial);  // false on device loss or a failed wait; neither retires the submission
+ // A texture's shared handle for another process, as a descriptor that stays ours (-1: it cannot go), and from one, which is taken over.
+ int texture_to_send(const pn::Object& handle);
+ std::shared_ptr<pn::Object> texture_received(int fd);
+diff --git a/tests/android/gpu_socket.cpp b/tests/android/gpu_socket.cpp
+new file mode 100644
+index 00000000..47279ea7
+--- /dev/null
++++ b/tests/android/gpu_socket.cpp
+@@ -0,0 +1,129 @@
++// Standalone regression source using the real kernel wait/escape/futex code.
++// Build separately with C++20, -pthread -ffunction-sections -fdata-sections
++// and -Wl,--gc-sections; no Windows session or GPU process is started.
++#include <atomic>
++#include <cassert>
++#include <chrono>
++#include <climits>
++#include <cstdlib>
++#include <thread>
++
++#ifdef NDEBUG
++#error This test requires assertions.
++#endif
++
++#include "../../kernel/src/win32k/gpu.cpp"
++
++// Escape branches other than Wait must never use the session in these cases.
++namespace pn {
++int g_verbose = 0;
++void logf(const char*, ...) {}
++bool log_details() { return false; }
++int log_fd() { std::abort(); }
++int spawn_gpu(const std::vector<int>&) { std::abort(); }
++const HostGpuInfo& host_gpu_info() { std::abort(); }
++ssize_t recv_fds(int, void*, size_t, std::vector<int>&) { std::abort(); }
++u64 interrupt_time_100ns() {
++    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 100;
++}
++AddressSpace& AddressSpace::get() { std::abort(); }
++NTSTATUS AddressSpace::map_view(u64&, u64, u32, u32, int, u64, bool, std::shared_ptr<Section>, u64, u64, u64) { std::abort(); }
++namespace win32k {
++u32 current_pid() { return 1; }
++u32 frames_shown(u32) { std::abort(); }
++void gpu_stats_add_memory(u32, u64, u64, u64) { std::abort(); }
++void gpu_stats_add_time(u32, u32, u64) {}
++namespace dxgk {
++bool shared_known(u32) { std::abort(); }
++u64 crossing_of(u32) { std::abort(); }
++}
++}
++}
++
++using namespace pn;
++using namespace pn::win32k;
++using namespace std::chrono_literals;
++
++static void await_test(const auto& ready) {
++    const auto until = std::chrono::steady_clock::now() + 2s;
++    while (!ready()) {
++        assert(std::chrono::steady_clock::now() < until);
++        std::this_thread::sleep_for(1ms);
++    }
++}
++
++static void check_wait_state() {
++    assert(!g_header && !gpu_wait(5));
++    Header h{.completed = 5, .submitted = 5};
++    g_header = &h;
++    assert(gpu_wait(5));
++    h.lost = 1;
++    // The completed counter can advance on loss; this is still a failed wait.
++    assert(gpu_done(5) && !gpu_wait(5));
++    const DirectFrame frame{5, 7, 1, {2, 64}, 16, 4, 4};
++    g_direct_last = frame.swap_id;
++    assert(!gpu_direct_read(frame));
++    assert(!h.direct_want && !h.direct_read.serial);
++    g_header = nullptr;
++}
++
++static void check_direct_read(bool fail, bool advance_on_loss, bool replaced) {
++    Header h{.completed = 3, .submitted = 5};
++    g_header = &h;
++    const DirectFrame frame{5, 7, 1, {2, 64}, 16, 4, 4};
++    g_direct_last = frame.swap_id + unsigned(replaced);
++    std::atomic<bool> finished{false};
++    bool result = false;
++    std::thread reader([&] {
++        result = gpu_direct_read(frame);
++        finished.store(true, std::memory_order_release);
++    });
++    await_test([&] {
++        return __atomic_load_n(&h.waiting, __ATOMIC_ACQUIRE) ||
++               __atomic_load_n(&h.direct_want, __ATOMIC_ACQUIRE) || finished.load(std::memory_order_acquire);
++    });
++    assert(__atomic_load_n(&h.waiting, __ATOMIC_ACQUIRE));
++    // Also cross one 1000 ms Escape::Wait timeout in the success case: a
++    // STATUS_TIMEOUT is NT_SUCCESS and must retry without publishing early.
++    const auto delay = std::chrono::steady_clock::now() + (!fail && !replaced ? 1100ms : 25ms);
++    do {
++        assert(!__atomic_load_n(&h.direct_want, __ATOMIC_ACQUIRE));
++        assert(!finished.load(std::memory_order_acquire));
++        std::this_thread::sleep_for(1ms);
++    } while (std::chrono::steady_clock::now() < delay);
++    assert(!h.direct_read.serial && !h.direct_read.swap_id);
++
++    if (fail) __atomic_store_n(&h.lost, 1, __ATOMIC_RELEASE);
++    if (!fail || advance_on_loss) __atomic_store_n(&h.completed, frame.serial, __ATOMIC_RELEASE);
++    syscall(SYS_futex, &h.completed, FUTEX_WAKE, INT_MAX, nullptr, nullptr, 0);
++    if (!fail && !replaced) {
++        await_test([&] {
++            return __atomic_load_n(&h.direct_want, __ATOMIC_ACQUIRE) || finished.load(std::memory_order_acquire);
++        });
++        const u32 want = __atomic_load_n(&h.direct_want, __ATOMIC_ACQUIRE);
++        assert(want == 1 && !finished.load(std::memory_order_acquire));
++        assert(__atomic_load_n(&h.completed, __ATOMIC_ACQUIRE) == frame.serial);
++        assert(std::memcmp(&h.direct_read, &frame, sizeof frame) == 0);
++        __atomic_store_n(&h.direct_have, want, __ATOMIC_RELEASE);
++        syscall(SYS_futex, &h.direct_have, FUTEX_WAKE, INT_MAX, nullptr, nullptr, 0);
++    }
++    await_test([&] { return finished.load(std::memory_order_acquire); });
++    reader.join();
++    assert(result == (!fail && !replaced));
++    assert(!__atomic_load_n(&h.waiting, __ATOMIC_ACQUIRE));
++    if (fail || replaced) {
++        assert(!h.direct_want && !h.direct_have && !h.direct_read.serial);
++        assert(!gpu_direct_read(frame) && !h.direct_want);
++    }
++    g_header = nullptr;
++}
++
++int main() {
++    assert(!remote());
++    assert(nt_success(st::TIMEOUT));
++    check_wait_state();
++    check_direct_read(false, false, false);
++    check_direct_read(true, false, false);
++    check_direct_read(true, true, false);
++    check_direct_read(false, false, true);
++}
+
+From 092868e0dc57ad19017bf11fe3a01998bcf22120 Mon Sep 17 00:00:00 2001
+From: 2590648904 <166786720+2590648904@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:19:41 +0800
+Subject: [PATCH 5/5] Reuse retired upload ranges before growing an arena
+
+Keep Upload and Readback pools separate. Search larger retired buckets and ranges in the same pool before growing, split without losing remaining space, and stop reuse or allocation after wait failure or device loss. Retain the existing serial retirement and arena reclamation design.
+
+Validation is limited to source compilation in the complete package and static review. The user reports that the combined modified 0.6.5 APK restores playability in Scawy Game and PUKEY GODDESS SHOT TRICK on OnePlus PLC110. No per-commit device comparison, automated regression execution or FPS measurement was performed. Included regression sources, where present, were not executed.
+
+Related to everettjf/PocketNT#1576.
+---
+ driver/umd/client.cpp            |  71 ++++++---
+ driver/umd/tests/client_test.cpp | 240 +++++++++++++++++++++++++++++++
+ 2 files changed, 294 insertions(+), 17 deletions(-)
+ create mode 100644 driver/umd/tests/client_test.cpp
+
+diff --git a/driver/umd/client.cpp b/driver/umd/client.cpp
+index b1ebbf7b..e42ca2f7 100644
+--- a/driver/umd/client.cpp
++++ b/driver/umd/client.cpp
+@@ -125,8 +125,9 @@ u32 Client::flush(bool wake_now) {
+ }
+ 
+ bool Client::wait(u32 serial) {
++    if (lost()) return false;
+     const bool flushed = int(serial - serial_) >= 0;
+-    if (!flushed && done(serial)) return true;
++    if (!flushed && done(serial)) return !lost();
+     if (flushed) {
+         flush(!wait_wakes_);
+         __atomic_thread_fence(__ATOMIC_SEQ_CST);
+@@ -137,7 +138,7 @@ bool Client::wait(u32 serial) {
+     }
+     if (!__atomic_load_n(&header_->sleeping, __ATOMIC_RELAXED)) {
+         for (int i = 0; i < 500; ++i) {
+-            if (done(serial)) return true;
++            if (done(serial)) return !lost();
+             YieldProcessor();
+         }
+     }
+@@ -145,9 +146,9 @@ bool Client::wait(u32 serial) {
+         if (lost()) return false;
+         u32 b = 1000;
+         u64 p = 0;
+-        escape(gpu::Escape::Wait, serial, b, p);
++        if (!escape(gpu::Escape::Wait, serial, b, p)) return false;
+     }
+-    return true;
++    return !lost();
+ }
+ 
+ u32 Client::add_arena(gpu::ArenaKind kind, u64 size) {
+@@ -163,8 +164,9 @@ u32 Client::add_arena(gpu::ArenaKind kind, u64 size) {
+ }
+ 
+ void Client::reclaim() {
+-    if (!used_count_) return;
++    if (!used_count_ || lost()) return;
+     cached_completed_ = __atomic_load_n(&header_->completed, __ATOMIC_ACQUIRE);
++    if (lost()) return;  // the server can advance completed when it exits without retiring work
+     const u32 mask = u32(used_.size() - 1);
+     while (used_count_ && int(cached_completed_ - used_[used_head_].serial) >= 0) {
+         const Slice s = used_[used_head_].slice;
+@@ -191,18 +193,48 @@ void Client::reclaim() {
+ }
+ 
+ Slice Client::take(u32 size, gpu::ArenaKind kind) {
++    if (lost()) return {};
+     Pool& p = pools_[kind];
+     if (size < 256) size = 256;
+     if (size <= kLargest) {
+         u32 c = 32 - u32(__builtin_clz(size - 1));  // rounded up to a power of two
+         size = 1u << c;
+-        auto& f = p.free[c - 8];
+-        if (f.empty()) reclaim();
+-        if (f.empty() && used_bytes_ > 256u << 20 && used_count_) wait(used_[used_head_].serial), reclaim();
+-        if (!f.empty()) {
+-            Slice s = f.back();
+-            f.pop_back();
+-            return s;
++        if (p.free[c - 8].empty()) reclaim();
++        if (lost()) return {};
++        auto take_free = [&]() -> Slice {
++            // Preserve the bump and larger buckets until growth would be necessary.
++            const u32 last = p.bump.size < size ? u32(__builtin_ctz(kLargest)) : c;
++            for (u32 b = c; b <= last; ++b) {
++                auto& f = p.free[b - 8];
++                if (f.empty()) continue;
++                Slice s = f.back();
++                f.pop_back();
++                while (b > c) {
++                    --b;
++                    s.size /= 2;
++                    p.free[b - 8].push_back({s.arena, s.offset + s.size, s.size, s.kind});
++                }
++                return s;
++            }
++            if (p.bump.size >= size) return {};
++            // These ranges belong to this pool and contain only retired slices
++            // or untouched arena space. Leave their remaining bytes available.
++            for (size_t i = 0; i < p.big.size(); ++i) {
++                Range& r = p.big[i];
++                if (r.size < size) continue;
++                Slice s{r.arena, r.offset, size, u8(kind)};
++                r.offset += size, r.size -= size;
++                if (!r.size) p.big.erase(p.big.begin() + long(i));
++                return s;
++            }
++            return {};
++        };
++        if (Slice s = take_free()) return s;
++        if (used_bytes_ > 256u << 20 && used_count_) {
++            if (!wait(used_[used_head_].serial)) return {};
++            reclaim();
++            if (lost()) return {};
++            if (Slice s = take_free()) return s;
+         }
+         if (p.bump.size < size) {  // what is left of the old one goes to the lists
+             while (p.bump.size >= 256) {
+@@ -220,7 +252,7 @@ Slice Client::take(u32 size, gpu::ArenaKind kind) {
+         return s;
+     }
+     size = (size + 0xFFFF) & ~0xFFFFu;
+-    for (int pass = 0; pass < 3; ++pass) {
++    for (int pass = 0; ; ++pass) {
+         for (size_t i = 0; i < p.big.size(); ++i) {
+             Range& r = p.big[i];
+             if (r.size < size) continue;
+@@ -231,15 +263,20 @@ Slice Client::take(u32 size, gpu::ArenaKind kind) {
+         }
+         if (pass == 0) {
+             reclaim();
+-            if (used_bytes_ > 256u << 20 && used_count_) wait(used_[used_head_].serial), reclaim();
+-        } else if (pass == 1) {
++            if (lost()) return {};
++            // Search reclaimed/coalesced ranges before forcing a submission.
++        } else if (pass == 1 && used_bytes_ > 256u << 20 && used_count_) {
++            if (!wait(used_[used_head_].serial)) return {};
++            reclaim();
++            if (lost()) return {};
++        } else {
+             u32 room = size > kArena - gpu::kArenaTail ? size : kArena - gpu::kArenaTail;
+             u32 a = add_arena(kind, u64(room) + gpu::kArenaTail);
+             if (!a) return {};
+-            p.big.push_back({a, 0, room});
++            if (room > size) p.big.push_back({a, size, room - size});
++            return {a, 0, size, u8(kind)};
+         }
+     }
+-    return {};
+ }
+ 
+ void Client::give(const Slice& s) {
+diff --git a/driver/umd/tests/client_test.cpp b/driver/umd/tests/client_test.cpp
+new file mode 100644
+index 00000000..150169b8
+--- /dev/null
++++ b/driver/umd/tests/client_test.cpp
+@@ -0,0 +1,240 @@
++// Standalone Windows regression source for the real UMD client allocator.
++// From driver/umd with a Windows SDK/MinGW toolchain:
++// c++ -std=c++17 -O2 tests/client_test.cpp -lntdll -o client_test.exe
++// Only the escape callback is replaced; no graphics device is created.
++#define NOMINMAX
++#include <windows.h>
++#include <cassert>
++#include <cstddef>
++#include <cstdarg>
++
++#ifdef NDEBUG
++#error This test requires assertions.
++#endif
++
++static FARPROC WINAPI test_get_proc_address(HMODULE, LPCSTR);
++#define GetProcAddress test_get_proc_address
++#include "../client.cpp"
++#undef GetProcAddress
++
++namespace {
++using namespace gpu;
++constexpr u32 MiB = 1u << 20, kRequest = 65536;
++struct Shared {
++    Header h;
++    u8 gap[kHeader - sizeof(Header)];
++    u8 ring[kRingSize];
++} shared;
++static_assert(offsetof(Shared, ring) == kHeader);
++Header& hdr = shared.h;
++u32 arenas, rejected, waits;
++bool reject_arenas, reject_wait, lose_on_wait;
++u8 arena_address;  // tests inspect ranges without reading/writing their storage
++
++LONG WINAPI fake_escape(const KmtEscape* k) {
++    auto& e = *static_cast<Escape*>(k->data);
++    switch (e.op) {
++    case Escape::Connect: e.p = uintptr_t(&shared); e.b = 1; break;
++    case Escape::AddArena:
++        if (reject_arenas) {
++            ++rejected;
++            return -1;
++        }
++        e.b = ++arenas;
++        e.p = uintptr_t(&arena_address);
++        break;
++    case Escape::Wake: hdr.tail = hdr.head; break;
++    case Escape::Wait:
++        ++waits;
++        assert(int(e.a - hdr.completed) > 0 && int(hdr.submitted - e.a) >= 0);
++        if (lose_on_wait) hdr.lost = 1, hdr.completed = e.a;
++        if (reject_wait || lose_on_wait) return -1;
++        hdr.completed = e.a;
++        break;
++    default: assert(false);
++    }
++    return 0;
++}
++
++Slice exhaust_pool(Client& c, ArenaKind kind, u32 bytes) {
++    const Slice donor = c.take(bytes, kind);
++    assert(donor && !donor.offset && donor.size == bytes && donor.kind == kind);
++    if (bytes == 32 * MiB) {
++        const Slice live = c.take(32 * MiB - kArenaTail, kind);
++        assert(live.arena == donor.arena && live.offset == bytes && live.size == 32 * MiB - kArenaTail);
++    } else {
++        assert(bytes == 4 * MiB);
++        for (u32 i = 1; i < 15; ++i) {
++            const Slice live = c.take(bytes, kind);
++            assert(live.arena == donor.arena && live.offset == i * bytes);
++        }
++        u32 offset = 60 * MiB;
++        for (u32 size = 2 * MiB; size >= kArenaTail; size /= 2) {
++            const Slice live = c.take(size, kind);
++            assert(live.arena == donor.arena && live.offset == offset && live.size == size);
++            offset += size;
++        }
++        assert(offset == 64 * MiB - kArenaTail);
++    }
++    assert(arenas == 1 && !waits);
++    return donor;
++}
++
++void test_reuse(Client c, ArenaKind kind, u32 bytes) {
++    const Slice donor = exhaust_pool(c, kind, bytes);
++    c.give(donor);
++    reject_arenas = true;
++    // A give in the open submission must not enter the free lists.
++    assert(!c.take(kRequest, kind) && rejected == 1 && !waits);
++    const u32 serial = c.flush();
++    // An unfinished donor is not reusable, even in the right pool.
++    assert(!c.take(kRequest, kind) && rejected == 2 && !waits);
++    hdr.completed = serial;
++    const auto other = kind == Upload ? Readback : Upload;
++    assert(!c.take(kRequest, other) && rejected == 3);
++    // Every byte of the retired block must be returned once, including all
++    // split buddies or the remainder left in the big-range list.
++    for (u32 offset = 0; offset < bytes; offset += kRequest) {
++        const Slice s = c.take(kRequest, kind);
++        assert(s && s.arena == donor.arena && s.kind == kind);
++        assert(s.offset == donor.offset + offset && s.size == kRequest);
++        assert(arenas == 1 && rejected == 3 && !waits && hdr.completed == serial);
++    }
++    assert(!c.take(kRequest, kind) && rejected == 4);
++}
++
++void test_mixed(Client c, ArenaKind kind) {
++    const Slice donor = exhaust_pool(c, kind, 32 * MiB);
++    c.give(donor);
++    hdr.completed = c.flush();
++    reject_arenas = true;
++    u32 offset = 0;
++    auto take = [&](u32 size) {
++        const Slice s = c.take(size, kind);
++        assert(s && s.arena == donor.arena && s.kind == kind);
++        assert(s.offset == offset && s.size == size);
++        offset += size;
++        assert(offset <= donor.size && !(s.offset & 255));
++    };
++    take(256);
++    take(8 * MiB);
++    for (u32 size = 16 * MiB; size >= 256; size /= 2)
++        if (size <= donor.size - offset) take(size);
++    assert(offset == donor.size && arenas == 1 && !rejected && !waits);
++    assert(!c.take(256, kind) && rejected == 1);
++}
++
++void test_after_wait(Client c, ArenaKind kind, u32 bytes, bool fail) {
++    const Slice donor = exhaust_pool(c, kind, bytes);
++    c.give(donor);
++    const u32 serial = c.flush();
++    const Slice pressure = c.take(257 * MiB, kind == Upload ? Readback : Upload);
++    assert(pressure);
++    c.give(pressure);
++    reject_arenas = true;
++    reject_wait = fail;
++    hdr.sleeping = 1;
++    const Slice s = c.take(kRequest, kind);
++    assert(waits == 1 && arenas == 2 && !rejected);
++    if (fail) {
++        assert(!s && !hdr.lost && hdr.completed != serial);
++        reject_wait = false;
++        hdr.completed = serial;
++        const Slice again = c.take(kRequest, kind);
++        assert(again && again.arena == donor.arena && again.offset == donor.offset);
++    } else {
++        assert(s && s.arena == donor.arena && s.offset == donor.offset && s.size == kRequest);
++        assert(s.kind == kind && hdr.completed == serial && hdr.submitted == serial);
++    }
++}
++
++void test_bump(Client c, ArenaKind kind) {
++    const Slice donor = c.take(4 * MiB, kind);
++    c.give(donor);
++    hdr.completed = c.flush();
++    const Slice next = c.take(kRequest, kind);
++    assert(next.arena == donor.arena && next.offset == 4 * MiB);
++    assert(arenas == 1 && !waits);  // keep the existing bump preference
++}
++
++void test_big_after_wait(Client c, ArenaKind kind, bool fail, bool retired) {
++    const Slice donor = exhaust_pool(c, kind, 32 * MiB);
++    c.give(donor);
++    const u32 serial = c.flush();
++    const Slice pressure = c.take(257 * MiB, kind == Upload ? Readback : Upload);
++    assert(pressure);
++    c.give(pressure);
++    if (retired) hdr.completed = serial;
++    reject_arenas = true;
++    reject_wait = fail;
++    hdr.sleeping = 1;
++    const Slice s = c.take(8 * MiB, kind);
++    assert(arenas == 2 && !rejected && waits == unsigned(!retired));
++    if (fail) {
++        assert(!s && !hdr.lost && hdr.completed != serial);
++    } else {
++        assert(s && s.arena == donor.arena && s.offset == donor.offset && s.size == 8 * MiB);
++        assert(s.kind == kind && hdr.completed == serial && hdr.submitted == serial);
++    }
++}
++
++void test_lost(Client c, ArenaKind kind, u32 bytes) {
++    const Slice donor = exhaust_pool(c, kind, bytes);
++    c.give(donor);
++    hdr.completed = c.flush();
++    assert(c.take(kRequest, kind));  // leave reclaimed buckets/a big range
++    hdr.lost = 1;
++    hdr.completed = c.serial();
++    reject_arenas = true;
++    assert(!c.take(kRequest, kind) && !c.take(8 * MiB, kind));
++    assert(!c.take(kRequest, kind == Upload ? Readback : Upload));
++    assert(!c.wait(hdr.completed) && arenas == 1 && !rejected && !waits);
++}
++
++void test_wait_loss(Client c) {
++    const u32 serial = c.flush();
++    lose_on_wait = true;
++    hdr.sleeping = 1;
++    assert(!c.wait(serial) && waits == 1 && hdr.completed == serial && hdr.lost);
++    assert(!c.wait(serial) && waits == 1);
++}
++}  // namespace
++
++static FARPROC WINAPI test_get_proc_address(HMODULE, LPCSTR) {
++    return reinterpret_cast<FARPROC>(fake_escape);
++}
++
++int main() {
++    Client* connected = Client::get();
++    assert(connected);
++    const Client empty = *connected;
++    const Header initial = hdr;
++    auto reset = [&] {
++        hdr = initial;
++        arenas = rejected = waits = 0;
++        reject_arenas = reject_wait = lose_on_wait = false;
++    };
++    for (ArenaKind kind : {Upload, Readback}) {
++        for (u32 bytes : {4 * MiB, 32 * MiB}) {
++            test_reuse(empty, kind, bytes);
++            reset();
++            test_after_wait(empty, kind, bytes, false);
++            reset();
++            test_after_wait(empty, kind, bytes, true);
++            reset();
++            test_lost(empty, kind, bytes);
++            reset();
++        }
++        test_mixed(empty, kind);
++        reset();
++        test_bump(empty, kind);
++        reset();
++        test_big_after_wait(empty, kind, false, false);
++        reset();
++        test_big_after_wait(empty, kind, true, false);
++        reset();
++        test_big_after_wait(empty, kind, false, true);
++        reset();
++    }
++    test_wait_loss(empty);
++}
