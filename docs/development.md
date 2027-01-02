@@ -309,6 +309,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `guards` | Several threads come to one guard page at once: one gets the exception, the others go on |
 | `pieces` | Memory that is committed, written to and given back in many small pieces, as browsers do it, never runs out |
 | `resting` | The mouse rests, and the window under it changes: it hears of the mouse, as when that moves |
+| `hover` | A program that waits for the mouse to rest hears of it. After it cancels that, it hears nothing, and its thread sleeps until something else comes |
 | `setcursor` | A program moves the mouse: the window there hears of it, once, and a game that keeps it in the middle is not told without end; a timer and a letter say where the mouse is, and a tooltip comes |
 | `times` | The processor time of processes, threads and jobs, also of those that have ended |
 | `maximize` | `SC_MAXIMIZE` sent to a hidden window, with and without the maximized style |
