@@ -422,7 +422,8 @@ void init_device() {
         g_list_formats = want("VK_KHR_image_format_list") || g_props.apiVersion >= VK_API_VERSION_1_2;
     const bool tell = g_probe || g_verbose;  // not into the output of every program
     if (tell && (g_old || !g_null)) log("[gpu] %s, null descriptors %u", g_old ? "as for Vulkan 1.1" : "dynamic rendering", g_null);
-    f.features.robustBufferAccess = VK_FALSE;  // the arenas are the process's own memory
+    // Keep the queried core protection. A resource view can still be smaller than its arena.
+    if (tell) log("[gpu] core robustBufferAccess %u", f.features.robustBufferAccess);
     robust.robustBufferAccess2 = VK_FALSE;
     f.features.pipelineStatisticsQuery = VK_FALSE;
     if (lacks("clip")) f.features.shaderClipDistance = f.features.shaderCullDistance = VK_FALSE;
