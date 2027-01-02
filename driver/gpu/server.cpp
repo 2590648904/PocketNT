@@ -1241,7 +1241,16 @@ void release_staging(std::vector<StagingSlab>& slabs) {
     slabs.clear();
 }
 
+// Cached GPU-padded constant windows are valid only until a buffer write.
+struct PaddedUniform {
+    u64 epoch = 0;
+    u32 arena = 0, offset = 0, bytes = 0, declared = 0;
+    VkBuffer buffer = {};
+    u32 pos = 0;
+};
 struct Submission {
+    PaddedUniform padded[6][16] = {};
+    u64 uniform_epoch = 1;
     CacheRanges before, after;
     VkCommandPool pool = {};
     VkCommandBuffer cmd = {};
@@ -1356,7 +1365,10 @@ u64 g_begun = 0;  // submissions so far: g_now may be the same object again, and
 // over the GPU's result. Only GPU writes need a second pass after the fence.
 void track(Place p, u64 size, bool written = false) {
     g_now->before.add(p, size);
-    if (written) g_now->after.add(p, size);
+    if (written) {
+        ++g_now->uniform_epoch;
+        g_now->after.add(p, size);
+    }
 }
 
 Buffer* use_buffer(u32 id, bool written = false) {
@@ -1394,6 +1406,7 @@ void start_submission() {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VK(vkBeginCommandBuffer(s->cmd, &bi));
     g_now = s;
+    ++s->uniform_epoch;
     ++g_begun;
     g_cmd = s->cmd;
 }
@@ -2215,6 +2228,7 @@ struct Stage {
     u32 shader = 0;
     u32 constants[16] = {}, textures[128] = {}, samplers[16] = {};
     u32 constants_at[16] = {};         // where in its buffer each begins
+    u32 constants_size[16] = {};       // visible bytes, before clipping to the resource
     bool dirty = true;                 // the set has to be written again
     bool has_general_tex = false;      // a tracked texture was bound in GENERAL layout
     VkDescriptorSet set = {};          // the last one,
@@ -2638,18 +2652,77 @@ void make_nothing() {
     g_dirty = true;
 }
 
-// Binds the set of one stage for shader variant v. Returns whether anything was written.
-void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipelineBindPoint point, const u32* uavs, u32 uav_start, u32 uav_count) {
-    u32 offsets[16], n = 0;
-    VkBuffer buffers[16];
-    bool same = !s.dirty && s.set_for == v;
-    for (auto& c : v->constants) {
-        Buffer* b = use_buffer(s.constants[c.slot]);
-        buffers[n] = b ? g_arenas[b->at.arena].buffer : VkBuffer{};
-        offsets[n] = b ? b->at.offset + s.constants_at[c.slot] : 0;
-        if (same && buffers[n] != s.set_buffers[n]) same = false;
-        ++n;
+struct ScratchSlice {
+    VkBuffer buffer = {};
+    VkDeviceSize offset = 0;
+    void* map = nullptr;
+};
+
+ScratchSlice scratch(u64 size);
+
+struct UniformBindings {
+    VkBuffer buffers[16] = {};
+    u32 offsets[16] = {};
+};
+
+bool uses_uavs(const Variant& v) {
+    return std::any_of(v.info.slots.begin(), v.info.slots.end(), [](const auto& x) { return x.binding >= dxbc::kUavs; });
+}
+
+// Prepare before rendering. A short or unaligned window is copied and padded
+// on the GPU, so shader-written constants and devices without robustness2 work.
+// scratch() retains its pooled slices until the submission's fence completes.
+void prepare_uniforms(const Stage& s, const Variant& v, UniformBindings& out, bool& copying) {
+    const u64 mask = std::max<u64>(1, g_props.limits.minUniformBufferOffsetAlignment) - 1;
+    for (size_t n = 0; n < v.constants.size(); ++n) {
+        const auto& c = v.constants[n];
+        const Buffer* b = g_buffers.get(s.constants[c.slot]);
+        const u32 first = s.constants_at[c.slot];
+        if (!b || first >= b->size || !b->at.arena || b->at.arena >= std::size(g_arenas)) continue;
+        const auto& a = g_arenas[b->at.arena];
+        const u64 at = u64(b->at.offset) + first;
+        if (!a.buffer || at >= a.size || at > ~0u || (at & 3)) continue;
+        const u32 bytes = std::min({c.bytes, s.constants_size[c.slot], b->size - first,
+                                   u32(std::min<u64>(65536, a.size - at))}) & ~3u;
+        if (!bytes) continue;
+        track({b->at.arena, u32(at)}, bytes);
+        if (bytes == c.bytes && !(at & mask)) {
+            out.buffers[n] = a.buffer;
+            out.offsets[n] = u32(at);
+            continue;
+        }
+        auto& cached = g_now->padded[u32(v.info.stage)][c.slot];
+        if (cached.epoch == g_now->uniform_epoch && cached.arena == b->at.arena && cached.offset == at &&
+            cached.bytes == bytes && cached.declared == c.bytes) {
+            out.buffers[n] = cached.buffer;
+            out.offsets[n] = cached.pos;
+            continue;
+        }
+        if (!copying) {
+            // A preceding UAV draw may still be in the active render pass.
+            // Synchronize only when a new padded copy actually reads a buffer.
+            g_dirty = true;
+            outside();
+        }
+        copying = true;
+        const ScratchSlice dest = scratch(c.bytes);
+        const VkBufferCopy copy{at, dest.offset, bytes};
+        vkCmdCopyBuffer(g_cmd, a.buffer, dest.buffer, 1, &copy);
+        if (bytes < c.bytes) vkCmdFillBuffer(g_cmd, dest.buffer, dest.offset + bytes, c.bytes - bytes, 0);
+        cached = {g_now->uniform_epoch, b->at.arena, u32(at), bytes, c.bytes, dest.buffer, u32(dest.offset)};
+        out.buffers[n] = dest.buffer;
+        out.offsets[n] = u32(dest.offset);
+        g_dirty = true;
     }
+}
+
+// Binds the set of one stage for shader variant v. Returns whether anything was written.
+void bind_stage(Stage& s, Variant* v, const UniformBindings& uniform, VkPipelineLayout layout, u32 set, VkPipelineBindPoint point, const u32* uavs, u32 uav_start, u32 uav_count) {
+    const auto* buffers = uniform.buffers;
+    const auto* offsets = uniform.offsets;
+    const u32 n = u32(v->constants.size());
+    bool same = !s.dirty && s.set_for == v;
+    if (same && memcmp(buffers, s.set_buffers, n * sizeof *buffers)) same = false;
     if (!same) {
         s.set = {};
         s.has_general_tex = false;
@@ -2700,7 +2773,7 @@ void bind_stage(Stage& s, Variant* v, VkPipelineLayout layout, u32 set, VkPipeli
                 }
                 switch (x.kind) {
                 case dxbc::Kind::Constants:
-                    bi[nbi] = {buffers[cb] ? buffers[cb] : g_nothing[0].buffer, 0, buffers[cb] ? 65536 : VK_WHOLE_SIZE};
+                    bi[nbi] = {buffers[cb] ? buffers[cb] : g_nothing[0].buffer, 0, buffers[cb] ? x.bytes : VK_WHOLE_SIZE};
                     ++cb;
                     d.pBufferInfo = &bi[nbi++];
                     break;
@@ -3044,6 +3117,7 @@ void set_vertices() {
 }
 
 bool g_streaming = false;
+bool g_uniform_writes = false;
 
 // At the first draw: a query with nothing in it makes PowerVR lose the device.
 void start_queries() {
@@ -3083,6 +3157,14 @@ void prepare_stage_textures(Stage& s, Variant* v) {
 bool before_draw() {
     if (!g_ctx || !prepare_pipeline()) return false;
     auto& x = *g_ctx;
+    UniformBindings uniform[5];
+    bool copying = false;
+    g_uniform_writes = false;
+    for (u32 i = 0; i < 5; ++i) {
+        if (!g_vs[i]) continue;
+        g_uniform_writes |= uses_uavs(*g_vs[i]);
+        prepare_uniforms(x.stage[i], *g_vs[i], uniform[i], copying);
+    }
     Image* rt_im[8] = {};
     for (u32 i = 0; i < 8; ++i)
         if (auto* v = g_views.get(x.targets.target[i]); v && v->image) rt_im[i] = v->image.get();
@@ -3114,6 +3196,7 @@ bool before_draw() {
         if (need_general_here || x.stage[i].has_general_tex) x.stage[i].dirty = true;
     }
     if (npending) transition_batch(pending, npending);
+    if (copying) before_use();
     start_queries();
     begin_rendering(general_mask);
     if (g_rec.pipeline != g_pipe->pipeline) {
@@ -3124,7 +3207,7 @@ bool before_draw() {
         g_rec.layout = g_pipe->layout;
     }
     for (u32 i = 0; i < 5; ++i)
-        if (g_vs[i]) bind_stage(x.stage[i], g_vs[i], g_pipe->layout, set_of(i), VK_PIPELINE_BIND_POINT_GRAPHICS, x.targets.uav, x.targets.uav_start, x.targets.uav_count);
+        if (g_vs[i]) bind_stage(x.stage[i], g_vs[i], uniform[i], g_pipe->layout, set_of(i), VK_PIPELINE_BIND_POINT_GRAPHICS, x.targets.uav, x.targets.uav_start, x.targets.uav_count);
     if (g_rec.state) set_state();
     if (g_rec.vertices) set_vertices();
     Shader* so = g_shaders.get(x.stage[2].shader);
@@ -3153,6 +3236,8 @@ bool before_draw() {
     return true;
 }
 void after_draw() {
+    // UAV writes invalidate snapshots, without ending an otherwise reusable pass.
+    if (g_streaming || g_uniform_writes) ++g_now->uniform_epoch;
     if (g_streaming) {
         VkBuffer c[4];
         VkDeviceSize co[4];
@@ -3164,15 +3249,10 @@ void after_draw() {
     }
 }
 
-struct ScratchSlice {
-    VkBuffer buffer = {};
-    VkDeviceSize offset = 0;
-    void* map = nullptr;
-};
-
 // Pooled host-visible staging memory. Recycled when the submission finishes.
 ScratchSlice scratch(u64 size) {
-    const u64 align = std::max<u64>(256, std::max(g_props.limits.optimalBufferCopyOffsetAlignment, g_props.limits.minStorageBufferOffsetAlignment));
+    const u64 align = std::max({u64(256), u64(g_props.limits.optimalBufferCopyOffsetAlignment),
+                                u64(g_props.limits.minStorageBufferOffsetAlignment), u64(g_props.limits.minUniformBufferOffsetAlignment)});
     const u64 need = std::max<u64>(size, 16);
     if (!g_now->staging.empty()) {
         auto& slab = g_now->staging.back();
@@ -3194,7 +3274,7 @@ ScratchSlice scratch(u64 size) {
     StagingSlab slab{};
     slab.size = std::max(need, kStagingSlabSize);
     constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                                          VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+                                          VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, slab.size, kUsage};
     VK(vkCreateBuffer(g_dev, &bi, nullptr, &slab.buffer));
     VkMemoryRequirements r;
@@ -3404,10 +3484,15 @@ void stream_out(const DrawCmd& k) {
         outside();
         prepare_stage_textures(x.stage[1], &m->vertex);
         if (geometry) prepare_stage_textures(x.stage[2], &m->geometry);
+        UniformBindings vertex_uniform, geometry_uniform;
+        bool copying = false;
+        prepare_uniforms(x.stage[1], m->vertex, vertex_uniform, copying);
+        if (geometry) prepare_uniforms(x.stage[2], m->geometry, geometry_uniform, copying);
+        if (copying) before_use();
         vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m->pipeline);
         x.stage[1].bound = x.stage[2].bound = false;
-        bind_stage(x.stage[1], &m->vertex, m->pipeline_layout, set_of(1), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
-        if (geometry) bind_stage(x.stage[2], &m->geometry, m->pipeline_layout, set_of(2), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
+        bind_stage(x.stage[1], &m->vertex, vertex_uniform, m->pipeline_layout, set_of(1), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
+        if (geometry) bind_stage(x.stage[2], &m->geometry, geometry_uniform, m->pipeline_layout, set_of(2), VK_PIPELINE_BIND_POINT_COMPUTE, nullptr, 0, 0);
         bind_fetch(*m, k, primitives, VK_PIPELINE_BIND_POINT_COMPUTE, m->pipeline_layout, records, n, u32(first));
         for (u32 i = 0; i < 4; ++i)
             if (use_buffer(x.streams.buffer[i], true)) track(x.streams.counter[i], 4, true);
@@ -3476,9 +3561,14 @@ bool before_dispatch() {
     if (!p.pipeline) return false;
     outside();
     prepare_stage_textures(s, v);
+    UniformBindings uniform;
+    bool copying = false;
+    prepare_uniforms(s, *v, uniform, copying);
+    if (copying) before_use();
     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline);
     s.bound = false;
-    bind_stage(s, v, p.layout, 0, VK_PIPELINE_BIND_POINT_COMPUTE, g_ctx->compute.uav, g_ctx->compute.start, g_ctx->compute.count);
+    bind_stage(s, v, uniform, p.layout, 0, VK_PIPELINE_BIND_POINT_COMPUTE, g_ctx->compute.uav, g_ctx->compute.start, g_ctx->compute.count);
+    if (uses_uavs(*v)) ++g_now->uniform_epoch;
     return true;
 }
 
@@ -4109,6 +4199,7 @@ void run(const Command* c) {
         break;
     }
     case Op::CreateBuffer: {
+        ++g_now->uniform_epoch;
         auto& k = as<BufferCmd>(c);
         auto b = std::make_shared<Buffer>();
         *b = {k.at, k.size_bytes, k.bind, k.stride};
@@ -4116,6 +4207,7 @@ void run(const Command* c) {
         break;
     }
     case Op::MoveBuffer: {
+        ++g_now->uniform_epoch;
         auto& k = as<BufferCmd>(c);
         if (Buffer* b = g_buffers.get(k.id)) {
             b->at = k.at;
@@ -4313,11 +4405,16 @@ void run(const Command* c) {
     }
     case Op::Constants: {
         auto& k = as<BindCmd>(c);
+        if (k.stage >= kStages || k.start >= 16 || k.count > 16 - k.start || k.parts > 2 ||
+            k.size < sizeof k + k.count * (k.parts + 1) * sizeof(u32)) break;
         auto* ids = reinterpret_cast<const u32*>(&k + 1);
-        for (u32 i = 0; i < k.count && k.start + i < 16; ++i) {
-            x.stage[k.stage].constants[k.start + i] = ids[i];
-            x.stage[k.stage].constants_at[k.start + i] = k.parts ? ids[k.count + i] : 0;
+        auto& s = x.stage[k.stage];
+        for (u32 i = 0; i < k.count; ++i) {
+            s.constants[k.start + i] = ids[i];
+            s.constants_at[k.start + i] = k.parts ? ids[k.count + i] : 0;
+            s.constants_size[k.start + i] = k.parts == 2 ? ids[2 * k.count + i] : 65536;
         }
+        s.dirty = true;
         break;
     }
     case Op::Textures: {

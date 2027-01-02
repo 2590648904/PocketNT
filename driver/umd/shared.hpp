@@ -24,6 +24,12 @@ inline FormatInfo format_info(u32 f) {
 inline u32 max_u(u32 a, u32 b) { return a > b ? a : b; }
 inline u32 min_u(u32 a, u32 b) { return a < b ? a : b; }
 
+// Both constant-buffer DDIs cache the effective byte window. Validity is
+// separate from the ID so a first null binding is sent and reused IDs rebind.
+struct ConstantBinding {
+    u32 id, offset, length;
+    bool valid;
+};
 
 struct Surface {  // of a resource that is shown: a copy the kernel can read
     Slice memory;

@@ -135,7 +135,7 @@ struct Device {
     Pace pace;
     u32 direct_slot;
     u32 cur_shader[6];
-    u32 cur_cb[6][16], cur_cb_off[6][16];
+    ConstantBinding cur_cb[6][16];
     u32 cur_srv[6][128];
     u32 cur_sampler[6][16];
     VertexBuffer cur_vb[32];
@@ -152,8 +152,7 @@ struct Device {
 
     void reset_cached_state() {
         memset(cur_shader, 0xFF, sizeof cur_shader);
-        memset(cur_cb, 0xFF, sizeof cur_cb);
-        memset(cur_cb_off, 0xFF, sizeof cur_cb_off);
+        memset(cur_cb, 0, sizeof cur_cb);
         memset(cur_srv, 0xFF, sizeof cur_srv);
         memset(cur_sampler, 0xFF, sizeof cur_sampler);
         memset(cur_vb, 0xFF, sizeof cur_vb);
@@ -167,7 +166,7 @@ struct Device {
     void forget_buffer(u32 id) {
         for (int s = 0; s < 6; ++s)
             for (int i = 0; i < 16; ++i)
-                if (cur_cb[s][i] == id) cur_cb[s][i] = ~0u;
+                if (cur_cb[s][i].id == id) cur_cb[s][i].valid = false;
         for (auto& v : cur_vb)
             if (v.buffer == id) v.buffer = ~0u;
         if (cur_ib == id) cur_ib = ~0u;
@@ -987,37 +986,45 @@ void WINAPI set_slots(Handle h, UINT start, UINT n, const Handle* o) {
     u.c.push();
 }
 
-// Of each buffer the part from first[i] on, in constants of 16 bytes. What lies behind count[i] can still be read.
+// The DDI specifies 16-byte constants, with at most 4096 visible from first[i].
 template <StageNumber S>
 void set_constants_range(Handle h, UINT start, UINT n, const Handle* o, const UINT* first, const UINT* count) {
     if (!n || start >= 16) return;
     if (n > 16 - start) n = 16 - start;
     Use u(h);
-    u32 ids[16], offs[16];
-    const bool ranged = first && count;
+    if (!o) return u.d.error(E_INVALIDARG);
+    u32 ids[16], offs[16], lengths[16];
+    const bool ranged = first || count;
     UINT lo = n, hi = 0;
     for (UINT i = 0; i < n; ++i) {
         auto* r = static_cast<Resource*>(o[i].p);
-        ids[i] = id_of(o[i]);
-        offs[i] = ranged && r && first[i] * 16 < r->bytes ? first[i] * 16 : 0;
+        const u64 at = r && first ? u64(first[i]) * 16 : 0;
+        if (!r || !r->id || (ranged && (at >= r->bytes || (count && !count[i])))) {
+            ids[i] = offs[i] = lengths[i] = 0;
+        } else {
+            ids[i] = r->id;
+            offs[i] = u32(at);
+            lengths[i] = ranged ? min_u(r->bytes - u32(at), (count ? min_u(count[i], 4096) : 4096) * 16) : 65536;
+        }
         const UINT slot = start + i;
-        if (u.d.cur_cb[S][slot] != ids[i] || u.d.cur_cb_off[S][slot] != offs[i]) {
-            u.d.cur_cb[S][slot] = ids[i];
-            u.d.cur_cb_off[S][slot] = offs[i];
+        const auto& cached = u.d.cur_cb[S][slot];
+        if (!cached.valid || cached.id != ids[i] || cached.offset != offs[i] || cached.length != lengths[i]) {
             if (lo == n) lo = i;
             hi = i + 1;
         }
     }
     if (lo >= hi) return;
     const UINT m = hi - lo;
-    bool any_off = false;
-    for (UINT i = lo; i < hi; ++i) any_off |= offs[i] != 0;
-    auto& k = u.add<BindCmd>(Op::Constants, m * (any_off ? 8 : 4));
-    k.stage = S, k.start = start + lo, k.count = m, k.parts = any_off;
+    auto& k = u.add<BindCmd>(Op::Constants, m * (ranged ? 12 : 4));
+    k.stage = S, k.start = start + lo, k.count = m, k.parts = ranged ? 2 : 0;
     auto* p = reinterpret_cast<u32*>(&k + 1);
     memcpy(p, ids + lo, m * 4);
-    if (any_off) memcpy(p + m, offs + lo, m * 4);
+    if (ranged) {
+        memcpy(p + m, offs + lo, m * 4);
+        memcpy(p + 2 * m, lengths + lo, m * 4);
+    }
     u.c.push();
+    for (UINT i = lo; i < hi; ++i) u.d.cur_cb[S][start + i] = {ids[i], offs[i], lengths[i], true};
 }
 template <StageNumber S>
 void WINAPI set_constants0(Handle h, UINT start, UINT n, const Handle* o) {

@@ -173,7 +173,10 @@ struct CopyImageCmd : Command { u32 to, to_mip, to_layer, x, y, z, from, from_mi
 struct VertexBuffer { u32 buffer, stride, offset; };
 struct VertexBuffersCmd : Command { u32 start, count; /* VertexBuffer, padded */ };
 struct IndexBufferCmd : Command { u32 buffer, format, offset, pad; };
-struct BindCmd : Command { u32 stage, start, count, parts; /* numbers, padded; with parts, for each the first byte of a constant buffer */ };
+// Each array holds count u32s, with IDs first. Constants can add byte offsets
+// (parts = 1), or offsets and visible byte lengths (parts = 2). Only the end
+// of the command is padded. An empty window has zero ID, offset and length.
+struct BindCmd : Command { u32 stage, start, count, parts; };
 struct TargetsCmd : Command { u32 target[8], depth, uav_start, uav_count, pad; u32 uav[64], counts[64]; };
 struct UavsCmd : Command { u32 start, count; u32 uav[64], counts[64]; };
 struct ViewportsCmd : Command { u32 count, pad; float v[16][6]; };
