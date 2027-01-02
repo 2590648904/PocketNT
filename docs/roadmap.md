@@ -412,6 +412,10 @@ Found while 0.6.5 was made:
   not close when *start after I sign in* is checked ([#1244](https://github.com/everettjf/PocketNT/issues/1244)).
 - A Huawei phone gives a session no first thread ([#1461](https://github.com/everettjf/PocketNT/issues/1461)); the log of 0.6.5 says why.
 - MetaTrader 4's candles miss their left and right borders ([#1457](https://github.com/everettjf/PocketNT/issues/1457)).
+- Where a real Windows 11 answers otherwise, from the run of 2027-01-02 on GitHub's Windows for Arm, each to be looked at and then repaired with its test: the bounds of a metafile leave out the last
+  row and column (`metafile`), a dialog outside the screen stays there (`placement`), a layout can be unloaded while others use it (`loadlayout`), a registry key that is
+  made again has its parent's rights and not those of before (`keysecurity`), the priority class with which a program starts (`threads`), how deep windows can send messages
+  to each other (`nesting`), what a busy thread is told of a change of settings (`messages`), pictures of 32 bits (`pictures`), and the length of a combo box's chosen item (`ansilengths`).
 - KuGou Music 20 starts all its processes and then does not answer ([#1465](https://github.com/everettjf/PocketNT/issues/1465)); Huorong's store and Winhance stay white ([#1301](https://github.com/everettjf/PocketNT/issues/1301)).
 - Horizon Chase Turbo (x86, Unity with Mono) ends by illegal instructions in the code that Mono makes ([#1466](https://github.com/everettjf/PocketNT/issues/1466)).
 - An x64 .NET program loaded into pcsx2 ends with a `MarshalDirectiveException` ([#1046](https://github.com/everettjf/PocketNT/issues/1046)).
