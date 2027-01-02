@@ -26,6 +26,8 @@
 - **BITS downloads and the firewall's service run**: setups and updates that load with BITS, as Office's and Edge's do, no longer wait for minutes before they try another way,
   and setups can add their firewall rules. A service now has its own identity, which others ask for.
 - **Networks**: programs see the gateway of the phone's network, and who is there.
+- **x64 programs made with .NET** start every time. About one start in six failed, as there was no room in one piece for what .NET reserves; the game RelaySunder then
+  closed by itself.
 - **Games**: DiRT Showdown lists its resolutions, and a game that shows a picture of another thread while it loads, as Insane 2, hears that it is in front again. By The412Banner,
   [#1455](https://github.com/everettjf/PocketNT/pull/1455), [#1456](https://github.com/everettjf/PocketNT/pull/1456).
 - **Programs that draw with OpenGL and name no version** get the newest there is. WordCraft and GridCraft ended at their start ([#1444](https://github.com/everettjf/PocketNT/issues/1444)).
