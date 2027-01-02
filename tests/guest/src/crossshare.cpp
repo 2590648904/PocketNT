@@ -1,5 +1,6 @@
 // A texture that two processes have: what one draws is what the other reads, by turns with a keyed mutex, in both directions. One
-// handle is inherited, the other fetched from the first process. Then a mutex that the other has, and one whose owner has ended.
+// handle is inherited, the other fetched from the first process. Then a mutex that the other has, and one whose owner has ended. At last
+// the textures go and then their handles, as a browser does when its camera stops, and the device goes on.
 #include <windows.h>
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -124,6 +125,20 @@ int main(int n, char** a) {
         draw(t[i], formats[i], 0xFF0000FF, 0xFF00FF00);
         ok("release", m[i]->ReleaseSync(1));
     }
+    // One without a mutex, which the second process only has.
+    ID3D11Texture2D* plain;
+    HANDLE plain_handle = nullptr;
+    {
+        D3D11_TEXTURE2D_DESC d = {W, H, 1, 1, formats[0], {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE};
+        IDXGIResource1* r;
+        SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
+        if (!ok("plain texture", dev->CreateTexture2D(&d, nullptr, &plain))) return 1;
+        plain->QueryInterface(&r);
+        if (!ok("its handle", r->CreateSharedHandle(&inherit, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &plain_handle))) return 1;
+        r->Release();
+        draw(plain, formats[0], 0xFF010203, 0xFF040506);
+        ctx->Flush();
+    }
     char self[MAX_PATH], line[MAX_PATH + 80];
     GetModuleFileNameA(nullptr, self, MAX_PATH);
     snprintf(line, sizeof line, "\"%s\" second %lu %lu %lu", self, GetCurrentProcessId(), ULONG(SIZE_T(h[0])), ULONG(SIZE_T(h[1])));
@@ -149,5 +164,15 @@ int main(int n, char** a) {
     GetExitCodeProcess(pi.hProcess, &code);
     e = m[1]->AcquireSync(0, 5000);
     printf(" the second has ended with %lu, and its mutex is: %08lx\n", code, e);
+    ctx->ClearState();
+    for (int i = 0; i < 2; ++i) m[i]->Release(), t[i]->Release();
+    plain->Release();
+    ctx->Flush();
+    CloseHandle(plain_handle);
+    for (HANDLE x : h) CloseHandle(x);
+    D3D11_TEXTURE2D_DESC d = {W, H, 1, 1, formats[0], {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, 0};
+    if (!ok("another texture", dev->CreateTexture2D(&d, nullptr, &t[0]))) return 1;
+    draw(t[0], formats[0], 0xFF112233, 0xFF445566);
+    look(t[0], formats[0]);
     return 0;
 }

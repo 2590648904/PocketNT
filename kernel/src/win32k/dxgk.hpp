@@ -54,7 +54,10 @@ struct Object {
     // Of a keyed mutex, with Direct3D's data in runtime.
     u64 key = 0, fence = 0;
     bool held = false;
-    std::shared_ptr<Crossing> crossing;  // of a resource, its allocation and its mutex, once another process has them
+    std::shared_ptr<Crossing> crossing;  // of a resource and its allocation, once another process has them
+    // Of its mutex. Direct3D makes those and never destroys them: the pixels must not stay for as long.
+    std::weak_ptr<Crossing> mutex_crossing;
+    bool crossed = false;
     ~Object();
 };
 

@@ -15,4 +15,5 @@
  the second has it: 00000000
  the first does not get it: 00000102, waited as long as it said: 1
  the second has ended with 7, and its mutex is: 00000080
+  the first sees ff112233 ff445566 ff112233 ff445566
 [exit 0]

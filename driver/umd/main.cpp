@@ -91,7 +91,8 @@ struct Watch {
     u32 users;
     Slice memory;         // what the kernel gives to the first other process
     UINT allocation;
-    gpu::Exchange* with;  // null while no other process has it
+    gpu::Exchange* with;  // null while no other process has it, and while nobody here uses it: the kernel takes it away with the last handle
+    bool crossed;         // another process has had it
     u32 seen;             // the version that the image has
     bool dirty;           // drawn to since it was copied out
 };
@@ -348,14 +349,16 @@ void plane_bytes(const Resource& r, u32 n, Resource& one, Resource::Part& p) {
     p = one.part(0);
     p.offset = n ? r.plane_of(0).part(0).slice : 0;
 }
+void find_crossing(Use& u, Watch* w) {
+    w->with = u.c.crossing(w->allocation);
+    if (!w->with || w->crossed) return;
+    w->seen = 2, w->crossed = true;  // the kernel has made it with what is in the image, or will be by the next flush
+}
 void touch(Use& u, const Written* to) {
     if (const u32 n = u.c.header().crossed; n != g_crossed) {
         g_crossed = n;
         for (auto* w : g_watches)
-            if (!w->with && w->allocation) {
-                w->with = u.c.crossing(w->allocation);
-                if (w->with) w->seen = 2;  // the kernel has made it with what is in the image, or will be by the next flush
-            }
+            if (!w->with && w->allocation && w->users) find_crossing(u, w);
     }
     for (auto* w : g_watches) {
         if (!w->with || w->dirty) continue;
@@ -421,7 +424,8 @@ void unwatch(Use& u, Resource& r) {
     if (!w) return;
     for (auto* t : {&u.d.drawn, &u.d.computed})
         for (u32 i = 0; i < t->n;) t->w[i] == w ? void(t->w[i] = t->w[--t->n]) : void(++i);
-    --w->users;
+    if (w->users == 1 && w->dirty && w->with) flush_out(u);
+    if (!--w->users) w->with = nullptr;
 }
 // Programs make a texture, keep only a handle to it and open that for each picture: what is known of it stays for as long as the image.
 void unwatch_gone(Use& u) {
@@ -537,11 +541,15 @@ void WINAPI open_resource(Handle h, const OpenResourceArgs* a, Handle to, Handle
     r.opened = a->infos[0].handle;
     if (with) {
         make_images(u, r, 0);
-        watch(r, r.opened)->with = with;  // the picture comes with its first use
+        auto* w = watch(r, r.opened);
+        w->with = with, w->crossed = true;  // the picture comes with its first use
         return;
     }
     for (auto* w : g_watches)
-        if (w->image.id == r.id) r.watch = w, ++w->users;
+        if (w->image.id == r.id) {
+            r.watch = w;
+            if (!w->users++ && w->allocation) find_crossing(u, w);
+        }
 }
 void WINAPI destroy_resource(Handle h, Handle o) {
     auto& r = *static_cast<Resource*>(o.p);

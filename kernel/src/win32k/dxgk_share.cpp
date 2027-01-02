@@ -238,10 +238,12 @@ NTSTATUS acquire(u64 p, bool later) {
     const auto began = std::chrono::steady_clock::now();
     NTSTATUS s = st::SUCCESS;
     std::unique_lock lk(g_mu);
-    auto free = [&] { return o->crossing || (!o->held && o->key == key); };
+    auto free = [&] { return o->crossed || (!o->held && o->key == key); };
     if (left < 0) g_work_done.wait(lk, free);
     else if (!g_work_done.wait_for(lk, std::chrono::microseconds(left / 10), free)) return st::TIMEOUT;
-    if (auto with = o->crossing) {
+    if (o->crossed) {
+        auto with = o->mutex_crossing.lock();
+        if (!with) return st::INVALID_PARAMETER;  // its texture is gone
         lk.unlock();
         if (left >= 0) left = std::max<i64>(left - std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count() * 10, 0);
         s = acquire_crossed(*with->at, key, left);
@@ -269,8 +271,10 @@ NTSTATUS release(u64 p, bool later) {
     {
         std::lock_guard lk(g_mu);
         const u64 data = later ? *gp<u64>(p + 0x18) : 0;
-        if (o->crossing) {
-            Exchange& x = *o->crossing->at;
+        if (o->crossed) {
+            auto with = o->mutex_crossing.lock();
+            if (!with) return st::INVALID_PARAMETER;
+            Exchange& x = *with->at;
             Guarded g(x);
             if (x.held != u32(getpid())) return st::INVALID_PARAMETER;
             x.key = *gp<u64>(p + 8);
@@ -352,7 +356,7 @@ int texture_to_send(const pn::Object& handle) {
             x.key = mutex->key, x.fence = mutex->fence, x.held = mutex->held ? u32(getpid()) : 0;
             x.data_size = u32(std::min(mutex->runtime.size(), sizeof x.data));
             std::memcpy(x.data, mutex->runtime.data(), x.data_size);
-            mutex->crossing = c;
+            mutex->mutex_crossing = c, mutex->crossed = true;
         }
         std::memcpy(to, &x, sizeof x);
         r->crossing = a.crossing = c;
@@ -391,7 +395,7 @@ std::shared_ptr<pn::Object> texture_received(int fd) {
         auto m = std::make_shared<Object>();
         m->type = Object::KeyedMutex;
         m->runtime.assign(x.data, x.data + std::min<size_t>(x.data_size, sizeof x.data));
-        m->crossing = c;
+        m->mutex_crossing = c, m->crossed = true;
         all.push_back(m);
         // Direct3D wants one to signal and to wait for; the waiting is wait_for_pixels'.
         if (auto f = new_fence(x.fence)) all.push_back(f);
