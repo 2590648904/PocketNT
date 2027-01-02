@@ -1191,8 +1191,7 @@ void show_later(u32 serial, u64 hwnd, std::function<void()> show) {
             }
             auto& f = g_coming.front();  // stays there until it is shown: that is what frames_shown waits for
             lk.unlock();
-            gpu_wait(f.serial);
-            if (!gpu_lost()) f.show();  // as before, when the driver saw it and did not present
+            if (gpu_wait(f.serial) && !gpu_lost()) f.show();
             lk.lock();
             g_coming.pop_front();
             g_last_shown = display_clock();
@@ -1357,12 +1356,16 @@ NTSYS(NtGdiDdDDIPresent) {
         }
         gpu_direct_others(a.width, a.height, hwnd);
         if (was_direct && !gpu_direct_is_of(hwnd, direct)) {
-            if (gpu_direct_read(direct)) rgba = true;
+            if (!gpu_direct_read(direct)) return st::UNSUCCESSFUL;
+            rgba = true;
             was_direct = false;
         }
     }
     const bool later = gpu && has_win && !other_bits && (was_direct || (!(flags & 1) && !gpu_done(serial)));
-    if (gpu && !later) frames_shown(), gpu_wait(serial);
+    if (gpu && !later) {
+        frames_shown();
+        if (!gpu_wait(serial)) return st::UNSUCCESSFUL;
+    }
     std::vector<u32> made;
     if (other_bits) to_8_bits(a, src->memory, made);
     if (!(flags & 1) && !*gp<u64>(p + 8) && !whole) return present_composed(p, flags, src, rgba, made);  // not Blt

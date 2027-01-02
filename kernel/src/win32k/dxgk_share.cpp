@@ -347,7 +347,7 @@ int texture_to_send(const pn::Object& handle) {
     auto* to = reinterpret_cast<u8*>(c->at);
     for (int i = 0; i < 3; ++i) std::memcpy(to + x.parts[i * 2], parts[i]->data(), parts[i]->size());
     // The driver has the picture copied to the allocation's memory whenever the program flushes.
-    gpu_wait(gpu_submitted());
+    if (!gpu_wait(gpu_submitted())) return -1;
     std::memcpy(to + x.pixels, gp<void>(a.memory), x.bytes);
     {
         std::lock_guard lk(g_mu);

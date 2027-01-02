@@ -27,7 +27,7 @@ bool gpu_remote_info(::gpu::DeviceInfo& info);  // asks the computer around this
 u32 gpu_submitted();
 bool gpu_done(u32 serial);
 bool gpu_lost();  // the Vulkan process has ended: what it was drawing is not whole
-void gpu_wait(u32 serial);
+bool gpu_wait(u32 serial);  // false on device loss or a failed wait; neither retires the submission
 // A texture's shared handle for another process, as a descriptor that stays ours (-1: it cannot go), and from one, which is taken over.
 int texture_to_send(const pn::Object& handle);
 std::shared_ptr<pn::Object> texture_received(int fd);

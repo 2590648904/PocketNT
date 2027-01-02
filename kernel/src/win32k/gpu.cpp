@@ -218,16 +218,19 @@ bool gpu_remote_info(DeviceInfo& info) {
 }
 
 u32 gpu_submitted() { return g_header ? __atomic_load_n(&g_header->submitted, __ATOMIC_ACQUIRE) : 0; }
-bool gpu_done(u32 serial) { return !g_header || g_header->lost || static_cast<i32>(g_header->completed - serial) >= 0; }
+bool gpu_done(u32 serial) {
+    return !g_header || g_header->lost || static_cast<i32>(__atomic_load_n(&g_header->completed, __ATOMIC_ACQUIRE) - serial) >= 0;
+}
 void gpu_crossed() {
     if (g_header) __atomic_fetch_add(&g_header->crossed, 1, __ATOMIC_RELEASE);
 }
 bool gpu_lost() { return g_header && g_header->lost; }
-void gpu_wait(u32 serial) {
+bool gpu_wait(u32 serial) {
     while (!gpu_done(serial)) {
         Escape e{Escape::kMagic, Escape::Wait, serial, 1000, 0};
-        gpu_escape(e);
+        if (!nt_success(gpu_escape(e))) return false;
     }
+    return g_header && !g_header->lost;
 }
 
 namespace {
@@ -325,7 +328,7 @@ void gpu_direct_others(u32 width, u32 height, u64 hwnd) {
 }
 
 bool gpu_direct_read(const DirectFrame& f) {
-    gpu_wait(f.serial);  // before that the image has an older frame
+    if (!gpu_wait(f.serial)) return false;  // before that the image has an older frame
     std::lock_guard lk(g_mu);  // the images stay meanwhile
     if (!g_header || g_header->lost || f.swap_id != g_direct_last) return false;
     std::memcpy(const_cast<DirectFrame*>(&g_header->direct_read), &f, sizeof f);
