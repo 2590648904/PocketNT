@@ -29,6 +29,8 @@
 - **Games**: DiRT Showdown lists its resolutions, and a game that shows a picture of another thread while it loads, as Insane 2, hears that it is in front again. By The412Banner,
   [#1455](https://github.com/everettjf/PocketNT/pull/1455), [#1456](https://github.com/everettjf/PocketNT/pull/1456).
 - **Programs that draw with OpenGL and name no version** get the newest there is. WordCraft and GridCraft ended at their start ([#1444](https://github.com/everettjf/PocketNT/issues/1444)).
+- **OpenGL**: a shader may call a variable like a function or a structure, as Cadmatic eBrowser does. By ibnii, [#1460](https://github.com/everettjf/PocketNT/pull/1460).
+- **Less work while nothing happens**: a program that no longer waits for the mouse to rest used a whole core. By VdanielVPL, [#1459](https://github.com/everettjf/PocketNT/pull/1459).
 - **Nothing ends because a table is full**: more than 64 processes at once ([#1399](https://github.com/everettjf/PocketNT/issues/1399)), and very many windows, menus and pictures ([#1400](https://github.com/everettjf/PocketNT/issues/1400)). Only the one request is refused, as on Windows.
 - **Waiting between processes**: what is signaled goes to who waits for it, and .NET 10 programs no longer hang as they collect their memory. By sinyuryuu, [#1405](https://github.com/everettjf/PocketNT/pull/1405), [#1321](https://github.com/everettjf/PocketNT/pull/1321), [#1322](https://github.com/everettjf/PocketNT/pull/1322), [#1287](https://github.com/everettjf/PocketNT/pull/1287).
 - **The camera** for programs that use Media Foundation or DirectShow, as Edge and older ones: Android asks for the permission when a program opens it
