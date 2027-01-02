@@ -326,6 +326,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `automation` | UI Automation reads the windows of another program |
 | `ansilengths` | How long a text is for ANSI and Unicode callers: bytes or characters, of windows, edit controls and lists; needs Windows in Chinese, Japanese or Korean to tell them apart |
 | `focus` | The focus and the keys go to a child window of another thread, as WebView2's page is |
+| `cameback` | A window that came back to the front while its thread was busy does not hear afterwards that it has left it |
 | `hotkeys` | Hot keys and the shell hook |
 | `hung` | Programs that no longer answer do not stop the taskbar, nor who asks for their windows without waiting |
 | `desktops` | Virtual desktops: windows on another one come back as they were, also after the taskbar's program has ended |
