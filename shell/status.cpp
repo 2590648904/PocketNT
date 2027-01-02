@@ -471,6 +471,46 @@ static void query_network_iphlp(Snapshot &s, bool keep_android_kind) {
     }
 }
 
+// Windows asks its services for that, and waits for them while they start: 6 seconds on a phone that was busy. The taskbar hears nothing meanwhile, and
+// the icons of programs that start with Windows were lost. So a thread of its own asks, and the taskbar takes the answer when it looks the next time.
+static SRWLOCK g_net_lock = SRWLOCK_INIT;
+static Snapshot g_net_answer;  // only its parts about the network
+static bool g_net_asks;
+
+static void ask_network() {
+    AcquireSRWLockExclusive(&g_net_lock);
+    const bool asks = g_net_asks;
+    g_net_asks = true;
+    ReleaseSRWLockExclusive(&g_net_lock);
+    if (asks) return;
+    HANDLE thread = CreateThread(nullptr, 0, [](void *) -> DWORD {
+        Snapshot answer;
+        query_network_iphlp(answer, false);
+        AcquireSRWLockExclusive(&g_net_lock);
+        g_net_answer = std::move(answer);
+        g_net_asks = false;
+        ReleaseSRWLockExclusive(&g_net_lock);
+        return 0;
+    }, nullptr, 0, nullptr);
+    if (thread) {
+        CloseHandle(thread);
+        return;
+    }
+    AcquireSRWLockExclusive(&g_net_lock);
+    g_net_asks = false;
+    ReleaseSRWLockExclusive(&g_net_lock);
+}
+
+static void take_network(Snapshot &s) {
+    AcquireSRWLockShared(&g_net_lock);
+    s.net = g_net_answer.net;
+    s.net_bars = g_net_answer.net_bars;
+    s.vpn = g_net_answer.vpn;
+    s.net_name = g_net_answer.net_name;
+    s.ip = g_net_answer.ip;
+    ReleaseSRWLockShared(&g_net_lock);
+}
+
 static void query_battery(Snapshot &s) {
     SYSTEM_POWER_STATUS p{};
     const bool there = GetSystemPowerStatus(&p) && !(p.BatteryFlag & 128) && p.BatteryLifePercent <= 100;
@@ -1148,9 +1188,12 @@ bool refresh() {
             next.muted = m;
         }
     }
-    if (!got_android && (g_net_at == 0 || now - g_net_at >= 10000)) {
-        query_network_iphlp(next, false);
-        g_net_at = now;
+    if (!got_android) {
+        if (g_net_at == 0 || now - g_net_at >= 10000) {
+            ask_network();
+            g_net_at = now;
+        }
+        take_network(next);
     }
     const bool bar_changed = !g_now.bar_same(next);
     g_now = std::move(next);
