@@ -405,6 +405,11 @@ Found while 0.6.5 was made:
 - GDI draws with the scale of a world transform and the extents of a map mode only for text, so some metafiles are not drawn right ([#1436](https://github.com/everettjf/PocketNT/issues/1436), [#1437](https://github.com/everettjf/PocketNT/issues/1437)).
 - With a Chinese Windows, UltraISO shows its texts in the wrong characters ([#1453](https://github.com/everettjf/PocketNT/issues/1453)).
 - Firefox for x64 on Linux: its child processes use up their stack ([#1449](https://github.com/everettjf/PocketNT/issues/1449)).
+- The first encrypted connection fails in about one of five cases when it is made within the first seconds of Windows: the service that keeps keys (KeyIso) has not started yet.
+  Programs that start with Windows may say that they are offline. On Windows the one who asks waits for the service.
+
+Pull requests that came too late for 0.6.5, to be merged early in this version: a mapped file is not cut ([#1454](https://github.com/everettjf/PocketNT/pull/1454)), the pointer on an external display
+without drawing the desktop again ([#1317](https://github.com/everettjf/PocketNT/pull/1317)), and, as an experiment, OpenGL 3.3 in place of Vulkan ([#1438](https://github.com/everettjf/PocketNT/pull/1438)).
 
 ## 0.6.7: Games, Vulkan and Steam
 
