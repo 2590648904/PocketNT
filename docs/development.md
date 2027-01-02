@@ -246,6 +246,7 @@ those tests. Most are scripts. The programs among them are in `tests/guest/src`:
 | `textures` | Textures that two devices of a program share: with handles, numbers, keyed mutexes and fences, with WARP and with the GPU |
 | `rows` | Textures that the processor maps: rows at multiples of 64 bytes, and every byte in its place |
 | `video` | A Direct3D device for video, and what 11.1 added: part of a view cleared, constants from an offset |
+| `ansiclip` | The UI font for ANSI captions and complete characters in a short text buffer; exercise double-byte boundaries on Chinese, Japanese or Korean Windows |
 | `textscale` | Text under a world transform that enlarges, as Qt draws it |
 | `owners` | Whose the folders of Windows are, and what users may do there |
 | `useracl` | A file a program creates in the user's own folder: its owner and DACL are the user, SYSTEM and Administrators, and no one else |
