@@ -26,6 +26,8 @@
 - **BITS downloads and the firewall's service run**: setups and updates that load with BITS, as Office's and Edge's do, no longer wait for minutes before they try another way,
   and setups can add their firewall rules. A service now has its own identity, which others ask for.
 - **Networks**: programs see the gateway of the phone's network, and who is there.
+- **Games**: DiRT Showdown lists its resolutions, and a game that shows a picture of another thread while it loads, as Insane 2, hears that it is in front again. By The412Banner,
+  [#1455](https://github.com/everettjf/PocketNT/pull/1455), [#1456](https://github.com/everettjf/PocketNT/pull/1456).
 - **Programs that draw with OpenGL and name no version** get the newest there is. WordCraft and GridCraft ended at their start ([#1444](https://github.com/everettjf/PocketNT/issues/1444)).
 - **Nothing ends because a table is full**: more than 64 processes at once ([#1399](https://github.com/everettjf/PocketNT/issues/1399)), and very many windows, menus and pictures ([#1400](https://github.com/everettjf/PocketNT/issues/1400)). Only the one request is refused, as on Windows.
 - **Waiting between processes**: what is signaled goes to who waits for it, and .NET 10 programs no longer hang as they collect their memory. By sinyuryuu, [#1405](https://github.com/everettjf/PocketNT/pull/1405), [#1321](https://github.com/everettjf/PocketNT/pull/1321), [#1322](https://github.com/everettjf/PocketNT/pull/1322), [#1287](https://github.com/everettjf/PocketNT/pull/1287).
